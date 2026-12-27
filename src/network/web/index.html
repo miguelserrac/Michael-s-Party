@@ -195,7 +195,7 @@ function dibuja(a,parte){
   const s=color("skin",a.skin),h=color("hair_color",a.hair_color),o=color("outfit",a.outfit),n=oscuro(s,.16),I="#2a2024",hd=oscuro(h,.3);
   const E=(x,y,rx,ry,f,e="")=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" ${e}/>`,
    P=(d,f,e="")=>`<path d="${d}" fill="${f}" ${e}/>`,L=(d,w,c=I)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const dos=f=>f(-1)+f(1),tapa=a.hat===1||a.hat===2;let atras="",g="",pelo="";
+  const dos=f=>f(-1)+f(1),tapa=a.hat>0&&a.hat<4;let atras="",g="",pelo="";
   const casco=(f=22)=>P(`M12 52C8 18 28 6 50 6s42 12 38 46c-3-6-5-12-8-${f>24?14:18}C70 ${f+2} 60 ${f} 50 ${f}S28 ${f+4} 20 ${f+12}c-3 5-5 12-8 18z`,h);
   if(a.hair===5)atras=P("M10 46C6 10 30 4 50 4s44 6 40 42l2 48c-10 8-74 8-84 0z",h);
   if(a.hair===6)atras=dos(d=>E(50+d*48,66,9,20,h,`transform="rotate(${-d*12} ${50+d*48} 66)"`));

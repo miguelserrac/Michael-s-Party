@@ -239,8 +239,12 @@ fn tips(p: &mut Ui, d: &mut Data) {
     let (game, why) = suggestion(n, d.prefs.time);
     window(p, 500.0, 104.0, 690.0, 540.0, |p| {
         p.spawn(at(34.0, 22.0, 620.0, 66.0)).with_children(|p| {
-            let who = if n == 1 { "Juegas tú solo".into() } else { format!("Sois {n} jugadores") };
-            paragraph(p, format!("¡Hola! Soy Michael, tu anfitrión. {who}. ¿Cuánto tiempo tenéis?"), 25.0, INK, 615.0)
+            let who = if n == 1 {
+                "Hoy juegas en solitario. ¿Cuánto tiempo tienes?".into()
+            } else {
+                format!("Sois {n} jugadores. ¿Cuánto tiempo tenéis?")
+            };
+            paragraph(p, format!("¡Hola! Soy Michael, tu anfitrión. {who}"), 25.0, INK, 615.0)
         });
         for (i, t) in ["5 minutos", "Un rato", "Toda la tarde"].into_iter().enumerate() {
             let on = d.prefs.time == i as u8;
@@ -281,7 +285,7 @@ fn records(p: &mut Ui, d: &mut Data) {
             let y = 66.0 + k as f32 * 232.0;
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..at(24.0, y, 384.0, 34.0) }).with_children(|p| {
                 label(p, title, 25.0, hex(0xb23a4a));
-                label(p, format!("{played} jugadas"), 20.0, hex(0xa2485a));
+                label(p, format!("{played} {}", if played == 1 { "jugada" } else { "jugadas" }), 20.0, hex(0xa2485a));
             });
             let rows = top(wins, 4);
             if rows.is_empty() {

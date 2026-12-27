@@ -91,8 +91,8 @@ fn hairline(d: Vec3, front: f32, back: f32) -> f32 {
 fn hair(g: &mut Geo, s: &AvatarSpec) {
     let c = hex(HAIR_COLORS[s.hair_color as usize]);
     let dark = darken(c, 0.12);
-    // Con chistera o gorra se simplifica lo que atravesaría el sombrero.
-    let covered = matches!(s.hat, 1 | 2);
+    // Con chistera, gorra o corona se simplifica lo que atravesaría el sombrero.
+    let covered = matches!(s.hat, 1..=3);
     let cap = |g: &mut Geo, t: f32| hair_shell(g, c, |_| t, |d| hairline(d, 0.52, -0.42));
     match s.hair {
         1 => cap(g, 0.08),
