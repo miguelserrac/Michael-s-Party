@@ -1,0 +1,89 @@
+//! Entrada unificada: teclado, ratón y móviles acaban en los mismos dos mensajes.
+
+use bevy::prelude::*;
+
+use crate::state::*;
+
+/// Navegación por menús (la dan el teclado y el móvil del jugador 1).
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nav {
+    Up,
+    Down,
+    Left,
+    Right,
+    Ok,
+    Back,
+}
+
+/// El jugador ha pulsado su botón de acción.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Press(pub usize);
+
+/// Tecla de acción de cada jugador en el PC, para jugar sin móvil.
+pub const KEYS: [(KeyCode, &str); MAX_PLAYERS] = [
+    (KeyCode::Space, "Espacio"),
+    (KeyCode::KeyL, "L"),
+    (KeyCode::KeyA, "A"),
+    (KeyCode::KeyP, "P"),
+    (KeyCode::KeyQ, "Q"),
+    (KeyCode::KeyM, "M"),
+    (KeyCode::KeyZ, "Z"),
+    (KeyCode::KeyT, "T"),
+];
+
+/// `true` mientras se escribe un nombre: las teclas no deben navegar.
+#[derive(Resource, Default)]
+pub struct Typing(pub bool);
+
+pub struct InputPlugin;
+
+impl Plugin for InputPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<Nav>()
+            .add_message::<Press>()
+            .init_resource::<Typing>()
+            .add_systems(PreUpdate, keyboard.after(bevy::input::InputSystems));
+    }
+}
+
+fn keyboard(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    screen: Res<State<Screen>>,
+    session: Res<Session>,
+    modal: Res<Modal>,
+    typing: Res<Typing>,
+    mut nav: MessageWriter<Nav>,
+    mut press: MessageWriter<Press>,
+) {
+    if typing.0 {
+        return;
+    }
+    for (key, n) in [
+        (KeyCode::ArrowUp, Nav::Up),
+        (KeyCode::ArrowDown, Nav::Down),
+        (KeyCode::ArrowLeft, Nav::Left),
+        (KeyCode::ArrowRight, Nav::Right),
+        (KeyCode::Enter, Nav::Ok),
+        (KeyCode::NumpadEnter, Nav::Ok),
+        (KeyCode::Escape, Nav::Back),
+        (KeyCode::Backspace, Nav::Back),
+    ] {
+        if keys.just_pressed(key) {
+            nav.write(n);
+        }
+    }
+    let playing = screen.get().in_game() && modal.is_none();
+    if !playing {
+        if keys.just_pressed(KeyCode::Space) {
+            nav.write(Nav::Ok);
+        }
+        return;
+    }
+    for (i, p) in session.players.iter().enumerate() {
+        let click = i == 0 && mouse.just_pressed(MouseButton::Left);
+        if !p.cpu && (keys.just_pressed(KEYS[i].0) || click) {
+            press.write(Press(i));
+        }
+    }
+}

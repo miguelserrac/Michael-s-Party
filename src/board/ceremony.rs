@@ -1,0 +1,93 @@
+//! Ceremonia final de Isla Aventura: podio, confeti y récords.
+
+use bevy::prelude::*;
+
+use super::Board;
+use super::rules::GOAL;
+use crate::booth::Photos;
+use crate::input::Press;
+use crate::kit::Kit;
+use crate::network::{PhoneView, PhoneViews, host};
+use crate::podium::{self, Row};
+use crate::state::*;
+use crate::storage::{Records, improve};
+use crate::ui::scenery::{CameraRig, SceneRoot};
+use crate::ui::widgets::*;
+use crate::ui::{Activate, UiAction, canvas};
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(OnEnter(Screen::Ceremony), enter)
+        .add_systems(Update, (leave, phones).run_if(in_state(Screen::Ceremony)));
+}
+
+fn enter(
+    mut kit: Kit,
+    board: Res<Board>,
+    session: Res<Session>,
+    mut records: ResMut<Records>,
+    mut photos: Photos,
+    mut rig: ResMut<CameraRig>,
+    old: Query<Entity, With<SceneRoot>>,
+) {
+    old.iter().for_each(|e| kit.commands.entity(e).despawn());
+    let root = kit.root(Transform::IDENTITY);
+    kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Ceremony)));
+    let order = board.standings();
+    podium::spawn(&mut kit, root, &session, &order, &mut rig);
+
+    let winner = order[0];
+    records.island_games += 1;
+    let mut record = false;
+    if !session.players[winner].cpu {
+        *records.island_wins.entry(session.name(winner).to_string()).or_default() += 1;
+        record = improve(&mut records.island_rounds, session.name(winner), board.round as f32, true);
+    }
+    let rows: Vec<Row> = order
+        .iter()
+        .enumerate()
+        .map(|(k, &i)| Row {
+            player: i,
+            place: k + 1,
+            detail: match board.pos[i] {
+                GOAL if k == 0 => format!("¡Tesoro en {} rondas!", board.round),
+                GOAL => "También llegó a la cima".into(),
+                v => format!("Casilla {v} de {GOAL}"),
+            },
+            extra: if k == 0 && record { "¡Récord!".into() } else { String::new() },
+        })
+        .collect();
+    let e = canvas(&mut kit.commands, 10, |p| {
+        podium::table(p, "Isla Aventura", &rows, &session, &mut photos);
+        btn("Revancha", MINT, UiAction::Again, at(740.0, 628.0, 220.0, 72.0)).size(28.0).round().spawn(p);
+        btn("Volver al menú", PINK, UiAction::ExitToMenu, at(976.0, 628.0, 256.0, 72.0)).size(28.0).round().spawn(p);
+    });
+    kit.commands.entity(e).insert(DespawnOnExit(Screen::Ceremony));
+}
+
+fn leave(
+    mut actions: MessageReader<Activate>,
+    mut presses: MessageReader<Press>,
+    session: Res<Session>,
+    mut board: ResMut<Board>,
+    mut next: ResMut<NextState<Screen>>,
+) {
+    presses.clear();
+    if actions.read().any(|a| a.0 == UiAction::Again) {
+        *board = Board::new(session.len());
+        next.set(Screen::Board);
+    }
+}
+
+fn phones(board: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
+    let boss = host(&seats);
+    for (k, i) in board.standings().into_iter().enumerate() {
+        if i < session.len() && seats.0[i].online() {
+            views.0[i] = Some(PhoneView::Result {
+                title: if k == 0 { "¡El tesoro es tuyo!".into() } else { format!("Puesto {}", k + 1) },
+                place: k + 1,
+                text: if board.pos[i] == GOAL { "¡En la cima!".into() } else { format!("Casilla {} de {GOAL}", board.pos[i]) },
+                host: boss == Some(i),
+            });
+        }
+    }
+}
