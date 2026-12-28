@@ -95,6 +95,12 @@ impl Studio {
 impl Studio {
     /// Monta algo lejos de la escena y lo fotografía con su propia cámara.
     pub fn stage(&mut self, name: &str, eye: Vec3, look: Vec3, fov: f32, build: impl Fn(&mut Kit) -> Vec<Entity> + Send + Sync + 'static) {
+        let sky = Color::srgb(0.75, 0.86, 0.95);
+        self.diorama(name, move |kit| (build(kit), (eye, look, fov, sky)));
+    }
+
+    /// Lo mismo, pero el decorado trae puesta su propia cámara, como las miniaturas.
+    pub fn diorama(&mut self, name: &str, build: impl Fn(&mut Kit) -> (Vec<Entity>, crate::booth::View) + Send + Sync + 'static) {
         if !self.wants(name) {
             return;
         }
@@ -105,12 +111,12 @@ impl Studio {
             .run_system_once(move |mut kit: Kit, mut main: Single<(Entity, &mut Camera), With<MainCamera>>| {
                 main.1.is_active = false;
                 kit.commands.entity(main.0).insert(Off);
-                let kids = build(&mut kit);
+                let (kids, (eye, look, fov, sky)) = build(&mut kit);
                 let root = kit.root(Transform::from_translation(far));
                 kit.adopt(root, &kids);
                 let cam = kit.commands.spawn((
                     Camera3d::default(),
-                    Camera { clear_color: ClearColorConfig::Custom(Color::srgb(0.75, 0.86, 0.95)), ..default() },
+                    Camera { clear_color: ClearColorConfig::Custom(sky), ..default() },
                     RenderTarget::Image(target.clone().into()),
                     Projection::Perspective(PerspectiveProjection { fov, ..default() }),
                     Tonemapping::AcesFitted,
@@ -165,6 +171,7 @@ fn shots() {
     let mut s = Studio::new();
     s.run(0.5);
     avatars(&mut s);
+    miniatures(&mut s);
     for (name, screen) in [
         ("title", Screen::Title), ("menu", Screen::MainMenu), ("home", Screen::HomeParty), ("select", Screen::MinigameSelect),
         ("tips", Screen::Tips), ("studio", Screen::Studio), ("players", Screen::Players), ("avatars", Screen::Avatars), ("config", Screen::Config), ("records", Screen::Records),
@@ -186,6 +193,24 @@ fn shots() {
     minigames(&mut s);
     board(&mut s);
     parties(&mut s);
+}
+
+/// Las fotos de las tarjetas, en grande: `mini-<slug>` y `mini-<modo>`.
+fn miniatures(s: &mut Studio) {
+    for m in crate::minigames::MinigameId::ALL {
+        s.diorama(&format!("mini-{}", m.slug()), move |kit| {
+            let mut kids = vec![];
+            let view = crate::booth::minigame_diorama(kit, m, &mut kids);
+            (kids, view)
+        });
+    }
+    for m in crate::catalog::Mode::all() {
+        s.diorama(&format!("mini-{m:?}"), move |kit| {
+            let mut kids = vec![];
+            let view = crate::booth::mode_diorama(kit, m, &mut kids);
+            (kids, view)
+        });
+    }
 }
 
 /// Dos móviles y tres jugadores, y las ventanas que se abren desde los menús.
