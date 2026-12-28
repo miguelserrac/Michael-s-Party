@@ -20,8 +20,13 @@ mod network;
 mod playtest;
 mod podium;
 mod props;
+#[cfg(test)]
+mod shots;
+mod sky;
 mod state;
 mod storage;
+mod surface;
+mod textures;
 mod ui;
 
 use std::fs::File;
@@ -71,6 +76,7 @@ fn main() {
 
 /// Monta el juego sobre los plugins de Bevy. Sin carpeta de datos no guarda nada.
 fn build(app: &mut App, data: Option<PathBuf>) {
+    app.add_plugins(surface::plugin);
     kit::install_assets(app);
     app.add_plugins(storage::StoragePlugin(data));
     let seats = Seats::new(app.world().resource::<AvatarLibrary>());
@@ -88,6 +94,7 @@ fn build(app: &mut App, data: Option<PathBuf>) {
             minigames::MinigamePlugin,
             board::BoardPlugin,
             podium::plugin,
+            sky::plugin,
         ))
         .add_systems(Update, fullscreen);
 }

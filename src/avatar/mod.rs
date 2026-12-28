@@ -2,6 +2,7 @@
 
 pub mod anim;
 pub mod build;
+pub mod face;
 pub mod spec;
 
 pub use anim::{Anim, AvatarAnim};

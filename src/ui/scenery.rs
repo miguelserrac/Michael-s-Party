@@ -4,7 +4,7 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
@@ -14,6 +14,7 @@ use crate::geo::*;
 use crate::kit::Kit;
 use crate::network::AvatarChanged;
 use crate::props;
+use crate::sky::{Look, Mood};
 use crate::state::*;
 
 #[derive(Component)]
@@ -91,11 +92,6 @@ impl Plugin for SceneryPlugin {
         app.init_resource::<CameraRig>()
             .init_resource::<Scenery>()
             .insert_resource(ClearColor(hex(0xffdfe4)))
-            .insert_resource(GlobalAmbientLight {
-                color: hex(0xfff4f8),
-                brightness: 620.0,
-                ..default()
-            })
             .add_systems(Startup, setup)
             .add_systems(Update, (menu_backdrop, menu_cast, floating, landing).chain())
             .add_systems(PostUpdate, camera.before(TransformSystems::Propagate));
@@ -107,26 +103,10 @@ fn setup(mut commands: Commands) {
         MainCamera,
         IsDefaultUiCamera,
         Camera3d::default(),
-        Projection::Perspective(PerspectiveProjection { fov: 0.62, far: 260.0, ..default() }),
+        Projection::Perspective(PerspectiveProjection { fov: 0.62, far: 480.0, ..default() }),
         Tonemapping::None,
         Msaa::Sample4,
         Transform::default(),
-    ));
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 7_200.0,
-            color: hex(0xfffaf2),
-            shadows_enabled: true,
-            ..default()
-        },
-        CascadeShadowConfigBuilder {
-            num_cascades: 2,
-            first_cascade_far_bound: 18.0,
-            maximum_distance: 70.0,
-            ..default()
-        }
-        .build(),
-        Transform::from_xyz(5.0, 11.0, 8.5).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 }
 
@@ -194,6 +174,7 @@ fn menu_backdrop(
     old: Query<Entity, With<SceneRoot>>,
     mut rig: ResMut<CameraRig>,
     mut clear: ResMut<ClearColor>,
+    mut mood: ResMut<Mood>,
 ) {
     let want = if screen.get().in_game() { Scenery::None } else { Scenery::Menu };
     if *scenery == want {
@@ -205,6 +186,7 @@ fn menu_backdrop(
     }
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
     clear.0 = hex(0xffdfe4);
+    mood.cut(Look::MENU);
     rig.cut = true;
     let root = kit.root(Transform::IDENTITY);
     kit.commands.entity(root).insert(SceneRoot);
@@ -240,7 +222,7 @@ fn menu_backdrop(
         let c = mix(Color::WHITE, hex(0xffd3da), ((p.y - 0.2) / 4.5).clamp(0.0, 1.0));
         if n.y > 0.6 { Color::WHITE } else { c }
     });
-    let matte = kit.mats.matte.clone();
+    let matte = kit.mats.toy.clone();
     let c = kit.geo(columns, &matte, Transform::IDENTITY);
     kit.commands.entity(c).insert(NotShadowCaster);
     kids.push(c);
@@ -388,7 +370,7 @@ fn menu_cast(
 
 fn pedestal_actor(kit: &mut Kit, at: Vec3, slot: usize, spec: &AvatarSpec, color: Color, drop: f32) {
     const H: f32 = 0.14;
-    let gloss = kit.mats.gloss.clone();
+    let gloss = kit.mats.satin.clone();
     let base = kit.geo(props::pedestal(0.78, H, color), &gloss, Transform::from_translation(at));
     kit.commands.entity(base).insert(Cast);
     if at.y > 0.1 {

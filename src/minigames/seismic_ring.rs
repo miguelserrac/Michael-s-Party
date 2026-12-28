@@ -266,19 +266,19 @@ pub fn plugin(app: &mut App) {
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
     let root = scene_root(&mut kit);
-    sky(&mut kit, root, hex(0xdaf6ff), hex(0x3fb4ff));
+    sky(&mut kit, root, hex(0xdaf6ff), hex(0x3fb4ff), 2.0);
     let mut kids = Vec::new();
     let mut sea = Geo::new();
-    sea.cylinder(Vec3::NEG_Y * 3.2, 80.0, 0.2, 0.01, hex(0x38b6f1));
-    for r in [7.4f32, 8.6, 10.6] {
-        sea.lathe(Vec3::NEG_Y * 2.98, &[(r + 0.16, 0.0), (r, 0.0)], 72, hex(0xbdeeff));
-    }
-    let water = kit.mats.water.clone();
+    // Rojo del vértice = profundidad: la espuma rompe contra el ring.
+    let r = |v: f32| 5.0 + 215.0 * (1.0 - v).powi(3);
+    sea.surface(96, 40, true, |u, v| { let p = Vec2::from_angle(-u * std::f32::consts::TAU) * r(v); Vec3::new(p.x, -3.0, p.y) }, |_, _| Color::WHITE);
+    sea.weigh(|p, _| Vec4::new(((p.xz().length() - 7.0) / 9.0).clamp(0.0, 1.0), 0.0, 0.0, 1.0));
+    let water = kit.mats.sea.clone();
     kids.push(kit.geo(sea, &water, Transform::IDENTITY));
-    let gloss = kit.mats.gloss.clone();
+    let gloss = kit.mats.satin.clone();
     kids.push(kit.geo(props::ring(RADIUS), &gloss, Transform::IDENTITY));
     for (i, (x, y, z)) in [(-12.0, 1.0, -9.0), (12.5, 0.4, -10.0), (-9.0, -2.3, 5.0), (10.0, -2.2, 4.0), (1.0, 1.8, -17.0)].into_iter().enumerate() {
-        kids.push(kit.toy(props::cloud(), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(1.5 + 0.2 * i as f32))));
+        kids.push(kit.toy(props::cloud(0), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(1.5 + 0.2 * i as f32))));
     }
     let sim = Sim::new(session.len());
     for (i, p) in session.players.iter().enumerate() {
@@ -454,7 +454,7 @@ fn play(
                 anim.play(Anim::Party);
             }
         }
-        if ring.ending > 2.6 {
+        if ring.ending > 1.6 {
             run.finish(ring.sim.outcomes());
         }
     }

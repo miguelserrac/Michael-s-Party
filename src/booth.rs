@@ -2,13 +2,16 @@
 //! para usarlos como imágenes en la interfaz sin incluir ningún archivo gráfico.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::f32::consts::{PI, TAU};
 
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{PipelineCache, TextureFormat};
+use bevy::render::{Render, RenderApp};
 
 use crate::avatar::{Anim, AvatarSpec, spec};
 use crate::catalog::Mode;
@@ -35,9 +38,10 @@ struct Job {
 struct Shots {
     ready: HashMap<Key, Handle<Image>>,
     queue: VecDeque<Job>,
-    /// Fotogramas transcurridos y entidades de cada foto en marcha.
+    /// Fotogramas que faltan y entidades de cada foto en marcha.
     active: Vec<(u32, Vec<Entity>)>,
     lot: u32,
+    taken: usize,
 }
 
 /// Imagen con avatares en vivo para la tarjeta "Fiesta en casa".
@@ -96,6 +100,7 @@ impl Plugin for BoothPlugin {
         let image = app.world_mut().resource_mut::<Assets<Image>>().add(target(UVec2::new(760, 240)));
         app.insert_resource(HomeParty { image })
             .init_resource::<Shots>()
+            .init_resource::<Compiling>()
             .add_systems(Startup, |mut photos: Photos| {
                 // Se encargan todas al arrancar, mientras se ve la portada.
                 for m in Mode::all() {
@@ -107,6 +112,12 @@ impl Plugin for BoothPlugin {
             })
             .add_systems(Update, process)
             .add_systems(OnEnter(Screen::MainMenu), home_party);
+        let compiling = app.world().resource::<Compiling>().clone();
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.insert_resource(compiling).add_systems(Render, |cache: Res<PipelineCache>, c: Res<Compiling>| {
+                c.0.store(cache.waiting_pipelines().count(), Ordering::Relaxed);
+            });
+        }
     }
 }
 
@@ -114,13 +125,21 @@ impl Plugin for BoothPlugin {
 const EXPOSURE: u32 = 5;
 const PARALLEL: usize = 3;
 
-fn process(mut shots: ResMut<Shots>, mut kit: Kit) {
-    for a in &mut shots.active {
-        a.0 += 1;
+/// Materiales que la tarjeta gráfica aún está compilando. Una foto hecha antes de tiempo
+/// saldría vacía, así que las cámaras esperan.
+#[derive(Resource, Clone, Default)]
+struct Compiling(Arc<AtomicUsize>);
+
+fn process(mut shots: ResMut<Shots>, compiling: Res<Compiling>, mut waited: Local<u32>, mut kit: Kit) {
+    let busy = compiling.0.load(Ordering::Relaxed) > 0;
+    *waited = if busy { *waited + 1 } else { 0 };
+    // Con un tope, por si algún material no llegase a compilar nunca.
+    if !busy || *waited > 900 {
+        shots.active.iter_mut().for_each(|a| a.0 = a.0.saturating_sub(1));
     }
     let commands = &mut kit.commands;
     shots.active.retain(|(frames, entities)| {
-        let keep = *frames < EXPOSURE;
+        let keep = *frames > 0;
         if !keep {
             entities.iter().for_each(|e| commands.entity(*e).despawn());
         }
@@ -134,7 +153,10 @@ fn process(mut shots: ResMut<Shots>, mut kit: Kit) {
         shots.lot = (shots.lot + 1) % 16;
         let origin = Vec3::new(1000.0 + 400.0 * shots.lot as f32, -900.0, 0.0);
         let entities = stage(&mut kit, origin, &job);
-        shots.active.push((0, entities));
+        // Las primeras coinciden con la carga del juego y necesitan más margen.
+        let frames = if shots.taken < PARALLEL { 30 } else { EXPOSURE };
+        shots.taken += 1;
+        shots.active.push((frames, entities));
     }
 }
 
@@ -204,7 +226,7 @@ fn dressed(i: usize, outfit: u8) -> AvatarSpec {
 fn ground(kit: &mut Kit, kids: &mut Vec<Entity>, c: Color) {
     let mut g = Geo::new();
     g.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, c);
-    let m = kit.mats.matte.clone();
+    let m = kit.mats.toy.clone();
     kids.push(kit.geo(g, &m, Transform::IDENTITY));
 }
 
@@ -228,7 +250,7 @@ fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> Vie
                 let at = Transform::from_xyz((i as f32 - 1.0) * 1.7, 0.0, 0.6);
                 kids.push(kit.avatar_playing(&dressed(i + 3, [3, 4, 6][i]), at, Anim::Think, i as f32 * 1.3));
             }
-            kids.push(kit.toy(props::cloud(), Transform::from_xyz(1.6, 3.2, -1.6).with_scale(Vec3::splat(1.1))));
+            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(1.6, 3.2, -1.6).with_scale(Vec3::splat(1.1))));
             (Vec3::new(0.0, 2.2, 9.0), Vec3::new(0.0, 2.2, 0.0), 0.56, hex(0xb79cff))
         }
         MinigameId::SeismicRing => {
@@ -249,11 +271,11 @@ fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> Vie
 fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
     let blue_sky = hex(0x9fe0ff);
     let glow = kit.mats.glow.clone();
-    let gloss = kit.mats.gloss.clone();
+    let gloss = kit.mats.satin.clone();
     match m {
         Mode::Island => {
-            crate::board::scene::spawn_island(kit, kids);
-            (Vec3::new(2.0, 17.0, 33.0), Vec3::new(0.0, 1.2, 0.0), 0.78, blue_sky)
+            crate::board::scene::spawn_island(kit, kids, None);
+            (Vec3::new(2.0, 26.0, 52.0), Vec3::new(-8.0, 3.0, 4.0), 0.72, blue_sky)
         }
         Mode::WorldTour => {
             let mut g = Geo::new();
@@ -274,8 +296,8 @@ fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.geo(g, &gloss, Transform::from_xyz(0.0, -1.6, 0.0)));
             kids.push(kit.toy(marks, Transform::from_xyz(0.0, -1.6, 0.0)));
             kids.push(kit.avatar_playing(&cast(1), Transform::from_xyz(0.0, 1.05, 1.4).with_scale(Vec3::splat(0.95)), Anim::Wave, 0.3));
-            kids.push(kit.toy(props::cloud(), Transform::from_xyz(-3.0, 1.9, -1.0).with_scale(Vec3::splat(0.6))));
-            kids.push(kit.toy(props::cloud(), Transform::from_xyz(3.1, 1.3, -0.5).with_scale(Vec3::splat(0.5))));
+            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(-3.0, 1.9, -1.0).with_scale(Vec3::splat(0.6))));
+            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(3.1, 1.3, -0.5).with_scale(Vec3::splat(0.5))));
             (Vec3::new(0.0, 2.4, 8.0), Vec3::new(0.0, 1.1, 0.0), 0.56, blue_sky)
         }
         Mode::ColorTrio => {

@@ -6,7 +6,7 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 
 ## Qué trae la versión 1.0
 
-- **Isla Aventura**, el juego de tablero completo: 40 casillas en espiral hasta la cima, minijuegos que dan dados extra, casillas de avance, retroceso, suerte y duelo, y ceremonia final con podio.
+- **Isla Aventura**, el juego de tablero completo: 73 casillas de la playa a la cima, con volcán en erupción, tornados, ovnis, dinosaurios, estatuas, una muralla, un puente roto y un Guardián de piedra al final. Si caes en el Inframundo, toca salir andando. Los minijuegos dan dados de oro, plata y bronce.
 - **3 minijuegos** completos: *Barriles*, *Cuenta mental* y *Ring sísmico*. También se pueden jugar sueltos.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
 - **CPU** con tres niveles de rival, para completar la partida o jugar en solitario.
@@ -52,7 +52,7 @@ Si se corta la conexión, el móvil vuelve solo a su sitio.
 | Volver / pausa | Esc |
 | Pantalla completa | F11 |
 
-Quien no tenga móvil puede jugar con el teclado. Cada jugador tiene un único botón:
+Quien no tenga móvil puede jugar con el teclado: pulsa tu tecla en la sala o en plena partida y el sitio es tuyo. Mientras nadie lo ocupe, lo juega la CPU. Cada jugador tiene un único botón:
 
 | Jugador | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

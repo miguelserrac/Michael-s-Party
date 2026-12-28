@@ -1,0 +1,373 @@
+//! Fichas y efectos del tablero: cómo se desplaza cada jugador y los personajes que lo
+//! mueven (tornado, platillos, dinosaurios, cascotes).
+
+use std::f32::consts::{PI, TAU};
+
+use bevy::light::NotShadowCaster;
+use bevy::prelude::*;
+
+use super::models;
+use super::rules::{Move, Place, Report, Style, Tile, WALL};
+use super::scene::{Flap, Puff, Rampart};
+use super::terrain::{isle, outward, point};
+use crate::avatar::Anim;
+use crate::geo::*;
+use crate::kit::Kit;
+use crate::ui::scenery::SceneRoot;
+
+/// Segundos por casilla andando.
+pub const STEP: f32 = 0.22;
+
+/// Cómo está una ficha en un instante de su movimiento.
+#[derive(Clone, Copy, Debug)]
+pub struct Sample {
+    pub at: Vec3,
+    /// Hacia dónde mira; cero para no cambiar.
+    pub dir: Vec3,
+    pub anim: Anim,
+    /// Vueltas sobre sí misma, en radianes.
+    pub spin: f32,
+    pub scale: f32,
+}
+
+/// Punto intermedio entre dos sitios: por el camino si son vecinos.
+fn between(a: Place, b: Place, t: f32) -> Vec3 {
+    match (a, b) {
+        (Place::Isle(x), Place::Isle(y)) if x.abs_diff(y) == 1 => isle(x as f32 + (y as f32 - x as f32) * t),
+        _ => point(a).lerp(point(b), t),
+    }
+}
+
+fn jump(a: Place, b: Place) -> bool {
+    matches!((a, b), (Place::Under(_), Place::Isle(_)))
+}
+
+/// Duración de cada paso andando: 0,22 s, y algo menos en las tiradas largas.
+fn pace(k: usize) -> f32 {
+    STEP * (1.0 - 0.03 * k as f32).max(0.6)
+}
+
+fn walk_step(style: Style, from: Place, to: Place, k: usize) -> f32 {
+    if jump(from, to) {
+        1.0
+    } else if style == Style::Leap && k == 0 {
+        0.75
+    } else {
+        pace(k)
+    }
+}
+
+pub fn duration(from: Place, m: &Move) -> f32 {
+    let n = m.path.len() as f32;
+    match m.style {
+        _ if m.path.is_empty() => 0.0,
+        Style::Walk | Style::Leap => {
+            let mut prev = from;
+            m.path.iter().enumerate().map(|(k, p)| walk_step(m.style, std::mem::replace(&mut prev, *p), *p, k)).sum()
+        }
+        Style::Launch => 0.55 + 0.075 * n,
+        Style::Drag => 0.35 + 0.08 * n,
+        Style::Flee => 0.4 + 0.14 * n,
+        Style::Whirl => 0.6 + 0.12 * n,
+        Style::Fall => 1.5,
+        Style::Beam | Style::Rise => 1.5,
+    }
+}
+
+pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
+    let total = duration(from, m).max(1e-3);
+    let k = (t / total).clamp(0.0, 1.0);
+    let end = m.path.last().copied().unwrap_or(from);
+    let mut s = Sample { at: point(end), dir: Vec3::ZERO, anim: Anim::Idle, spin: 0.0, scale: 1.0 };
+    // Recorre el camino completo con el avance `x` de 0 a 1.
+    let along = |x: f32| {
+        let x = x.clamp(0.0, 1.0) * m.path.len() as f32;
+        let i = (x as usize).min(m.path.len().max(1) - 1);
+        let a = if i == 0 { from } else { m.path[i - 1] };
+        between(a, m.path.get(i).copied().unwrap_or(end), x - i as f32)
+    };
+    match m.style {
+        Style::Walk | Style::Leap => {
+            let (mut left, mut prev) = (t, from);
+            for (k, p) in m.path.iter().enumerate() {
+                let d = walk_step(m.style, prev, *p, k);
+                if left < d {
+                    let x = left / d;
+                    let big = jump(prev, *p);
+                    let far = big || (m.style == Style::Leap && k == 0);
+                    let high = if big { 7.0 } else if far { 2.6 } else { 0.42 };
+                    s.at = between(prev, *p, x) + Vec3::Y * (x * PI).sin() * high;
+                    s.dir = between(prev, *p, (x + 0.1).min(1.0)) - between(prev, *p, (x - 0.1).max(0.0));
+                    s.anim = if far { Anim::Jump } else if m.path.len() < 3 { Anim::Walk } else { Anim::Run };
+                    // Rebote elástico al despegar y al caer.
+                    s.scale = 1.0 + 0.07 * (x * TAU).sin();
+                    return s;
+                }
+                left -= d;
+                prev = *p;
+            }
+        }
+        Style::Launch => {
+            // Arranca fuerte y frena al llegar, como lanzado por un muelle.
+            let x = 1.0 - (1.0 - k).powf(1.5);
+            s.at = along(x) + Vec3::Y * (k * PI).sin() * (1.8 + 0.17 * m.path.len() as f32);
+            s.dir = along(x + 0.03) - along(x - 0.03);
+            s.anim = Anim::Jump;
+            s.scale = 1.0 + 0.16 * (k * PI).sin();
+        }
+        Style::Drag => {
+            let x = k * k * (3.0 - 2.0 * k);
+            s.at = along(x) + Vec3::Y * 0.5 * (k * PI * m.path.len() as f32 * 0.5).sin().abs();
+            // De cara al frente aunque vaya hacia atrás.
+            s.dir = along(x - 0.03) - along(x + 0.03);
+            s.anim = Anim::Tumble;
+        }
+        Style::Flee => {
+            s.at = along(k) + Vec3::Y * 0.3 * (k * PI * m.path.len() as f32).sin().abs();
+            s.dir = along(k + 0.03) - along(k - 0.03);
+            s.anim = Anim::Run;
+        }
+        Style::Whirl => {
+            let x = k * k * (3.0 - 2.0 * k);
+            s.at = along(x) + Vec3::Y * 2.1 * (k * PI).sin().max(0.0).powf(0.6);
+            s.spin = k * TAU * 4.0;
+            s.anim = Anim::Tumble;
+        }
+        Style::Fall => {
+            let start = point(from);
+            s.anim = Anim::Tumble;
+            if k < 0.5 {
+                let x = k * 2.0;
+                s.at = start + outward(start) * (1.6 * x.sqrt()) + Vec3::Y * (1.6 * x - 8.5 * x * x);
+                s.scale = 1.0 - 0.75 * ((x - 0.6) / 0.4).clamp(0.0, 1.0);
+            } else {
+                // Cae del techo de la gruta y rebota.
+                let x = (k - 0.5) * 2.0;
+                let y = if x < 0.7 { 8.0 * (1.0 - (x / 0.7).powi(2)) } else { 0.7 * ((x - 0.7) / 0.3 * PI).sin() };
+                s.at += Vec3::Y * y;
+                s.scale = 0.25 + 0.75 * (x * 4.0).min(1.0);
+            }
+            s.spin = k * TAU * 2.0;
+        }
+        Style::Beam | Style::Rise => {
+            let near = if k < 0.5 { from } else { end };
+            // 0 en el suelo y 1 dentro del platillo.
+            let x = 1.0 - (k * 2.0 - 1.0).abs();
+            let x = x * x * (3.0 - 2.0 * x);
+            s.at = point(near) + Vec3::Y * 3.3 * x;
+            s.spin = k * TAU * 2.0;
+            s.scale = 1.0 - 0.7 * x;
+            s.anim = Anim::LookUp;
+        }
+    }
+    s
+}
+
+/// Personaje que acompaña a una ficha mientras la mueve.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub enum Ride {
+    Tornado,
+    Ufo,
+    Ptero,
+    Trex,
+}
+
+#[derive(Component)]
+pub struct Riding {
+    who: Entity,
+    kind: Ride,
+    t: f32,
+    life: f32,
+    dir: Vec3,
+    last: Vec3,
+}
+
+/// Pata del T-Rex; el signo la desfasa.
+#[derive(Component)]
+pub struct Leg(f32);
+
+fn ride(kit: &mut Kit, kind: Ride, who: Entity, at: Vec3, life: f32) {
+    let (toy, glass) = (kit.mats.toy.clone(), kit.mats.glass.clone());
+    let mut kids = Vec::new();
+    match kind {
+        Ride::Tornado => kids.push(kit.geo(models::tornado(), &toy, Transform::IDENTITY)),
+        Ride::Ufo => {
+            kids.push(kit.geo(models::ufo(), &toy, Transform::IDENTITY));
+            let light = kit.geo(models::ufo_light(), &glass, Transform::IDENTITY);
+            kit.commands.entity(light).insert(NotShadowCaster);
+            kids.push(light);
+        }
+        Ride::Ptero => {
+            kids.push(kit.geo(models::ptero(), &toy, Transform::IDENTITY));
+            for side in [1.0, -1.0] {
+                // Reflejada en X y no girada, para que el borde de ataque quede delante.
+                let e = kit.geo(models::wing(), &toy, Transform::from_xyz(side * 0.15, 0.05, 0.0));
+                kit.commands.entity(e).insert(Flap { side, speed: 13.0, angle: 0.6 });
+                kids.push(e);
+            }
+        }
+        Ride::Trex => {
+            kids.push(kit.geo(models::trex(), &toy, Transform::IDENTITY));
+            for side in [1.0, -1.0] {
+                let e = kit.geo(models::trex_leg(), &toy, Transform::from_xyz(side * 0.32, 1.08, -0.05));
+                kit.commands.entity(e).insert(Leg(side));
+                kids.push(e);
+            }
+        }
+    }
+    let root = kit.root(Transform::from_translation(at).with_scale(Vec3::splat(1e-3)));
+    kit.adopt(root, &kids);
+    kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(crate::state::Screen::Board), Riding { who, kind, t: 0.0, life, dir: Vec3::Z, last: at }));
+}
+
+pub fn riding(time: Res<Time>, mut commands: Commands, mut q: Query<(Entity, &mut Riding, &mut Transform)>, pawns: Query<&Transform, (With<super::Pawn>, Without<Riding>)>, mut legs: Query<(&Leg, &mut Transform), (Without<Riding>, Without<super::Pawn>)>) {
+    let dt = time.delta_secs();
+    for (e, mut r, mut t) in &mut q {
+        r.t += dt;
+        let Ok(p) = pawns.get(r.who) else { continue };
+        if r.t > r.life {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let d = (p.translation - r.last).with_y(0.0);
+        if d.length() > 0.02 && d.length() < 2.0 {
+            let k = 1.0 - (-10.0 * dt).exp();
+            r.dir = r.dir.lerp(d.normalize(), k).normalize_or(Vec3::Z);
+        }
+        r.last = p.translation;
+        let grow = (r.t * 4.0).min(1.0) * ((r.life - r.t) * 5.0).min(1.0);
+        let face = Quat::from_rotation_y(r.dir.x.atan2(r.dir.z));
+        t.scale = Vec3::splat(grow.max(1e-3));
+        match r.kind {
+            Ride::Tornado => {
+                t.translation = p.translation - Vec3::Y * 1.0;
+                t.rotation = Quat::from_rotation_y(r.t * -14.0);
+            }
+            Ride::Ufo => {
+                // Flota sobre el suelo, no sobre la ficha, que sube hacia él.
+                let ground = p.translation.y - 3.3 * ((1.0 - p.scale.y / super::PAWN_SCALE) / 0.7).clamp(0.0, 1.0);
+                t.translation = Vec3::new(p.translation.x, ground + 3.7 + 0.1 * (r.t * 5.0).sin(), p.translation.z);
+                t.rotation = Quat::from_rotation_y(r.t * 2.0) * Quat::from_rotation_z(0.06 * (r.t * 6.0).sin());
+            }
+            Ride::Ptero => {
+                t.translation = p.translation + Vec3::Y * 1.95;
+                t.rotation = face;
+            }
+            Ride::Trex => {
+                // Persigue a la ficha, que huye de espaldas al avance.
+                t.translation = p.translation - r.dir * 2.1 + Vec3::Y * 0.08 * (r.t * 18.0).sin().abs();
+                t.rotation = face;
+                t.scale *= 0.9;
+            }
+        }
+    }
+    let now = time.elapsed_secs();
+    for (l, mut t) in &mut legs {
+        t.rotation = Quat::from_rotation_x(0.75 * (now * 13.0).sin() * l.0);
+    }
+}
+
+/// Explosión de bolas o cascotes desde un punto.
+fn burst(kit: &mut Kit, at: Vec3, mesh: Handle<Mesh>, c: Color, n: usize, size: f32, power: f32) {
+    let m = kit.materials.add(StandardMaterial { base_color: c, perceptual_roughness: 1.0, reflectance: 0.05, ..default() });
+    let r = || rand::random::<f32>() * 2.0 - 1.0;
+    for _ in 0..n {
+        let velocity = Vec3::new(r() * power, power * (0.7 + 0.5 * r().abs()), r() * power);
+        let size = size * (0.6 + 0.6 * r().abs());
+        kit.commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(m.clone()),
+            Transform::from_translation(at).with_scale(Vec3::splat(1e-3)).with_rotation(Quat::from_euler(EulerRot::XYZ, r() * 3.0, r() * 3.0, r() * 3.0)),
+            Puff { from: at + Vec3::new(r(), r(), r()) * 0.5, velocity, gravity: -11.0, life: 1.3, t: 0.0, size: (size, size * 0.6), eruption: false, around: false, once: true },
+            SceneRoot,
+            DespawnOnExit(crate::state::Screen::Board),
+        ));
+    }
+}
+
+fn ball() -> Geo {
+    let mut g = Geo::new();
+    g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, Color::WHITE, 14, 9);
+    g
+}
+
+/// Lanza los efectos que acompañan a una casilla ya resuelta. `spot` da la entidad y
+/// el sitio de cada ficha antes de moverse.
+pub fn play(kit: &mut Kit, r: &Report, spot: &dyn Fn(usize) -> (Entity, Place), walls: &mut Query<&mut Rampart>) {
+    for m in &r.moves {
+        let (e, from) = spot(m.who);
+        let life = duration(from, m) + 0.3;
+        let kind = match (r.tile, m.style) {
+            (Tile::Tornado, _) => Ride::Tornado,
+            (Tile::Ufo, _) => Ride::Ufo,
+            (Tile::Dino, Style::Launch) => Ride::Ptero,
+            (Tile::Dino, _) => Ride::Trex,
+            _ => continue,
+        };
+        ride(kit, kind, e, point(from), life);
+    }
+    let (_, at) = spot(r.who);
+    let here = point(at) + Vec3::Y * 0.4;
+    let dust = kit.cached("bola", ball);
+    match r.tile {
+        Tile::Plus(_) => burst(kit, here, dust, hex(0x8fc8ff), 12, 0.13, 3.0),
+        Tile::Rocket => burst(kit, here, dust, hex(0xffb52e), 26, 0.2, 4.5),
+        Tile::Totem => burst(kit, here, dust, hex(0xc0392b), 20, 0.17, 3.6),
+        Tile::Skull => burst(kit, here, dust, hex(0x8a4fd0), 18, 0.18, 3.0),
+        Tile::Escape => burst(kit, here, dust, hex(0x4dffa0), 18, 0.13, 3.4),
+        Tile::Wall if r.success => {
+            let gate = isle(WALL as f32 + 0.62) + Vec3::Y * 1.4;
+            let stone = kit.cached("cascote", models::chunk);
+            burst(kit, gate, stone, Color::WHITE, 34, 1.5, 5.0);
+            burst(kit, gate, dust, hex(0xe6dccb), 14, 0.4, 2.4);
+            walls.iter_mut().for_each(|mut w| w.open = 2.2);
+        }
+        Tile::Goal if r.success => burst(kit, here + Vec3::Y, dust, hex(0xffd23a), 40, 0.14, 6.0),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Place::*;
+
+    fn go(style: Style, path: Vec<Place>) -> Move {
+        Move { who: 0, path, style }
+    }
+
+    #[test]
+    fn walking_is_quick_and_speeds_up() {
+        let m = go(Style::Walk, (1..=6).map(Isle).collect());
+        let t = duration(Isle(0), &m);
+        assert!((1.0..=6.0 * STEP).contains(&t), "{t}");
+        let long = go(Style::Walk, (1..=18).map(Isle).collect());
+        assert!(duration(Isle(0), &long) < 18.0 * STEP * 0.8);
+        // El salto de 18 casillas de una estatua, en un par de segundos.
+        assert!(duration(Isle(26), &go(Style::Launch, (27..=44).map(Isle).collect())) < 2.2);
+    }
+
+    #[test]
+    fn every_move_starts_and_ends_on_its_tiles() {
+        for (from, m) in [
+            (Isle(3), go(Style::Launch, (4..=7).map(Isle).collect())),
+            (Isle(16), go(Style::Drag, (12..16).rev().map(Isle).collect())),
+            (Isle(20), go(Style::Whirl, (15..20).rev().map(Isle).collect())),
+            (Isle(43), go(Style::Fall, vec![Under(1)])),
+            (Isle(14), go(Style::Beam, vec![Isle(40)])),
+            (Under(6), go(Style::Rise, vec![Isle(38)])),
+            (Isle(46), go(Style::Leap, vec![Isle(47), Isle(48)])),
+            (Under(9), go(Style::Walk, vec![Under(10), Isle(38), Isle(39)])),
+        ] {
+            let end = duration(from, &m);
+            assert!(end < 2.6, "{:?} dura {end}", m.style);
+            assert!(sample(from, &m, 0.0).at.distance(point(from)) < 0.1, "{:?}", m.style);
+            let last = sample(from, &m, end + 0.01);
+            assert!(last.at.distance(point(*m.path.last().unwrap())) < 0.1, "{:?}", m.style);
+            for i in 0..=60 {
+                let s = sample(from, &m, end * i as f32 / 60.0);
+                assert!(s.at.is_finite() && s.scale > 0.0);
+            }
+        }
+    }
+}

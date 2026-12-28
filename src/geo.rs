@@ -3,12 +3,16 @@
 //! `Geo` acumula primitivas suaves (esferas, cápsulas, cajas redondeadas, tornos,
 //! tubos…) con color por vértice en una sola malla. Así cada objeto del juego es una
 //! única entidad y casi todo comparte el mismo material.
+//!
+//! `tex` elige de qué está hecho lo siguiente que se añada (madera, tela, roca…).
 
 use std::f32::consts::{PI, TAU};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+
+use crate::textures::Tex;
 
 /// Color a partir de un literal hexadecimal `0xRRGGBB`.
 pub const fn hex(rgb: u32) -> Color {
@@ -44,6 +48,11 @@ pub struct Geo {
     nor: Vec<Vec3>,
     col: Vec<[f32; 4]>,
     idx: Vec<u32>,
+    /// Posición con la que se busca la textura: no gira al combinar piezas, así la veta
+    /// acompaña a cada tabla.
+    grain: Vec<Vec3>,
+    layer: Vec<f32>,
+    tex: Tex,
 }
 
 fn rgba(c: Color) -> [f32; 4] {
@@ -53,6 +62,28 @@ fn rgba(c: Color) -> [f32; 4] {
 impl Geo {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Textura de las piezas que se añadan a partir de ahora.
+    pub fn tex(&mut self, t: Tex) -> &mut Self {
+        self.settle();
+        self.tex = t;
+        self
+    }
+
+    /// Asigna textura a los vértices que aún no la tienen.
+    fn settle(&mut self) {
+        let scale = self.tex.finish().scale;
+        let from = self.grain.len();
+        self.grain.extend(self.pos[from..].iter().map(|p| *p * scale));
+        self.layer.resize(self.pos.len(), self.tex.layer());
+    }
+
+    /// Coordenadas propias (0 a 1, con V hacia abajo) para un material con su textura.
+    pub fn map_uv(&mut self, f: impl Fn(Vec3) -> Vec2) -> &mut Self {
+        self.grain = self.pos.iter().map(|p| f(*p).extend(0.0)).collect();
+        self.layer = vec![Tex::Own.layer(); self.pos.len()];
+        self
     }
 
     #[cfg(test)]
@@ -347,6 +378,7 @@ impl Geo {
     /// Prisma extruido en Z a partir de un contorno en el plano XY (antihorario).
     pub fn prism(&mut self, outline: &[Vec2], depth: f32, at: Transform, color: Color) -> &mut Self {
         let mut g = Geo::new();
+        g.tex = self.tex;
         let mid = outline.iter().sum::<Vec2>() / outline.len() as f32;
         for (z, flip) in [(depth / 2.0, false), (-depth / 2.0, true)] {
             let mut rim: Vec<Vec3> = outline.iter().map(|p| p.extend(z)).collect();
@@ -371,8 +403,15 @@ impl Geo {
     }
 
     pub fn append(&mut self, other: &Geo, at: Transform) -> &mut Self {
+        self.settle();
         let base = self.pos.len() as u32;
         let inv = at.scale.recip();
+        let from = other.grain.len();
+        let scale = other.tex.finish().scale;
+        self.grain.extend(other.grain.iter().map(|g| *g * at.scale));
+        self.grain.extend(other.pos[from..].iter().map(|p| *p * at.scale * scale));
+        self.layer.extend(&other.layer);
+        self.layer.resize(self.grain.len(), other.tex.layer());
         self.pos.extend(other.pos.iter().map(|p| at.transform_point(*p)));
         self.nor
             .extend(other.nor.iter().map(|n| (at.rotation * (*n * inv)).normalize_or(Vec3::Y)));
@@ -389,10 +428,23 @@ impl Geo {
         self
     }
 
-    pub fn build(self) -> Mesh {
+    /// Pesos por vértice (sin espacio de color) que interpreta el sombreador de terreno.
+    pub fn weigh(&mut self, f: impl Fn(Vec3, Vec3) -> Vec4) -> &mut Self {
+        for i in 0..self.pos.len() {
+            self.col[i] = f(self.pos[i], self.nor[i]).to_array();
+        }
+        self
+    }
+
+    pub fn build(mut self) -> Mesh {
+        self.settle();
+        let uv: Vec<[f32; 2]> = self.grain.iter().map(|g| [g.x, g.y]).collect();
+        let uv_b: Vec<[f32; 2]> = self.grain.iter().zip(&self.layer).map(|(g, l)| [g.z, *l]).collect();
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, uv_b)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.col)
             .with_inserted_indices(Indices::U32(self.idx))
     }
@@ -464,6 +516,19 @@ mod tests {
         check("cilindro", |g| { g.cylinder(Vec3::ZERO, 1.0, 0.4, 0.1, w); });
         check("caja", |g| { g.rounded_box(Vec3::ZERO, Vec3::new(1.0, 2.0, 0.5), 0.2, w); });
         check("prisma", |g| { g.prism(&[Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y], 0.5, Transform::IDENTITY, w); });
+    }
+
+    #[test]
+    fn textures_follow_each_piece() {
+        let mut part = Geo::new();
+        part.tex(Tex::Wood).ball(Vec3::ZERO, 1.0, Color::WHITE);
+        let n = part.pos.len();
+        let mut g = Geo::new();
+        g.tex(Tex::Rock).append(&part, Transform::from_xyz(5.0, 0.0, 0.0)).ball(Vec3::ZERO, 1.0, Color::WHITE);
+        g.settle();
+        assert!(g.layer[..n].iter().all(|l| *l == Tex::Wood.layer()));
+        assert!(g.layer[n..].iter().all(|l| *l == Tex::Rock.layer()));
+        assert_eq!(g.grain.len(), g.pos.len());
     }
 
     #[test]

@@ -1,13 +1,18 @@
 //! Recursos compartidos (materiales, fuentes, imágenes) y `Kit`, el parámetro de
 //! sistema con el que cualquier módulo crea objetos 3D.
 
+use std::collections::HashMap;
+
 use bevy::asset::{AssetId, RenderAssetUsages, uuid_handle};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, Face, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::avatar::{self, AvatarSpec};
+use crate::board::art::{self, TileArt};
 use crate::geo::Geo;
+use crate::surface::{Kind, Maker, Surface};
+use crate::textures;
 
 /// Fuente de titulares. La redonda "Medium" es la fuente por defecto de la app.
 pub const BOLD: Handle<Font> = uuid_handle!("5d2f8f0a-7c1e-4b57-9a55-3c1f8e1a7b01");
@@ -15,21 +20,33 @@ pub const BOLD: Handle<Font> = uuid_handle!("5d2f8f0a-7c1e-4b57-9a55-3c1f8e1a7b0
 pub const FONT_MEDIUM_BYTES: &[u8] = include_bytes!("../assets/fonts/Fredoka-Medium.ttf");
 pub const FONT_BOLD_BYTES: &[u8] = include_bytes!("../assets/fonts/Fredoka-Bold.ttf");
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct Mats {
-    /// Plástico suave con color por vértice: el material de casi todo.
-    pub toy: Handle<StandardMaterial>,
+    /// Superficie mate con textura y color por vértice: el material de casi todo.
+    pub toy: Handle<Surface>,
     /// Igual que `toy`, para reflejos (geometría volteada en Y).
-    pub mirror: Handle<StandardMaterial>,
-    pub gloss: Handle<StandardMaterial>,
-    pub matte: Handle<StandardMaterial>,
+    pub mirror: Handle<Surface>,
+    pub terrain: Handle<Surface>,
+    /// Mar: el rojo de cada vértice es la profundidad.
+    pub sea: Handle<Surface>,
+    pub waterfall: Handle<Surface>,
+    pub lava: Handle<Surface>,
+    /// Esmalte satinado para dados, peanas y relojes.
+    pub satin: Handle<StandardMaterial>,
     /// Sin iluminación, para fondos, brillos y confeti.
     pub glow: Handle<StandardMaterial>,
     pub glass: Handle<StandardMaterial>,
-    pub water: Handle<StandardMaterial>,
     /// Suelo blanco pulido, algo transparente para dejar ver los reflejos.
     pub floor: Handle<StandardMaterial>,
     pub gold: Handle<StandardMaterial>,
+    maker: Maker,
+}
+
+impl Mats {
+    /// Superficie mate con un dibujo propio, para mallas con `Geo::map_uv`.
+    pub fn painted(&self, image: Handle<Image>, mirrored: bool) -> Surface {
+        self.maker.prop(mirrored, Some(image))
+    }
 }
 
 #[derive(SystemParam)]
@@ -37,14 +54,29 @@ pub struct Kit<'w, 's> {
     pub commands: Commands<'w, 's>,
     pub meshes: ResMut<'w, Assets<Mesh>>,
     pub materials: ResMut<'w, Assets<StandardMaterial>>,
+    pub surfaces: ResMut<'w, Assets<Surface>>,
     pub images: ResMut<'w, Assets<Image>>,
     pub mats: Res<'w, Mats>,
+    pub faces: ResMut<'w, avatar::face::FaceCache>,
+    /// Dibujos de las casillas de Isla Aventura.
+    pub art: Res<'w, TileArt>,
+    cache: ResMut<'w, MeshCache>,
 }
 
+/// Mallas grandes que se reutilizan al volver a una escena.
+#[derive(Resource, Default)]
+struct MeshCache(HashMap<&'static str, Handle<Mesh>>);
+
 impl Kit<'_, '_> {
-    pub fn geo(&mut self, g: Geo, mat: &Handle<StandardMaterial>, at: Transform) -> Entity {
+    pub fn geo<M: Material>(&mut self, g: Geo, mat: &Handle<M>, at: Transform) -> Entity {
         let mesh = self.meshes.add(g.build());
         self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at)).id()
+    }
+
+    /// Malla con nombre que solo se construye la primera vez.
+    pub fn cached(&mut self, name: &'static str, make: impl FnOnce() -> Geo) -> Handle<Mesh> {
+        let meshes = &mut self.meshes;
+        self.cache.0.entry(name).or_insert_with(|| meshes.add(make().build())).clone()
     }
 
     pub fn toy(&mut self, g: Geo, at: Transform) -> Entity {
@@ -72,9 +104,11 @@ impl Kit<'_, '_> {
     }
 
     /// Plano vertical con degradado (de abajo a arriba), sin iluminación.
-    pub fn gradient_backdrop(&mut self, size: Vec2, stops: &[(f32, Color)], at: Transform) -> Entity {
+    /// Telón con degradado; `gain` mayor que 1 compensa el revelado de las escenas de día.
+    pub fn gradient_backdrop(&mut self, size: Vec2, stops: &[(f32, Color)], gain: f32, at: Transform) -> Entity {
         let image = self.images.add(gradient_image(stops));
         let material = self.materials.add(StandardMaterial {
+            base_color: Color::LinearRgba(LinearRgba::rgb(gain, gain, gain)),
             base_color_texture: Some(image),
             unlit: true,
             fog_enabled: false,
@@ -119,36 +153,36 @@ pub fn install_assets(app: &mut App) {
         fonts.insert(id, font).expect("identificador de fuente fijo");
     }
 
+    let maker = Maker(world.resource_mut::<Assets<Image>>().add(textures::atlas()));
+    let mut f = world.resource_mut::<Assets<Surface>>();
+    let mut of = |k| f.add(maker.surface(k, StandardMaterial::default()));
+    let [toy, terrain, sea, waterfall, lava] = [Kind::Prop, Kind::Terrain, Kind::Water, Kind::Waterfall, Kind::Lava].map(&mut of);
+    let mirror = f.add(maker.prop(true, None));
     let mut m = world.resource_mut::<Assets<StandardMaterial>>();
-    let toy = StandardMaterial { perceptual_roughness: 0.48, reflectance: 0.42, ..default() };
     let mats = Mats {
-        mirror: m.add(StandardMaterial { cull_mode: Some(Face::Front), ..toy.clone() }),
-        gloss: m.add(StandardMaterial { perceptual_roughness: 0.16, reflectance: 0.6, ..default() }),
-        matte: m.add(StandardMaterial { perceptual_roughness: 0.95, reflectance: 0.15, ..default() }),
-        glow: m.add(StandardMaterial { unlit: true, ..default() }),
+        toy, mirror, terrain, sea, waterfall, lava,
+        satin: m.add(StandardMaterial { perceptual_roughness: 0.6, reflectance: 0.25, ..default() }),
+        glow: m.add(StandardMaterial { unlit: true, fog_enabled: false, ..default() }),
         glass: m.add(StandardMaterial {
             base_color: Color::srgba(1.0, 1.0, 1.0, 0.32),
             alpha_mode: AlphaMode::Blend,
-            perceptual_roughness: 0.08,
-            reflectance: 0.9,
+            perceptual_roughness: 0.2,
+            reflectance: 0.6,
             ..default()
         }),
-        water: m.add(StandardMaterial { perceptual_roughness: 0.22, reflectance: 0.5, ..default() }),
         floor: m.add(StandardMaterial {
             base_color: Color::srgba(1.0, 1.0, 1.0, 0.84),
             alpha_mode: AlphaMode::Blend,
-            perceptual_roughness: 0.35,
+            perceptual_roughness: 0.5,
             ..default()
         }),
-        gold: m.add(StandardMaterial {
-            perceptual_roughness: 0.25,
-            metallic: 0.35,
-            reflectance: 0.8,
-            ..default()
-        }),
-        toy: m.add(toy),
+        gold: m.add(StandardMaterial { perceptual_roughness: 0.42, metallic: 0.45, reflectance: 0.6, ..default() }),
+        maker,
     };
     world.insert_resource(mats);
+    world.init_resource::<avatar::face::FaceCache>();
+    world.init_resource::<MeshCache>();
+    art::install(app);
 }
 
 #[cfg(test)]

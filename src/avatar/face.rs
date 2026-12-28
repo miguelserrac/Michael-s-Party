@@ -1,0 +1,224 @@
+//! Cara de los avatares: se pinta a alta resolución y se proyecta sobre la cabeza.
+
+use std::collections::HashMap;
+
+use bevy::prelude::*;
+
+use super::build::HEAD;
+use super::spec::*;
+use crate::geo::*;
+use crate::kit::Kit;
+use crate::surface::Surface;
+use crate::textures::{Painter, arc, ellipse};
+
+/// Medio lienzo en unidades de mundo: a lo ancho cubre 180° de cabeza.
+const HALF: Vec2 = Vec2::new(HEAD.x * std::f32::consts::FRAC_PI_2, HEAD.y);
+const INK: Color = hex(0x2b1d20);
+
+/// Coordenadas de textura de un punto de la cabeza.
+pub fn uv(p: Vec3) -> Vec2 {
+    let turn = p.x.atan2(p.z) / std::f32::consts::FRAC_PI_2;
+    Vec2::new(0.5 + 0.5 * turn.clamp(-1.0, 1.0), 0.5 - 0.5 * (p.y / HEAD.y).clamp(-1.0, 1.0))
+}
+
+fn v(x: f32, y: f32) -> Vec2 {
+    Vec2::new(x, y)
+}
+
+fn iris(s: &AvatarSpec) -> Color {
+    match (s.eyes, s.hair_color) {
+        (5, _) => hex(0x7a4fd0),
+        (_, 0 | 7) => hex(0x7b4a2a),
+        (_, 1) => hex(0x4f8f3f),
+        (_, 2 | 6) => hex(0x3f84b8),
+        (_, 3 | 4) => hex(0x2f7fd0),
+        _ => hex(0x3d9a6a),
+    }
+}
+
+fn eye(p: &mut Painter, s: &AvatarSpec, side: f32, open: bool) {
+    let skin = hex(SKINS[s.skin as usize]);
+    let shade = mix(skin, hex(0xa8452f), 0.3);
+    // Centro, blanco del ojo e iris.
+    let (r, look) = match s.eyes {
+        1 => (v(0.034, 0.053), 0.029),
+        2 => (v(0.047, 0.057), 0.037),
+        4 => (v(0.042, 0.044), 0.026),
+        5 => (v(0.045, 0.056), 0.036),
+        _ => (v(0.041, 0.047), 0.031),
+    };
+    let c = v(side * 0.083, 0.004);
+    if !open || s.eyes == 3 {
+        // Ojos cerrados al parpadear; los risueños, siempre, en arco hacia arriba.
+        let happy = s.eyes == 3;
+        let (y, h): (f32, f32) = if happy { (-0.012, 0.03) } else { (0.004, -0.022) };
+        p.line(&arc(c + v(0.0, y), v(r.x * 1.05, h.abs()), 0.02, if h > 0.0 { 0.48 } else { -0.52 }), 0.0065, INK);
+        return;
+    }
+    p.ellipse(c, r + Vec2::splat(0.004), shade);
+    p.ellipse(c, r, hex(0xfffdf8));
+    let i = c + v(-side * 0.005, -0.003);
+    let color = iris(s);
+    let inside = move |q: Vec2| ellipse(q - c, r);
+    let clip = |p: &mut Painter, at: Vec2, rad: f32, col: Color| {
+        p.fill_in(at, Vec2::splat(rad + 0.01), col, |q| ((q - at).length() - rad).max(inside(q)));
+    };
+    clip(p, i, look, darken(color, 0.45));
+    clip(p, i, look * 0.87, color);
+    clip(p, i - v(0.0, look * 0.34), look * 0.5, lighten(color, 0.35));
+    clip(p, i, look * 0.52, hex(0x140c12));
+    // Sombra del párpado sobre el globo ocular.
+    p.fill_in(c, r, hex(0x5a3a52).with_alpha(0.22), |q| inside(q).max(c.y + r.y * 0.62 - q.y));
+    if s.eyes == 4 {
+        p.fill_in(c, r * 1.2, mix(skin, hex(0xc8553d), 0.12), |q| (ellipse(q - c, r + Vec2::splat(0.005))).max(c.y + 0.006 - q.y));
+        p.line(&[c + v(-r.x * 1.08, 0.006), c + v(r.x * 1.08, 0.006)], 0.006, INK);
+    } else {
+        // Línea de pestañas, más gruesa por arriba.
+        p.line(&arc(c, r + Vec2::splat(0.002), 0.05, 0.45), 0.0055, INK);
+        let out = c + v(side * r.x * 0.93, r.y * 0.42);
+        p.line(&[out, out + v(side * 0.013, 0.009)], 0.004, INK);
+        if s.eyes == 5 {
+            for (dx, dy) in [(0.75, 0.72), (0.45, 0.93)] {
+                let a = c + v(side * r.x * dx, r.y * dy);
+                p.line(&[a, a + v(side * 0.011, 0.014)], 0.0035, INK);
+            }
+        }
+        p.line(&arc(c + v(0.0, 0.012), r + v(0.004, 0.007), 0.09, 0.41), 0.0018, shade);
+    }
+    p.circle(i + v(0.010, 0.013), look * 0.3, Color::WHITE);
+    p.circle(i + v(-0.009, -0.012), look * 0.15, Color::WHITE.with_alpha(0.85));
+    if s.eyes == 5 {
+        p.circle(i + v(-0.012, 0.012), look * 0.14, Color::WHITE);
+    }
+}
+
+fn brows(p: &mut Painter, s: &AvatarSpec) {
+    let c = darken(hex(HAIR_COLORS[s.hair_color as usize]), 0.32);
+    // Altura interior y exterior, arqueo y grosor.
+    let (yi, yo, sag, w) = match s.brows {
+        0 => (0.079, 0.074, 0.013, 0.0065),
+        1 => (0.080, 0.080, 0.002, 0.0075),
+        2 => (0.068, 0.093, 0.007, 0.009),
+        3 => (0.095, 0.070, 0.006, 0.007),
+        _ => (0.082, 0.076, 0.011, 0.0125),
+    };
+    for side in [-1.0f32, 1.0] {
+        for i in 0..14 {
+            let at = |t: f32| v(side * (0.045 + 0.078 * t), yi + (yo - yi) * t + sag * 4.0 * t * (1.0 - t));
+            let (a, b) = (i as f32 / 14.0, (i + 1) as f32 / 14.0);
+            p.line(&[at(a), at(b)], w * (1.0 - 0.62 * a), c);
+        }
+    }
+}
+
+fn mouth(p: &mut Painter, s: &AvatarSpec) {
+    let lip = mix(hex(SKINS[s.skin as usize]), hex(0x9b2438), 0.62);
+    let dark = hex(0x7a1f2e);
+    // Boca abierta: semielipse inferior con las comisuras redondeadas.
+    let bowl = |p: &mut Painter, c: Vec2, r: Vec2, col: Color| {
+        p.fill_in(c, r + Vec2::splat(0.01), col, move |q| ellipse(q - c, r).max(q.y - c.y - 0.10 * (q.x - c.x).abs()) - 0.003);
+    };
+    match s.mouth {
+        0 => {
+            p.line(&arc(v(0.0, -0.088), v(0.058, 0.030), -0.03, -0.47), 0.0058, lip);
+            p.line(&arc(v(0.0, -0.132), v(0.020, 0.006), -0.05, -0.45), 0.0025, lip.with_alpha(0.45));
+        }
+        1 => {
+            let c = v(0.0, -0.090);
+            bowl(p, c, v(0.066, 0.062), INK);
+            bowl(p, c, v(0.060, 0.055), dark);
+            p.fill_in(v(0.0, -0.142), v(0.05, 0.03), hex(0xf2747f), move |q| ellipse(q - v(0.0, -0.143), v(0.036, 0.020)).max(ellipse(q - c, v(0.058, 0.053))));
+            p.fill_in(c, v(0.07, 0.03), hex(0xfffdf6), move |q| ellipse(q - c, v(0.055, 0.052)).max(q.y - c.y + 0.001).max(c.y - 0.015 - q.y));
+        }
+        2 => {
+            p.line(&arc(v(0.012, -0.090), v(0.052, 0.026), 0.0, -0.36), 0.0058, lip);
+            p.line(&arc(v(0.066, -0.084), v(0.010, 0.012), -0.2, 0.2), 0.0035, lip);
+        }
+        3 => { p.line(&arc(v(0.0, -0.100), v(0.036, 0.008), -0.02, -0.48), 0.0055, lip); }
+        4 => {
+            p.ellipse(v(0.0, -0.112), v(0.024, 0.031), lip);
+            p.ellipse(v(0.0, -0.113), v(0.018, 0.025), hex(0x5c1523));
+            p.ellipse(v(0.0, -0.126), v(0.012, 0.009), hex(0xf2747f));
+        }
+        _ => {
+            let c = v(0.0, -0.090);
+            bowl(p, c, v(0.066, 0.042), INK);
+            bowl(p, c, v(0.060, 0.036), hex(0xfffdf6));
+            p.line(&arc(v(0.0, -0.088), v(0.058, 0.018), -0.02, -0.48), 0.0015, hex(0xc9c1c4));
+        }
+    }
+}
+
+/// Pinta la cara con los ojos abiertos y cerrados.
+fn paint(s: &AvatarSpec, side: usize) -> [Painter; 2] {
+    let mut base = Painter::sized(side, HALF, hex(SKINS[s.skin as usize]));
+    // Rubor en las mejillas y nariz, y una sombra suave bajo los ojos y la barbilla.
+    base.tint(|q| {
+        let soft = |c: Vec2, r: f32| (-(q - c).length_squared() / (r * r)).exp();
+        let blush = soft(v(0.125, -0.052), 0.042) + soft(v(-0.125, -0.052), 0.042) + 0.45 * soft(v(0.0, -0.045), 0.03);
+        let shade = 0.5 * soft(v(0.0, -0.165), 0.05) + 0.35 * (soft(v(0.083, 0.03), 0.06) + soft(v(-0.083, 0.03), 0.06));
+        Vec3::ONE - Vec3::new(0.02, 0.22, 0.2) * blush.min(1.0) - Vec3::new(0.05, 0.08, 0.09) * shade
+    });
+    brows(&mut base, s);
+    mouth(&mut base, s);
+    [true, false].map(|open| {
+        let mut p = base.clone();
+        for sx in [-1.0, 1.0] {
+            eye(&mut p, s, sx, open);
+        }
+        p
+    })
+}
+
+/// Materiales de una cara: ojos abiertos y cerrados.
+pub type Blink = [Handle<Surface>; 2];
+
+/// Caras ya pintadas: los mismos rasgos comparten material.
+#[derive(Resource, Default)]
+pub struct FaceCache(HashMap<([u8; 5], bool), Blink>);
+
+/// Tope de caras en memoria; quien ya use una la conserva aunque se olvide aquí.
+const KEEP: usize = 48;
+
+pub fn materials(kit: &mut Kit, s: &AvatarSpec, mirrored: bool) -> Blink {
+    let key = ([s.skin, s.hair_color, s.eyes, s.brows, s.mouth], mirrored);
+    if let Some(m) = kit.faces.0.get(&key) {
+        return m.clone();
+    }
+    if kit.faces.0.len() >= KEEP {
+        kit.faces.0.clear();
+    }
+    let made = paint(s, if mirrored { 128 } else { 512 }).map(|p| {
+        let image = kit.images.add(p.image());
+        kit.surfaces.add(kit.mats.painted(image, mirrored))
+    });
+    kit.faces.0.insert(key, made.clone());
+    made
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_face_has_features_and_blinks() {
+        for f in [Field::Eyes, Field::Brows, Field::Mouth, Field::Skin] {
+            for i in 0..f.count() {
+                let mut s = AvatarSpec::default();
+                *s.field_mut(f) = i as u8;
+                let [open, closed] = paint(&s, 96);
+                let differs = |a: &Painter, b: &Painter| a.pixels().iter().zip(b.pixels()).filter(|(x, y)| x.distance(**y) > 0.1).count();
+                assert!(differs(&open, &Painter::new(96, hex(SKINS[s.skin as usize]))) > 150, "{f:?}={i} sin rasgos");
+                // Los ojos risueños ya están cerrados.
+                assert_eq!(differs(&open, &closed) > 40, s.eyes != 3, "{f:?}={i} no parpadea");
+            }
+        }
+    }
+
+    #[test]
+    fn face_maps_to_the_front() {
+        assert!(uv(Vec3::Z).distance(Vec2::splat(0.5)) < 1e-5);
+        assert_eq!(uv(Vec3::new(1.0, 0.0, -1.0)).x, 1.0);
+        assert!(uv(Vec3::new(0.1, 0.1, 1.0)).y < 0.5);
+    }
+}

@@ -1,0 +1,472 @@
+//! Piezas únicas de Isla Aventura: templo, Guardián, muralla, puentes, gruta, estatuas y
+//! los personajes que aparecen en las casillas especiales.
+
+use std::f32::consts::{PI, TAU};
+
+use bevy::prelude::*;
+
+use crate::geo::*;
+use crate::textures::Tex;
+
+fn v(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3::new(x, y, z)
+}
+
+/// Superficie de casilla: un cuadrado de esquinas redondeadas con su textura.
+pub fn tile_top(half: f32) -> Geo {
+    let mut g = Geo::new();
+    let r = half * 0.17;
+    let rim: Vec<Vec3> = (0..32)
+        .map(|i| {
+            let a = -(i as f32 + 0.5) / 32.0 * TAU;
+            let q = Vec2::from_angle(a);
+            let c = Vec2::new(q.x.signum(), q.y.signum()) * (half - r);
+            // Cada cuarto de vuelta recorre una esquina entera.
+            let k = (i % 8) as f32 / 7.0 * PI / 2.0;
+            let start = -((i / 8) as f32) * PI / 2.0;
+            let e = Vec2::from_angle(start - k) * r;
+            v(c.x + e.x, 0.0, c.y + e.y)
+        })
+        .collect();
+    g.fan(Vec3::ZERO, &rim, |_| Vec3::Y, Color::WHITE);
+    g.map_uv(|p| Vec2::new(0.5 + p.x / half / 2.0, 0.5 + p.z / half / 2.0));
+    g
+}
+
+/// Losa de piedra que hay bajo cada casilla.
+pub fn slab(half: f32, c: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Rock).rounded_box(Vec3::NEG_Y * 0.21, v(half + 0.05, 0.2, half + 0.05), 0.09, c);
+    g
+}
+
+/// Puente de tablas sobre los puntos dados, con postes y cuerdas.
+pub fn bridge(pts: &[Vec3]) -> Geo {
+    let mut g = Geo::new();
+    let wide = 1.35;
+    let side = |i: usize| {
+        let d = pts[(i + 1).min(pts.len() - 1)] - pts[i.saturating_sub(1)];
+        v(-d.z, 0.0, d.x).normalize_or(Vec3::X)
+    };
+    for (i, p) in pts.iter().enumerate() {
+        let s = side(i);
+        let q = Quat::from_rotation_arc(Vec3::X, s);
+        let tone = mix(hex(0xb98552), hex(0xe0ad74), 0.5 + 0.5 * (i as f32 * 2.7).sin());
+        g.tex(Tex::Wood).rounded_box_q(*p - Vec3::Y * 0.24, q * Quat::from_rotation_y(0.03 * (i as f32 * 1.9).sin()), v(wide, 0.06, 0.15), 0.03, tone);
+    }
+    for k in [-1.0, 1.0] {
+        let rail: Vec<Vec3> = (0..pts.len()).map(|i| pts[i] + side(i) * (k * wide * 0.96)).collect();
+        g.tex(Tex::Wood).tube(&rail.iter().map(|p| *p - Vec3::Y * 0.34).collect::<Vec<_>>(), 0.08, hex(0x9a6c42));
+        let every = 6;
+        let posts: Vec<Vec3> = rail.iter().copied().step_by(every).chain(rail.last().copied()).collect();
+        for p in &posts {
+            g.tex(Tex::Bark).capsule(*p - Vec3::Y * 1.6, *p + Vec3::Y * 0.72, 0.085, 0.075, hex(0xa87a4e));
+        }
+        for w in posts.windows(2) {
+            for y in [0.64, 0.3] {
+                let rope: Vec<Vec3> = (0..=8).map(|i| {
+                    let t = i as f32 / 8.0;
+                    w[0].lerp(w[1], t) + Vec3::Y * (y - 0.16 * (t * PI).sin())
+                }).collect();
+                g.tex(Tex::Cloth).tube(&rope, 0.026, hex(0xe8cf9c));
+            }
+        }
+    }
+    g
+}
+
+/// Extremo de un puente partido, que avanza hacia -Z y termina en tablas rotas.
+pub fn broken_end() -> Geo {
+    let mut g = Geo::new();
+    for i in 0..5 {
+        let f = i as f32;
+        let droop = 0.05 * f * f;
+        let q = Quat::from_rotation_x(-0.12 * f) * Quat::from_rotation_y(0.12 * (f * 2.3).sin()) * Quat::from_rotation_z(0.05 * (f * 3.1).cos());
+        let w = 1.25 - 0.13 * f * (0.6 + 0.4 * (f * 2.0).sin());
+        g.tex(Tex::Wood).rounded_box_q(v(0.16 * (f * 1.7).sin(), -0.2 - droop, -f * 0.33), q, v(w, 0.055, 0.14), 0.03, mix(hex(0xb07c4a), hex(0xdba76c), (f * 1.3).sin().abs()));
+    }
+    for s in [-1.0, 1.0] {
+        g.tex(Tex::Bark).capsule(v(s * 1.25, -1.0, 0.15), v(s * 1.25, 1.05, 0.15), 0.12, 0.1, hex(0x9a6c42));
+        // Cuerda rota colgando en el vacío.
+        let rope: Vec<Vec3> = (0..=10).map(|i| {
+            let t = i as f32 / 10.0;
+            v(s * (1.25 - 0.1 * t), 0.85 - 2.5 * t * t, 0.15 - 1.1 * t.sqrt())
+        }).collect();
+        g.tex(Tex::Cloth).tube(&rope, 0.035, hex(0xe8cf9c));
+    }
+    g
+}
+
+/// Muralla de sillares con almenas y dos torres.
+pub fn wall() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xd9cdbb);
+    g.tex(Tex::Masonry).rounded_box(v(0.0, 0.6, 0.0), v(2.0, 2.1, 0.42), 0.05, c);
+    g.rounded_box(v(0.0, 2.72, 0.0), v(2.05, 0.1, 0.52), 0.05, lighten(c, 0.2));
+    for i in 0..5 {
+        g.rounded_box(v((i as f32 - 2.0) * 0.82, 3.0, 0.0), v(0.25, 0.26, 0.44), 0.05, c);
+    }
+    for s in [-1.0, 1.0] {
+        g.lathe(v(s * 2.25, -1.6, 0.0), &[(0.82, 0.0), (0.76, 4.6), (0.92, 4.75), (0.92, 5.1), (0.0, 5.1)], 24, darken(c, 0.06));
+        for k in 0..6 {
+            let a = k as f32 / 6.0 * TAU;
+            g.rounded_box_q(v(s * 2.25 + a.cos() * 0.76, 3.66, a.sin() * 0.76), Quat::from_rotation_y(-a), v(0.14, 0.2, 0.2), 0.04, c);
+        }
+    }
+    // Puño grabado: hay que romperla a golpes.
+    for (x, y) in [(-1.0, 1.4), (1.1, 0.8), (0.3, 2.2)] {
+        g.tex(Tex::Leaf).ellipsoid_res(v(x, y, 0.42), v(0.3, 0.2, 0.08), hex(0x7da653), 12, 8);
+    }
+    g
+}
+
+/// Cascote para la muralla rota y la erupción.
+pub fn chunk() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Masonry).rounded_box(Vec3::ZERO, v(0.2, 0.14, 0.16), 0.04, hex(0xd9cdbb));
+    g
+}
+
+/// Base y columnas del templo de la cima; la cúpula dorada va aparte.
+pub fn temple() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xfff3dc);
+    g.tex(Tex::Masonry);
+    for (i, r) in [2.5, 2.2, 1.9].into_iter().enumerate() {
+        g.cylinder(Vec3::Y * (i as f32 * 0.2 - 0.3), r, if i == 0 { 0.5 } else { 0.2 }, 0.03, c);
+    }
+    g.tex(Tex::Rock);
+    for i in 0..8 {
+        let a = (i as f32 + 0.5) / 8.0 * TAU;
+        let base = v(a.cos() * 1.55, 0.3, a.sin() * 1.55);
+        g.lathe(base, &[(0.2, 0.0), (0.2, 0.1), (0.14, 0.16), (0.12, 1.5), (0.19, 1.62), (0.19, 1.72)], 14, c);
+    }
+    g.lathe(Vec3::Y * 2.02, &[(1.3, 0.0), (1.82, 0.0), (1.9, 0.12), (1.9, 0.3), (1.6, 0.36)], 40, c);
+    g.cylinder(Vec3::Y * 0.3, 0.5, 0.55, 0.05, c);
+    g
+}
+
+/// Cúpula, remate y tesoro del templo, en oro.
+pub fn temple_gold() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xffc22e);
+    let dome: Vec<(f32, f32)> = (0..=10).map(|i| { let a = i as f32 / 10.0 * PI / 2.0; (1.62 * a.cos().max(0.05), 1.25 * a.sin()) }).collect();
+    g.lathe(Vec3::Y * 2.38, &dome, 40, c);
+    for i in 0..12 {
+        let a = i as f32 / 12.0 * TAU;
+        let rib: Vec<Vec3> = (0..=8).map(|k| { let b = k as f32 / 8.0 * PI / 2.0; v(a.cos() * 1.63 * b.cos(), 2.38 + 1.27 * b.sin(), a.sin() * 1.63 * b.cos()) }).collect();
+        g.tube(&rib, 0.035, hex(0xffe08a));
+    }
+    g.lathe(Vec3::Y * 3.55, &[(0.22, 0.0), (0.12, 0.12), (0.2, 0.3), (0.05, 0.45), (0.03, 0.6)], 16, c);
+    g.prism(&star_outline(5, 0.34, 0.15), 0.12, Transform::from_xyz(0.0, 4.35, 0.0), hex(0xffe08a));
+    g
+}
+
+const STONE: Color = hex(0xb9b6b0);
+
+/// Dragón Guardián de piedra, sentado y mirando a +Z. La cabeza va aparte.
+pub fn dragon() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Masonry).rounded_box(v(0.0, 0.05, 0.0), v(1.05, 0.25, 0.95), 0.06, hex(0xe6d8bf));
+    g.tex(Tex::Rock);
+    // Cuerpo erguido con el pecho marcado.
+    g.tube_tapered(&[v(0.0, 0.55, -0.35), v(0.0, 1.0, -0.2), v(0.0, 1.55, 0.02), v(0.0, 2.0, 0.12), v(0.0, 2.45, 0.02)], |t| 0.55 - 0.34 * t, STONE);
+    for i in 0..5 {
+        let t = i as f32 / 4.0;
+        g.ellipsoid_res(v(0.0, 0.85 + t * 1.1, 0.23 + 0.1 * t), v(0.34 - 0.13 * t, 0.15, 0.2), lighten(STONE, 0.28), 16, 8);
+    }
+    for s in [-1.0, 1.0] {
+        // Patas traseras, delanteras y garras.
+        g.ellipsoid(v(s * 0.48, 0.62, -0.2), v(0.3, 0.42, 0.46), STONE);
+        g.capsule(v(s * 0.3, 1.45, 0.12), v(s * 0.36, 0.85, 0.52), 0.17, 0.12, STONE).capsule(v(s * 0.36, 0.85, 0.52), v(s * 0.34, 0.38, 0.56), 0.12, 0.12, STONE);
+        for k in -1..=1 {
+            let x = s * 0.34 + k as f32 * 0.1;
+            g.cone(v(x, 0.3, 0.64), 0.055, 0.2, lighten(STONE, 0.4)).ellipsoid_res(v(s * 0.5 + k as f32 * 0.11, 0.35, 0.25), v(0.07, 0.07, 0.15), lighten(STONE, 0.2), 10, 6);
+        }
+        // Alas plegadas en alto, con tres varillas.
+        let root = v(s * 0.3, 1.75, -0.22);
+        let tip = v(s * 1.25, 3.0, -0.6);
+        g.capsule(root, tip, 0.1, 0.06, STONE);
+        let ends = [v(s * 1.75, 1.75, -0.7), v(s * 1.3, 1.25, -0.7), v(s * 0.75, 1.05, -0.62)];
+        for e in ends {
+            g.capsule(tip, e, 0.05, 0.03, STONE);
+        }
+        let pts = [root, ends[2], ends[1], ends[0]];
+        for w in pts.windows(2) {
+            for flip in [0.03, -0.03] {
+                let (a, b) = if (flip > 0.0) == (s > 0.0) { (w[0], w[1]) } else { (w[1], w[0]) };
+                let mid = tip.lerp((a + b) / 2.0, 0.93);
+                g.fan(tip + Vec3::Z * flip, &[a + Vec3::Z * flip, mid + Vec3::Z * flip, b + Vec3::Z * flip], |_| Vec3::Z * flip.signum(), darken(STONE, 0.18));
+            }
+        }
+    }
+    // Cola enroscada en la base y placas del lomo.
+    let tail: Vec<Vec3> = (0..=12).map(|i| { let a = -PI / 2.0 - i as f32 / 12.0 * 3.4; v(a.cos() * 0.92, 0.42, a.sin() * 0.85) }).collect();
+    g.tube_tapered(&tail, |t| 0.2 * (1.0 - 0.75 * t), STONE);
+    for i in 0..6 {
+        let t = i as f32 / 5.0;
+        g.cone(v(0.0, 1.0 + 1.3 * t, -0.62 + 0.5 * t), 0.12, 0.32, darken(STONE, 0.12));
+    }
+    g
+}
+
+pub fn dragon_head() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Rock).ellipsoid(v(0.0, 0.1, 0.05), v(0.33, 0.29, 0.36), STONE);
+    g.rounded_box(v(0.0, 0.06, 0.42), v(0.21, 0.13, 0.3), 0.1, STONE);
+    g.rounded_box_q(v(0.0, -0.14, 0.36), Quat::from_rotation_x(0.18), v(0.18, 0.06, 0.28), 0.05, darken(STONE, 0.1));
+    for s in [-1.0, 1.0] {
+        g.tube_tapered(&[v(s * 0.2, 0.3, -0.05), v(s * 0.34, 0.5, -0.25), v(s * 0.36, 0.72, -0.5)], |t| 0.09 * (1.0 - 0.85 * t), lighten(STONE, 0.35));
+        g.rounded_box_q(v(s * 0.17, 0.27, 0.26), Quat::from_rotation_z(s * 0.35), v(0.13, 0.04, 0.12), 0.03, darken(STONE, 0.15));
+        g.ball(v(s * 0.1, 0.17, 0.69), 0.05, STONE);
+        g.cone(v(s * 0.33, 0.05, -0.1), 0.1, 0.25, STONE);
+        for k in 0..4 {
+            let z = 0.28 + k as f32 * 0.12;
+            g.lathe(v(s * 0.17, -0.16, z), &[(0.0, 0.0), (0.035, 0.12)], 8, Color::WHITE);
+        }
+    }
+    g
+}
+
+/// Ojos encendidos del Guardián.
+pub fn dragon_eyes() -> Geo {
+    let mut g = Geo::new();
+    for s in [-1.0, 1.0] {
+        g.ellipsoid_res(v(s * 0.2, 0.18, 0.31), v(0.06, 0.05, 0.05), hex(0xffc21a), 12, 8);
+        g.ellipsoid_res(v(s * 0.21, 0.18, 0.355), v(0.016, 0.04, 0.012), hex(0x501000), 8, 6);
+    }
+    g
+}
+
+/// Estatua mágica junto a su casilla: la azul sonríe y la roja da miedo.
+pub fn idol(good: bool) -> Geo {
+    let mut g = Geo::new();
+    let c = if good { hex(0x5fd0ff) } else { hex(0xff5f55) };
+    g.tex(Tex::Masonry).rounded_box(v(0.0, 0.05, 0.0), v(0.52, 0.2, 0.46), 0.06, hex(0xd8cdbb));
+    g.tex(Tex::Rock).rounded_box(v(0.0, 1.0, 0.0), v(0.42, 0.82, 0.34), 0.2, c);
+    g.rounded_box(v(0.0, 1.36, 0.3), v(0.4, 0.09, 0.12), 0.06, darken(c, 0.15));
+    g.rounded_box(v(0.0, 1.05, 0.36), v(0.09, 0.26, 0.1), 0.06, lighten(c, 0.1));
+    for s in [-1.0, 1.0] {
+        g.rounded_box(v(s * 0.45, 1.05, 0.0), v(0.07, 0.3, 0.12), 0.05, darken(c, 0.1));
+        if good {
+            g.cone(v(s * 0.2, 1.75, 0.0), 0.12, 0.42, hex(0xffd23a));
+        } else {
+            g.tube_tapered(&[v(s * 0.28, 1.7, 0.0), v(s * 0.5, 1.95, 0.0), v(s * 0.5, 2.3, 0.05)], |t| 0.11 * (1.0 - 0.8 * t), hex(0xf2dcc0));
+        }
+        g.tex(Tex::Plain).ball(v(s * 0.2, 1.2, 0.32), 0.085, if good { Color::WHITE } else { hex(0xffe14a) }).ball(v(s * 0.2, 1.2, 0.385), 0.04, hex(0x201028)).tex(Tex::Rock);
+    }
+    let mouth: Vec<Vec3> = (0..=8).map(|i| { let x = i as f32 / 4.0 - 1.0; v(x * 0.2, 0.62 + if good { 0.12 } else { -0.1 } * x * x, 0.36) }).collect();
+    g.tex(Tex::Plain).tube(&mouth, 0.035, hex(0x201028));
+    g
+}
+
+/// Paredes de la gruta: un anfiteatro de basalto con estalagmitas y un arco.
+pub fn cavern() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xb7a6ac);
+    let spike = |g: &mut Geo, at: Vec3, r: f32, h: f32, lean: Vec2, k: f32| {
+        g.tex(Tex::Basalt).surface(
+            9,
+            6,
+            true,
+            |u, t| {
+                let a = -u * TAU;
+                let w = r * (1.0 - t).powf(0.75) * (1.0 + 0.22 * (a * 3.0 + k).sin() + 0.1 * (t * 9.0 + k).sin());
+                at + v(a.cos() * w + lean.x * t * t, h * t, a.sin() * w + lean.y * t * t)
+            },
+            |p, _| mix(darken(c, 0.35), c, ((p.y - at.y) / h).clamp(0.0, 1.0)),
+        );
+    };
+    for i in 0..17 {
+        let k = i as f32;
+        // De un lado al otro por detrás, dejando libre el frente.
+        let a = PI + (k / 16.0) * PI;
+        let (r, h) = (1.35 + 0.4 * (k * 2.1).sin(), 3.6 + 1.7 * (k * 1.7).sin() + 1.4 * (k / 16.0 * PI).sin());
+        let at = v(a.cos() * (9.5 + 0.5 * (k * 3.3).cos()), -0.8, a.sin() * 8.7 + 0.4);
+        spike(&mut g, at, r, h, Vec2::new(-a.cos(), -a.sin()) * 1.3, k);
+    }
+    for (i, (x, z)) in [(-2.9, 4.4), (3.1, 4.2), (-8.4, 2.6), (8.3, 2.4), (-7.6, 5.0), (7.4, 5.2), (0.6, -7.2)].into_iter().enumerate() {
+        spike(&mut g, v(x, -0.3, z), 0.42 + 0.1 * (i % 3) as f32, 1.0 + 0.35 * (i % 4) as f32, Vec2::ZERO, i as f32 * 2.0);
+    }
+    // Arco de roca sobre el lago.
+    let arch: Vec<Vec3> = (0..=16).map(|i| { let a = i as f32 / 16.0 * PI; v(a.cos() * 9.2, a.sin() * 6.6 - 0.6, -4.6 + 0.7 * (a * 3.0).sin()) }).collect();
+    g.tex(Tex::Basalt).tube_tapered(&arch, |t| 1.05 + 0.3 * (t * 17.0).sin() * (t * PI).sin(), c);
+    for i in 0..9 {
+        let a = (0.2 + 0.075 * i as f32) * PI;
+        let top = v(a.cos() * 9.2, a.sin() * 6.6 - 1.2, -4.6);
+        let h = 0.9 + 0.7 * (i as f32 * 2.3).sin().abs();
+        g.surface(8, 4, true, |u, t| { let b = u * TAU; let w = 0.3 * (1.0 - t); top + v(b.cos() * w, -h * t, b.sin() * w) }, |_, _| c);
+    }
+    g
+}
+
+/// Puerta verde de la salida de emergencia.
+pub fn escape_door() -> Geo {
+    let mut g = Geo::new();
+    let arch: Vec<Vec3> = [v(-0.62, 0.0, 0.0), v(-0.62, 1.1, 0.0)].into_iter().chain((1..12).map(|i| { let a = PI - i as f32 / 12.0 * PI; v(a.cos() * 0.62, 1.1 + a.sin() * 0.62, 0.0) })).chain([v(0.62, 1.1, 0.0), v(0.62, 0.0, 0.0)]).collect();
+    g.tube(&arch, 0.1, hex(0x4dffa0));
+    g
+}
+
+/// Tornado: capas de viento que se ensanchan hacia arriba.
+pub fn tornado() -> Geo {
+    let mut g = Geo::new();
+    g.surface(
+        36,
+        40,
+        true,
+        |u, t| {
+            let a = -u * TAU;
+            let r = 0.16 + 1.25 * t.powf(1.5) + 0.07 * (t * 42.0 + a * 2.0).sin();
+            v(a.cos() * r + 0.18 * (t * 7.0).sin(), t * 3.4, a.sin() * r + 0.18 * (t * 5.0).cos())
+        },
+        |p, _| {
+            let a = p.z.atan2(p.x);
+            mix(hex(0xb9a57c), hex(0xf7f2e4), 0.5 + 0.5 * (p.y * 7.0 + a * 2.0).sin())
+        },
+    );
+    for i in 0..14 {
+        let (a, t) = (i as f32 * 2.4, i as f32 / 14.0);
+        let r = 0.45 + 1.35 * t.powf(1.5);
+        g.tex(Tex::Leaf).ball(v(a.cos() * r, t * 3.3, a.sin() * r), 0.06 + 0.04 * (a * 2.0).sin().abs(), if i % 2 == 0 { hex(0x8a6a44) } else { hex(0x6fa844) });
+    }
+    g
+}
+
+pub fn ufo() -> Geo {
+    let mut g = Geo::new();
+    g.lathe(Vec3::ZERO, &[(0.35, -0.22), (0.95, -0.1), (1.25, 0.0), (0.95, 0.13), (0.5, 0.24)], 40, hex(0xc9c3e8));
+    g.torus(Vec3::ZERO, 1.2, 0.06, hex(0x8a4ff0));
+    for i in 0..10 {
+        let a = i as f32 / 10.0 * TAU;
+        g.ball(v(a.cos() * 1.0, -0.1, a.sin() * 1.0), 0.085, if i % 2 == 0 { hex(0xffe14a) } else { hex(0xff4f8d) });
+    }
+    // Marciano al volante.
+    g.ellipsoid_res(v(0.0, 0.42, 0.0), v(0.2, 0.24, 0.19), hex(0x7be05a), 16, 10);
+    for s in [-1.0, 1.0] {
+        g.ellipsoid_res(v(s * 0.09, 0.45, 0.15), v(0.055, 0.075, 0.05), hex(0x1c1030), 10, 8);
+        g.capsule(v(s * 0.07, 0.62, 0.0), v(s * 0.13, 0.78, 0.0), 0.015, 0.015, hex(0x7be05a)).ball(v(s * 0.13, 0.79, 0.0), 0.035, hex(0xffe14a));
+    }
+    g
+}
+
+/// Cúpula de cristal y haz de luz del platillo.
+pub fn ufo_light() -> Geo {
+    let mut g = Geo::new();
+    let dome: Vec<(f32, f32)> = (0..=8).map(|i| { let a = i as f32 / 8.0 * PI / 2.0; (0.52 * a.cos(), 0.22 + 0.75 * a.sin()) }).collect();
+    g.lathe(Vec3::ZERO, &dome, 28, hex(0xaef2ff));
+    g.lathe(Vec3::NEG_Y * 3.4, &[(1.15, 0.0), (0.4, 3.25)], 36, hex(0xfff27a));
+    g
+}
+
+/// Cuerpo de T-Rex mirando a +Z; las patas van aparte.
+pub fn trex() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0x5cb04a);
+    let belly = hex(0xf0e2a0);
+    g.tex(Tex::Skin).tube_tapered(&[v(0.0, 1.35, -1.9), v(0.0, 1.2, -1.2), v(0.0, 1.15, -0.5), v(0.0, 1.35, 0.1), v(0.0, 1.8, 0.45)], |t| if t < 0.6 { 0.08 + 0.75 * t } else { 0.53 - 0.55 * (t - 0.6) }, c);
+    g.ellipsoid(v(0.0, 1.15, 0.05), v(0.36, 0.42, 0.42), belly);
+    g.ellipsoid(v(0.0, 2.1, 0.55), v(0.36, 0.34, 0.4), c);
+    g.rounded_box(v(0.0, 2.1, 0.98), v(0.27, 0.17, 0.36), 0.12, c);
+    g.rounded_box_q(v(0.0, 1.78, 0.88), Quat::from_rotation_x(0.35), v(0.23, 0.08, 0.36), 0.07, darken(c, 0.12));
+    g.tex(Tex::Plain);
+    for s in [-1.0, 1.0] {
+        g.ball(v(s * 0.24, 2.3, 0.72), 0.1, Color::WHITE).ball(v(s * 0.27, 2.3, 0.79), 0.05, hex(0x2a1010));
+        g.rounded_box_q(v(s * 0.22, 2.42, 0.72), Quat::from_rotation_z(s * 0.45), v(0.13, 0.035, 0.1), 0.03, darken(c, 0.3));
+        for k in 0..5 {
+            let z = 0.78 + k as f32 * 0.12;
+            g.lathe(v(s * 0.2, 1.84, z), &[(0.0, 0.0), (0.045, 0.13)], 8, Color::WHITE);
+        }
+        g.tex(Tex::Skin).capsule(v(s * 0.3, 1.5, 0.45), v(s * 0.36, 1.32, 0.68), 0.075, 0.05, c).tex(Tex::Plain);
+    }
+    for i in 0..9 {
+        let t = i as f32 / 8.0;
+        g.cone(v(0.0, 1.62 + 0.25 * (t * PI).sin() * t + 0.7 * (t - 0.7).max(0.0), -1.2 + 1.55 * t), 0.08, 0.22, hex(0xff9a2e));
+    }
+    g
+}
+
+pub fn trex_leg() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0x54a344);
+    g.tex(Tex::Skin).ellipsoid(v(0.0, -0.18, 0.0), v(0.2, 0.36, 0.27), c);
+    g.capsule(v(0.0, -0.45, 0.02), v(0.0, -0.95, -0.08), 0.12, 0.09, c);
+    g.rounded_box(v(0.0, -1.04, 0.08), v(0.15, 0.07, 0.24), 0.06, c);
+    g
+}
+
+/// Cuerpo de pterodáctilo mirando a +Z; las alas van aparte.
+pub fn ptero() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xe0803a);
+    g.tex(Tex::Skin).ellipsoid(v(0.0, 0.0, 0.0), v(0.24, 0.23, 0.55), c).ellipsoid(v(0.0, -0.07, 0.05), v(0.19, 0.19, 0.45), hex(0xffe3b8));
+    g.capsule(v(0.0, 0.08, 0.45), v(0.0, 0.28, 0.75), 0.13, 0.12, c).ellipsoid(v(0.0, 0.32, 0.85), v(0.17, 0.16, 0.22), c);
+    g.tube_tapered(&[v(0.0, 0.3, 1.0), v(0.0, 0.24, 1.55)], |t| 0.1 * (1.0 - 0.8 * t), hex(0xffc94a));
+    g.tube_tapered(&[v(0.0, 0.4, 0.8), v(0.0, 0.62, 0.4)], |t| 0.1 * (1.0 - 0.8 * t), hex(0xc0392b));
+    g.tex(Tex::Plain);
+    for s in [-1.0, 1.0] {
+        g.ball(v(s * 0.13, 0.38, 0.95), 0.055, Color::WHITE).ball(v(s * 0.15, 0.38, 0.985), 0.028, hex(0x201010));
+        g.capsule(v(s * 0.12, -0.15, -0.25), v(s * 0.14, -0.5, -0.1), 0.05, 0.03, hex(0xffc94a));
+    }
+    g
+}
+
+/// Ala extendida hacia +X (la otra se refleja girándola).
+pub fn wing() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xf09a4e);
+    g.tex(Tex::Skin).capsule(v(0.0, 0.0, 0.25), v(0.9, 0.05, 0.4), 0.07, 0.05, darken(c, 0.2)).capsule(v(0.9, 0.05, 0.4), v(2.1, 0.0, -0.1), 0.05, 0.02, darken(c, 0.2));
+    let rim = [v(0.0, 0.0, 0.25), v(0.9, 0.05, 0.4), v(2.1, 0.0, -0.1), v(1.3, 0.0, -0.25), v(0.65, 0.0, -0.5), v(0.0, 0.0, -0.4)];
+    let back: Vec<Vec3> = rim.iter().rev().map(|p| *p - Vec3::Y * 0.02).collect();
+    g.fan(v(0.8, 0.02, 0.0), &rim, |_| Vec3::Y, c);
+    g.fan(v(0.8, 0.0, 0.0), &back, |_| Vec3::NEG_Y, darken(c, 0.12));
+    g
+}
+
+/// Gaviota con las alas arqueadas, de una pieza por ala.
+pub fn gull_body() -> Geo {
+    let mut g = Geo::new();
+    g.ellipsoid_res(Vec3::ZERO, v(0.12, 0.11, 0.32), Color::WHITE, 12, 8).ball(v(0.0, 0.08, 0.3), 0.1, Color::WHITE);
+    g.tube_tapered(&[v(0.0, 0.07, 0.38), v(0.0, 0.05, 0.52)], |t| 0.035 * (1.0 - 0.8 * t), hex(0xffa51f));
+    g
+}
+
+pub fn gull_wing() -> Geo {
+    let mut g = Geo::new();
+    for y in [1.0, -1.0] {
+        let f = move |x: f32, z: f32| v(x, 0.16 * (x * 2.4).sin() + y * 0.012, z);
+        g.surface(2, 8, false, |a, b| { let x = b * 0.95; let w = 0.17 * (1.0 - b * 0.8); f(x, if y > 0.0 { (a - 0.5) * 2.0 * w } else { (0.5 - a) * 2.0 * w } - 0.12 * b * b) }, |p, _| if p.x > 0.75 { hex(0x5a6070) } else { hex(0xf2f5fa) });
+    }
+    g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_build() {
+        let pts: Vec<Vec3> = (0..20).map(|i| v(i as f32 * 0.35, 1.0, 0.0)).collect();
+        for (i, g) in [
+            tile_top(1.0), slab(1.0, Color::WHITE), bridge(&pts), broken_end(), wall(), chunk(), temple(), temple_gold(), dragon(), dragon_head(), dragon_eyes(),
+            idol(true), idol(false), cavern(), escape_door(), tornado(), ufo(), ufo_light(), trex(), trex_leg(), ptero(), wing(), gull_body(), gull_wing(),
+        ].into_iter().enumerate() {
+            assert!((8..40_000).contains(&g.vertex_count()), "{i}: {}", g.vertex_count());
+        }
+    }
+
+    #[test]
+    fn tile_top_faces_up_and_covers_the_tile() {
+        let m = tile_top(1.0).build();
+        let pos = m.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()).unwrap();
+        let idx: Vec<usize> = m.indices().unwrap().iter().collect();
+        let mut area = 0.0;
+        for t in idx.chunks(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(pos[i]));
+            let n = (b - a).cross(c - a);
+            assert!(n.y >= -1e-6, "cara hacia abajo");
+            area += n.y / 2.0;
+        }
+        assert!((3.8..4.0).contains(&area), "{area}");
+    }
+}

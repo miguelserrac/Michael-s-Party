@@ -3,12 +3,13 @@
 use bevy::prelude::*;
 
 use super::Board;
-use super::rules::GOAL;
+use super::rules::{GOAL, Place};
 use crate::booth::Photos;
 use crate::input::Press;
 use crate::kit::Kit;
 use crate::network::{PhoneView, PhoneViews, host};
 use crate::podium::{self, Row};
+use crate::sky::{Look, Mood};
 use crate::state::*;
 use crate::storage::{Records, improve};
 use crate::ui::scenery::{CameraRig, SceneRoot};
@@ -27,9 +28,11 @@ fn enter(
     mut records: ResMut<Records>,
     mut photos: Photos,
     mut rig: ResMut<CameraRig>,
+    mut mood: ResMut<Mood>,
     old: Query<Entity, With<SceneRoot>>,
 ) {
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
+    mood.cut(Look::MENU);
     let root = kit.root(Transform::IDENTITY);
     kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Ceremony)));
     let order = board.standings();
@@ -48,11 +51,7 @@ fn enter(
         .map(|(k, &i)| Row {
             player: i,
             place: k + 1,
-            detail: match board.pos[i] {
-                GOAL if k == 0 => format!("¡Tesoro en {} rondas!", board.round),
-                GOAL => "También llegó a la cima".into(),
-                v => format!("Casilla {v} de {GOAL}"),
-            },
+            detail: if k == 0 { format!("¡Guardián vencido en {} rondas!", board.round) } else { whereabouts(&board, i) },
             extra: if k == 0 && record { "¡Récord!".into() } else { String::new() },
         })
         .collect();
@@ -62,6 +61,15 @@ fn enter(
         btn("Volver al menú", PINK, UiAction::ExitToMenu, at(976.0, 628.0, 256.0, 72.0)).size(28.0).round().spawn(p);
     });
     kit.commands.entity(e).insert(DespawnOnExit(Screen::Ceremony));
+}
+
+/// Hasta dónde ha llegado un jugador.
+fn whereabouts(board: &Board, i: usize) -> String {
+    match board.world.runners[i].place {
+        Place::Isle(GOAL) => "Llegó hasta el Guardián".into(),
+        Place::Isle(n) => format!("Casilla {n} de {GOAL}"),
+        Place::Under(_) => "Perdido en el Inframundo".into(),
+    }
 }
 
 fn leave(
@@ -83,9 +91,9 @@ fn phones(board: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views
     for (k, i) in board.standings().into_iter().enumerate() {
         if i < session.len() && seats.0[i].online() {
             views.0[i] = Some(PhoneView::Result {
-                title: if k == 0 { "¡El tesoro es tuyo!".into() } else { format!("Puesto {}", k + 1) },
+                title: if k == 0 { "¡La cima es tuya!".into() } else { format!("Puesto {}", k + 1) },
                 place: k + 1,
-                text: if board.pos[i] == GOAL { "¡En la cima!".into() } else { format!("Casilla {} de {GOAL}", board.pos[i]) },
+                text: if k == 0 { "¡Has vencido al Guardián!".into() } else { whereabouts(&board, i) },
                 host: boss == Some(i),
             });
         }

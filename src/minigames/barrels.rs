@@ -6,6 +6,7 @@ use super::*;
 use crate::avatar::build::TOP;
 use crate::avatar::{Anim, AvatarAnim};
 use crate::props;
+use crate::textures::Tex;
 use crate::ui::world::{WorldLabel, tag};
 
 pub const ROUNDS: usize = 3;
@@ -38,10 +39,11 @@ impl Drop {
     }
 }
 
-/// Distancia que busca la CPU. Negativa = calcula mal y acaba aplastada.
+/// Distancia a la que frenará la CPU, decidida al empezar la ronda. Negativa = se pasa de
+/// lista y acaba aplastada.
 pub fn bot_gap(d: Difficulty) -> f32 {
-    let (mean, sd) = d.pick((0.75, 0.5), (0.42, 0.28), (0.22, 0.14));
-    gauss(mean, sd).min(HEIGHT * 0.8)
+    let (fail, mean, sd, lo, hi) = d.pick((0.25, 1.1, 0.35, 0.45, 2.4), (0.1, 0.5, 0.16, 0.2, 1.0), (0.04, 0.2, 0.07, 0.04, 0.45));
+    if rand::random::<f32>() < fail { -0.5 } else { gauss(mean, sd).clamp(lo, hi) }
 }
 
 /// Puntos de una ronda: tantos como rivales peores haya. Aplastado, ninguno.
@@ -108,7 +110,7 @@ struct Barrels {
 impl Barrels {
     fn reset(&mut self, difficulty: Difficulty) {
         let n = self.heads.len();
-        self.stage = Stage::Hang(0.8 + 1.5 * rand::random::<f32>());
+        self.stage = Stage::Hang(0.6 + rand::random::<f32>());
         self.t = 0.0;
         self.drop = Drop::for_round(self.history.len(), rand::random());
         self.stopped = vec![None; n];
@@ -140,17 +142,19 @@ fn column(i: usize, n: usize) -> f32 {
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
     let root = scene_root(&mut kit);
-    sky(&mut kit, root, hex(0xe8fbff), hex(0x4fc3ff));
+    sky(&mut kit, root, hex(0xdff6ff), hex(0x4fb4ff), 2.0);
     let n = session.len();
     let width = n as f32 * SPACING;
     let mut kids = Vec::new();
 
     let mut g = Geo::new();
-    g.cylinder(Vec3::NEG_Y * 0.2, 70.0, 0.2, 0.01, hex(0xffdf9e));
-    for (x, z, r, c) in [(-17.0, -22.0, 11.0, 0x7ed67a), (15.0, -25.0, 13.0, 0x6acb6f), (0.0, -30.0, 14.0, 0x93df86)] {
+    g.tex(Tex::Sand).cylinder(Vec3::NEG_Y * 0.2, 70.0, 0.2, 0.01, hex(0xfff0cf));
+    g.tex(Tex::Grass);
+    for (x, z, r, c) in [(-17.0, -22.0, 11.0, 0xd9e2b4), (15.0, -25.0, 13.0, 0xc6d8a8), (0.0, -30.0, 14.0, 0xe8e8c0)] {
         g.ellipsoid(Vec3::new(x, -3.0, z), Vec3::new(r, r * 0.62, r * 0.6), hex(c));
     }
     // Valla de madera.
+    g.tex(Tex::Wood);
     for i in -9..=9 {
         let x = i as f32 * 1.6;
         g.rounded_box(Vec3::new(x, 0.45, -5.0), Vec3::new(0.13, 0.5, 0.06), 0.05, hex(0xfff6e6));
@@ -158,11 +162,12 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     for y in [0.3, 0.66] {
         g.rounded_box(Vec3::new(0.0, y, -5.08), Vec3::new(15.0, 0.07, 0.04), 0.03, hex(0xfff6e6));
     }
-    let matte = kit.mats.matte.clone();
+    let matte = kit.mats.toy.clone();
     kids.push(kit.geo(g, &matte, Transform::IDENTITY));
 
     // Pórtico del que cuelgan los barriles, con banderines.
     let mut g = Geo::new();
+    g.tex(Tex::Wood);
     let edge = width / 2.0 + 0.9;
     let top = TOP + HEIGHT + 1.75;
     for s in [-1.0, 1.0] {
@@ -170,6 +175,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         g.rounded_box(Vec3::new(s * edge, 0.14, -0.3), Vec3::new(0.42, 0.14, 0.42), 0.08, hex(0xb75c36));
     }
     g.rounded_box(Vec3::new(0.0, top, -0.3), Vec3::new(edge + 0.5, 0.2, 0.24), 0.08, hex(0xd9774a));
+    g.tex(Tex::Cloth);
     let flags = (width * 1.6) as i32;
     for i in 0..flags {
         let x = -edge + 0.3 + (edge * 2.0 - 0.6) * i as f32 / (flags - 1) as f32;
@@ -177,7 +183,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
     for (x, y, z, s) in [(-9.0, 7.6, -14.0, 1.6), (8.5, 8.6, -16.0, 1.9), (1.5, 9.6, -18.0, 1.3)] {
-        kids.push(kit.toy(props::cloud(), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s))));
+        kids.push(kit.toy(props::cloud(0), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s))));
     }
 
     let mut heads = Vec::new();
@@ -291,7 +297,7 @@ fn play(
             }
         }
         Stage::Reveal => {
-            if s.t > 3.2 {
+            if s.t > 2.2 {
                 leftovers.iter().for_each(|e| kit.commands.entity(e).despawn());
                 if s.history.len() == ROUNDS {
                     run.finish(final_outcomes(&s.history));
@@ -353,7 +359,7 @@ fn reveal(kit: &mut Kit, s: &mut Barrels, session: &Session, records: &mut Recor
         let (text, color, y) = match gaps[i] {
             Some(g) => {
                 record(records, session, i, |r| &mut r.barrels_cm, g * 100.0, true);
-                (format!("{} cm", decimal(g * 100.0, 1)), if points[i] as usize == n { hex(0xf0a000) } else { hex(0x2f7fe0) }, s.heads[i] + g + 1.55)
+                (format!("{} cm", decimal(g * 100.0, 1)), accent(i), s.heads[i] + g + 1.55)
             }
             None => ("¡Plof!".into(), hex(0xf5464f), 2.2),
         };
@@ -447,5 +453,20 @@ mod tests {
         };
         assert!(avg(Difficulty::Easy) > avg(Difficulty::Medium));
         assert!(avg(Difficulty::Medium) > avg(Difficulty::Hard));
+    }
+
+    #[test]
+    fn beginners_get_crushed_one_time_in_four() {
+        let fails = |d| (0..8000).filter(|_| bot_gap(d) < 0.0).count() as f32 / 8000.0;
+        assert!((0.22..0.28).contains(&fails(Difficulty::Easy)));
+        assert!(fails(Difficulty::Medium) < 0.14 && fails(Difficulty::Hard) < 0.07);
+        // Quien no se pasa frena antes del golpe, en cualquier ronda.
+        for round in 0..ROUNDS {
+            let drop = Drop::for_round(round, 0.5);
+            for d in Difficulty::ALL {
+                let g = bot_gap(d);
+                assert_eq!(drop.time_at(g) < drop.time_at(0.0), g > 0.0);
+            }
+        }
     }
 }

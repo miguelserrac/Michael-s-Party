@@ -428,9 +428,9 @@ fn players(p: &mut Ui, d: &mut Data) {
         });
     }
     let hint = match online {
-        0 => "¿Sin móviles? También vale el teclado: J1 Espacio, J2 L, J3 A, J4 P…".into(),
-        1 => "1 móvil conectado. Quien no tenga móvil puede jugar con el teclado.".into(),
-        n => format!("{n} móviles conectados. Quien no tenga móvil puede jugar con el teclado."),
+        0 => "¿Sin móviles? Teclado: J1 Espacio, J2 L, J3 A, J4 P… Si no, juega la CPU.".into(),
+        1 => "1 móvil conectado. Sin móvil, pulsa tu tecla para unirte o jugará la CPU.".into(),
+        n => format!("{n} móviles conectados. Sin móvil, pulsa tu tecla o jugará la CPU."),
     };
     p.spawn(centered(at(70.0, 520.0, 610.0, 34.0))).with_children(|p| label(p, hint, 18.0, hex(0x9a7485)));
 
@@ -465,7 +465,9 @@ fn placards(p: &mut Ui, d: &mut Data, clickable: bool) {
         let human = i < d.lobby.players;
         let (color, info) = match (human, seat.online()) {
             (true, true) => (PLAYER_COLORS[i], "Móvil".to_string()),
-            (true, false) => (PLAYER_COLORS[i], format!("Tecla {}", KEYS[i].1)),
+            (true, false) if i == 0 || seat.keyboard => (PLAYER_COLORS[i], format!("Tecla {}", KEYS[i].1)),
+            // Nadie se ha sentado aún: jugará la CPU salvo que alguien pulse su tecla.
+            (true, false) => (mix(PLAYER_COLORS[i], hex(0x9a9caa), 0.35), if total > 5 { format!("CPU · pulsa {}", KEYS[i].1) } else { format!("CPU · pulsa {} para unirte", KEYS[i].1) }),
             _ => (hex(0x9a9caa), "CPU".into()),
         };
         // Los rótulos viven en coordenadas de mundo: fuera del lienzo centrado.

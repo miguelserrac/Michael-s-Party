@@ -6,6 +6,7 @@ use super::*;
 use crate::avatar::{Anim, AvatarAnim};
 use crate::kit::BOLD;
 use crate::props;
+use crate::textures::Tex;
 use crate::ui::world::{WorldLabel, tag};
 
 /// Segundos que el reloj está a la vista.
@@ -19,8 +20,10 @@ pub fn target(luck: f32) -> f32 {
     ((5.0 + 5.0 * luck.clamp(0.0, 1.0)) * 10.0).round() / 10.0
 }
 
+/// Segundo en el que pulsará la CPU: falla como mucho 1,2, 0,5 o 0,18 s según el nivel.
 pub fn bot_time(target: f32, d: Difficulty) -> f32 {
-    gauss(target, d.pick(1.3, 0.65, 0.28)).max(0.6)
+    let limit = d.pick(1.2, 0.5, 0.18);
+    target + gauss(0.0, limit * 0.55).clamp(-limit, limit)
 }
 
 /// Gana el menor error; quien no pulsa queda último.
@@ -84,24 +87,27 @@ fn spot(i: usize, n: usize) -> Vec3 {
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
     let root = scene_root(&mut kit);
-    sky(&mut kit, root, hex(0xfff0fb), hex(0x9a86f5));
+    sky(&mut kit, root, hex(0xfff0fb), hex(0x9a86f5), 1.0);
     let n = session.len();
     let mut kids = Vec::new();
     let mut g = Geo::new();
-    g.cylinder(Vec3::NEG_Y * 0.2, 70.0, 0.2, 0.01, hex(0xe9dcff));
-    for (r, c) in [(9.5, 0xf6eeff), (7.0, 0xe0cffc), (4.4, 0xf6eeff)] {
+    g.cylinder(Vec3::NEG_Y * 0.2, 70.0, 0.2, 0.01, hex(0xc9b4f2));
+    // Alfombra de punto con aros.
+    g.tex(Tex::Cloth);
+    for (r, c) in [(9.5, 0xdccbf8), (7.0, 0xb79cee), (4.4, 0xe6d9fb)] {
         g.lathe(Vec3::new(0.0, 0.01 * (10.0 - r), -1.5), &[(r, 0.0), (0.0, 0.0)], 64, hex(c));
     }
     // Colinas de nube a los lados.
+    g.tex(Tex::Plain);
     for s in [-1.0f32, 1.0] {
         for i in 0..4 {
             let f = i as f32;
             g.sphere(Vec3::new(s * (8.0 + f * 1.9), -0.2 + 0.25 * f, -8.0 - f), 1.9 + 0.35 * f, Color::WHITE);
         }
     }
-    let matte = kit.mats.matte.clone();
+    let matte = kit.mats.toy.clone();
     kids.push(kit.geo(g, &matte, Transform::IDENTITY));
-    let gloss = kit.mats.gloss.clone();
+    let gloss = kit.mats.satin.clone();
     kids.push(kit.geo(props::clock(), &gloss, Transform::from_translation(CLOCK).with_scale(Vec3::splat(1.12))));
     let hand = kit.toy(props::clock_hand(), Transform::from_translation(CLOCK + Vec3::Z * 0.62));
     kit.commands.entity(hand).insert(Hand);
@@ -111,7 +117,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     for (i, (x, y, s)) in [(-1.7, 0.7, 1.45), (1.6, 0.9, 1.5), (0.0, -0.4, 1.75), (-1.5, -1.5, 1.35), (1.7, -1.3, 1.4), (0.1, 1.7, 1.35)].into_iter().enumerate() {
         let home = CLOCK + Vec3::new(x, y, 1.5 + 0.12 * i as f32);
         let away = if i % 2 == 0 { -17.0 } else { 17.0 };
-        let e = kit.toy(props::cloud(), Transform::from_translation(home + Vec3::X * away).with_scale(Vec3::splat(s)));
+        let e = kit.toy(props::cloud(0), Transform::from_translation(home + Vec3::X * away).with_scale(Vec3::splat(s)));
         kit.commands.entity(e).insert(Curtain(away, home));
         kids.push(e);
     }
@@ -188,9 +194,9 @@ fn play(
                     });
                 });
                 kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
-                shout(&mut kit.commands, &format!("¡{goal} segundos!"), PINK, 2.0);
+                shout(&mut kit.commands, &format!("¡{goal} segundos!"), PINK, 1.4);
             }
-            if s.t > 2.6 {
+            if s.t > 1.6 {
                 shout(&mut kit.commands, "¡Cuenta!", hex(0x7a4fe0), 0.7);
                 s.stage = Stage::Count;
                 s.t = 0.0;
@@ -225,13 +231,13 @@ fn play(
                 }
                 actors.iter_mut().for_each(|(_, mut a)| a.play(Anim::Idle));
                 s.stage = Stage::Reveal(0);
-                s.t = -0.8;
+                s.t = -0.3;
             }
         }
         Stage::Reveal(k) => {
             let order = reveal_order(&s.outcomes);
             // El último en salir es el ganador: se hace esperar un poco más.
-            let pause = if k + 1 >= n { 1.5 } else { 0.75 };
+            let pause = if k + 1 >= n { 0.9 } else { 0.4 };
             if k < n && s.t > pause {
                 let i = order[k];
                 let win = s.outcomes[i].place == 1;
@@ -249,7 +255,7 @@ fn play(
                 }
                 s.stage = Stage::Reveal(k + 1);
                 s.t = 0.0;
-            } else if k >= n && s.t > 2.4 {
+            } else if k >= n && s.t > 1.6 {
                 run.finish(std::mem::take(&mut s.outcomes));
                 return;
             }
@@ -313,5 +319,8 @@ mod tests {
         let err = |d| (0..4000).map(|_| (bot_time(7.0, d) - 7.0).abs()).sum::<f32>();
         assert!(err(Difficulty::Easy) > err(Difficulty::Medium));
         assert!(err(Difficulty::Medium) > err(Difficulty::Hard));
+        for (d, limit) in Difficulty::ALL.into_iter().zip([1.2, 0.5, 0.18]) {
+            assert!((0..2000).all(|_| (bot_time(6.0, d) - 6.0).abs() <= limit + 1e-3), "{d:?}");
+        }
     }
 }

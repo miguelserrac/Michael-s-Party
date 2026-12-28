@@ -51,6 +51,7 @@ fn keyboard(
     mouse: Res<ButtonInput<MouseButton>>,
     screen: Res<State<Screen>>,
     session: Res<Session>,
+    mut seats: ResMut<Seats>,
     modal: Res<Modal>,
     typing: Res<Typing>,
     mut nav: MessageWriter<Nav>,
@@ -78,11 +79,22 @@ fn keyboard(
         if keys.just_pressed(KeyCode::Space) {
             nav.write(Nav::Ok);
         }
+        // En la sala, pulsar tu tecla te reserva el sitio.
+        if matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) {
+            for i in 1..MAX_PLAYERS {
+                if keys.just_pressed(KEYS[i].0) {
+                    seats.0[i].keyboard = true;
+                }
+            }
+        }
         return;
     }
     for (i, p) in session.players.iter().enumerate() {
         let click = i == 0 && mouse.just_pressed(MouseButton::Left);
         if !p.cpu && (keys.just_pressed(KEYS[i].0) || click) {
+            if !seats.0[i].keyboard {
+                seats.0[i].keyboard = true;
+            }
             press.write(Press(i));
         }
     }

@@ -300,6 +300,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             UiAction::AcceptGame(g) => accept(&mut f, g),
             UiAction::SetPlayers(n) => {
                 f.lobby.players = n;
+                f.seats.0.iter_mut().for_each(|s| s.keyboard = false);
                 f.go(Screen::Avatars);
             }
             UiAction::SeatAvatar(i, id) => {

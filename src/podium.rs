@@ -87,11 +87,11 @@ pub fn confetti(kit: &mut Kit, center: Vec3, count: usize, rain: bool) -> Vec<En
 
 /// Escena de podio con todos los jugadores; `order` va del primero al último.
 pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], rig: &mut CameraRig) {
-    sky(kit, root, hex(0xffe3ea), hex(0xff9fbe));
+    sky(kit, root, hex(0xffe3ea), hex(0xff9fbe), 1.0);
     let mut kids = Vec::new();
     let mut g = Geo::new();
-    g.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0xfff4f6));
-    let matte = kit.mats.matte.clone();
+    g.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0xe9b9ca));
+    let matte = kit.mats.toy.clone();
     kids.push(kit.geo(g, &matte, Transform::IDENTITY));
 
     // Rayos de luz tras el ganador.
@@ -106,7 +106,7 @@ pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], ri
     kids.push(e);
 
     let steps = [(0.0f32, 2.25f32, hex(0xffc93a)), (-1.75, 1.8, hex(0xaab8d6)), (1.75, 1.5, hex(0xe39a5f))];
-    let gloss = kit.mats.gloss.clone();
+    let gloss = kit.mats.satin.clone();
     for (x, h, c) in steps {
         let mut g = Geo::new();
         g.rounded_box(Vec3::Y * h / 2.0, Vec3::new(0.84, h / 2.0, 0.75), 0.09, c);

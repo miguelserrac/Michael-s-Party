@@ -10,7 +10,7 @@ use bevy::render::settings::{RenderCreation, WgpuSettings};
 use bevy::time::TimeUpdateStrategy;
 
 use crate::board::Board;
-use crate::board::rules::GOAL;
+use crate::board::rules::{GOAL, Place};
 use crate::catalog::Mode;
 use crate::input::Press;
 use crate::minigames::{MinigameId, Phase, Run};
@@ -103,8 +103,6 @@ fn every_minigame_plays_to_the_podium() {
             g.act(UiAction::SetPlayers(people));
             g.act(UiAction::Start);
             assert_eq!(g.screen(), Screen::Minigame);
-            g.run(0.5);
-            g.act(UiAction::Default); // sin esperar a los "listos"
             // La persona machaca el botón de vez en cuando; no debe romper nada.
             let end = g.seconds + 120.0;
             while g.app.world().resource::<Run>().phase != Phase::Results {
@@ -122,6 +120,57 @@ fn every_minigame_plays_to_the_podium() {
         }
     }
     assert_eq!(g.app.world().resource::<Records>().minigames_played, 6);
+}
+
+/// Se eligen cuatro personas, pero nadie coge un móvil ni toca el teclado: los sitios
+/// vacíos los juega la CPU y nada se queda esperando.
+#[test]
+fn empty_seats_play_by_themselves() {
+    let mut g = Playtest::new();
+    for (id, limit) in [(MinigameId::Barrels, 26.0), (MinigameId::MentalCount, 24.0), (MinigameId::SeismicRing, 60.0)] {
+        g.act(UiAction::AcceptGame(Game::Minigame(id)));
+        g.act(UiAction::SetPlayers(4));
+        g.act(UiAction::Start);
+        g.until(limit, "resultados", |g| g.app.world().resource::<Run>().phase == Phase::Results);
+        let o = &g.app.world().resource::<Run>().outcomes;
+        for i in 1..4 {
+            assert!(!o[i].detail.contains("No pulsó"), "{id:?}: el {i} no ha jugado");
+        }
+        // El asiento 1 sí espera a su persona, que no ha hecho nada: no puede ganar a todos.
+        assert!(o[0].place > 1 || id == MinigameId::SeismicRing, "{id:?}: {o:?}");
+        g.run(1.0);
+        g.act(UiAction::ExitToMenu);
+    }
+}
+
+/// Con todo en manos de la CPU, un turno no pasa de unos segundos.
+#[test]
+fn bots_keep_the_board_moving() {
+    let mut g = Playtest::new();
+    g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
+    g.act(UiAction::SetPlayers(4));
+    g.act(UiAction::SetMovement(Movement::Classic));
+    // El asiento 1 pierde su móvil: también lo lleva la CPU.
+    let mut seats = g.app.world_mut().resource_mut::<Seats>();
+    seats.join(1, "a");
+    seats.leave(1);
+    g.act(UiAction::Start);
+    let (mut time, mut rounds, mut waiting) = (0.0, 0, 0.0f32);
+    let mut last = String::new();
+    while rounds < 6 && g.screen() != Screen::Ceremony {
+        g.step();
+        if g.screen() == Screen::Board {
+            time += 1.0 / 30.0;
+            let b = g.app.world().resource::<Board>();
+            rounds = b.round;
+            let now = format!("{:?}{:?}", b.phase(), b.world.runners);
+            waiting = if now == last { waiting + 1.0 / 30.0 } else { 0.0 };
+            last = now;
+            assert!(waiting < 5.0, "el tablero se ha parado en {last}");
+        }
+    }
+    println!("{:.1} s de tablero por ronda", time / rounds as f32);
+    assert!(time / (rounds as f32) < 32.0, "{time} s para {rounds} rondas");
 }
 
 #[test]
@@ -146,14 +195,11 @@ fn island(people: usize, movement: Movement) {
     while g.screen() != Screen::Ceremony {
         assert!(g.seconds < end, "la partida no termina");
         g.step();
-        if g.screen() == Screen::Minigame && g.app.world().resource::<Run>().phase == Phase::Rules {
-            g.app.world_mut().write_message(Activate(UiAction::Default));
-        }
     }
     g.run(0.5);
     let b = g.app.world().resource::<Board>();
-    assert_eq!(b.pos[b.standings()[0]], GOAL);
-    assert!((3..25).contains(&b.round), "{} rondas", b.round);
+    assert_eq!(b.world.runners[b.standings()[0]].place, Place::Isle(GOAL));
+    assert!((3..60).contains(&b.round), "{} rondas", b.round);
     assert_eq!(g.app.world().resource::<Records>().island_games, 1);
     g.act(UiAction::Again);
     assert_eq!(g.screen(), Screen::Board);

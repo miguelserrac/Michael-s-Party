@@ -90,6 +90,8 @@ pub struct Seat {
     pub spec: AvatarSpec,
     pub phone: Option<Phone>,
     pub ready: bool,
+    /// Alguien ha pulsado la tecla de este jugador en el PC.
+    pub keyboard: bool,
 }
 
 impl Seat {
@@ -256,9 +258,12 @@ impl Session {
         &self.players[i].spec.name
     }
 
-    /// La CPU juega por sí misma y también por quien haya perdido la conexión.
+    /// La CPU juega por sí misma y también por quien no está: sitios sin móvil conectado
+    /// en los que nadie ha pulsado su tecla. Al jugador 1 se le supone ante el PC.
     pub fn automatic(&self, seats: &Seats, i: usize) -> bool {
-        self.players[i].cpu || (seats.0[i].phone.is_some() && !seats.0[i].online())
+        let s = &seats.0[i];
+        let at_pc = s.keyboard || (i == 0 && s.phone.is_none());
+        self.players[i].cpu || !(s.online() || at_pc)
     }
 }
 
@@ -327,6 +332,24 @@ mod tests {
         assert_eq!(l.movement(), Movement::Classic);
     }
 
+    /// Nadie se queda parado: sin móvil ni tecla, el sitio lo juega la CPU.
+    #[test]
+    fn empty_seats_are_automatic_until_someone_claims_them() {
+        let mut s = seats();
+        let ses = Session::start(&Lobby { players: 4, ..default() }, &s);
+        assert!(ses.players.iter().all(|p| !p.cpu));
+        assert_eq!([0, 1, 2, 3].map(|i| ses.automatic(&s, i)), [false, true, true, true]);
+        s.0[2].keyboard = true;
+        s.join(7, "a");
+        s.join(8, "b");
+        assert_eq!([0, 1, 2, 3].map(|i| ses.automatic(&s, i)), [false, false, false, true]);
+        // El jugador 1 pierde el móvil: juega la CPU hasta que pulse Espacio.
+        s.leave(7);
+        assert!(ses.automatic(&s, 0));
+        s.0[0].keyboard = true;
+        assert!(!ses.automatic(&s, 0));
+    }
+
     #[test]
     fn session_marks_cpu_and_disconnected_as_automatic() {
         let mut s = seats();
@@ -336,7 +359,7 @@ mod tests {
         let ses = Session::start(&l, &s);
         assert_eq!(ses.len(), 4);
         assert!(!ses.automatic(&s, 0) && !ses.automatic(&s, 1));
-        assert!(!ses.automatic(&s, 2), "sin móvil juega con teclado");
+        assert!(ses.automatic(&s, 2), "sin móvil ni teclado juega la CPU");
         assert!(ses.automatic(&s, 3));
         s.leave(2);
         assert!(ses.automatic(&s, 1));
