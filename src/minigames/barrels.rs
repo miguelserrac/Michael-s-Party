@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use super::decor::{grove, hay, house, put};
 use super::*;
 use crate::avatar::build::TOP;
 use crate::avatar::{Anim, AvatarAnim};
@@ -161,6 +162,22 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     }
     for y in [0.3, 0.66] {
         g.rounded_box(Vec3::new(0.0, y, -5.08), Vec3::new(15.0, 0.07, 0.04), 0.03, hex(0xfff6e6));
+    }
+    // Una granja al fondo: pradera, arboleda, graneros, balas de paja y barriles de repuesto.
+    g.tex(Tex::Grass).disc(Vec3::new(0.0, 0.012, -25.0), 19.6, hex(0xd2e0a8));
+    grove(&mut g, 26, 11, [-19.0, 19.0, -17.0, -7.5], 1.15, false, |p| p.x.abs() < 3.0 && p.y < -12.0);
+    g.append(&house(3.6, 3.4, hex(0xe0705a), 3), put(-8.6, 0.0, -12.5, 0.35, 1.0));
+    g.append(&house(3.0, 2.8, hex(0xf2c879), 5), put(9.4, 0.0, -13.0, -0.35, 1.0));
+    for (i, (x, z, s)) in [(-6.6, -3.4, 1.0), (-7.9, -3.7, 1.0), (-7.2, -3.6, 1.0), (7.0, -3.5, 1.05), (8.4, -3.3, 0.95)].into_iter().enumerate() {
+        g.append(&hay(), put(x, if i == 2 { 0.72 } else { 0.0 }, z, 0.2 * i as f32 - 0.3, s));
+    }
+    for (x, z, k) in [(5.7, -4.0, 0), (6.1, -3.0, 1), (-5.4, -3.9, 2)] {
+        g.append(&props::barrel(PLAYER_COLORS[k]), put(x, 0.0, z, k as f32, 0.8));
+    }
+    for k in 0..22 {
+        let x = k as f32 * 0.95 - 10.0;
+        let c = [CORAL, GOLD, Color::WHITE, PINK][k % 4];
+        g.append(&props::flowers(c, k as f32), put(x, 0.0, -4.55 + 0.25 * (k as f32 * 2.3).sin(), k as f32, 1.1));
     }
     let matte = kit.mats.toy.clone();
     kids.push(kit.geo(g, &matte, Transform::IDENTITY));

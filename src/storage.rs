@@ -191,7 +191,7 @@ mod tests {
         let p = temp("corrupt").join("avatars.json");
         std::fs::write(&p, "{ esto no es json").unwrap();
         let lib: AvatarLibrary = load(&p);
-        assert_eq!(lib.avatars.len(), 8);
+        assert_eq!(lib.avatars.len(), 16);
         assert!(p.with_extension("json.bak").exists());
     }
 

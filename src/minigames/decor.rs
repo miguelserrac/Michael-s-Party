@@ -293,7 +293,7 @@ pub fn beam(c: Color, len: f32, r: f32) -> Geo {
 
 /// Material para haces y brillos: se suma, sin tapar.
 pub fn light_material(kit: &mut Kit) -> Handle<StandardMaterial> {
-    kit.materials.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Add, cull_mode: None, fog_enabled: false, ..default() })
+    kit.material("luz", Color::WHITE, |_| StandardMaterial { unlit: true, alpha_mode: AlphaMode::Add, cull_mode: None, fog_enabled: false, ..default() })
 }
 
 /// Caja de regalo con lazo; `half` son los semilados y la base queda en `y = 0`.

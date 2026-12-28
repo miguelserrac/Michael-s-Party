@@ -149,15 +149,14 @@ fn start_with(port: u16, secure: u16, ips: &[IpAddr], tx: Sender<NetEvent>, pace
 }
 
 fn router(door: Door) -> Router {
-    let font = || async {
-        (
-            [(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=86400")],
-            crate::kit::FONT_BOLD_BYTES,
-        )
+    // La misma letra que la tele: así los móviles la tienen aunque no haya Internet.
+    let font = |bytes: &'static [u8]| {
+        get(move || async move { ([(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=86400")], bytes) })
     };
     Router::new()
         .route("/", get(|| async { ([(header::CACHE_CONTROL, "no-store")], Html(PAGE)) }))
-        .route("/fuente.ttf", get(font))
+        .route("/assets/font-regular.ttf", font(crate::kit::FONT_MEDIUM_BYTES))
+        .route("/assets/font-bold.ttf", font(crate::kit::FONT_BOLD_BYTES))
         .route("/ws", get(upgrade))
         .with_state(door)
 }
@@ -394,7 +393,12 @@ mod tests {
         assert_ne!(a, b);
         let page = http_get(b, "/");
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("Michael's Party"));
-        assert!(http_get(b, "/fuente.ttf").starts_with("HTTP/1.1 200"));
+        // La letra de la tele, en los dos pesos que pide la página.
+        for (path, bytes) in [("/assets/font-regular.ttf", crate::kit::FONT_MEDIUM_BYTES), ("/assets/font-bold.ttf", crate::kit::FONT_BOLD_BYTES)] {
+            assert!(PAGE.contains(path), "{path}");
+            let answer = http_get(b, path);
+            assert!(answer.starts_with("HTTP/1.1 200") && answer.contains("font/ttf") && answer.contains(&format!("content-length: {}", bytes.len())), "{path}");
+        }
         assert!(http_get(b, "/nada").starts_with("HTTP/1.1 404"));
     }
 

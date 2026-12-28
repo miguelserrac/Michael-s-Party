@@ -32,24 +32,27 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `input.rs` | Teclado y ratón → `Nav` (menús), `Press(jugador)`, `Pick(jugador, tecla)` y `Motion` (inclinación, palanca, puntería, mantener y agitación) |
 | `storage.rs` | `avatars.json`, `records.json` y `settings.json` (música y volúmenes) junto al ejecutable |
 | `audio.rs` | Efectos de sonido sintetizados al arrancar (`Sfx`), con `sfx(&mut commands, Sfx::…)` y `Volume`. Sin tarjeta de sonido, calla |
-| `music.rs` | Banda sonora desde la carpeta de cada cual: escaneo, `Cue` (qué toca en cada pantalla), hilo de lectura y fundidos |
+| `music.rs` | Banda sonora desde la carpeta de cada cual: escaneo, `Cue` (qué toca en cada pantalla) e hilo de lectura |
+| `deck.rs` | El tocadiscos: reproduce una canción desde donde haga falta, la repite desde otro punto y cambia de una a otra con un fundido corto y un filtro paso-bajo |
+| `ask.rs` | Preguntas a un jugador en mitad de la partida (el río, una carta, un personaje…): `Ask` la hace y `Question` guarda la respuesta. Se contesta en el móvil o en el PC, y nunca espera para siempre |
 | `geo.rs` | Colores y constructor de mallas `Geo` con color por vértice |
 | `textures.rs` | Texturas procedurales en memoria (hierba, roca, arena, madera, piel, tela, lava, agua…) y `Painter` para dibujar iconos |
 | `surface.rs` + `shaders/surface.wgsl` | Material mate del juego: aplica las texturas por capas, el terreno, el agua, la lava y la luz ambiente del cielo |
 | `sky.rs` | Sol, sombras, bruma, cúpula y nubes. `Mood` elige el ambiente: `Look::MENU`, `DAY`, `ERUPTION`, `INDOOR`, `NIGHT`, `STAGE`, `ARCTIC`, `SUNSET`, `JUNGLE` o `SPACE` |
 | `props.rs` | Objetos hechos con `Geo`: árboles, palmeras, nubes, barriles, dados… |
-| `kit.rs` | `Kit`: atajo de sistema para crear objetos y avatares; fuentes incrustadas |
+| `kit.rs` | `Kit`: atajo de sistema para crear objetos y avatares, con mallas y materiales guardados por nombre; fuentes incrustadas |
 | `booth.rs` | `Photos`: retratos de avatares y miniaturas de las tarjetas, renderizados a textura |
 | `podium.rs` | Podio, confeti y tabla de resultados, comunes a minijuegos y tablero |
 | `avatar/` | `spec` (rasgos y validación), `build` (modelo 3D de 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
 | `network/` | `server` (axum + tokio en su propio hilo, por HTTP y HTTPS), `tls` (certificado autofirmado en memoria), `protocol` (mensajes), `outbox` (buzón de salida de cada móvil), `menu` (botones de cada pantalla para el móvil 1), `sync` (asientos, vistas, acciones, reacciones y vibración), `web/index.html` (mando) |
 | `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `shared` (papeles, equipos, duelos, movimiento con palanca, partículas y piezas de decorado), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
-| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve y camino), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
+| `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial y su mapa), `color_trio`, `spin_off` (La rueda de la suerte) y `bingo` |
+| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, río y camino), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
 | `playtest.rs` | Partidas completas sin ventana: recorre todas las pantallas y juega de principio a fin |
 | `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software) |
 
-Flujo: `Title → MainMenu → (HomeParty / MinigameSelect) → Players → Avatars → Config → Board ⇄ Minigame → Ceremony`.
+Flujo: `Title → MainMenu → (HomeParty / MinigameSelect) → Players → Avatars → Config → (Board o Party) ⇄ Minigame → Ceremony`.
 
 Detalles que conviene saber:
 
@@ -61,6 +64,7 @@ Detalles que conviene saber:
 - Un asiento sin móvil lo juega la CPU hasta que alguien pulsa su tecla (`Seat::keyboard`, `Session::automatic`). El asiento 1 siempre espera a su persona, salvo que pierda el móvil. Nada debe quedarse parado esperando a nadie.
 - `Geo::tex(Tex::…)` elige la textura de las piezas que se añadan después. En el terreno y el mar, el color de vértice son pesos de mezcla, no colores.
 - Toda `Camera3d` lleva su `Tonemapping` explícito: el de Bevy por defecto necesita un recurso que no incluimos.
+- **Nada de mallas ni materiales nuevos en cada golpe**: lo que se repite sale de `kit.cached`, `kit.cached_kind` o `kit.material`, que lo crean una sola vez. Una sola luz con sombras por escena, el sol; la única excepción es El foco cazador, donde la sombra de las estatuas protege de verdad.
 - `Kit` tiene `ResMut<Assets<Image>>`: no pidas ese recurso en el mismo sistema.
 - Con una ventana abierta en partida, `Time<Virtual>` se para: así funciona la pausa. La interfaz y el sonido usan `Time<Real>`.
 - `Focusable::mouse(…)` crea un botón solo para el ratón, fuera del foco de flechas e Intro.
@@ -85,6 +89,13 @@ El marco recorre `Instructions → Countdown → Play → Results`. Las instrucc
 
 Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran menos de un minuto. Con uno solo también, salvo los que necesitan rival (`min_players`).
 
+### Añadir un modo de fiesta
+
+1. Crea `src/modes/nombre.rs`: la partida en su propio recurso, con las reglas en funciones puras y sus pruebas.
+2. Escribe su `plugin` con `install(app, Mode::Nombre, setup, play, (hud, phones))` y apúntalo en `modes/mod.rs`. `setup` monta la escena cada vez que se entra, también al volver de un minijuego; `play` recibe un `Stage`, con el que se habla (`say`), se pregunta (`ask` y `answer`) y se va a un minijuego (`launch`).
+3. Al acabar, deja el resultado en `party.finale`: la ceremonia, la revancha y la salida son comunes.
+4. Mételo en `Mode::PARTY` (`catalog.rs`), dale su `Tune` en `music.rs` y añádelo a `parties!` en `playtest.rs`, con 2 y con 8.
+
 ### Papeles, equipos y duelos
 
 `Run::roles` dice quién hace de qué y `shared.rs` lo reparte para cualquier número de jugadores, de 2 a 8. En las instrucciones se ve el papel de cada uno y un botón los cambia (`UiAction::Recast`); «Otra vez» también los rota.
@@ -96,11 +107,12 @@ Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran
 ## Estilo visual
 
 - **Aventura luminosa**: formas redondeadas, colores vivos, sombras suaves y mucho aire. Todo es **mate y con textura**: prohibido el brillo de plástico (rugosidad de 0,72 para arriba, salvo el agua y el oro).
-- **Avatares** de proporción humana estilizada, con cuello, torso, brazos y piernas largos y la cara pintada.
+- **Avatares** de proporción humana estilizada, con cuello, manos y zapatillas, y la cara pintada, con iris y brillo. Cada uno es `Chico` o `Chica` (Trío de colores lo necesita) y tiene más de 15 peinados, 8 colores de ojos, vello o pecas, gafas y sombreros. La lista vive en `avatar/spec.rs`; el móvil la recibe en `welcome`.
 - **Luz**: sol cálido con sombras, azul por arriba y rebote cálido por abajo; bruma en el horizonte.
 - **Paleta** en `geo.rs`. Cada zona tiene su color: coral (fiesta), ámbar (pareja), menta (casa), rosa (acciones principales), morado (cabeceras).
 - **Colores de jugador**: azul, rojo, verde, amarillo, morado, naranja, turquesa y rosa. El color siempre va acompañado de nombre o número.
-- **Tipografía** Fredoka. Los títulos llevan contorno blanco y sombra (`Stroke::title`); los textos corridos no.
+- **Tipografía** Outfit, en dos pesos (Medium y ExtraBold), también en los móviles: el servidor la da en `/assets/font-regular.ttf` y `/assets/font-bold.ttf`. Los títulos van limpios (`Stroke::title`, `Stroke::light`); el contorno (`Stroke::hero`, `tag`) se guarda para lo que flota sobre el 3D.
+- **Paneles** de cristal: claro en menús y ventanas (`window`, `block`), oscuro en partida (`dark_glass`), con esquinas de 14 a 24 px, filo de luz (`RIM`) y sombra suave. Los datos cortos van en `chip`.
 - **Movimiento**: todo entra con muelle (`Spring`). El foco es un borde azul con un 5 % más de tamaño.
 - La tele se ve desde el sofá: textos de juego de 20 px o más sobre el lienzo de 720.
 - Tono cercano y con humor, en segunda persona.
@@ -150,7 +162,9 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 | — | `type`: `"pong"`, `t` | Respuesta al latido, con su misma `t` |
 | `full` | — | Ya hay 8 móviles |
 
-`view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`) o `result` (`place`, `buttons`). Cada botón lleva `id`, `label`, `style`, `on`, `off` (ahora no se puede) y `soon` («Próximamente»). La vista se deduce del estado del juego y solo se envía cuando cambia. Todo lo que llega de un móvil se valida: nombres limpios, rasgos dentro de rango y mensajes de tamaño limitado.
+`view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`), `party` (modos de fiesta y preguntas: `stats`, `sections` y `action`, un botón enorme que también se pulsa agitando) o `result` (`place`, `buttons`).
+
+En `party`, cada sección lleva `title`, `look` (`cartas`, `caras`, `carton`, `carton mini` o `lista`), `cols` y `cells`. Una celda puede llevar `icon`, `label`, `sub`, `color`, `face` (un avatar), `back` (boca abajo), `marked`, `hot`, `picked` y `off`; si lleva `key`, se toca y contesta con `pick`. Cada botón lleva `id`, `label`, `style`, `on`, `off` (ahora no se puede) y `soon` («Próximamente»). La vista se deduce del estado del juego y solo se envía cuando cambia. Todo lo que llega de un móvil se valida: nombres limpios, rasgos dentro de rango y mensajes de tamaño limitado.
 
 ### Mandos de los minijuegos
 
@@ -177,52 +191,74 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 El juego no trae canciones. `music.rs` lee una carpeta de cada cual (`.mp3`, `.ogg`, `.wav` y `.flac`, con subcarpetas) y ordena los archivos por el número de tres cifras con el que empieza su nombre, de `001` a `121`.
 
 - **Qué suena**: cada pantalla y cada momento es un `Cue`, y `Cue::songs` da sus números por orden de preferencia. Si falta uno, prueba el siguiente; si no hay ninguno, silencio. Cuando dos archivos comparten número, decide una palabra de su nombre.
-- **Cuándo**: volcán encendido, `006`; apagado, `005`; con alguien en la casilla 65 o más, `007`. Las instrucciones de cualquier minijuego, `037`. Las fanfarrias suenan una vez; lo demás, en bucle.
+- **Cuándo**: volcán encendido, `006`; apagado, `005`; con alguien en la casilla 68 o más, `007`. Las instrucciones de cualquier minijuego, `037`. Las fanfarrias suenan una vez; lo demás, en bucle.
+- **La `005` tiene presentación**: sus 10 primeros segundos (`ISLAND_LOOP`) son solo para el vuelo sobre la isla al empezar una partida. Si se salta, la música salta con él. Al volver de un minijuego, al apagarse el volcán y al repetirse, entra por el segundo 10.
+- **Modos de fiesta** (`Tune`): Gira mundial `009`, prórroga `010` y foto `077`; Trío de colores `011` y, a uno de cerrar, `012`; La rueda `013`, batalla por el banco `014`, final `015` y premios `078` a `080`; El bingo `016`.
+- **De una a otra**: fundido de 0,35 s con un filtro paso-bajo que se cierra al salir y se abre al entrar (`deck.rs`), sin cortes ni chasquidos.
 - **Ajustes** (`settings.json`): `music_folder`, `music_prompt_shown`, `music_volume` (0,65), `sfx_volume` (0,85) y `sound`, el botón de la esquina. `music_folder` vacía significa «sin música»; sin decidir, se usa la carpeta `music/` que haya junto al ejecutable.
 - La primera vez se pregunta. Después se cambia desde «Música / Ajustes», en el menú principal y en la pausa. El selector de carpetas nativo (`rfd`) solo existe en Windows; en cualquier sistema se puede escribir la ruta.
 - En el código, las canciones se nombran solo por su número: nada de títulos ajenos.
 
 ## Isla Aventura
 
-73 casillas de la playa a la cima, más 10 en el Inframundo. La fuente es `board/rules.rs` (`tile`), y cada casilla lleva su dibujo pintado (`board/art.rs`).
+76 casillas de la playa a la cima, más 10 en el Inframundo: unos 45 minutos. La fuente es `board/rules.rs` (`tile`), y cada casilla lleva su dibujo pintado (`board/art.rs`). El camino serpentea por seis zonas (`board/terrain.rs`): playa y palmeral, ruinas, valle del río, meseta del puente roto, cuesta del dragón con el volcán y cumbre dorada.
 
 | Casilla | Qué pasa |
 | --- | --- |
 | `+4`, `+5`, `+6` | Salto hacia delante |
-| `-4` | Cuatro atrás y ahí se queda: **no se encadena**, salvo con el volcán activo |
+| `-4` | Cuatro atrás |
 | Tornado | Un rival al azar tira de 1 a 6 y retrocede eso (no vale en el Inframundo ni en la salida) |
 | OVNI | Intercambia el sitio con un rival al azar de la isla |
 | Volcán (solo 2) | Erupción de **3 tiradas en total**, sean de quien sean: casi todas las especiales pasan a ser `-4` |
 | Calavera | Al Inframundo: 10 casillas hasta salir, con una de escape a mitad |
-| Estatua azul / roja | De +16 a +18 / de −16 a −18 |
+| Tótem azul (23, solo 1) | De +16 a +18; siempre acaba en una casilla normal |
+| Tótem rojo (68, solo 1) | De −16 a −18 |
 | Dinosaurio | Dado especial: pterodáctilo (+10) o T-Rex (de −4 a −9) |
-| Contra todos (21, 39 y 61) | Minijuego de 1 contra todos: si gana, +6; si pierde, −3 |
-| Duelo (30 y 52) | Duelo con el rival más cercano (a igual distancia, el que va delante): quien gane, +5 |
+| Contra todos (21, 43 y 65) | Minijuego de 1 contra todos: si gana, +6; si pierde, −3 |
+| Duelo (28 y 54) | Duelo con el rival más cercano (a igual distancia, el que va delante): quien gane, +5 |
 
-La erupción (`Island::volcano_rolls_remaining`) pierde una con cada tirada de avance de cualquier jugador; en paralelo se descuentan en orden, una por jugador. Mientras dura, un `-4` que cae en otro **sí** se encadena, con 0,8 s entre rebotes y tope en la salida. Al llegar a 0, el volcán se apaga y las casillas vuelven a ser las de siempre.
+**Nada se encadena**: donde te deja un tótem, un `+4/+5/+6`, un `-4`, el tornado, el OVNI o el dinosaurio, la casilla no se activa y se acaba el turno. La única excepción es la erupción: mientras dura, un `-4` que cae en otro sí se encadena, con 0,8 s entre rebotes y tope en la salida.
 
-En las casillas de reto el tablero se queda como está (`Run::challenge`), se juega y se vuelve a la misma casilla con el resultado (`Board::challenge_done`). No dan dados ni gastan ronda. Si el premio de un duelo pilla a su ganador ante la muralla o el puente, los supera; ante el Guardián, lo cansa un poco.
+La erupción (`Island::volcano_rolls_remaining`) pierde una con cada tirada de avance de cualquier jugador; en paralelo se descuentan en orden, una por jugador. Al llegar a 0, el volcán se apaga y las casillas vuelven a ser las de siempre.
 
-Paradas obligatorias, con un dado propio:
+En las casillas de reto el tablero se queda como está (`Run::challenge`), se juega y se vuelve a la misma casilla con el resultado (`Board::challenge_done`). No dan dados ni gastan ronda. Si el premio de un duelo pilla a su ganador ante un obstáculo, lo supera; ante el Guardián, lo cansa un poco.
 
-- **Muralla** (22): 4 o más, o se espera al turno siguiente.
-- **Puente roto** (46): 3 o más, o se cae al Inframundo.
-- **Guardián** (73): 6 o más, con el dado extra sumado; cada intento fallido baja uno el requisito.
+Paradas obligatorias, en orden. Todas guardan los pasos que quedaban:
+
+- **Primer Muro** (19): 4 o más. Hay uno solo para todos: quien lo rompe lo quita para el resto de la partida, y sigue con sus pasos y lo que le sobre del dado.
+- **Río** (35): ¿barriles o cajas? Uno de los dos puentes, al azar en cada intento, aguanta: se cruza y se sigue. El otro se hunde: se llega a la otra orilla, a remojo y sin pasos.
+- **Puente roto** (49): 3 o más, o se cae al Inframundo.
+- **Boca del Dragón** (62): 5 o más. Si no, escupe una bola que rueda 10 casillas cuesta abajo y se lleva otras 10 a todos los que pille.
+- **Guardián** (76): 6 o más, con el dado extra sumado; cada intento fallido baja uno el requisito.
 
 Cada ronda: minijuego → dados → casillas. El minijuego sale al azar entre los 27 de todos contra todos que no estén entre los 13 últimos; con 4, 6 u 8 jugadores, uno de cada cinco es por equipos (`Board::next_minigame`). Dado extra: oro (1–6) al 1.º, plata (1–3) al 2.º y bronce (1–2) al 3.º. **Dobles** entre el dado normal y el extra: se repite tirada.
 
 **Clásico por turnos** (recomendado hasta 4) o **en paralelo** (recomendado desde 5). La CPU espera de 1,1 a 1,4 s para tirar y 1 s en los retos; una persona tiene 8 s antes de que el dado se pare solo.
 
-Ritmo (constantes en `board/mod.rs` y `board/fx.rs`): enfoque 0,75 s, dado girando 0,95 s y número a la vista 0,9 s, 0,42 s por casilla, vuelos largos 1,8 s y unos 2,6 s para cada evento.
+Ritmo (constantes en `board/mod.rs` y `board/fx.rs`): enfoque 0,75 s, dado girando 0,95 s y número a la vista 0,9 s, 0,42 s por casilla, vuelos largos 1,8 s y unos 2,6 s para cada evento. La partida se abre con un vuelo de 10 s sobre la isla (`OPENING`), que se salta desde el móvil 1 o con Espacio.
 
 Todo lo que ocurre sale en un cartel en la tele y en el móvil de quien lo sufre (`intro`, `outcome` y `victim`).
+
+## Los otros modos de fiesta
+
+De 2 a 8 jugadores, con los minijuegos de todos contra todos como motor. La fuente es cada archivo de `modes/` y sus pruebas.
+
+| Modo | En qué consiste | Cómo se gana |
+| --- | --- | --- |
+| **Gira mundial** (60 min) | Mapamundi con anillos por continente, 3 aeropuertos y 3 puertos. Minijuego (10, 5, 3 y 1 monedas), una carta por turno y cruces a elegir. Tres destinos activos de la misma categoría: cada foto cuesta 10 monedas | Más fotos tras 10 rondas; a igualdad, más monedas. Después, prórroga: la primera foto vale una más y termina la partida |
+| **Trío de colores** (40 min) | Dos filas de tres personajes. Se elige por orden de minijuego entre los de la tarima, la mitad con el color tapado, y de vez en cuando un Limpiador, un Intercambio o un Comodín | Más puntos en 3 o 5 series. Trío 1, cerrar 3, solo chicos o chicas 1, las dos filas 2, tu color 2, platino 3, un solo color 5 |
+| **La rueda de la suerte** (40 min) | Rueda de 22 sectores que cambia en cuatro fases (`MIX`). Banco común de 500 medallas y tope de 99.999 | Más medallas tras 10 rondas; con empate, prórroga |
+| **El bingo** (15 min) | Cartones de 4×4 con 36 caras, 36 bolas de personaje y 10 de minijuego, nunca la primera ni dos seguidas | Primera línea de 4, en horizontal, vertical o diagonal. Se puede compartir |
+
+- En Gira mundial y en la rueda, desde la ronda 8 quien va último elige el minijuego.
+- Las mitades de la rueda se redondean hacia arriba.
+- «Mi color» es, por orden, azul, rojo, verde, amarillo y morado; los jugadores 6 a 8 vuelven a empezar.
 
 ## Hoja de ruta de modos
 
 | Modo | Grupo | Estado |
 | --- | --- | --- |
-| Isla Aventura | Fiesta | ✅ |
-| Gira mundial, Trío de colores, La rueda de la suerte, El bingo | Fiesta | Pendiente |
+| Isla Aventura, Gira mundial, Trío de colores, La rueda de la suerte, El bingo | Fiesta | ✅ |
 | Test de la amistad, Barco balancín, Emparejados | Pareja | Pendiente |
 | Extrañas mascotas, El escondite, El mando explosivo, Pasa la bomba, Tú eres el protagonista | Fiesta en casa | Pendiente |
 

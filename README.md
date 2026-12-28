@@ -6,7 +6,13 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 
 ## Qué trae
 
-- **Isla Aventura**, el juego de tablero completo: 73 casillas de la playa a la cima, con volcán en erupción, tornados, ovnis, dinosaurios, estatuas, una muralla, un puente roto y un Guardián de piedra al final. Si caes en el Inframundo, toca salir andando. Los minijuegos dan dados de oro, plata y bronce, y hay casillas que te enfrentan a todos los demás o te llevan a un duelo.
+- **Cinco modos de fiesta**:
+  - **Isla Aventura** (45 min): 76 casillas de la playa a la cima, con un muro que derribar, un río que cruzar sobre barriles o cajas, un puente roto, un dragón de piedra que escupe bolas cuesta abajo, un volcán y un Guardián al final. Si caes en el Inframundo, toca salir andando.
+  - **Gira mundial** (60 min): recorre el mapamundi en tren, globo, avión o barco y hazte fotos en los destinos antes que nadie.
+  - **Trío de colores** (40 min): completa tus dos filas de personajes del mismo color.
+  - **La rueda de la suerte** (40 min): gira una rueda de 22 sectores y pelea por el banco.
+  - **El bingo** (15 min): caras en vez de números, y el cartón en tu móvil.
+- En la isla, los minijuegos dan dados de oro, plata y bronce, y hay casillas que te enfrentan a todos los demás o te llevan a un duelo.
 - **44 minijuegos** completos, que también se pueden jugar sueltos:
   - **Todos contra todos (27)**: *Barriles*, *Bolas chocadoras*, *Salto de esquí*, *Pilla-pilla zombi*, *Número prohibido*, *Agitar el refresco*…
   - **1 contra todos (6)**: *¡Escondite explosivo!*, *El foco cazador*, *Lluvia de trampas*, *Tira y afloja colosal*, *Maestro de poses* y *Portero imbatible*.
@@ -14,7 +20,7 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
   - **Duelos (5)**: *Duelo en el Oeste*, *¡No mires!*, *Pelea en el tronco*, *Reparto peligroso* y *Cerradura relámpago*. Los demás animan desde el móvil.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
 - **CPU** con tres niveles de rival. Eliges cuántos vais a ser en total y solo rellena los sitios que faltan: con 2 móviles y 3 jugadores, juegan 2 personas y 1 CPU.
-- **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, un mando distinto para cada minijuego, minimapa de la isla, reacciones (😂 😱 👏 🔥) y vibración.
+- **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, un mando distinto para cada minijuego, minimapa de la isla, tu mano de cartas o tu cartón, reacciones (😂 😱 👏 🔥) y vibración.
 - **Récords** y sugerencias de Michael, el anfitrión.
 
 El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Trae efectos de sonido, pero ninguna canción: la música la ponéis vosotros.
@@ -36,7 +42,7 @@ El juego guarda junto al ejecutable `avatars.json`, `records.json`, `settings.js
 El juego no incluye canciones, pero puede usar las vuestras. La primera vez que lo abras te preguntará por una carpeta; también puedes dejar una llamada `music` junto a `michaels-party.exe` y la encontrará sola.
 
 - Valen `.mp3`, `.ogg`, `.wav` y `.flac`, también en subcarpetas.
-- El nombre de cada archivo tiene que **empezar por un número de tres cifras**, que decide dónde suena: `005 - Lo que quieras.mp3` es la isla, `006` la erupción, `037` las instrucciones… La lista completa está en `Cue::songs`, en [`src/music.rs`](src/music.rs).
+- El nombre de cada archivo tiene que **empezar por un número de tres cifras**, que decide dónde suena: `005 - Lo que quieras.mp3` es la isla, `006` la erupción, `009` la Gira mundial, `037` las instrucciones… La lista completa está en `Cue::songs`, en [`src/music.rs`](src/music.rs).
 - En **Música / Ajustes** (menú principal y pausa) puedes cambiar o quitar la carpeta, ver cuántas canciones ha encontrado y ajustar por separado la música y los efectos.
 
 Si falta alguna canción, o todas, no pasa nada: ese momento se queda sin música.
@@ -116,6 +122,6 @@ GitHub Actions ejecuta las pruebas y compila el ejecutable de Windows con cada `
 
 ## Licencia
 
-Código bajo licencia [MIT](LICENSE). La tipografía [Fredoka](https://github.com/hafontia/Fredoka-One) se distribuye con la [SIL Open Font License](assets/fonts/OFL.txt).
+Código bajo licencia [MIT](LICENSE). La tipografía [Outfit](https://github.com/Outfitio/Outfit-Fonts) se distribuye con la [SIL Open Font License](assets/fonts/OFL.txt).
 
 Michael's Party es un proyecto independiente con personajes, modelos y textos propios. No está afiliado a ninguna compañía de videojuegos ni contiene material suyo.

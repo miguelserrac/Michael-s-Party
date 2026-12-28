@@ -55,10 +55,13 @@ pub fn confetti(kit: &mut Kit, center: Vec3, count: usize, rain: bool) -> Vec<En
     let glow = kit.mats.glow.clone();
     let meshes: Vec<Handle<Mesh>> = PLAYER_COLORS
         .iter()
-        .map(|c| {
-            let mut g = Geo::new();
-            g.rounded_box(Vec3::ZERO, Vec3::new(0.075, 0.008, 0.045), 0.006, lighten(*c, 0.15));
-            kit.meshes.add(g.build())
+        .enumerate()
+        .map(|(i, c)| {
+            kit.cached_kind("confeti", i, || {
+                let mut g = Geo::new();
+                g.rounded_box(Vec3::ZERO, Vec3::new(0.075, 0.008, 0.045), 0.006, lighten(*c, 0.15));
+                g
+            })
         })
         .collect();
     let r = || rand::random::<f32>() * 2.0 - 1.0;
@@ -88,10 +91,10 @@ pub fn confetti(kit: &mut Kit, center: Vec3, count: usize, rain: bool) -> Vec<En
 /// Escena de podio con todos los jugadores; `order` va del primero al último y los
 /// `winners` primeros comparten la victoria, aunque no quepan en los escalones.
 pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], winners: usize, rig: &mut CameraRig) {
-    sky(kit, root, hex(0xffe3ea), hex(0xff9fbe), 1.0);
+    sky(kit, root, hex(0xe8ecff), hex(0x9fb2ff), 1.0);
     let mut kids = Vec::new();
     let mut g = Geo::new();
-    g.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0xe9b9ca));
+    g.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0xb9c3ee));
     let matte = kit.mats.toy.clone();
     kids.push(kit.geo(g, &matte, Transform::IDENTITY));
 
@@ -99,7 +102,7 @@ pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], wi
     let mut rays = Geo::new();
     for i in 0..14 {
         let (a, b) = (i as f32 / 14.0 * TAU, (i as f32 + 0.5) / 14.0 * TAU);
-        rays.prism(&[Vec2::ZERO, Vec2::from_angle(a) * 22.0, Vec2::from_angle(b) * 22.0], 0.01, Transform::IDENTITY, hex(0xffc4d3));
+        rays.prism(&[Vec2::ZERO, Vec2::from_angle(a) * 22.0, Vec2::from_angle(b) * 22.0], 0.01, Transform::IDENTITY, hex(0xc9d3ff));
     }
     let glow = kit.mats.glow.clone();
     let e = kit.geo(rays, &glow, Transform::from_xyz(-0.6, 3.6, -14.0));
@@ -151,20 +154,20 @@ pub fn table(p: &mut Ui, title: &str, rows: &[Row], session: &Session, photos: &
     let h = if rows.len() > 5 { 57.0 } else { 78.0 };
     let total = 92.0 + rows.len() as f32 * (h + 6.0);
     window(p, 716.0, ((600.0 - total) / 2.0).max(14.0), 532.0, total, |p| {
-        p.spawn(centered(at(0.0, 8.0, 526.0, 68.0))).with_children(|p| stroked(p, title, Stroke::title(40.0, PINK)));
+        p.spawn(centered(at(0.0, 8.0, 526.0, 68.0))).with_children(|p| stroked(p, title, Stroke::title(38.0, INK)));
         for (k, r) in rows.iter().enumerate() {
             let c = PLAYER_COLORS[r.player];
             let y = 80.0 + k as f32 * (h + 6.0);
             let face = photos.portrait(&session.players[r.player].spec);
             p.spawn((
                 Node { align_items: AlignItems::Center, column_gap: px(12.0), padding: UiRect::horizontal(px(12.0)), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(16.0)), ..at(14.0, y, 498.0, h) },
-                BackgroundColor(if r.place == 1 { hex(0xfff2c2) } else { hex(0xfbf4f7) }),
-                BorderColor::all(if r.place == 1 { GOLD } else { hex(0xf0dde5) }),
+                BackgroundColor(if r.place == 1 { hex(0xfff2c2) } else { hex(0xf0f2fb) }),
+                BorderColor::all(if r.place == 1 { GOLD } else { hex(0xe2e6f5) }),
                 Spring::pop(0.12 * k as f32),
             ))
             .with_children(|p| {
                 p.spawn(Node { width: px(54.0), justify_content: JustifyContent::Center, ..default() })
-                    .with_children(|p| stroked(p, &format!("{}º", r.place), Stroke { size: h * 0.48, fill: if r.place == 1 { hex(0xf0a000) } else { GREY }, outline: Color::WHITE, width: 2.5, shadow: None }));
+                    .with_children(|p| stroked(p, &format!("{}º", r.place), Stroke { size: h * 0.48, fill: if r.place == 1 { hex(0xf0a000) } else { GREY }, outline: Color::WHITE, width: 0.0, shadow: None }));
                 portrait(p, h - 14.0, c, face);
                 p.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|p| {
                     label(p, session.name(r.player), 24.0, darken(c, 0.12));

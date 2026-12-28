@@ -64,10 +64,10 @@ impl Look {
     /// Habitación a oscuras: mandan la luna y las lamparitas.
     pub const NIGHT: Look = Look {
         sun: hex(0xb9c8ff),
-        lux: 3_600.0,
+        lux: 5_600.0,
         ambient: hex(0xb7b6f2),
-        brightness: 720.0,
-        haze: hex(0x2c3370),
+        brightness: 1_150.0,
+        haze: hex(0x3a4388),
         fog: (40.0, 160.0),
         tint: hex(0x8f9cff),
         graded: true,

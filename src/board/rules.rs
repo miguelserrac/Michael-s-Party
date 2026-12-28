@@ -7,21 +7,30 @@ use std::collections::VecDeque;
 use crate::minigames::Outcome;
 
 /// Casilla de la cima, donde espera el Guardián. La 0 es la salida.
-pub const GOAL: usize = 73;
-/// Muralla: hace falta un 4 o más para romperla.
-pub const WALL: usize = 22;
+pub const GOAL: usize = 76;
+/// Primer Muro: hace falta un 4 o más, y quien lo rompe lo rompe para todos.
+pub const WALL: usize = 19;
+/// Orilla del río: ¿barriles o cajas?
+pub const RIVER: usize = 35;
 /// Puente roto: hace falta un 3 o más para saltar.
-pub const CLIFF: usize = 46;
+pub const CLIFF: usize = 49;
+/// Boca del Dragón: hace falta un 5 o más para pasar por delante.
+pub const DRAGON: usize = 62;
+/// Lo que rueda la bola del dragón cuesta abajo, y lo que se lleva a quien pilla.
+pub const SLOPE: usize = 10;
 /// Casillas de la gruta del Inframundo.
 pub const UNDER_LEN: usize = 10;
 /// Casilla de la isla a la que se vuelve desde la gruta.
-pub const UNDER_EXIT: usize = 38;
+pub const UNDER_EXIT: usize = 40;
 /// Casilla de la gruta con la salida de emergencia.
 pub const ESCAPE: usize = 6;
 /// Lo que se avanza al ganar un «1 contra todos» y lo que se retrocede al perderlo.
 pub const VERSUS: (i32, i32) = (6, -3);
 /// Lo que avanza quien gana un duelo.
 pub const DUEL: i32 = 5;
+/// Las dos maneras de cruzar el río.
+pub const BARRELS: i32 = 0;
+pub const CRATES: i32 = 1;
 /// Resultado de un reto, visto desde quien ha caído en la casilla. Ocupa el sitio del dado.
 pub const LOST: i32 = 0;
 pub const WON: i32 = 1;
@@ -47,7 +56,7 @@ impl Place {
         }
     }
 
-    fn step(self, forward: bool) -> Place {
+    pub fn step(self, forward: bool) -> Place {
         match (self, forward) {
             (Place::Isle(n), true) => Place::Isle((n + 1).min(GOAL)),
             (Place::Isle(n), false) => Place::Isle(n.saturating_sub(1)),
@@ -80,7 +89,11 @@ pub enum Tile {
     /// Duelo con el rival más cercano.
     Duel,
     Wall,
+    /// Dos pasarelas flotantes: una aguanta y la otra se hunde.
+    River,
     Cliff,
+    /// La gran cabeza de piedra que escupe bolas cuesta abajo.
+    Dragon,
     /// Salida de emergencia de la gruta.
     Escape,
     Goal,
@@ -93,21 +106,23 @@ pub fn tile(p: Place) -> Tile {
         Place::Under(_) => Tile::Normal,
         Place::Isle(n) => match n {
             0 => Tile::Start,
-            3 | 48 => Tile::Plus(4),
-            10 | 35 => Tile::Plus(5),
-            24 | 60 => Tile::Plus(6),
-            12 | 16 | 28 | 32 | 45 | 53 | 57 | 64 | 70 => Tile::Minus,
-            5 | 25 | 49 | 67 => Tile::Tornado,
-            14 | 34 | 54 => Tile::Ufo,
+            3 | 37 | 51 => Tile::Plus(4),
+            10 | 47 | 64 => Tile::Plus(5),
+            27 => Tile::Plus(6),
+            8 | 14 | 22 | 29 | 34 | 42 | 57 | 61 | 67 | 74 => Tile::Minus,
+            5 | 25 | 53 | 70 => Tile::Tornado,
+            12 | 45 | 60 => Tile::Ufo,
             31 | 56 => Tile::Volcano,
-            43 | 59 | 69 => Tile::Skull,
-            26 | 50 => Tile::Rocket,
-            41 | 65 => Tile::Totem,
-            18 | 37 | 62 => Tile::Dino,
-            21 | 39 | 61 => Tile::Versus,
-            30 | 52 => Tile::Duel,
+            44 | 59 | 71 => Tile::Skull,
+            23 => Tile::Rocket,
+            68 => Tile::Totem,
+            16 | 38 | 66 => Tile::Dino,
+            21 | 43 | 65 => Tile::Versus,
+            28 | 54 => Tile::Duel,
             WALL => Tile::Wall,
+            RIVER => Tile::River,
             CLIFF => Tile::Cliff,
+            DRAGON => Tile::Dragon,
             _ if n >= GOAL => Tile::Goal,
             _ => Tile::Normal,
         },
@@ -195,54 +210,31 @@ impl Roll {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Runner {
     pub place: Place,
-    pub wall: bool,
+    /// Obstáculos que ya ha superado: no vuelven a detenerle. El muro es cosa de todos y
+    /// lo guarda `Island`.
+    pub river: bool,
     pub cliff: bool,
+    pub dragon: bool,
     /// Intentos fallidos contra el Guardián.
     pub tries: u8,
 }
 
 impl Default for Runner {
     fn default() -> Self {
-        Self { place: Place::Isle(0), wall: false, cliff: false, tries: 0 }
+        Self { place: Place::Isle(0), river: false, cliff: false, dragon: false, tries: 0 }
     }
 }
 
 impl Runner {
-    /// ¿Está ante un obstáculo que aún no ha superado?
-    pub fn blocked(&self) -> bool {
-        match self.place {
-            Place::Isle(WALL) => !self.wall,
-            Place::Isle(CLIFF) => !self.cliff,
-            Place::Isle(GOAL) => true,
-            _ => false,
-        }
-    }
-
     /// Mínimo que hace falta sacar en un obstáculo.
     pub fn need(&self, t: Tile) -> i32 {
         match t {
             Tile::Wall => 4,
             Tile::Cliff => 3,
+            Tile::Dragon => 5,
+            Tile::River => 0,
             _ => (6 - self.tries as i32).max(1),
         }
-    }
-
-    /// Camina hasta `steps` casillas y se detiene ante el primer obstáculo sin superar.
-    /// Devuelve las casillas pisadas; las que falten son pasos sobrantes.
-    fn walk(&mut self, steps: i32) -> Vec<Place> {
-        let mut path = Vec::new();
-        for _ in 0..steps.abs() {
-            let next = self.place.step(steps > 0);
-            if next == self.place {
-                break;
-            }
-            self.place = next;
-            path.push(next);
-            if steps > 0 && self.blocked() {
-                break;
-            }
-        }
-        path
     }
 }
 
@@ -266,6 +258,12 @@ pub enum Style {
     Leap,
     /// Ascensor de la salida de emergencia.
     Rise,
+    /// Cruza el río a saltos por una pasarela (`BARRELS` o `CRATES`) y sigue andando.
+    Cross(i32),
+    /// Chapuzón: esa pasarela se hunde y se llega a la otra orilla a nado.
+    Splash(i32),
+    /// Arrollado cuesta abajo por la bola del dragón.
+    Bowl,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -300,9 +298,20 @@ impl Landing {
         self.rolled.is_none()
             && match self.tile {
                 Tile::Tornado => self.other.is_some(),
-                Tile::Dino | Tile::Wall | Tile::Cliff | Tile::Goal => true,
+                // Si otro ha roto el muro entre medias, se pasa sin más.
+                Tile::Wall => self.need > 0,
+                Tile::Dino | Tile::Cliff | Tile::Dragon | Tile::Goal => true,
                 _ => false,
             }
+    }
+
+    /// ¿Hay que elegir entre barriles y cajas?
+    pub fn wants_choice(&self) -> bool {
+        self.tile == Tile::River
+    }
+
+    pub fn left(&self) -> i32 {
+        self.left
     }
 
     /// ¿Se decide jugando un minijuego?
@@ -330,6 +339,8 @@ pub struct Report {
 pub struct Island {
     pub runners: Vec<Runner>,
     pub winner: Option<usize>,
+    /// Alguien ha roto el Primer Muro: ya no está para nadie.
+    pub wall_broken: bool,
     /// Tiradas de avance que le quedan a la erupción, entre todos los jugadores.
     pub volcano_rolls_remaining: u8,
     /// El volcán sigue encendido. Tras la última tirada lo está hasta que se resuelven
@@ -359,13 +370,45 @@ impl Island {
         if hot { erupted(tile(p)) } else { tile(p) }
     }
 
+    /// ¿Está ante un obstáculo que aún no ha superado?
+    pub fn blocked(&self, who: usize) -> bool {
+        let r = &self.runners[who];
+        match r.place {
+            Place::Isle(WALL) => !self.wall_broken,
+            Place::Isle(RIVER) => !r.river,
+            Place::Isle(CLIFF) => !r.cliff,
+            Place::Isle(DRAGON) => !r.dragon,
+            Place::Isle(GOAL) => true,
+            _ => false,
+        }
+    }
+
+    /// Mueve hasta `steps` casillas y se detiene ante el primer obstáculo sin superar, salvo
+    /// si va volando. Devuelve las casillas pisadas; las que falten son pasos sobrantes.
+    fn walk(&mut self, who: usize, steps: i32, flying: bool) -> Vec<Place> {
+        let mut path = Vec::new();
+        for _ in 0..steps.abs() {
+            let here = self.runners[who].place;
+            let next = here.step(steps > 0);
+            if next == here {
+                break;
+            }
+            self.runners[who].place = next;
+            path.push(next);
+            if steps > 0 && !flying && self.blocked(who) {
+                break;
+            }
+        }
+        path
+    }
+
     /// Usa una tirada: avanza o, ante un obstáculo pendiente, intenta superarlo. Con el
     /// volcán en erupción gasta una de las tiradas que le quedan.
     pub fn play(&mut self, who: usize, total: i32) -> Option<Move> {
         let hot = self.volcano_rolls_remaining > 0;
         self.volcano_rolls_remaining = self.volcano_rolls_remaining.saturating_sub(1);
-        let r = &self.runners[who];
-        if r.blocked() {
+        if self.blocked(who) {
+            let r = &self.runners[who];
             let tile = tile(r.place);
             let event = Landing { who, tile, other: None, rolled: Some(total), need: r.need(tile), hot, left: total, at: r.place };
             self.queue.push_back(event);
@@ -375,15 +418,25 @@ impl Island {
     }
 
     /// Mueve a alguien y apunta la casilla en la que cae.
+    ///
+    /// Solo se activa la casilla a la que se llega andando. Quien aterriza empujado por otra
+    /// (estatua, muelle, «-4», tornado, dinosaurio, bola…) termina ahí, sea la que sea. La
+    /// única excepción son las «-4» durante la erupción, que encadenan.
     fn shift(&mut self, who: usize, steps: i32, style: Style, first: bool, hot: bool) -> Move {
-        let path = self.runners[who].walk(steps);
+        // La estatua azul y el pterodáctilo pasan por encima de los obstáculos.
+        let flying = style == Style::Launch && steps >= SLOPE as i32;
+        let path = self.walk(who, steps, flying);
         let left = (steps.abs() - path.len() as i32).max(0);
         let at = self.runners[who].place;
         let t = Self::tile_when(at, hot);
-        // Un retroceso termina el movimiento. Solo durante la erupción, y solo en las
-        // «-4», se encadena con otro.
-        let counts = if steps > 0 { !matches!(t, Tile::Normal | Tile::Start) } else { hot && t == Tile::Minus };
-        let passed = matches!(t, Tile::Wall | Tile::Cliff) && !self.runners[who].blocked();
+        let on_foot = matches!(style, Style::Walk | Style::Leap | Style::Cross(_));
+        let counts = if on_foot { !matches!(t, Tile::Normal | Tile::Start) } else { hot && t == Tile::Minus };
+        let passed = match t {
+            Tile::Wall | Tile::Cliff | Tile::Dragon => !self.blocked(who),
+            // Al río solo se le hace frente si quedan pasos para cruzarlo.
+            Tile::River => !self.blocked(who) || left == 0,
+            _ => false,
+        };
         if counts && !passed && !path.is_empty() {
             let event = Landing { who, tile: t, other: None, rolled: None, need: self.runners[who].need(t), hot, left, at };
             if first { self.queue.push_front(event) } else { self.queue.push_back(event) }
@@ -413,15 +466,17 @@ impl Island {
     /// Avance ganado en un reto. Si el premio pilla ante un obstáculo, sirve para superarlo;
     /// ante el Guardián, lo cansa un poco.
     fn advance(&mut self, who: usize, steps: i32, hot: bool) -> Move {
-        let r = &mut self.runners[who];
-        if r.blocked() {
+        if self.blocked(who) {
+            let r = &mut self.runners[who];
             match r.place {
-                Place::Isle(WALL) => r.wall = true,
+                Place::Isle(WALL) => self.wall_broken = true,
+                Place::Isle(RIVER) => r.river = true,
                 Place::Isle(CLIFF) => r.cliff = true,
+                Place::Isle(DRAGON) => r.dragon = true,
                 _ => r.tries += 1,
             }
         }
-        self.shift(who, steps, Style::Walk, true, hot)
+        self.shift(who, steps, Style::Launch, true, hot)
     }
 
     /// Siguiente casilla por resolver. Descarta las de quien ya no esté en ella.
@@ -432,6 +487,9 @@ impl Island {
         while let Some(mut e) = self.queue.pop_front() {
             if self.runners[e.who].place != e.at {
                 continue;
+            }
+            if e.tile == Tile::Wall && self.wall_broken {
+                e.need = 0;
             }
             if matches!(e.tile, Tile::Tornado | Tile::Ufo) {
                 let t = self.targets(e.who, e.tile);
@@ -506,10 +564,35 @@ impl Island {
                 self.runners[who].place = Place::Isle(UNDER_EXIT);
                 r.moves.push(Move { who, path: vec![Place::Isle(UNDER_EXIT)], style: Style::Rise });
             }
-            Tile::Wall | Tile::Cliff | Tile::Goal => {
+            Tile::River => {
+                // En cada intento aguanta una de las dos, al azar.
+                r.success = die == luck(BARRELS, CRATES);
+                if r.success {
+                    self.runners[who].river = true;
+                    r.steps = e.left.max(1);
+                    r.moves.push(self.shift(who, r.steps, Style::Cross(die), true, e.hot));
+                } else {
+                    // A remojo: se llega a la otra orilla, pero los pasos se los lleva la corriente.
+                    let shore = Place::Isle(RIVER + 1);
+                    self.runners[who].place = shore;
+                    r.moves.push(Move { who, path: vec![shore], style: Style::Splash(die) });
+                }
+            }
+            Tile::Wall | Tile::Cliff | Tile::Dragon | Tile::Goal => {
                 let value = e.rolled.unwrap_or(die);
                 r.steps = value;
                 r.success = value >= e.need;
+                if e.tile == Tile::Dragon && !r.success {
+                    // La bola arrolla a quien ha fallado y a todos los que suben por la cuesta.
+                    r.steps = -(SLOPE as i32);
+                    let hit = |p: Place| matches!(p, Place::Isle(k) if (DRAGON - SLOPE..=DRAGON).contains(&k));
+                    let mut victims: Vec<usize> = (0..self.runners.len()).filter(|i| hit(self.runners[*i].place)).collect();
+                    victims.sort_by_key(|i| (*i != who, std::cmp::Reverse(self.runners[*i].place.progress())));
+                    for i in victims {
+                        r.moves.push(self.shift(i, r.steps, Style::Bowl, true, false));
+                    }
+                    return r;
+                }
                 let me = &mut self.runners[who];
                 match (e.tile, r.success) {
                     (Tile::Goal, true) => self.winner = Some(who),
@@ -520,10 +603,22 @@ impl Island {
                     }
                     (_, false) => {}
                     (t, true) => {
-                        if t == Tile::Wall { me.wall = true } else { me.cliff = true }
                         // Sigue con los pasos que le quedaban; como poco, uno.
-                        let style = if t == Tile::Wall { Style::Walk } else { Style::Leap };
-                        r.moves.push(self.shift(who, e.left.max(1), style, true, e.hot));
+                        let mut left = e.left.max(1);
+                        match t {
+                            Tile::Wall => {
+                                // Lo que sobra del golpe se suma a los pasos pendientes. Si se
+                                // ha roto con la tirada del turno, sus pasos ya son esos.
+                                if e.rolled.is_none() && e.need > 0 {
+                                    left = (e.left + value - e.need).max(1);
+                                }
+                                self.wall_broken = true;
+                            }
+                            Tile::Cliff => me.cliff = true,
+                            _ => me.dragon = true,
+                        }
+                        let style = if t == Tile::Cliff { Style::Leap } else { Style::Walk };
+                        r.moves.push(self.shift(who, left, style, true, e.hot));
                     }
                 }
             }
@@ -560,13 +655,15 @@ pub fn title(t: Tile) -> String {
         Tile::Ufo => "¡OVNI!".into(),
         Tile::Volcano => "¡Erupción!".into(),
         Tile::Skull => "¡Calavera!".into(),
-        Tile::Rocket => "¡Estatua azul!".into(),
-        Tile::Totem => "¡Estatua maldita!".into(),
+        Tile::Rocket => "¡Tótem Azul!".into(),
+        Tile::Totem => "¡Tótem Rojo!".into(),
         Tile::Dino => "¡Dinosaurio!".into(),
         Tile::Versus => "¡Contra todos!".into(),
         Tile::Duel => "¡Duelo!".into(),
-        Tile::Wall => "¡Muralla!".into(),
+        Tile::Wall => "¡El Primer Muro!".into(),
+        Tile::River => "¡Cruza el río!".into(),
         Tile::Cliff => "¡Puente roto!".into(),
+        Tile::Dragon => "¡Boca del Dragón!".into(),
         Tile::Escape => "¡Salida de emergencia!".into(),
         Tile::Goal => "¡El Guardián!".into(),
         Tile::Start | Tile::Normal => String::new(),
@@ -584,12 +681,14 @@ pub fn describe(t: Tile) -> String {
         Tile::Ufo => "OVNI: intercambias el sitio con un rival al azar".into(),
         Tile::Volcano => format!("Volcán: erupción de {VOLCANO_ROLLS} tiradas; casi todo pasa a ser «-4»"),
         Tile::Skull => "Calavera: caes al Inframundo".into(),
-        Tile::Rocket => "Estatua azul: avanzas de 16 a 18 casillas".into(),
-        Tile::Totem => "Estatua maldita: retrocedes de 16 a 18 casillas".into(),
+        Tile::Rocket => "Tótem Azul: avanzas de 16 a 18 casillas".into(),
+        Tile::Totem => "Tótem Rojo: retrocedes de 16 a 18 casillas".into(),
         Tile::Dino => "Dinosaurio: el dado decide entre pterodáctilo (+10) y T-Rex (de -4 a -9)".into(),
         Tile::Versus => format!("Uno contra todos: si ganas avanzas {}; si pierdes, retrocedes {}", VERSUS.0, -VERSUS.1),
         Tile::Duel => format!("Duelo con el rival más cercano: quien gana avanza {DUEL}"),
-        Tile::Wall => "Muralla: hace falta un 4 o más para romperla".into(),
+        Tile::Wall => "Primer Muro: un 4 o más para romperlo. Quien lo rompe, lo rompe para todos".into(),
+        Tile::River => "Río: elige barriles o cajas. Una pasarela aguanta y la otra se hunde".into(),
+        Tile::Dragon => format!("Boca del Dragón: un 5 o más para pasar; si no, su bola se lleva {SLOPE} casillas atrás a toda la cuesta"),
         Tile::Cliff => "Puente roto: un 3 o más para saltar; si no, al Inframundo".into(),
         Tile::Escape => format!("Salida de emergencia: vuelves a la casilla {UNDER_EXIT}"),
         Tile::Goal => "El Guardián: un 6 o más para ganar. Se cansa con cada intento".into(),
@@ -608,14 +707,17 @@ pub fn intro(e: &Landing, name: &dyn Fn(usize) -> String) -> String {
         (Tile::Dino, _) => "Tira el dado: ¿pterodáctilo o T-Rex?".into(),
         (Tile::Versus, _) => format!("Si ganas, avanzas {}; si pierdes, retrocedes {}", VERSUS.0, -VERSUS.1),
         (Tile::Duel, Some(o)) => format!("Retas a {o}: quien gane avanza {DUEL} casillas"),
-        (Tile::Wall, _) => format!("Necesitas un {} o más para romperla", e.need),
+        (Tile::Wall, _) if e.need == 0 => "El muro ya está roto: ¡vía libre!".into(),
+        (Tile::Wall, _) => format!("Necesitas un {} o más para romperlo", e.need),
+        (Tile::River, _) => "¿Barriles o cajas? Una pasarela aguanta y la otra se hunde".into(),
+        (Tile::Dragon, _) => format!("Necesitas un {} o más. ¡Si no, el dragón suelta su bola!", e.need),
         (Tile::Cliff, _) => format!("Necesitas un {} o más para saltar. ¡Si no, al Inframundo!", e.need),
         (Tile::Goal, _) if e.need <= 1 => "El Guardián está agotado: ¡cualquier tirada lo vence!".into(),
         (Tile::Goal, _) => format!("Necesitas un {} o más para vencerlo", e.need),
         (Tile::Plus(n), _) => format!("¡El muelle te lanza {n} casillas!"),
         (Tile::Minus, _) => "¡Resbalas hacia atrás!".into(),
-        (Tile::Rocket, _) => "La estatua enciende los motores…".into(),
-        (Tile::Totem, _) => "La estatua abre los ojos…".into(),
+        (Tile::Rocket, _) => "El tótem enciende los motores…".into(),
+        (Tile::Totem, _) => "El tótem abre los ojos…".into(),
         (Tile::Ufo, Some(o)) => format!("Los marcianos buscan a {o}…"),
         (Tile::Volcano, _) => "¡El volcán despierta!".into(),
         (Tile::Skull, _) => "El suelo se abre bajo tus pies…".into(),
@@ -630,8 +732,8 @@ pub fn outcome(r: &Report, name: &dyn Fn(usize) -> String) -> String {
     match (r.tile, other) {
         (Tile::Plus(_), _) => format!("Sales disparado {} hacia delante", plural(r.steps)),
         (Tile::Minus, _) => if r.hot { "Retrocedes 4 casillas. ¡Con el volcán, encadena!".into() } else { "Retrocedes 4 casillas".into() },
-        (Tile::Rocket, _) => format!("¡La estatua te lanza {} hacia delante!", plural(r.steps)),
-        (Tile::Totem, _) => format!("La estatua te manda {} hacia atrás", plural(r.steps)),
+        (Tile::Rocket, _) => format!("¡El tótem te lanza {} hacia delante!", plural(r.steps)),
+        (Tile::Totem, _) => format!("El tótem te manda {} hacia atrás", plural(r.steps)),
         (Tile::Dino, _) if r.steps > 0 => format!("¡Un pterodáctilo te lleva {} volando!", plural(r.steps)),
         (Tile::Dino, _) => format!("¡Un T-Rex te persigue {} hacia atrás!", plural(r.steps)),
         (Tile::Versus, _) if r.success => format!("¡Has podido con todos! Avanzas {}", plural(r.steps)),
@@ -647,8 +749,14 @@ pub fn outcome(r: &Report, name: &dyn Fn(usize) -> String) -> String {
         (Tile::Volcano, _) => format!("Durante {VOLCANO_ROLLS} tiradas, casi todas las especiales son «-4» y encadenan"),
         (Tile::Skull, _) => "Caes de cabeza al Inframundo".into(),
         (Tile::Escape, _) => format!("¡Vuelves directo a la isla, a la casilla {UNDER_EXIT}!"),
-        (Tile::Wall, _) if r.success => format!("¡Un {}! La muralla salta en pedazos", r.steps),
-        (Tile::Wall, _) => format!("Un {}… La muralla aguanta. Te quedas aquí", r.steps),
+        (Tile::Wall, _) if r.success && r.steps == 0 => "Pasas entre los escombros y sigues".into(),
+        (Tile::Wall, _) if r.success => format!("¡Un {}! El muro cae para siempre y sigues avanzando", r.steps),
+        (Tile::Wall, _) => format!("Un {}… El muro aguanta. Te quedas aquí", r.steps),
+        (Tile::River, _) if r.success => format!("¡Aguanta! Cruzas y sigues {}", plural(r.steps)),
+        (Tile::River, _) => "¡Al agua! Llegas a la otra orilla a remojo y sin pasos".into(),
+        (Tile::Dragon, _) if r.success => format!("¡Un {}! Pasas ante el dragón sin despertarlo", r.steps),
+        (Tile::Dragon, _) if r.moves.len() > 1 => format!("¡La bola se os lleva a {} cuesta abajo!", r.moves.len()),
+        (Tile::Dragon, _) => format!("¡La bola te arrolla {} cuesta abajo!", plural(r.steps)),
         (Tile::Cliff, _) if r.success => format!("¡Un {}! Menudo salto", r.steps),
         (Tile::Cliff, _) => format!("Un {}… ¡Te caes al Inframundo!", r.steps),
         (Tile::Goal, _) if r.success => format!("¡Un {}! Has vencido al Guardián", r.steps),
@@ -664,6 +772,7 @@ pub fn victim(r: &Report, name: &dyn Fn(usize) -> String) -> String {
         Tile::Duel if r.success => format!("{} gana el duelo y avanza {}", name(r.who), plural(r.steps)),
         Tile::Duel => format!("¡Ganas el duelo a {}! Avanzas {}", name(r.who), plural(r.steps)),
         Tile::Tornado => format!("El tornado de {} te hace retroceder {}", name(r.who), plural(r.steps)),
+        Tile::Dragon => format!("¡{} despierta al dragón! La bola te lleva {} atrás", name(r.who), plural(r.steps)),
         _ => format!("{} intercambia su posición contigo", name(r.who)),
     }
 }
@@ -706,7 +815,8 @@ mod tests {
 
     fn put(w: &mut Island, who: usize, at: usize) {
         // Se coloca justo antes y avanza una para caer en la casilla.
-        w.runners[who] = Runner { place: Isle(at - 1), wall: at > WALL, cliff: at > CLIFF, tries: 0 };
+        w.wall_broken |= at > WALL;
+        w.runners[who] = Runner { place: Isle(at - 1), river: at > RIVER, cliff: at > CLIFF, dragon: at > DRAGON, tries: 0 };
         assert!(w.play(who, 1).is_some());
     }
 
@@ -714,8 +824,10 @@ mod tests {
     fn path_has_every_kind_of_tile() {
         let count = |t: fn(Tile) -> bool| (0..=GOAL).filter(|i| t(tile(Isle(*i)))).count();
         assert_eq!(count(|t| t == Tile::Volcano), 2, "exactamente dos volcanes");
+        assert_eq!(count(|t| t == Tile::Rocket), 1, "un solo Tótem Azul");
+        assert_eq!(count(|t| t == Tile::Totem), 1, "un solo Tótem Rojo");
         assert_eq!(tile(Isle(GOAL)), Tile::Goal);
-        for t in [Tile::Plus(4), Tile::Plus(5), Tile::Plus(6), Tile::Minus, Tile::Tornado, Tile::Ufo, Tile::Skull, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Wall, Tile::Cliff] {
+        for t in [Tile::Plus(4), Tile::Plus(5), Tile::Plus(6), Tile::Minus, Tile::Tornado, Tile::Ufo, Tile::Skull, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Wall, Tile::River, Tile::Cliff, Tile::Dragon] {
             assert!((1..GOAL).any(|i| tile(Isle(i)) == t), "{t:?}");
         }
         assert_eq!((1..=UNDER_LEN).filter(|k| tile(Under(*k)) == Tile::Escape).count(), 1);
@@ -723,39 +835,64 @@ mod tests {
             assert!((2..=3).contains(&count(t)), "dos o tres casillas de cada reto");
         }
         assert!(count(|t| t == Tile::Normal) > 30, "también hay que poder descansar");
+        assert!((73..=80).contains(&GOAL));
+    }
+
+    #[test]
+    fn the_five_obstacles_come_in_order() {
+        assert!((18..=20).contains(&WALL) && (34..=38).contains(&RIVER) && (48..=50).contains(&CLIFF) && (58..=62).contains(&DRAGON));
+        assert!((RIVER + 1..CLIFF).contains(&UNDER_EXIT), "de la gruta se sale antes del acantilado");
     }
 
     #[test]
     fn plus_tiles_launch_forward() {
-        for (at, n) in [(3, 4), (48, 4), (10, 5), (35, 5), (24, 6), (60, 6)] {
+        for (at, n) in [(3, 4), (37, 4), (51, 4), (10, 5), (64, 5), (27, 6)] {
             let mut w = world(&[Isle(0)]);
             put(&mut w, 0, at);
             let r = settle(&mut w, 1);
             assert_eq!(r[0].moves[0].style, Style::Launch);
-            assert_eq!(w.runners[0].place, Isle(at + n), "desde {at}");
+            assert_eq!((r.len(), w.runners[0].place), (1, Isle(at + n)), "desde {at}");
+        }
+        // El muelle de la 47 deja ante el puente roto: ahí se queda hasta su próximo turno.
+        let mut w = world(&[Isle(0)]);
+        put(&mut w, 0, 47);
+        assert_eq!((settle(&mut w, 6).len(), w.runners[0].place), (1, Isle(CLIFF)));
+        assert!(w.blocked(0));
+    }
+
+    /// Nadie se encadena: la casilla en la que aterrizas empujado por otra no se activa.
+    #[test]
+    fn landing_after_a_special_tile_never_activates_it() {
+        for at in 1..GOAL {
+            let t = tile(Isle(at));
+            if !matches!(t, Tile::Plus(_) | Tile::Minus | Tile::Rocket | Tile::Totem | Tile::Dino | Tile::Tornado | Tile::Ufo | Tile::Versus | Tile::Duel) {
+                continue;
+            }
+            for luck in 0..3 {
+                for die in 1..=6 {
+                    let mut w = world(&[Isle(0), Isle(30), Isle(46)]);
+                    put(&mut w, 0, at);
+                    let mut fate = |lo: i32, hi: i32| (lo + luck).min(hi);
+                    let e = w.next(&mut fate).unwrap();
+                    let die = if e.wants_game() { die % 3 } else { die };
+                    w.apply(&e, die, &mut fate);
+                    assert_eq!(w.next(&mut fate), None, "{t:?} en la {at} ha encadenado");
+                }
+            }
         }
     }
 
     #[test]
     fn without_volcano_minus_four_never_chains() {
-        // 16 → 12 y 32 → 28: caen sobre otra «-4» y ahí termina el movimiento.
-        for (at, end) in [(16, 12), (32, 28), (57, 53)] {
+        // 74 → 70 (tornado), 42 → 38 (dinosaurio), 29 → 25 (tornado) y 61 → 57 (otra «-4»).
+        for (at, end) in [(74, 70), (42, 38), (29, 25), (61, 57)] {
             let mut w = world(&[Isle(0)]);
             put(&mut w, 0, at);
             let r = settle(&mut w, 1);
-            assert_eq!(tile(Isle(end)), Tile::Minus);
+            assert_ne!(tile(Isle(end)), Tile::Normal);
             assert_eq!((r.len(), w.runners[0].place), (1, Isle(end)), "desde {at}");
             assert!(!outcome(&r[0], &|_| String::new()).contains("encadena"));
         }
-    }
-
-    #[test]
-    fn retreating_only_minds_the_minus_tiles() {
-        // La -4 de la 28 deja en la 24 (+6): al ir hacia atrás no hace nada.
-        let mut w = world(&[Isle(0)]);
-        put(&mut w, 0, 28);
-        assert_eq!(settle(&mut w, 1).len(), 1);
-        assert_eq!(w.runners[0].place, Isle(24));
     }
 
     /// Enciende el volcán con el primer jugador, como en la partida.
@@ -771,19 +908,19 @@ mod tests {
         for t in [Tile::Plus(4), Tile::Tornado, Tile::Ufo, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Minus] {
             assert_eq!(erupted(t), Tile::Minus);
         }
-        for t in [Tile::Wall, Tile::Cliff, Tile::Goal, Tile::Skull, Tile::Volcano, Tile::Escape, Tile::Normal] {
+        for t in [Tile::Wall, Tile::River, Tile::Cliff, Tile::Dragon, Tile::Goal, Tile::Skull, Tile::Volcano, Tile::Escape, Tile::Normal] {
             assert_eq!(erupted(t), t);
         }
         let mut w = world(&[Isle(0), Isle(0)]);
         ignite(&mut w);
-        // 50 era la estatua azul: ahora 50 → 46 (ya superado, sin efecto).
-        put(&mut w, 1, 50);
+        // 53 era un tornado: ahora 53 → 49 (el puente roto no se activa hacia atrás).
+        put(&mut w, 1, 53);
         assert!(settle(&mut w, 1).iter().all(|r| r.tile == Tile::Minus && r.hot));
-        assert_eq!(w.runners[1].place, Isle(46));
-        // 18 → 14 → 10 → 6: todas eran especiales y se encadenan.
-        put(&mut w, 1, 18);
+        assert_eq!(w.runners[1].place, Isle(49));
+        // 16 → 12 → 8 → 4: todas eran especiales y se encadenan.
+        put(&mut w, 1, 16);
         assert_eq!(settle(&mut w, 1).len(), 3);
-        assert_eq!(w.runners[1].place, Isle(6));
+        assert_eq!(w.runners[1].place, Isle(4));
         // La cadena no pasa nunca de la salida.
         put(&mut w, 1, 3);
         settle(&mut w, 1);
@@ -798,19 +935,19 @@ mod tests {
         for (who, left) in [(1, 2), (2, 1), (3, 0)] {
             assert_eq!(w.tile(Isle(3)), Tile::Minus);
             // La tercera también se juega con las reglas del volcán, cadena incluida.
-            put(&mut w, who, 16);
+            put(&mut w, who, 12);
             assert_eq!(w.volcano_rolls_remaining, left);
             assert!(!w.cool(), "aún hay una casilla suya por resolver");
-            assert_eq!(settle(&mut w, 1).len(), 2, "16 → 12 → 8");
-            assert_eq!(w.runners[who].place, Isle(8));
+            assert_eq!(settle(&mut w, 1).len(), 2, "12 → 8 → 4");
+            assert_eq!(w.runners[who].place, Isle(4));
             assert_eq!(w.cool(), left == 0);
         }
         // Apagado: todo vuelve a su sitio y nada encadena.
         assert!(!w.lit && !w.cool());
-        assert_eq!((w.tile(Isle(3)), w.tile(Isle(5)), w.tile(Isle(50))), (Tile::Plus(4), Tile::Tornado, Tile::Rocket));
-        put(&mut w, 1, 16);
+        assert_eq!((w.tile(Isle(3)), w.tile(Isle(5)), w.tile(Isle(23))), (Tile::Plus(4), Tile::Tornado, Tile::Rocket));
+        put(&mut w, 1, 29);
         assert_eq!(settle(&mut w, 1).len(), 1);
-        assert_eq!(w.runners[1].place, Isle(12));
+        assert_eq!(w.runners[1].place, Isle(25));
     }
 
     #[test]
@@ -848,42 +985,88 @@ mod tests {
     }
 
     #[test]
-    fn wall_stops_everyone_and_needs_a_four() {
-        let mut w = world(&[Isle(20)]);
+    fn wall_needs_a_four_and_falls_once_for_everybody() {
+        let mut w = world(&[Isle(17), Isle(17), Isle(WALL)]);
         let m = w.play(0, 9).unwrap();
-        assert_eq!(m.path, [Isle(21), Isle(22)]);
+        assert_eq!(m.path, [Isle(18), Isle(19)]);
         let r = settle(&mut w, 3);
         assert!(!r[0].success);
-        assert_eq!(w.runners[0].place, Isle(WALL));
+        assert_eq!((w.runners[0].place, w.wall_broken), (Isle(WALL), false));
         // En el turno siguiente vale la tirada entera, con premio incluido.
         assert!(w.play(0, 3).is_none());
         assert!(!settle(&mut w, 6)[0].success, "manda la tirada del turno, no el dado");
         assert!(w.play(0, 5).is_none());
         assert!(settle(&mut w, 1)[0].success);
-        assert_eq!(w.runners[0].place, Isle(27));
-        // Ya rota, no vuelve a detener.
-        w.runners[0].place = Isle(20);
-        w.play(0, 3);
-        assert_eq!(w.runners[0].place, Isle(23));
+        assert_eq!((w.runners[0].place, w.wall_broken), (Isle(24), true));
+        // Roto para siempre: los demás pasan de largo, también quien esperaba delante.
+        assert_eq!(w.play(1, 3).unwrap().path.len(), 3);
+        assert_eq!(w.play(2, 1).unwrap().path, [Isle(20)]);
+        assert!(settle(&mut w, 1).is_empty());
+        assert_eq!((w.runners[1].place, w.runners[2].place), (Isle(20), Isle(20)));
     }
 
     #[test]
-    fn breaking_the_wall_on_arrival_spends_the_remaining_steps() {
-        for (steps, end) in [(8, 28), (2, 23)] {
-            let mut w = world(&[Isle(20)]);
+    fn breaking_the_wall_adds_the_remaining_steps_and_the_surplus() {
+        // Pasos que quedaban al llegar + lo que sobra del dado por encima del 4.
+        for (steps, die, end) in [(8, 4, 25), (8, 6, 27), (2, 4, 20), (2, 6, 21), (5, 5, 23)] {
+            let mut w = world(&[Isle(17)]);
             w.play(0, steps);
             let e = w.next(&mut low).unwrap();
             assert!(e.wants_die() && e.need == 4);
-            assert!(w.apply(&e, 4, &mut low).success);
-            assert_eq!(w.runners[0].place, Isle(end));
+            assert!(w.apply(&e, die, &mut low).success);
+            assert_eq!(w.runners[0].place, Isle(end), "{steps} y {die}");
         }
+    }
+
+    /// En paralelo, dos llegan a la vez: si el primero lo rompe, el segundo sigue sin tirar.
+    #[test]
+    fn a_broken_wall_frees_those_who_were_about_to_try() {
+        let mut w = world(&[Isle(17), Isle(17)]);
+        w.play(0, 4);
+        w.play(1, 6);
+        let e = w.next(&mut low).unwrap();
+        w.apply(&e, 4, &mut low);
+        w.queue.retain(|e| e.who == 1);
+        let e = w.next(&mut low).unwrap();
+        assert!(!e.wants_die() && e.need == 0);
+        let r = w.apply(&e, 0, &mut low);
+        assert!(r.success);
+        assert_eq!(w.runners[1].place, Isle(23));
+    }
+
+    #[test]
+    fn river_keeps_the_steps_on_the_good_bridge_and_drowns_them_on_the_bad_one() {
+        for (choice, good) in [(BARRELS, BARRELS), (CRATES, CRATES), (BARRELS, CRATES), (CRATES, BARRELS)] {
+            let mut w = world(&[Isle(33)]);
+            assert_eq!(w.play(0, 6).unwrap().path, [Isle(34), Isle(35)]);
+            let e = w.next(&mut low).unwrap();
+            assert!(e.wants_choice() && !e.wants_die() && !e.wants_game());
+            assert_eq!((e.tile, e.left()), (Tile::River, 4));
+            let r = w.apply(&e, choice, &mut |_, _| good);
+            assert_eq!(r.success, choice == good);
+            // Cruza y anda los 4 que le quedaban, o llega empapado y los pierde.
+            assert_eq!(w.runners[0].place, Isle(if r.success { 39 } else { RIVER + 1 }));
+            assert_eq!(r.moves[0].style, if r.success { Style::Cross(choice) } else { Style::Splash(choice) });
+            assert_eq!(w.next(&mut low), None);
+        }
+    }
+
+    #[test]
+    fn river_waits_for_the_next_roll_when_no_steps_are_left() {
+        let mut w = world(&[Isle(33)]);
+        w.play(0, 2);
+        assert_eq!((w.next(&mut low), w.runners[0].place), (None, Isle(RIVER)));
+        assert!(w.blocked(0) && w.play(0, 5).is_none());
+        let e = w.next(&mut low).unwrap();
+        assert_eq!((e.tile, e.left()), (Tile::River, 5));
+        assert!(w.apply(&e, BARRELS, &mut low).success);
+        assert_eq!(w.runners[0].place, Isle(40));
     }
 
     #[test]
     fn cliff_needs_a_three_or_drops_to_the_underworld() {
         for die in 1..=6 {
-            let mut w = world(&[Isle(44)]);
-            w.runners[0].wall = true;
+            let mut w = world(&[Isle(47)]);
             w.play(0, 6);
             let e = w.next(&mut low).unwrap();
             assert_eq!((e.tile, e.need), (Tile::Cliff, 3));
@@ -893,7 +1076,31 @@ mod tests {
                 assert_eq!(w.runners[0].place, Under(1));
                 assert!(!w.runners[0].cliff, "tendrá que volver a saltar");
             } else {
-                assert_eq!(w.runners[0].place, Isle(50));
+                assert_eq!(w.runners[0].place, Isle(53));
+            }
+        }
+    }
+
+    #[test]
+    fn dragon_rolls_its_ball_over_everybody_on_the_slope() {
+        for die in 1..=6 {
+            let mut w = world(&[Isle(60), Isle(55), Isle(DRAGON), Isle(DRAGON - SLOPE), Isle(51), Isle(63), Under(3)]);
+            w.runners[0].cliff = true;
+            w.play(0, 4);
+            let e = w.next(&mut low).unwrap();
+            assert_eq!((e.tile, e.need, e.left()), (Tile::Dragon, 5, 2));
+            let r = w.apply(&e, die, &mut low);
+            assert_eq!(r.success, die >= 5);
+            let at: Vec<Place> = w.runners.iter().map(|r| r.place).collect();
+            if r.success {
+                assert_eq!(at[..2], [Isle(64), Isle(55)], "con un 5 o más nadie rueda");
+            } else {
+                // Diez atrás quien falla y todos los de la cuesta; ni los de antes ni los de después.
+                assert_eq!(at, [Isle(52), Isle(45), Isle(52), Isle(42), Isle(51), Isle(63), Under(3)]);
+                assert_eq!(r.moves.len(), 4);
+                assert!(r.moves.iter().all(|m| m.style == Style::Bowl && m.path.len() == SLOPE));
+                assert_eq!(r.moves[0].who, 0);
+                assert_eq!(w.next(&mut low), None, "y sin activar donde caen");
             }
         }
     }
@@ -901,7 +1108,7 @@ mod tests {
     #[test]
     fn skull_drops_and_the_cave_leads_back() {
         let mut w = world(&[Isle(0)]);
-        put(&mut w, 0, 43);
+        put(&mut w, 0, 44);
         settle(&mut w, 1);
         assert_eq!(w.runners[0].place, Under(1));
         w.play(0, 4);
@@ -930,20 +1137,13 @@ mod tests {
         let r = w.apply(&e, 6, &mut low);
         assert_eq!((w.runners[3].place, w.runners[0].place), (Isle(14), Isle(5)));
         assert_eq!(r.moves[0].style, Style::Whirl);
+        assert_eq!(w.next(&mut low), None, "la 14 es una «-4», pero no encadena");
         // Sin rivales posibles, no pasa nada.
         let mut w = world(&[Isle(0), Isle(0)]);
         put(&mut w, 0, 5);
         let e = w.next(&mut low).unwrap();
         assert!(!e.wants_die() && e.other.is_none());
         assert!(w.apply(&e, 6, &mut low).moves.is_empty());
-    }
-
-    #[test]
-    fn tornado_victims_do_not_chain() {
-        let mut w = world(&[Isle(0), Isle(19)]);
-        put(&mut w, 0, 5);
-        // 19 - 3 = 16, una «-4»: sin volcán no pasa nada más.
-        assert_eq!((settle(&mut w, 3).len(), w.runners[1].place), (1, Isle(16)));
     }
 
     #[test]
@@ -956,11 +1156,11 @@ mod tests {
     #[test]
     fn ufo_swaps_places_with_someone_on_the_island() {
         let mut w = world(&[Isle(0), Under(3), Isle(40)]);
-        put(&mut w, 0, 14);
+        put(&mut w, 0, 12);
         let e = w.next(&mut low).unwrap();
         assert_eq!(e.other, Some(2));
         let r = w.apply(&e, 1, &mut low);
-        assert_eq!((w.runners[0].place, w.runners[2].place), (Isle(40), Isle(14)));
+        assert_eq!((w.runners[0].place, w.runners[2].place), (Isle(40), Isle(12)));
         let names = |i: usize| ["Leo", "Teo", "Ana"][i].to_string();
         assert_eq!(format!("{} {}", title(r.tile), outcome(&r, &names)), "¡OVNI! Intercambias posición con Ana");
         assert_eq!(victim(&r, &names), "Leo intercambia su posición contigo");
@@ -968,20 +1168,20 @@ mod tests {
     }
 
     #[test]
-    fn statues_move_sixteen_to_eighteen() {
+    fn totems_move_sixteen_to_eighteen_and_the_blue_one_is_safe() {
+        let blue = (1..GOAL).find(|n| tile(Isle(*n)) == Tile::Rocket).unwrap();
+        let red = (1..GOAL).find(|n| tile(Isle(*n)) == Tile::Totem).unwrap();
         for extra in 0..=2 {
             let mut luck = |lo: i32, _: i32| lo + extra;
-            let mut w = world(&[Isle(0)]);
-            w.runners[0].cliff = true;
-            put(&mut w, 0, 50);
-            let e = w.next(&mut luck).unwrap();
-            w.apply(&e, 1, &mut luck);
-            assert_eq!(w.runners[0].place, Isle(66 + extra as usize));
-            put(&mut w, 0, 65);
-            w.queue.retain(|e| e.tile == Tile::Totem);
-            let e = w.next(&mut luck).unwrap();
-            w.apply(&e, 1, &mut luck);
-            assert_eq!(w.runners[0].place, Isle(49 - extra as usize));
+            for (at, end) in [(blue, blue + 16 + extra as usize), (red, red - 16 - extra as usize)] {
+                let mut w = world(&[Isle(0)]);
+                put(&mut w, 0, at);
+                let e = w.next(&mut luck).unwrap();
+                w.apply(&e, 1, &mut luck);
+                assert_eq!(w.runners[0].place, Isle(end));
+                assert_eq!(w.next(&mut luck), None, "el turno termina ahí");
+            }
+            assert_eq!(tile(Isle(blue + 16 + extra as usize)), Tile::Normal, "el Tótem Azul deja en sitio seguro");
         }
     }
 
@@ -989,8 +1189,7 @@ mod tests {
     fn dinosaurs() {
         for die in 1..=6 {
             let mut w = world(&[Isle(0)]);
-            w.runners[0].wall = true;
-            put(&mut w, 0, 62);
+            put(&mut w, 0, 38);
             let e = w.next(&mut low).unwrap();
             assert!(e.wants_die());
             let r = w.apply(&e, die, &mut random);
@@ -1012,7 +1211,7 @@ mod tests {
     fn one_against_all_gives_six_or_takes_three() {
         for at in (1..GOAL).filter(|n| tile(Isle(*n)) == Tile::Versus) {
             let (w, e, r) = challenge(at, &[Isle(5), Isle(9)], WON);
-            assert_eq!((e.other, r.success, w.runners[0].place), (None, true, Isle((at + 6).min(if at < WALL { WALL } else { GOAL }))));
+            assert_eq!((e.other, r.success, w.runners[0].place), (None, true, Isle(at + 6)));
             let (w, _, r) = challenge(at, &[Isle(5), Isle(9)], LOST);
             assert_eq!((r.success, w.runners[0].place), (false, Isle(at - 3)));
             // Los demás no se mueven, pase lo que pase.
@@ -1022,27 +1221,27 @@ mod tests {
 
     #[test]
     fn duels_pick_the_closest_rival_and_only_the_winner_moves() {
-        let rivals = [Isle(3), Isle(33), Isle(27), Under(9)];
-        // A igual distancia (33 y 27), se reta al que va delante.
-        let (w, e, r) = challenge(30, &rivals, WON);
+        let rivals = [Isle(3), Isle(31), Isle(25), Under(9)];
+        // A igual distancia (31 y 25), se reta al que va delante.
+        let (w, e, r) = challenge(28, &rivals, WON);
         assert_eq!((e.other, r.steps), (Some(2), 5));
-        assert_eq!((w.runners[0].place, w.runners[2].place), (Isle(35), Isle(33)));
-        let (w, _, r) = challenge(30, &rivals, LOST);
-        assert_eq!((r.success, w.runners[0].place, w.runners[2].place), (false, Isle(30), Isle(38)));
+        assert_eq!((w.runners[0].place, w.runners[2].place), (Isle(33), Isle(31)));
+        let (w, _, r) = challenge(28, &rivals, LOST);
+        assert_eq!((r.success, w.runners[0].place, w.runners[2].place), (false, Isle(28), Isle(RIVER)), "el río le corta el paso");
         let names = |i: usize| ["Leo", "Teo", "Ana", "Eva", "Gus"][i].to_string();
         assert_eq!(outcome(&r, &names), "Ana te gana el duelo y avanza 5 casillas");
         assert_eq!(victim(&r, &names), "¡Ganas el duelo a Leo! Avanzas 5 casillas");
-        let (w, _, r) = challenge(30, &rivals, DRAW);
-        assert!(r.moves.is_empty() && w.runners[0].place == Isle(30) && w.runners[2].place == Isle(33));
+        let (w, _, r) = challenge(28, &rivals, DRAW);
+        assert!(r.moves.is_empty() && w.runners[0].place == Isle(28) && w.runners[2].place == Isle(31));
     }
 
     /// Un premio que llega ante un obstáculo lo supera; ante el Guardián, lo cansa.
     #[test]
     fn duel_prizes_break_the_obstacle_in_front() {
-        let (mut w, _, _) = challenge(30, &[Isle(WALL)], LOST);
-        assert_eq!((w.runners[1].place, w.runners[1].wall), (Isle(WALL + 5), true));
-        w.runners[1] = Runner { place: Isle(GOAL), wall: true, cliff: true, tries: 0 };
-        put(&mut w, 0, 52);
+        let (mut w, _, _) = challenge(28, &[Isle(CLIFF)], LOST);
+        assert_eq!((w.runners[1].place, w.runners[1].cliff), (Isle(CLIFF + 5), true));
+        w.runners[1] = Runner { place: Isle(GOAL), ..Runner::default() };
+        put(&mut w, 0, 54);
         let e = w.next(&mut low).unwrap();
         w.apply(&e, LOST, &mut low);
         assert_eq!((w.runners[1].place, w.runners[1].need(Tile::Goal), w.winner), (Isle(GOAL), 5, None));
@@ -1050,8 +1249,7 @@ mod tests {
 
     #[test]
     fn guardian_gets_tired_with_each_attempt() {
-        let mut w = world(&[Isle(70)]);
-        w.runners[0].cliff = true;
+        let mut w = world(&[Isle(73)]);
         w.play(0, 12);
         assert_eq!(w.runners[0].place, Isle(GOAL));
         let mut need = 6;
@@ -1112,10 +1310,10 @@ mod tests {
                         w.play(i, r.total());
                         let mut chain = 0;
                         while let Some(e) = { w.cool(); w.next(&mut random) } {
-                            let die = if e.wants_game() { random(LOST, WON) } else { random(1, 6) };
+                            let die = if e.wants_game() || e.wants_choice() { random(LOST, WON) } else { random(1, 6) };
                             w.apply(&e, die, &mut random);
                             chain += 1;
-                            assert!(chain < 40, "cadena sin fin");
+                            assert!(chain < 60, "cadena sin fin");
                         }
                     }
                 }
@@ -1125,6 +1323,6 @@ mod tests {
         rounds.sort();
         let (mid, long) = (rounds[200], rounds[380]);
         println!("rondas: mediana {mid}, percentil 95 {long}");
-        assert!((8..=20).contains(&mid) && long <= 40, "mediana {mid}, percentil 95 {long}");
+        assert!((12..=26).contains(&mid) && long <= 50, "mediana {mid}, percentil 95 {long}");
     }
 }

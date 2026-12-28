@@ -217,7 +217,9 @@ fn bots_keep_the_board_moving() {
             let now = format!("{:?}{:?}", b.phase(), b.world.runners);
             waiting = if now == last { waiting + 1.0 / 30.0 } else { 0.0 };
             last = now;
-            assert!(waiting < 7.0, "el tablero se ha parado en {last}");
+            // El vuelo de presentación dura diez segundos y no mueve a nadie.
+            let limit = if b.phase() == crate::board::Phase::Intro { 11.0 } else { 7.0 };
+            assert!(waiting < limit, "el tablero se ha parado en {last}");
         }
     }
     println!("{:.1} s de tablero por ronda", time / rounds as f32);
@@ -243,7 +245,7 @@ fn island(people: usize, movement: Movement) {
     g.act(UiAction::SetMovement(movement));
     g.act(UiAction::Start);
     assert_eq!(g.screen(), Screen::Board);
-    let end = g.seconds + 9000.0;
+    let end = g.seconds + 12000.0;
     while g.screen() != Screen::Ceremony {
         assert!(g.seconds < end, "la partida no termina");
         g.step_and_begin();
@@ -251,7 +253,7 @@ fn island(people: usize, movement: Movement) {
     g.run(0.5);
     let b = g.app.world().resource::<Board>();
     assert_eq!(b.world.runners[b.standings()[0]].place, Place::Isle(GOAL));
-    assert!((3..60).contains(&b.round), "{} rondas", b.round);
+    assert!((3..80).contains(&b.round), "{} rondas", b.round);
     assert_eq!(g.app.world().resource::<Records>().island_games, 1);
     g.act(UiAction::Again);
     assert_eq!(g.screen(), Screen::Board);
@@ -262,13 +264,64 @@ fn island(people: usize, movement: Movement) {
     g.until(1.0, "reanudar", |g| !g.app.world().resource::<Time<Virtual>>().is_paused());
 }
 
+macro_rules! parties {
+    ($($name:ident $mode:ident $people:expr),+) => {$(
+        #[test]
+        fn $name() {
+            party(Mode::$mode, $people);
+        }
+    )+};
+}
+
+parties!(
+    world_tour_for_two WorldTour 2, world_tour_for_eight WorldTour 8, color_trio_for_two ColorTrio 2, color_trio_for_eight ColorTrio 8,
+    lucky_wheel_for_two LuckyWheel 2, lucky_wheel_for_eight LuckyWheel 8, bingo_for_two Bingo 2, bingo_for_eight Bingo 8
+);
+
+/// Los demás modos, enteros: todos los llevan a su ceremonia, con revancha, pausa y salida.
+fn party(mode: Mode, people: usize) {
+    use crate::modes::Party;
+    let mut g = Playtest::new().coarse(12.0);
+    g.act(UiAction::AcceptGame(Game::Mode(mode)));
+    g.act(UiAction::SetPlayers(people));
+    g.act(UiAction::Start);
+    assert_eq!(g.screen(), Screen::Party);
+    let (mut table, mut games) = (0.0, 0);
+    let mut before = Screen::Party;
+    while g.screen() != Screen::Ceremony {
+        g.step_and_begin();
+        // La persona del asiento 1 pulsa de vez en cuando, y a veces ni eso.
+        if ((g.seconds * 12.0) as usize).is_multiple_of(31) {
+            g.app.world_mut().write_message(Press(0));
+        }
+        let now = g.screen();
+        games += (now == Screen::Minigame && before != now) as usize;
+        table += if now == Screen::Party { g.dt } else { 0.0 };
+        before = now;
+        assert!(table < 9000.0, "{mode:?} no termina");
+    }
+    println!("{mode:?} con {people}: {:.0} min de mesa y {games} minijuegos", table / 60.0);
+    g.run(0.5);
+    let f = g.app.world().resource::<Party>().finale.clone().unwrap();
+    assert_eq!((f.places.len(), f.details.len()), (people, people));
+    assert!(f.winners() >= 1 && f.places.iter().all(|p| (1..=people).contains(p)));
+    g.act(UiAction::Again);
+    assert_eq!(g.screen(), Screen::Party);
+    assert!(g.app.world().resource::<Party>().finale.is_none());
+    g.act(UiAction::Back);
+    assert!(g.app.world().resource::<Time<Virtual>>().is_paused());
+    g.act(UiAction::ExitToMenu);
+    assert_eq!(g.screen(), Screen::MainMenu);
+    assert_eq!(g.count::<crate::minigames::Actor>(), 0, "la escena se queda montada");
+}
+
 /// Las casillas de reto, con el tablero de verdad: llevan a su minijuego, vuelven a la misma
 /// casilla con el resultado puesto y la ronda sigue.
 #[test]
 fn challenge_tiles_play_a_minigame_and_come_back() {
     use crate::catalog::Filter;
     // Desde justo antes de cada casilla, con el rival más cercano a la vista.
-    for (from, family) in [(38, Filter::OneVsAll), (29, Filter::Duels)] {
+    for (from, family) in [(42, Filter::OneVsAll), (27, Filter::Duels)] {
         let mut g = Playtest::new();
         g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
         g.act(UiAction::SetPlayers(4));
@@ -295,12 +348,12 @@ fn challenge_tiles_play_a_minigame_and_come_back() {
         g.until(12.0, "resultado", |g| g.app.world().resource::<Board>().phase() == crate::board::Phase::Outcome);
         let at = |i: usize| g.app.world().resource::<Board>().world.runners[i].place;
         let want = match (family, places[0], places[1]) {
-            // Del 39, seis más o tres menos.
-            (Filter::OneVsAll, 1, _) => (45, 24),
-            (Filter::OneVsAll, ..) => (36, 24),
-            (_, 1, 1) => (30, 24),
-            (_, 1, _) => (35, 24),
-            _ => (30, 29),
+            // Del 43, seis más o tres menos.
+            (Filter::OneVsAll, 1, _) => (49, 24),
+            (Filter::OneVsAll, ..) => (40, 24),
+            (_, 1, 1) => (28, 24),
+            (_, 1, _) => (33, 24),
+            _ => (28, 29),
         };
         assert_eq!((at(0), at(1)), (Place::Isle(want.0), Place::Isle(want.1)), "{places:?}");
         assert_eq!(g.app.world().resource::<Board>().round, round, "un reto no gasta ronda");
@@ -356,8 +409,19 @@ fn serve_phones() {
     let mut g = Playtest::new();
     g.app.insert_resource(TimeUpdateStrategy::Automatic);
     println!("{:?}", g.app.world().resource::<crate::network::NetInfo>().url());
+    // `MODE=2` lanza el tercer modo de fiesta cuando ya ha entrado el móvil, y `SPEED` lo acelera.
+    let mut mode = std::env::var("MODE").ok().and_then(|s| s.parse::<usize>().ok()).map(|k| Mode::PARTY[k]);
+    let speed: f32 = std::env::var("SPEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
     let start = std::time::Instant::now();
     while start.elapsed().as_secs_f32() < seconds {
+        if start.elapsed().as_secs_f32() > 4.0
+            && let Some(m) = mode.take()
+        {
+            g.act(UiAction::AcceptGame(Game::Mode(m)));
+            g.act(UiAction::SetPlayers(4));
+            g.act(UiAction::Start);
+            g.app.world_mut().resource_mut::<Time<Virtual>>().set_relative_speed(speed);
+        }
         g.app.update();
         std::thread::sleep(Duration::from_millis(12));
     }

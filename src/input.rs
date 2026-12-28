@@ -70,7 +70,7 @@ impl Plugin for InputPlugin {
 }
 
 /// Número de una tecla numérica, de 0 a 8, en la fila de arriba o en el teclado numérico.
-const DIGITS: [[KeyCode; 2]; 9] = [
+pub const DIGITS: [[KeyCode; 2]; 9] = [
     [KeyCode::Digit1, KeyCode::Numpad1],
     [KeyCode::Digit2, KeyCode::Numpad2],
     [KeyCode::Digit3, KeyCode::Numpad3],
@@ -113,7 +113,7 @@ pub fn keyboard(
     run: Res<Run>,
     views: Res<PhoneViews>,
     mut motion: ResMut<Motion>,
-    buttons: Query<&Interaction, With<Focusable>>,
+    buttons: Query<&Interaction, Or<(With<Focusable>, With<crate::ask::AskOption>)>>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
     mut pick: MessageWriter<Pick>,

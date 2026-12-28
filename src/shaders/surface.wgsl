@@ -128,11 +128,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         height = (a.a + b.a) * 0.16 * (1.0 - far);
     } else if kind == 3 {
 #ifdef VERTEX_UVS_A
-        // Cortina de agua: hebras blancas que caen, más espumosa cuanto más abajo.
-        let s1 = tap(HAIR, vec2(in.uv.x * 1.1, in.uv.y * 0.1 + t * 0.42));
-        let s2 = tap(HAIR, vec2(in.uv.x * 0.6 + 0.3, in.uv.y * 0.07 + t * 0.6));
-        let s = smoothstep(0.32, 0.75, s1.a * 0.55 + s2.a * 0.45 + in.color.r * 0.22);
-        albedo = vec4(mix(vec3(0.16, 0.56, 0.78), vec3(0.95, 0.99, 1.0), s), 1.0);
+        // Agua que corre: remansos como los del mar y, donde cae, hebras blancas anchas.
+        let drop = smoothstep(0.2, 0.75, in.color.r);
+        let r1 = tap(WATER, vec2(in.uv.x * 0.17, in.uv.y * 0.085 + t * 0.11));
+        let r2 = tap(WATER, vec2(in.uv.x * 0.11 + 0.4, in.uv.y * 0.06 + t * 0.17));
+        let s1 = tap(HAIR, vec2(in.uv.x * 0.3, in.uv.y * 0.035 + t * 0.3));
+        let s2 = tap(HAIR, vec2(in.uv.x * 0.17 + 0.3, in.uv.y * 0.022 + t * 0.42));
+        let calm = clamp(r1.r * r2.r * 1.1 + smoothstep(0.55, 0.85, (r1.a + r2.a) * 0.5) * 0.5, 0.0, 1.0);
+        let fast = smoothstep(0.3, 0.8, s1.a * 0.55 + s2.a * 0.45 + 0.12);
+        let edge = smoothstep(0.62, 0.95, in.color.g);
+        let s = mix(calm, fast, drop);
+        albedo = vec4(mix(mix(vec3(0.07, 0.52, 0.74), vec3(0.2, 0.62, 0.82), drop), vec3(0.94, 0.98, 1.0), max(s, edge * 0.7)), 1.0);
         finish = vec4(0.5, 0.2, 0.0, 0.0);
         height = s * 0.06;
 #endif

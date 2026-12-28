@@ -50,7 +50,7 @@ pub fn screen_name(s: Screen) -> &'static str {
         Screen::Records => "los récords",
         Screen::Studio => "el Estudio de Avatares",
         Screen::Players | Screen::Avatars | Screen::Config => "la sala",
-        Screen::Board | Screen::Minigame | Screen::Ceremony => "la partida",
+        Screen::Board | Screen::Party | Screen::Minigame | Screen::Ceremony => "la partida",
     }
 }
 
@@ -219,7 +219,7 @@ impl Menu<'_> {
             ),
             Screen::Players | Screen::Avatars | Screen::Config => self.lobby(),
             // En partida las vistas las escriben el tablero y los minijuegos.
-            Screen::Board | Screen::Minigame | Screen::Ceremony => ("¡A jugar!".into(), "Mira la pantalla".into(), vec![]),
+            Screen::Board | Screen::Party | Screen::Minigame | Screen::Ceremony => ("¡A jugar!".into(), "Mira la pantalla".into(), vec![]),
         }
     }
 
@@ -238,6 +238,9 @@ impl Menu<'_> {
         if l.game == Game::Mode(Mode::Island) {
             let ways = [(Movement::Classic, "Por turnos"), (Movement::Parallel, "Paralelo")];
             groups.push(group("Movimiento", ways.into_iter().map(|(m, t)| Button::new(format!("move:{m:?}"), t, UiAction::SetMovement(m)).style("azul").on(l.movement() == m)).collect()));
+        }
+        if l.game == Game::Mode(Mode::ColorTrio) {
+            groups.push(group("Series", [3, 5].map(|n| Button::new(format!("series:{n}"), format!("{n} series"), UiAction::SetSeries(n)).style("azul").on(l.series == n)).into()));
         }
         groups.push(group("", vec![Button::avatar("Cambiar avatar"), self.qr(), back()]));
         let ready = self.seats.0.iter().filter(|s| s.online() && s.ready).count();

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::avatar::build::{OutfitLook, css, outfit_looks};
-use crate::avatar::{AvatarSpec, Field, face};
+use crate::avatar::{AvatarSpec, Field};
 use crate::ui::UiAction;
 
 /// Mensajes del móvil al PC.
@@ -228,13 +228,10 @@ pub struct Group {
 pub struct LookInfo {
     /// Prendas de cada color de ropa.
     outfits: Vec<OutfitLook>,
-    /// Color del iris según los ojos (fila) y el pelo (columna).
-    iris: Vec<Vec<String>>,
 }
 
 pub fn look_info() -> LookInfo {
-    let iris = |eyes: usize| (0..Field::HairColor.count()).map(|h| css(face::iris(&AvatarSpec { eyes: eyes as u8, hair_color: h as u8, ..Default::default() }))).collect();
-    LookInfo { outfits: outfit_looks(), iris: (0..Field::Eyes.count()).map(iris).collect() }
+    LookInfo { outfits: outfit_looks() }
 }
 
 /// Trazado de la isla visto desde arriba, en unidades del mundo.
@@ -309,6 +306,9 @@ pub fn field_infos() -> Vec<FieldInfo> {
 
 fn field_key(f: Field) -> &'static str {
     match f {
+        Field::Body => "body",
+        Field::EyeColor => "eye_color",
+        Field::Detail => "detail",
         Field::Skin => "skin",
         Field::Hair => "hair",
         Field::HairColor => "hair_color",
@@ -397,6 +397,92 @@ impl Pad {
     }
 }
 
+/// Una celda de los modos de fiesta: una carta, una cara, un destino…
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Cell {
+    /// Tecla que manda al tocarla. Sin ella, solo se mira.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<u8>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sub: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub face: Option<Box<AvatarSpec>>,
+    /// Boca abajo.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub back: bool,
+    /// Casilla tachada del cartón o recuerdo ya conseguido.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub marked: bool,
+    /// Resaltada: está en la línea buena.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hot: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub picked: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+}
+
+impl Cell {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self { label: label.into(), ..Self::default() }
+    }
+
+    pub fn face(spec: &AvatarSpec) -> Self {
+        Self { face: Some(Box::new(spec.clone())), ..Self::default() }
+    }
+
+    pub fn icon(mut self, s: impl Into<String>) -> Self {
+        self.icon = s.into();
+        self
+    }
+
+    pub fn label(mut self, s: impl Into<String>) -> Self {
+        self.label = s.into();
+        self
+    }
+
+    pub fn sub(mut self, s: impl Into<String>) -> Self {
+        self.sub = s.into();
+        self
+    }
+
+    pub fn color(mut self, c: bevy::color::Color) -> Self {
+        self.color = Some(css(c));
+        self
+    }
+
+    pub fn key(mut self, k: usize) -> Self {
+        self.key = Some(k as u8);
+        self
+    }
+
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
+        self
+    }
+}
+
+/// Celdas bajo un mismo título. `look`: "cartas", "caras", "carton", "lista" o "".
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Section {
+    pub title: String,
+    pub look: &'static str,
+    pub cols: u8,
+    pub cells: Vec<Cell>,
+}
+
+impl Section {
+    pub fn new(look: &'static str, title: impl Into<String>, cols: usize, cells: Vec<Cell>) -> Self {
+        Self { title: title.into(), look, cols: cols.max(1) as u8, cells }
+    }
+}
+
 /// Qué debe mostrar cada móvil. Se deduce del estado del juego y se envía al cambiar.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "screen", rename_all = "snake_case")]
@@ -423,6 +509,9 @@ pub enum PhoneView {
     /// Mando de minijuego con más de un botón.
     Pad { title: String, text: String, enabled: bool, pad: Pad },
     Result { title: String, place: usize, text: String, buttons: Vec<Button> },
+    /// Los modos de fiesta: datos del jugador, celdas para mirar o tocar y, si hace falta, un
+    /// botón enorme (`action`), que también se pulsa agitando.
+    Party { title: String, text: String, stats: Vec<String>, sections: Vec<Section>, action: Option<String> },
 }
 
 impl PhoneView {
@@ -433,6 +522,20 @@ impl PhoneView {
             PhoneView::Instructions { buttons, .. } | PhoneView::Result { buttons, .. } => buttons.iter().collect(),
             _ => vec![],
         }
+    }
+
+    /// ¿Tiene ahora mismo esa tecla y se puede pulsar?
+    pub fn accepts(&self, key: u8) -> bool {
+        match self {
+            PhoneView::Pad { pad, enabled, .. } => *enabled && pad.accepts(key),
+            PhoneView::Party { sections, .. } => sections.iter().flat_map(|s| &s.cells).any(|c| c.key == Some(key) && !c.off),
+            _ => false,
+        }
+    }
+
+    /// ¿Vale agitar el móvil como si se pulsara el botón?
+    pub fn shakes(&self) -> bool {
+        matches!(self, PhoneView::Roll { .. } | PhoneView::Party { action: Some(_), .. })
     }
 
     /// ¿Solo ha cambiado el texto de un mando? Un marcador que corre puede esperar un instante;
@@ -537,10 +640,19 @@ mod tests {
     }
 
     #[test]
+    fn party_cells_have_stable_shape_and_know_their_keys() {
+        let cells = vec![Cell::new("Tren 4").icon("🚆").sub("5 monedas").key(0), Cell::new("Taxi").key(1).off(true), Cell { back: true, ..Cell::default() }];
+        let view = PhoneView::Party { title: "T".into(), text: "".into(), stats: vec!["10".into()], sections: vec![Section::new("cartas", "Tu mano", 3, cells)], action: None };
+        assert_eq!([0, 1, 2].map(|k| view.accepts(k)), [true, false, false]);
+        assert!(!view.shakes());
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(json.contains(r#""sections":[{"title":"Tu mano","look":"cartas","cols":3,"cells":[{"key":0,"icon":"🚆","label":"Tren 4","sub":"5 monedas"},{"key":1,"label":"Taxi","off":true},{"back":true}]}],"action":null"#), "{json}");
+    }
+
+    #[test]
     fn look_covers_every_trait() {
-        let l = look_info();
-        assert_eq!((l.outfits.len(), l.iris.len(), l.iris[0].len()), (Field::Outfit.count(), Field::Eyes.count(), Field::HairColor.count()));
-        assert!(l.iris.iter().flatten().all(|c| c.len() == 7 && c.starts_with('#')));
+        assert_eq!(look_info().outfits.len(), Field::Outfit.count());
+        assert_eq!(field_infos().len(), Field::ALL.len());
     }
 
     #[test]

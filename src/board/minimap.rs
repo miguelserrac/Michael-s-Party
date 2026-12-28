@@ -24,13 +24,15 @@ fn kind(t: Tile) -> (&'static str, &'static str) {
         Tile::Ufo => ("ufo", "🛸"),
         Tile::Volcano => ("volcano", "🌋"),
         Tile::Skull => ("skull", "💀"),
-        Tile::Rocket => ("rocket", "🚀"),
-        Tile::Totem => ("totem", "🗿"),
+        Tile::Rocket => ("rocket", "🔷"),
+        Tile::Totem => ("totem", "🔻"),
         Tile::Dino => ("dino", "🦖"),
         Tile::Versus => ("versus", "👊"),
         Tile::Duel => ("duel", "⚔️"),
         Tile::Wall => ("wall", "🧱"),
+        Tile::River => ("river", "🛶"),
         Tile::Cliff => ("cliff", "🌉"),
+        Tile::Dragon => ("dragon", "🐲"),
         Tile::Escape => ("escape", "🪜"),
         Tile::Goal => ("goal", "👑"),
     }
@@ -114,12 +116,12 @@ mod tests {
         let player = |name: &str| Player { spec: AvatarSpec { name: name.into(), ..default() }, cpu: false };
         let session = Session { players: vec![player("Ana"), player("Leo")] };
         let mut b = Board::new(2);
-        let spots = [Place::Isle(12), Place::Under(6)];
+        let spots = [Place::Isle(8), Place::Under(6)];
         let calm = state(&b, &session, &spots);
         assert_eq!((calm.volcano, calm.tiles[5], calm.tiles[31], calm.under[5]), (None, "tornado", "volcano", "escape"));
-        assert_eq!((calm.players[0].at, calm.players[1].at, calm.players[1].under), (12, 6, true));
+        assert_eq!((calm.players[0].at, calm.players[1].at, calm.players[1].under), (8, 6, true));
         (b.world.lit, b.world.volcano_rolls_remaining) = (true, 2);
         let hot = state(&b, &session, &spots);
-        assert_eq!((hot.volcano, hot.tiles[5], hot.tiles[31], hot.tiles[12]), (Some(2), "minus", "volcano", "minus"));
+        assert_eq!((hot.volcano, hot.tiles[5], hot.tiles[31], hot.tiles[8]), (Some(2), "minus", "volcano", "minus"));
     }
 }

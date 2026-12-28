@@ -372,9 +372,12 @@ pub fn boom(kit: &mut Kit, at: Vec3, size: f32) {
 
 /// Copos (o chispas, si suben) por todo el escenario.
 pub fn flurry(kit: &mut Kit, n: usize, c: Color, half: Vec3, fall: f32, size: f32) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, c, 8, 6);
-    let mesh = kit.meshes.add(g.build());
+    let [r, green, b, _] = c.to_srgba().to_u8_array().map(usize::from);
+    let mesh = kit.cached_kind("copo", r << 16 | green << 8 | b, || {
+        let mut g = Geo::new();
+        g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, c, 8, 6);
+        g
+    });
     let m = kit.mats.glow.clone();
     (0..n)
         .map(|k| {
@@ -469,7 +472,7 @@ pub fn blimp(c: Color) -> Geo {
 
 /// Sombra redonda de aviso para lo que va a caer.
 pub fn target_ring(kit: &mut Kit, c: Color) -> Entity {
-    let m = kit.materials.add(StandardMaterial { base_color: c.with_alpha(0.5), unlit: true, alpha_mode: AlphaMode::Blend, ..default() });
+    let m = kit.material("aviso", c, |c| StandardMaterial { base_color: c.with_alpha(0.5), unlit: true, alpha_mode: AlphaMode::Blend, ..default() });
     let mut g = Geo::new();
     g.disc(Vec3::Y * 0.01, 0.92, Color::WHITE).lathe(Vec3::Y * 0.03, &[(1.0, 0.0), (0.86, 0.0)], 36, Color::WHITE);
     let e = kit.geo(g, &m, Transform::from_scale(Vec3::splat(1e-3)));
@@ -482,12 +485,13 @@ pub const HIDDEN: Vec3 = Vec3::splat(1e-3);
 
 /// Corazones de vida en fila, centrados en el origen: devuelve uno por vida.
 pub fn hearts(kit: &mut Kit, n: usize, at: Vec3, s: f32, c: Color) -> Vec<Entity> {
-    row(n, s * 1.15).into_iter().map(|x| kit.toy(props::heart(c), Transform::from_translation(at + Vec3::X * x).with_scale(Vec3::splat(s)))).collect()
+    let h = s * 0.68;
+    row(n, h * 2.1).into_iter().map(|x| kit.toy(props::heart(c), Transform::from_translation(at + Vec3::X * x).with_scale(Vec3::splat(h)))).collect()
 }
 
 /// Bola translúcida de radio `r` con franjas de su color, para que se note que rueda.
 pub fn shell(kit: &mut Kit, c: Color, r: f32, at: Transform) -> Entity {
-    let clear = kit.materials.add(StandardMaterial { base_color: lighten(c, 0.3).with_alpha(0.42), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.75, reflectance: 0.2, ..default() });
+    let clear = kit.material("pompa", c, |c| StandardMaterial { base_color: lighten(c, 0.3).with_alpha(0.42), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.75, reflectance: 0.2, ..default() });
     let mut g = Geo::new();
     g.ellipsoid(Vec3::ZERO, Vec3::splat(r), Color::WHITE);
     let ball = kit.geo(g, &clear, at);

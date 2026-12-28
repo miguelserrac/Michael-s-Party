@@ -34,13 +34,15 @@ pub enum Screen {
     /// Sala, paso C: configuración rápida.
     Config,
     Board,
+    /// Los otros modos de fiesta: Gira mundial, Trío de colores, la rueda y el bingo.
+    Party,
     Minigame,
     Ceremony,
 }
 
 impl Screen {
     pub fn in_game(self) -> bool {
-        matches!(self, Screen::Board | Screen::Minigame | Screen::Ceremony)
+        matches!(self, Screen::Board | Screen::Party | Screen::Minigame | Screen::Ceremony)
     }
 }
 
@@ -298,6 +300,8 @@ pub struct Lobby {
     pub difficulty: Difficulty,
     /// `None` = usar el recomendado para ese número de jugadores.
     pub movement: Option<Movement>,
+    /// Series de Trío de colores: 3 o 5.
+    pub series: usize,
 }
 
 impl Default for Lobby {
@@ -307,11 +311,17 @@ impl Default for Lobby {
             players: 4,
             difficulty: Difficulty::Medium,
             movement: None,
+            series: 3,
         }
     }
 }
 
 impl Lobby {
+    /// ¿Se juega a Isla Aventura? Los demás modos llevan su propia cuenta.
+    pub fn on_island(&self) -> bool {
+        self.game == Game::Mode(Mode::Island)
+    }
+
     /// El total más pequeño que se puede elegir: caben todas las personas y el juego.
     pub fn least(&self, seats: &Seats) -> usize {
         seats.humans().max(self.game.min_players())

@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bevy::audio::Volume as Gain;
+use bevy::audio::{AddAudioSource, Volume as Gain};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -20,13 +20,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::Volume;
 use crate::board::Board;
+use crate::catalog::Mode;
+use crate::deck::{FADE, Remote, Track};
 use crate::input::Typing;
 use crate::minigames::{MinigameId, Phase, Run};
+use crate::modes::Party;
 use crate::state::*;
 use crate::ui::{Activate, UiAction};
 
-/// Segundos que tarda en irse una canción antes de que entre la siguiente.
-const FADE: f32 = 0.35;
+/// La canción de la isla guarda sus diez primeros segundos para la presentación de una partida
+/// nueva. Después, siempre se entra y se repite a partir de aquí.
+pub const ISLAND_LOOP: f32 = 10.0;
 /// Límites del escaneo, por si alguien elige el disco entero.
 const DEPTH: usize = 6;
 const MAX_FILES: usize = 20_000;
@@ -126,22 +130,33 @@ pub enum Cue {
     MinigameWinner,
     /// No ha ganado ninguna persona.
     TooBad,
-    /// Modos que aún están por llegar: sus canciones ya tienen sitio.
-    #[allow(dead_code)]
+    /// Los otros modos de fiesta.
     Mode(Tune),
 }
 
-/// Canciones de los modos pendientes.
-#[allow(dead_code)]
+/// Canciones de los demás modos. Las de los que aún no existen ya tienen su sitio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tune {
     WorldTour,
+    WorldTourOvertime,
+    /// Alguien estrena foto.
+    Photo,
     ColorTrio,
+    /// A alguien le falta uno para cerrar la serie.
+    ColorTrioClose,
     LuckyWheel,
+    BankBattle,
+    WheelResults,
+    /// Premios de la rueda, del más modesto al más gordo.
+    Prize(u8),
     Bingo,
+    #[allow(dead_code)]
     Friendship,
+    #[allow(dead_code)]
     BalanceBoat,
+    #[allow(dead_code)]
     Pairs,
+    #[allow(dead_code)]
     HomeParty,
 }
 
@@ -163,9 +178,17 @@ impl Cue {
             Cue::TooBad => songs![n(74), n(72)],
             Cue::Minigame(id) => minigame_songs(id),
             Cue::Mode(t) => match t {
-                Tune::WorldTour => songs![n(9), n(10), n(77)],
+                Tune::WorldTour => songs![n(9), n(10)],
+                Tune::WorldTourOvertime => songs![n(10), n(9)],
+                Tune::Photo => songs![n(77), n(9), n(10)],
                 Tune::ColorTrio => songs![n(11), n(12)],
-                Tune::LuckyWheel => songs![n(13), n(14), n(15), n(78), n(79), n(80)],
+                Tune::ColorTrioClose => songs![n(12), n(11)],
+                Tune::LuckyWheel => songs![n(13), n(14)],
+                Tune::BankBattle => songs![n(14), n(13)],
+                Tune::WheelResults => songs![n(15), n(13)],
+                Tune::Prize(0) => songs![n(78), n(13)],
+                Tune::Prize(1) => songs![n(79), n(78), n(13)],
+                Tune::Prize(_) => songs![n(80), n(79), n(13)],
                 Tune::Bingo => songs![n(16)],
                 Tune::Friendship => songs![n(17), n(18), n(19), n(81), n(82), n(83), n(98)],
                 Tune::BalanceBoat => songs![n(20), n(21), n(22), n(84), n(85), n(87)],
@@ -177,7 +200,17 @@ impl Cue {
 
     /// Los temas de fondo se repiten; las fanfarrias suenan una vez.
     pub fn looped(number: u16) -> bool {
-        !matches!(number, 8 | 72..=76)
+        !matches!(number, 8 | 72..=80)
+    }
+
+    /// Segundo al que vuelve un tema al repetirse.
+    pub fn repeat(number: u16) -> Option<f32> {
+        Cue::looped(number).then_some(if number == 5 { ISLAND_LOOP } else { 0.0 })
+    }
+
+    /// Segundo en el que entra un tema. `opening`: se está presentando una partida nueva.
+    pub fn start(number: u16, opening: bool) -> f32 {
+        if number == 5 && !opening { ISLAND_LOOP } else { 0.0 }
     }
 }
 
@@ -227,7 +260,7 @@ fn minigame_songs(id: MinigameId) -> &'static [Song] {
 }
 
 /// Qué toca ahora mismo.
-fn cue(screen: Screen, run: &Run, board: &Board, session: &Session) -> Cue {
+fn cue(screen: Screen, run: &Run, board: &Board, party: &Party, session: &Session) -> Cue {
     match screen {
         Screen::Title => Cue::Title,
         Screen::MainMenu | Screen::HomeParty | Screen::Studio | Screen::Players | Screen::Avatars | Screen::Config => Cue::Menu,
@@ -235,7 +268,10 @@ fn cue(screen: Screen, run: &Run, board: &Board, session: &Session) -> Cue {
         Screen::Records => Cue::Records,
         Screen::MinigameSelect => Cue::MinigameSelect,
         Screen::Board => board.cue(),
+        // La rueda tiene música propia para sus resultados.
+        Screen::Ceremony if party.finale.is_some() && party.mode == Mode::LuckyWheel => Cue::Mode(Tune::WheelResults),
         Screen::Ceremony => Cue::IslandWinner,
+        Screen::Party => Cue::Mode(party.tune),
         Screen::Minigame => match run.phase {
             Phase::Instructions => Cue::Rules,
             Phase::Countdown | Phase::Play => Cue::Minigame(run.id),
@@ -337,7 +373,7 @@ fn read(path: &Path) -> Option<Arc<[u8]>> {
 /// Lo que devuelven los hilos que miran el disco.
 enum News {
     Scanned(PathBuf, Index),
-    Loaded(PathBuf, Option<Arc<[u8]>>),
+    Loaded(PathBuf, Option<Track>),
     #[cfg_attr(not(windows), allow(dead_code))]
     Picked(Option<PathBuf>),
 }
@@ -356,7 +392,9 @@ pub struct Music {
     broken: Vec<PathBuf>,
     /// Lo que suena o está a punto.
     wanted: Option<(u16, PathBuf)>,
-    ready: Option<Handle<AudioSource>>,
+    ready: Option<Track>,
+    /// Se estaba presentando una partida la última vez que se miró.
+    opening: bool,
     tx: Sender<News>,
     rx: Receiver<News>,
 }
@@ -364,7 +402,7 @@ pub struct Music {
 impl Music {
     fn new(home: Option<PathBuf>) -> Self {
         let (tx, rx) = unbounded();
-        Self { home, folder: None, index: default(), scanning: false, typing: None, broken: vec![], wanted: None, ready: None, tx, rx }
+        Self { home, folder: None, index: default(), scanning: false, typing: None, broken: vec![], wanted: None, ready: None, opening: false, tx, rx }
     }
 
     /// Qué hay cargado, en una frase.
@@ -396,17 +434,24 @@ impl Music {
     }
 }
 
-/// Canción sonando. `level` sube o baja en los cambios.
+/// Canción sonando, con su mando a distancia.
 #[derive(Component)]
 struct Playing {
-    level: f32,
-    leaving: bool,
+    remote: Arc<Remote>,
+    /// Segundos que lleva yéndose, si se va.
+    leaving: Option<f32>,
 }
 
 pub struct MusicPlugin(pub Option<PathBuf>);
 
 impl Plugin for MusicPlugin {
     fn build(&self, app: &mut App) {
+        // En las pruebas no hay sonido, pero las canciones siguen existiendo.
+        if app.is_plugin_added::<bevy::audio::AudioPlugin>() {
+            app.add_audio_source::<Track>();
+        } else {
+            app.init_asset::<Track>();
+        }
         app.insert_resource(Music::new(self.0.clone()))
             .init_resource::<Settings>()
             .add_systems(Startup, greet)
@@ -540,7 +585,7 @@ fn dropped(mut files: MessageReader<FileDragAndDrop>, mut settings: ResMut<Setti
     }
 }
 
-fn news(mut music: ResMut<Music>, mut settings: ResMut<Settings>, mut sources: ResMut<Assets<AudioSource>>) {
+fn news(mut music: ResMut<Music>, mut settings: ResMut<Settings>) {
     while let Ok(n) = music.rx.try_recv() {
         match n {
             News::Scanned(dir, index) => {
@@ -552,7 +597,7 @@ fn news(mut music: ResMut<Music>, mut settings: ResMut<Settings>, mut sources: R
             News::Loaded(path, bytes) => {
                 let current = music.wanted.as_ref().is_some_and(|w| w.1 == path);
                 match bytes {
-                    Some(bytes) if current => music.ready = Some(sources.add(AudioSource { bytes })),
+                    Some(track) if current => music.ready = Some(track),
                     Some(_) => {}
                     None => music.broken.push(path),
                 }
@@ -563,54 +608,75 @@ fn news(mut music: ResMut<Music>, mut settings: ResMut<Settings>, mut sources: R
     }
 }
 
-/// Decide qué toca y, cuando la anterior se ha ido del todo, lo pone.
+/// Decide qué toca. La anterior no se calla hasta que la nueva está lista, y entonces una sale
+/// mientras entra la otra.
 fn conduct(
     mut commands: Commands,
     screen: Res<State<Screen>>,
     run: Res<Run>,
     board: Res<Board>,
+    party: Res<Party>,
     session: Res<Session>,
     settings: Res<Settings>,
     mut music: ResMut<Music>,
+    mut tracks: ResMut<Assets<Track>>,
     mut playing: Query<&mut Playing>,
 ) {
     if music.folder.is_none() && music.wanted.is_none() {
         return;
     }
+    let opening = *screen.get() == Screen::Board && board.opening();
     let silent = settings.music_gain() <= 0.0;
-    let songs = cue(*screen.get(), &run, &board, &session).songs();
+    let songs = cue(*screen.get(), &run, &board, &party, &session).songs();
     let next = if silent { None } else { music.index.find(songs).find(|(_, p)| !music.broken.iter().any(|b| b == p)).map(|(n, p)| (n, p.to_path_buf())) };
+    let hush = |playing: &mut Query<&mut Playing>| {
+        for mut p in playing.iter_mut().filter(|p| p.leaving.is_none()) {
+            p.remote.leave();
+            p.leaving = Some(0.0);
+        }
+    };
     if next != music.wanted {
-        playing.iter_mut().for_each(|mut p| p.leaving = true);
-        if let Some((_, path)) = next.clone() {
-            let tx = music.tx.clone();
-            std::thread::spawn(move || {
-                let bytes = read(&path);
-                let _ = tx.send(News::Loaded(path, bytes));
-            });
+        match next.clone() {
+            Some((number, path)) => {
+                let tx = music.tx.clone();
+                let (start, repeat) = (Cue::start(number, opening), Cue::repeat(number));
+                std::thread::spawn(move || {
+                    let track = read(&path).map(|bytes| Track::new(bytes, start, repeat));
+                    let _ = tx.send(News::Loaded(path, track));
+                });
+            }
+            None => hush(&mut playing),
         }
         (music.wanted, music.ready) = (next, None);
+    } else if music.opening && !opening {
+        // Presentación saltada: la música salta también a donde empieza el juego.
+        playing.iter().filter(|p| p.leaving.is_none() && p.remote.position() < ISLAND_LOOP - 1.5).for_each(|p| p.remote.jump());
     }
-    if playing.is_empty()
-        && music.ready.is_some()
-        && let (Some(source), Some((number, _))) = (music.ready.take(), &music.wanted)
-    {
-        let once = if Cue::looped(*number) { PlaybackSettings::LOOP } else { PlaybackSettings::ONCE };
-        commands.spawn((AudioPlayer(source), once.with_volume(Gain::Linear(settings.music_gain())), Playing { level: 1.0, leaving: false }));
+    music.opening = opening;
+    if let Some(track) = music.ready.take() {
+        hush(&mut playing);
+        let remote = track.remote.clone();
+        commands.spawn((
+            AudioPlayer(tracks.add(track)),
+            PlaybackSettings::ONCE.with_volume(Gain::Linear(settings.music_gain())),
+            Playing { remote, leaving: None },
+        ));
     }
 }
 
+/// Volumen de los ajustes y retirada de las que ya se han ido.
 fn mix(mut commands: Commands, time: Res<Time<Real>>, settings: Res<Settings>, mut playing: Query<(Entity, &mut Playing, Option<&mut AudioSink>)>) {
     for (e, mut p, sink) in &mut playing {
-        if p.leaving {
-            p.level -= time.delta_secs() / FADE;
-            if p.level <= 0.0 {
+        if let Some(t) = &mut p.leaving {
+            *t += time.delta_secs();
+            // Algo más que el fundido: lo que el sistema tenga ya en su propia memoria.
+            if *t > FADE + 0.25 {
                 commands.entity(e).despawn();
                 continue;
             }
         }
         if let Some(mut s) = sink {
-            s.set_volume(Gain::Linear(settings.music_gain() * p.level));
+            s.set_volume(Gain::Linear(settings.music_gain()));
         }
     }
 }
@@ -688,7 +754,15 @@ mod tests {
         assert!(MinigameId::ALL.iter().all(|id| !minigame_songs(*id).is_empty()), "ninguno se queda sin tema");
         assert_eq!(first(Cue::Mode(Tune::Bingo)), 16);
         assert!([8, 72, 73, 74, 75, 76].iter().all(|n| !Cue::looped(*n)));
-        assert!([1, 5, 6, 37, 48, 71, 77].iter().all(|n| Cue::looped(*n)));
+        assert!([1, 5, 6, 9, 16, 37, 48, 71].iter().all(|n| Cue::looped(*n)));
+        assert_eq!([Tune::WorldTour, Tune::WorldTourOvertime, Tune::Photo, Tune::ColorTrio, Tune::ColorTrioClose, Tune::LuckyWheel, Tune::BankBattle, Tune::WheelResults, Tune::Prize(0), Tune::Prize(1), Tune::Prize(2)].map(|t| first(Cue::Mode(t))), [9, 10, 77, 11, 12, 13, 14, 15, 78, 79, 80]);
+    }
+
+    /// Los diez primeros segundos de la isla son solo de la presentación.
+    #[test]
+    fn island_song_keeps_its_opening_for_new_games() {
+        assert_eq!((Cue::start(5, true), Cue::start(5, false), Cue::repeat(5)), (0.0, 10.0, Some(10.0)));
+        assert_eq!((Cue::start(6, false), Cue::repeat(6), Cue::repeat(8)), (0.0, Some(0.0), None));
     }
 
     #[test]
@@ -721,7 +795,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::state::app::StatesPlugin))
             .init_state::<Screen>()
-            .init_asset::<AudioSource>()
+            .init_resource::<Party>()
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Typing>()
             .init_resource::<Modal>()

@@ -418,7 +418,8 @@ mod tests {
     use super::*;
 
     fn survive(level: Difficulty) -> f32 {
-        let runs = 300;
+        // Con unos cientos, el azar mueve el resultado más que la propia CPU.
+        let runs = 3000;
         let held = (0..runs)
             .filter(|_| {
                 let gusts = gusts(rand::random);

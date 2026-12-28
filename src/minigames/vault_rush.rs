@@ -103,7 +103,7 @@ fn symbol(k: usize) -> Geo {
     g.tex(Tex::Plain);
     let front = xyz(0.0, 0.0, 0.07);
     match k {
-        0 => { g.append(&props::heart(Color::WHITE), front.with_scale(Vec3::splat(0.42))); }
+        0 => { g.append(&props::heart(Color::WHITE), front.with_scale(Vec3::splat(0.2))); }
         1 => { g.torus_oriented(Vec3::new(0.0, 0.0, 0.08), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.13, 0.05, Color::WHITE); }
         2 => { g.prism(&[Vec2::new(-0.18, -0.14), Vec2::new(0.18, -0.14), Vec2::new(0.0, 0.18)], 0.05, front, Color::WHITE); }
         _ => { g.prism(&star_outline(5, 0.21, 0.09), 0.05, front, Color::WHITE); }

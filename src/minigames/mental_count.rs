@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 
+use super::decor::{balloon, moon, put, star, string_lights};
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
-use crate::kit::BOLD;
 use crate::props;
 use crate::textures::Tex;
 use crate::ui::world::{WorldLabel, tag};
@@ -105,6 +105,32 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
             g.sphere(Vec3::new(s * (8.0 + f * 1.9), -0.2 + 0.25 * f, -8.0 - f), 1.9 + 0.35 * f, Color::WHITE);
         }
     }
+    // Un reino de relojes sobre las nubes: engranajes, relojitos, globos, estrellas y bombillas.
+    g.tex(Tex::Wood);
+    for (x, y, z, r, c) in [(-7.4, 2.2, -8.6, 1.7, 0xf0b64a), (-9.6, 4.1, -9.2, 1.15, 0xe88aa8), (7.6, 2.3, -8.8, 1.6, 0x8fb4f2), (9.7, 4.3, -9.3, 1.2, 0xf0b64a)] {
+        let at = Vec3::new(x, y, z);
+        g.disc_z(at + Vec3::Z * 0.17, r * 0.8, lighten(hex(c), 0.2)).disc_z(at + Vec3::Z * 0.2, r * 0.25, darken(hex(c), 0.25));
+        g.torus_oriented(at, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), r * 0.84, r * 0.16, hex(c));
+        for k in 0..10 {
+            let a = Vec2::from_angle(k as f32 / 10.0 * std::f32::consts::TAU).extend(0.0) * r;
+            g.sphere(at + a, r * 0.15, hex(c));
+        }
+    }
+    g.tex(Tex::Plain);
+    for (x, z, s) in [(-4.6, -5.8, 0.42), (4.7, -5.8, 0.42)] {
+        g.append(&props::clock(), put(x, 2.0, z, -x * 0.07, s));
+    }
+    for (k, (x, y, z)) in [(-5.9, 1.9, -4.6), (-6.6, 2.7, -5.2), (6.1, 2.0, -4.6), (6.8, 2.8, -5.3), (-3.9, 5.9, -7.4), (4.0, 6.2, -7.6)].into_iter().enumerate() {
+        g.append(&balloon(PLAYER_COLORS[(k * 3 + 1) % 8]), put(x, y, z, 0.0, 0.85));
+    }
+    g.append(&moon(hex(0xffe9a8)), put(-6.6, 7.6, -11.0, 0.3, 1.2));
+    for k in 0..12 {
+        let x = k as f32 * 1.7 - 9.4;
+        g.append(&star(0.2, hex(0xffd75e)), put(x, 6.2 + 1.5 * (k as f32 * 2.1).sin(), -10.5, 0.0, 1.0));
+    }
+    for s in [-1.0f32, 1.0] {
+        string_lights(&mut g, Vec3::new(s * 11.0, 6.4, -7.5), Vec3::new(s * 2.4, 7.6, -7.5), 0.9);
+    }
     let matte = kit.mats.toy.clone();
     kids.push(kit.geo(g, &matte, Transform::IDENTITY));
     let gloss = kit.mats.satin.clone();
@@ -134,7 +160,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
 
     kit.commands.spawn((
         Text::new(""),
-        TextFont { font: BOLD, font_size: 62.0, ..default() },
+        bold(62.0),
         TextColor(hex(0xff2f92)),
         Node { position_type: PositionType::Absolute, ..default() },
         WorldLabel::point(CLOCK + Vec3::new(0.0, -0.95, 0.7)),

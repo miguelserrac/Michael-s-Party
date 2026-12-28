@@ -32,12 +32,14 @@ pub struct CameraRig {
     /// Sacudida que se amortigua sola.
     pub shake: f32,
     now: (Vec3, Vec3, f32),
+    /// Velocidad de cada cosa: la cámara arranca y frena con suavidad.
+    velocity: (Vec3, Vec3, f32),
 }
 
 impl Default for CameraRig {
     fn default() -> Self {
         let (eye, look, fov) = (Vec3::new(0.0, 2.3, 13.0), Vec3::new(0.0, 2.7, 0.0), 0.62);
-        Self { eye, look, fov, speed: 3.0, cut: true, shake: 0.0, now: (eye, look, fov) }
+        Self { eye, look, fov, speed: 3.0, cut: true, shake: 0.0, now: (eye, look, fov), velocity: (Vec3::ZERO, Vec3::ZERO, 0.0) }
     }
 }
 
@@ -91,7 +93,7 @@ impl Plugin for SceneryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CameraRig>()
             .init_resource::<Scenery>()
-            .insert_resource(ClearColor(hex(0xffdfe4)))
+            .insert_resource(ClearColor(hex(0xe6eaff)))
             .add_systems(Startup, setup)
             .add_systems(Update, (menu_backdrop, menu_cast, floating, landing).chain())
             .add_systems(PostUpdate, camera.before(TransformSystems::Propagate));
@@ -118,10 +120,24 @@ pub fn camera(
 ) {
     let dt = time.delta_secs();
     let rig = &mut *rig;
-    let k = if std::mem::take(&mut rig.cut) { 1.0 } else { 1.0 - (-rig.speed * dt).exp() };
-    rig.now.0 = rig.now.0.lerp(rig.eye, k);
-    rig.now.1 = rig.now.1.lerp(rig.look, k);
-    rig.now.2 += (rig.fov - rig.now.2) * k;
+    if std::mem::take(&mut rig.cut) {
+        (rig.now, rig.velocity) = ((rig.eye, rig.look, rig.fov), default());
+    } else {
+        // Muelle con amortiguación crítica: ni tirones al cambiar de objetivo ni rebotes.
+        let w = rig.speed * 1.75;
+        let decay = (-w * dt).exp();
+        let damp = |x: &mut Vec3, v: &mut Vec3, to: Vec3| {
+            let d = *x - to;
+            let k = (*v + d * w) * dt;
+            *v = (*v - k * w) * decay;
+            *x = to + (d + k) * decay;
+        };
+        damp(&mut rig.now.0, &mut rig.velocity.0, rig.eye);
+        damp(&mut rig.now.1, &mut rig.velocity.1, rig.look);
+        let (mut f, mut v) = (Vec3::X * rig.now.2, Vec3::X * rig.velocity.2);
+        damp(&mut f, &mut v, Vec3::X * rig.fov);
+        (rig.now.2, rig.velocity.2) = (f.x, v.x);
+    }
     rig.shake *= (-5.0 * dt).exp();
     let t = time.elapsed_secs();
     let jolt = Vec3::new((t * 61.0).sin(), (t * 73.0).cos(), 0.0) * rig.shake;
@@ -134,22 +150,25 @@ pub fn camera(
     }
 }
 
-/// Fondo coral con trama de puntos y círculos de luz.
+/// Fondo de los menús: un cielo suave de lavanda a melocotón con grandes manchas de luz.
 fn backdrop_image() -> Image {
-    const W: u32 = 1024;
-    const H: u32 = 512;
+    const W: u32 = 512;
+    const H: u32 = 256;
+    let spots = [
+        (Vec2::new(0.26, 0.72), 0.20, hex(0x9db4ff)), (Vec2::new(0.78, 0.8), 0.22, hex(0xc7a8ff)), (Vec2::new(0.6, 0.5), 0.17, hex(0xffc1cf)),
+        (Vec2::new(0.12, 0.42), 0.15, hex(0xa6e6e2)), (Vec2::new(0.92, 0.45), 0.16, hex(0xffd7a8)), (Vec2::new(0.45, 0.95), 0.2, hex(0xa9d4ff)),
+    ];
     let mut data = Vec::with_capacity((W * H * 4) as usize);
     for y in 0..H {
         let v = 1.0 - y as f32 / (H - 1) as f32;
         for x in 0..W {
-            let stops = [(0.0, hex(0xffffff)), (0.3, hex(0xfff3f5)), (0.52, hex(0xffc4cd)), (0.74, hex(0xffaab8)), (1.0, hex(0xffb9c6))];
+            let stops = [(0.0, hex(0xf7f8ff)), (0.3, hex(0xf0f1ff)), (0.55, hex(0xdadfff)), (1.0, hex(0xc3cdff))];
             let i = stops.iter().rposition(|s| s.0 <= v).unwrap_or(0).min(stops.len() - 2);
             let mut c = mix(stops[i].1, stops[i + 1].1, (v - stops[i].0) / (stops[i + 1].0 - stops[i].0));
-            let row = y / 7;
-            let cx = ((x + (row % 2) * 4) % 8) as f32 - 3.5;
-            let cy = (y % 7) as f32 - 3.0;
-            let dot = (2.6 - (cx * cx + cy * cy).sqrt()).clamp(0.0, 1.0);
-            c = lighten(c, dot * 0.2 * ((v - 0.45) * 3.0).clamp(0.0, 1.0));
+            for (at, r, tint) in spots {
+                let d = (Vec2::new(x as f32 / W as f32, v) - at) * Vec2::new(1.0, 0.55);
+                c = mix(c, tint, 0.75 * (-d.length_squared() / (r * r)).exp());
+            }
             data.extend(c.to_srgba().to_u8_array());
         }
     }
@@ -185,7 +204,7 @@ fn menu_backdrop(
         return;
     }
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
-    clear.0 = hex(0xffdfe4);
+    clear.0 = hex(0xe6eaff);
     mood.cut(Look::MENU);
     rig.cut = true;
     let root = kit.root(Transform::IDENTITY);
@@ -217,9 +236,9 @@ fn menu_backdrop(
             Color::WHITE,
         );
     }
-    // Se funden con el suelo blanco por abajo y con el cielo coral por arriba.
+    // Se funden con el suelo blanco por abajo y con el cielo por arriba.
     columns.paint(|p, n| {
-        let c = mix(Color::WHITE, hex(0xffd3da), ((p.y - 0.2) / 4.5).clamp(0.0, 1.0));
+        let c = mix(Color::WHITE, hex(0xcfd6ff), ((p.y - 0.2) / 4.5).clamp(0.0, 1.0));
         if n.y > 0.6 { Color::WHITE } else { c }
     });
     let matte = kit.mats.toy.clone();
@@ -233,12 +252,12 @@ fn menu_backdrop(
     let glow = kit.mats.glow.clone();
     kids.push(kit.geo(base, &glow, Transform::IDENTITY));
     let mut floor = Geo::new();
-    floor.lathe(Vec3::ZERO, &[(26.0, 0.0), (0.0, 0.0)], 64, hex(0xf6f3f6));
+    floor.lathe(Vec3::ZERO, &[(26.0, 0.0), (0.0, 0.0)], 64, hex(0xf3f5fd));
     let fm = kit.mats.floor.clone();
     kids.push(kit.geo(floor, &fm, Transform::IDENTITY));
     let mut lines = Geo::new();
     for r in [9.2f32, 9.7, 13.4] {
-        lines.lathe(Vec3::Y * 0.012, &[(r + 0.07, 0.0), (r, 0.0)], 96, hex(0xffd3dc));
+        lines.lathe(Vec3::Y * 0.012, &[(r + 0.07, 0.0), (r, 0.0)], 96, hex(0xd3d9ff));
     }
     kids.push(kit.geo(lines, &glow, Transform::from_xyz(0.0, 0.0, 1.0)));
 
@@ -376,7 +395,7 @@ fn pedestal_actor(kit: &mut Kit, at: Vec3, slot: usize, spec: &AvatarSpec, color
     if at.y > 0.1 {
         // La fila de atrás se apoya en una columna.
         let mut g = Geo::new();
-        g.cylinder(Vec3::ZERO, 0.62, at.y, 0.03, hex(0xfff2f5));
+        g.cylinder(Vec3::ZERO, 0.62, at.y, 0.03, hex(0xf0f2ff));
         let e = kit.toy(g, Transform::from_xyz(at.x, 0.0, at.z));
         kit.commands.entity(e).insert(Cast);
     }

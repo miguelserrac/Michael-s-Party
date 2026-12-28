@@ -74,6 +74,7 @@ use crate::geo::*;
 use crate::catalog::Filter;
 use crate::input::{KEYS, Motion, Press};
 use crate::kit::Kit;
+use crate::modes::Party;
 use crate::network::{Button, Buzz, Haptic, PhoneView, PhoneViews, host};
 use crate::podium;
 use crate::sky::{Look, Mood};
@@ -364,7 +365,7 @@ pub fn scene_root(kit: &mut Kit) -> Entity {
 pub fn shout(commands: &mut Commands, text: &str, color: Color, seconds: f32) {
     let e = canvas(commands, 20, |p| {
         p.spawn((centered(at(0.0, 190.0, 1280.0, 200.0)), Spring::from(0.35)))
-            .with_children(|p| stroked(p, text, Stroke::title(if text.chars().count() > 12 { 78.0 } else { 130.0 }, color)));
+            .with_children(|p| stroked(p, text, Stroke::hero(if text.chars().count() > 12 { 76.0 } else { 128.0 }, color)));
     });
     commands.entity(e).insert((Ttl(seconds), SceneRoot));
 }
@@ -389,12 +390,7 @@ struct Bit {
 
 /// Explosión de bolitas de un color.
 pub fn burst(kit: &mut Kit, at: Vec3, color: Color, n: usize, size: f32, power: f32) {
-    let mesh = kit.cached("bola", || {
-        let mut g = Geo::new();
-        g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, Color::WHITE, 14, 9);
-        g
-    });
-    let m = kit.materials.add(StandardMaterial { base_color: color, perceptual_roughness: 1.0, reflectance: 0.05, ..default() });
+    let (mesh, m) = (kit.ball(), kit.paint(color, false));
     for i in 0..n {
         let r = rand::random::<f32>;
         let a = (i as f32 + r()) / n as f32 * std::f32::consts::TAU;
@@ -494,7 +490,7 @@ fn instructions(
     let n = session.len();
     let e = canvas(&mut commands, 10, |p| {
         let panel = |p: &mut Ui| {
-            p.spawn(centered(at(0.0, 10.0, 894.0, 80.0))).with_children(|p| stroked(p, info.title, Stroke::title(60.0, PINK)));
+            p.spawn(centered(at(0.0, 10.0, 894.0, 80.0))).with_children(|p| stroked(p, info.title, Stroke::title(56.0, INK)));
             p.spawn(centered(at(40.0, 92.0, 814.0, 124.0))).with_children(|p| {
                 p.spawn((Text::new(info.rules), font(27.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(806.0), ..default() }));
             });
@@ -512,7 +508,7 @@ fn instructions(
             window(p, frame[0], frame[1], frame[2], frame[3], panel);
         } else {
             // El mismo cartel, sin volver a entrar.
-            p.spawn((Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(32.0)), ..at(frame[0], frame[1], frame[2], frame[3]) }, vertical(hex(0xfff0f3), Color::WHITE), BorderColor::all(hex(0xcfc6cc)))).with_children(panel);
+            p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(24.0)), ..at(frame[0], frame[1], frame[2], frame[3]) }, vertical(alpha(Color::WHITE, 0.97), alpha(hex(0xf1f3fc), 0.96)), BorderColor::all(Color::WHITE))).with_children(panel);
         }
         btn("¡Comenzar!", PINK, UiAction::Begin, at(480.0, 424.0, 320.0, 84.0)).size(40.0).round().spawn(p);
         if let Some(text) = run.recast_label(n) {
@@ -525,7 +521,7 @@ fn instructions(
                 let bot = how[i] == "CPU";
                 let face = photos.portrait(&pl.spec);
                 p.spawn((
-                    Node { width: px(w), height: px(126.0), flex_direction: FlexDirection::Column, border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), ..centered(Node::default()) },
+                    Node { width: px(w), height: px(126.0), flex_direction: FlexDirection::Column, border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(16.0)), ..centered(Node::default()) },
                     BackgroundColor(alpha(Color::WHITE, 0.92)),
                     BorderColor::all(if bot { alpha(PLAYER_COLORS[i], 0.45) } else { PLAYER_COLORS[i] }),
                     soft_shadow(0.3),
@@ -612,7 +608,7 @@ fn results(
     mut run: ResMut<Run>,
     session: Res<Session>,
     lobby: Res<Lobby>,
-    mut board: ResMut<Board>,
+    (mut board, mut party): (ResMut<Board>, ResMut<Party>),
     mut records: ResMut<Records>,
     mut photos: Photos,
     mut rig: ResMut<CameraRig>,
@@ -648,7 +644,7 @@ fn results(
                 player: i,
                 place: run.outcomes[i].place,
                 detail: run.outcomes[i].detail.clone(),
-                extra: if run.from_board && !run.challenge { Medal::for_place(run.outcomes[i].place).label().into() } else { String::new() },
+                extra: if run.from_board && !run.challenge && lobby.on_island() { Medal::for_place(run.outcomes[i].place).label().into() } else { String::new() },
             })
             .collect::<Vec<_>>();
         let title = run.id.info().title;
@@ -678,12 +674,14 @@ fn results(
     }
     if run.from_board {
         if live && (go_on || run.t > RESULTS) {
-            if run.challenge {
+            if !lobby.on_island() {
+                party.minigame_done(&run.outcomes);
+            } else if run.challenge {
                 board.challenge_done(&run.outcomes);
             } else {
                 board.minigame_done(&run.outcomes, lobby.movement());
             }
-            next.set(Screen::Board);
+            next.set(if lobby.on_island() { Screen::Board } else { Screen::Party });
             run.t = f32::MIN; // evita repetir la transición
         }
     } else if live && again {

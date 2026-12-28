@@ -140,7 +140,7 @@ fn limelight(kit: &mut Kit, at: Vec2, r: f32) -> [Entity; 3] {
     }
     let l = kit
         .commands
-        .spawn((SpotLight { color: hex(0xfff0cc), intensity: 9_000_000.0, range: 16.0, outer_angle: 0.24, inner_angle: 0.17, shadows_enabled: true, ..default() }, xyz(at.x, 9.0, at.y).looking_to(Vec3::NEG_Y, Vec3::Z)))
+        .spawn((SpotLight { color: hex(0xfff0cc), intensity: 9_000_000.0, range: 16.0, outer_angle: 0.24, inner_angle: 0.17, shadows_enabled: false, ..default() }, xyz(at.x, 9.0, at.y).looking_to(Vec3::NEG_Y, Vec3::Z)))
         .id();
     [b, pool, l]
 }
