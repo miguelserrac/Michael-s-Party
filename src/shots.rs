@@ -55,7 +55,13 @@ impl Studio {
         world.entity_mut(cam).insert(RenderTarget::Image(target.clone().into()));
         let folder = PathBuf::from(std::env::var("SHOTS").unwrap_or("target/shots".into()));
         std::fs::create_dir_all(&folder).unwrap();
-        Self { app, target, folder, only: std::env::var("ONLY").ok() }
+        let only = std::env::var("ONLY").ok();
+        // Las fotos de las tarjetas tardan casi un minuto: solo se hacen si se van a ver.
+        let cards = ["title", "menu", "home", "select", "tips", "records", "lobby", "ov-"];
+        if only.as_ref().is_some_and(|o| !o.split(',').any(|o| cards.iter().any(|c| o.contains(c) || c.contains(o)))) {
+            crate::booth::skip_cards(app.world_mut());
+        }
+        Self { app, target, folder, only }
     }
 
     pub fn wants(&self, name: &str) -> bool {
@@ -63,11 +69,14 @@ impl Studio {
     }
 
     pub fn run(&mut self, seconds: f32) {
-        // Dibujar por software es lento: solo se encienden las cámaras al final.
-        let frames = (seconds * 20.0) as usize;
-        for i in 0..frames {
-            let on = i + 3 >= frames;
-            self.app.world_mut().run_system_once(move |mut q: Query<&mut Camera, Without<Off>>| q.iter_mut().for_each(|mut c| c.is_active = on)).unwrap();
+        // Dibujar por software es lento: las cámaras solo se encienden al hacer la foto.
+        // Las del fotomatón, que van por debajo de cero, siguen a lo suyo.
+        self.frames((seconds * 20.0) as usize, false);
+    }
+
+    fn frames(&mut self, n: usize, on: bool) {
+        for _ in 0..n {
+            self.app.world_mut().run_system_once(move |mut q: Query<&mut Camera, Without<Off>>| q.iter_mut().filter(|c| c.order >= 0).for_each(|mut c| c.is_active = on)).unwrap();
             self.app.update();
         }
     }
@@ -80,6 +89,7 @@ impl Studio {
     pub fn snap(&mut self, name: &str) {
         let path = self.folder.join(format!("{name}.png"));
         std::fs::remove_file(&path).ok();
+        self.frames(3, true);
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(save_to_disk(path.clone()));
         for _ in 0..200 {
             self.app.update();

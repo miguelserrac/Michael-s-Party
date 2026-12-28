@@ -121,6 +121,12 @@ impl Plugin for BoothPlugin {
     }
 }
 
+/// Deja solo los retratos: las capturas que no enseñan tarjetas no las esperan.
+#[cfg(test)]
+pub fn skip_cards(world: &mut World) {
+    world.resource_mut::<Shots>().queue.retain(|j| matches!(j.key, Key::Portrait(..)));
+}
+
 /// Fotogramas que se deja encendida cada cámara: margen para subir mallas a la GPU.
 const EXPOSURE: u32 = 5;
 const PARALLEL: usize = 3;
