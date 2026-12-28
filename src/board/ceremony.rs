@@ -37,7 +37,7 @@ fn enter(
     let root = kit.root(Transform::IDENTITY);
     kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Ceremony)));
     let order = board.standings();
-    podium::spawn(&mut kit, root, &session, &order, &mut rig);
+    podium::spawn(&mut kit, root, &session, &order, 1, &mut rig);
     // Un estallido de confeti sobre el ganador, además de la lluvia.
     let pop = podium::confetti(&mut kit, Vec3::new(0.0, 4.2, 0.4), 120, false);
     kit.adopt(root, &pop);

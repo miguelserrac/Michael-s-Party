@@ -53,6 +53,15 @@ pub enum ClientMsg {
         #[serde(default)]
         shake_pulse: bool,
     },
+    /// Dónde está el dedo en el mapa de `TouchArenaPad`, de -1 a 1. `tap`: acaba de tocar.
+    Aim {
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        tap: bool,
+    },
+    /// Botón de mantener: pulsado o suelto.
+    Hold { on: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -89,6 +98,9 @@ pub enum ServerMsg {
         tools: Vec<Button>,
         /// Se está en el tablero: minimapa y reacciones.
         board: bool,
+        /// Mira un duelo desde la grada: solo las reacciones, para animar.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        cheer: bool,
     },
     /// Trazado de la isla y qué es cada casilla. Una vez por conexión.
     BoardMap(BoardMap),
@@ -330,6 +342,19 @@ pub enum Pad {
     /// `TargetTap`: los huecos de la caseta, por filas. 0 vacío, 1 vaquero, 2 princesa y
     /// 3 tablilla recién tumbada.
     Targets { cols: u8, holes: Vec<u8> },
+    /// `JoystickPad`: palanca analógica y, si el juego lo pide, un botón de empujar o saltar.
+    /// `ready` lo apaga mientras se recarga.
+    Joystick { action: Option<String>, ready: bool },
+    /// `TouchArenaPad`: el escenario visto desde arriba, para arrastrar el dedo o tocar un
+    /// punto. `marks` son los obstáculos, de -1 a 1.
+    Arena { round: bool, hint: String, marks: Vec<[f32; 2]> },
+    /// `DirectionPad4`: arriba, abajo, izquierda y derecha.
+    Dirs { picked: Option<u8> },
+    /// `HoldBalance`: mantener para correr, soltar para equilibrar.
+    Hold { label: String },
+    /// `GyroFlickUp`: levantar el móvil de golpe, o tocar la zona grande. Con `balance`, además
+    /// hay que mantener el equilibrio a los lados.
+    Flick { label: String, balance: bool },
 }
 
 /// Latido que el móvil dibuja a la vez que la tele: cada vez que cambia `beat`, late.
@@ -363,11 +388,11 @@ impl Pad {
     /// ¿Existe esa tecla y se puede pulsar?
     pub fn accepts(&self, key: u8) -> bool {
         match self {
-            Pad::Colors { .. } => key < 4,
+            Pad::Colors { .. } | Pad::Dirs { .. } => key < 4,
             Pad::Sides => key < 2,
             Pad::Secret { options, .. } => options.get(key as usize).is_some_and(|o| !o.off),
             Pad::Targets { holes, .. } => (key as usize) < holes.len(),
-            Pad::Mash { .. } | Pad::Shake { .. } | Pad::Tilt { .. } => false,
+            Pad::Mash { .. } | Pad::Shake { .. } | Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Arena { .. } | Pad::Hold { .. } | Pad::Flick { .. } => false,
         }
     }
 }
@@ -442,6 +467,8 @@ mod tests {
         // El mando táctil manda solo lo que tiene.
         let slid = ClientMsg::Sensors { tilt_x: 0.5, tilt_y: 0.0, shake_intensity: 0.0, shake_pulse: false };
         assert_eq!(parse(r#"{"t":"sensors","tilt_x":0.5}"#), slid);
+        assert_eq!(parse(r#"{"t":"aim","x":0.5,"y":-1,"tap":true}"#), ClientMsg::Aim { x: 0.5, y: -1.0, tap: true });
+        assert_eq!(parse(r#"{"t":"hold","on":true}"#), ClientMsg::Hold { on: true });
         let ClientMsg::Avatar { avatar } = parse(r#"{"t":"avatar","avatar":{"name":"Eva","hair":3}}"#) else {
             panic!()
         };
@@ -473,7 +500,7 @@ mod tests {
 
     #[test]
     fn server_messages_have_stable_shape() {
-        let v = |view, tools| ServerMsg::View { view, tools, board: false }.json();
+        let v = |view, tools| ServerMsg::View { view, tools, board: false, cheer: false }.json();
         let lobby = PhoneView::Lobby { title: "Sala".into(), text: "".into(), ready: true };
         assert_eq!(v(lobby, vec![]), r#"{"t":"view","view":{"screen":"lobby","title":"Sala","text":"","ready":true},"board":false}"#);
         // La acción se queda en el PC: al móvil solo le llega con qué identificador pedirla.
@@ -502,6 +529,11 @@ mod tests {
         assert!(Pad::Sides.accepts(1) && !Pad::Sides.accepts(2) && !Pad::Colors { lit: None }.accepts(4));
         assert!(Pad::Targets { cols: 3, holes: vec![0; 9] }.accepts(8));
         assert!(!Pad::Mash { label: "".into() }.accepts(0));
+        assert!(Pad::Dirs { picked: None }.accepts(3) && !Pad::Dirs { picked: None }.accepts(4));
+        assert!(v(Pad::Joystick { action: Some("¡EMPUJA!".into()), ready: true }).contains(r#""pad":{"kind":"joystick","action":"¡EMPUJA!","ready":true}"#));
+        assert!(v(Pad::Arena { round: true, hint: "".into(), marks: vec![[0.5, -1.0]] }).contains(r#""kind":"arena","round":true,"hint":"","marks":[[0.5,-1.0]]"#));
+        assert!(v(Pad::Flick { label: "".into(), balance: true }).contains(r#""kind":"flick","label":"","balance":true"#));
+        assert!(v(Pad::Hold { label: "¡CORRE!".into() }).contains(r#""kind":"hold""#));
     }
 
     #[test]

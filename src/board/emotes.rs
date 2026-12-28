@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::Pawn;
 use crate::audio::{Sfx, sfx};
 use crate::geo::*;
-use crate::minigames::Ttl;
+use crate::minigames::{Actor, Ttl};
 use crate::network::Emote;
 use crate::state::{PLAYER_COLORS, Screen};
 use crate::textures::{Painter, arc, ellipse};
@@ -100,9 +100,11 @@ pub fn install(app: &mut App) {
     app.insert_resource(EmoteArt(images));
 }
 
-pub fn show(mut commands: Commands, art: Res<EmoteArt>, mut events: MessageReader<Emote>, pawns: Query<(Entity, &Pawn)>, old: Query<(Entity, &Bubble)>) {
+pub fn show(mut commands: Commands, art: Res<EmoteArt>, screen: Res<State<Screen>>, mut events: MessageReader<Emote>, pawns: Query<(Entity, &Pawn)>, actors: Query<(Entity, &Actor)>, old: Query<(Entity, &Bubble)>) {
     for Emote(who, kind) in events.read() {
-        let Some((pawn, _)) = pawns.iter().find(|p| p.1.i == *who) else { continue };
+        // En la isla, sobre su ficha; en un duelo, sobre quien anima desde la grada.
+        let body = pawns.iter().find(|p| p.1.i == *who).map(|p| p.0).or_else(|| actors.iter().find(|a| a.1.0 == *who).map(|a| a.0));
+        let Some(pawn) = body else { continue };
         old.iter().filter(|b| b.1.0 == *who).for_each(|b| commands.entity(b.0).despawn());
         commands
             .spawn((
@@ -114,7 +116,7 @@ pub fn show(mut commands: Commands, art: Res<EmoteArt>, mut events: MessageReade
                 WorldLabel::over(pawn, 3.0),
                 Visibility::Hidden,
                 GlobalZIndex(16),
-                (Ttl(LIFE), Bubble(*who), DespawnOnExit(Screen::Board)),
+                (Ttl(LIFE), Bubble(*who), DespawnOnExit(*screen.get())),
             ))
             .with_children(|p| {
                 p.spawn((Node { width: px(72.0), height: px(72.0), ..default() }, ImageNode::new(art.0[*kind].clone())));

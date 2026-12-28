@@ -371,6 +371,15 @@ pub fn play(kit: &mut Kit, r: &Report, spot: &dyn Fn(usize) -> (Entity, Place), 
             walls.iter_mut().for_each(|mut w| w.open = 2.2);
         }
         Tile::Cliff if r.success => sparks(kit, here, 18),
+        Tile::Versus | Tile::Duel if !r.moves.is_empty() => {
+            // Las chispas, sobre quien se lleva el premio.
+            let lucky = if r.success { r.who } else { r.other.unwrap_or(r.who) };
+            if r.success || r.other.is_some() {
+                sparks(kit, point(spot(lucky).1) + Vec3::Y * 1.2, 26);
+            } else {
+                burst(kit, here, dust, hex(0xff8f7a), 14, 0.14, 2.8);
+            }
+        }
         Tile::Minus => burst(kit, here, dust, if r.hot { hex(0xff5a1a) } else { hex(0xff8f7a) }, if r.hot { 18 } else { 10 }, 0.13, 2.8),
         Tile::Goal if r.success => burst(kit, here + Vec3::Y, dust, hex(0xffd23a), 40, 0.14, 6.0),
         _ => {}

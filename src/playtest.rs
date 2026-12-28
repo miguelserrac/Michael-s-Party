@@ -109,37 +109,33 @@ fn every_menu_screen_draws() {
         assert!(g.count::<Text>() > 0, "{s:?} está vacía");
     }
     let details = Mode::all().map(|m| Overlay::Detail(Game::Mode(m)));
-    for o in details.chain([Overlay::Qr, Overlay::PickAvatar(1), Overlay::Pause, Overlay::Soon]) {
+    for o in details.chain([Overlay::Qr, Overlay::PickAvatar(1), Overlay::Pause, Overlay::Soon, Overlay::Music, Overlay::MusicPrompt]) {
         g.act(UiAction::Open(o));
         assert!(g.count::<crate::ui::nav::ModalRoot>() == 1, "{o:?}");
         g.act(UiAction::CloseOverlay);
     }
 }
 
-/// Los 19, repartidos en cuatro pruebas que corren a la vez.
-#[test]
-fn every_minigame_plays_to_the_podium_1() {
-    to_the_podium(0);
+/// Los 44, repartidos en ocho pruebas que corren a la vez.
+const PARTS: usize = 8;
+
+macro_rules! podiums {
+    ($($name:ident $part:expr),+) => {$(
+        #[test]
+        fn $name() {
+            to_the_podium($part);
+        }
+    )+};
 }
 
-#[test]
-fn every_minigame_plays_to_the_podium_2() {
-    to_the_podium(1);
-}
-
-#[test]
-fn every_minigame_plays_to_the_podium_3() {
-    to_the_podium(2);
-}
-
-#[test]
-fn every_minigame_plays_to_the_podium_4() {
-    to_the_podium(3);
-}
+podiums!(podium_1 0, podium_2 1, podium_3 2, podium_4 3, podium_5 4, podium_6 5, podium_7 6, podium_8 7);
 
 fn to_the_podium(part: usize) {
     let mut g = Playtest::new();
-    let mine: Vec<MinigameId> = MinigameId::ALL.into_iter().skip(part).step_by(4).collect();
+    // Para probar solo unos cuantos: `ONLY=hide_and_peek,log_duel cargo test podium`.
+    let only = std::env::var("ONLY").ok();
+    let wanted = |id: &MinigameId| only.as_ref().is_none_or(|o| o.split(',').any(|s| s == id.slug()));
+    let mine: Vec<MinigameId> = MinigameId::ALL.into_iter().filter(wanted).skip(part).step_by(PARTS).collect();
     for id in mine.clone() {
         for people in [id.min_players(), 8] {
             g.act(UiAction::AcceptGame(Game::Minigame(id)));
@@ -264,6 +260,51 @@ fn island(people: usize, movement: Movement) {
     g.act(UiAction::ExitToMenu);
     assert_eq!(g.screen(), Screen::MainMenu);
     g.until(1.0, "reanudar", |g| !g.app.world().resource::<Time<Virtual>>().is_paused());
+}
+
+/// Las casillas de reto, con el tablero de verdad: llevan a su minijuego, vuelven a la misma
+/// casilla con el resultado puesto y la ronda sigue.
+#[test]
+fn challenge_tiles_play_a_minigame_and_come_back() {
+    use crate::catalog::Filter;
+    // Desde justo antes de cada casilla, con el rival más cercano a la vista.
+    for (from, family) in [(38, Filter::OneVsAll), (29, Filter::Duels)] {
+        let mut g = Playtest::new();
+        g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
+        g.act(UiAction::SetPlayers(4));
+        g.act(UiAction::SetMovement(Movement::Classic));
+        g.act(UiAction::Start);
+        let mut b = Board::new(4);
+        [from, 24, 1, 1].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
+        b.force(0, 1);
+        *g.app.world_mut().resource_mut::<Board>() = b;
+        g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Title);
+        g.run(0.2);
+        g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Board);
+        g.until(12.0, "reto", |g| g.screen() == Screen::Minigame);
+        let run = g.app.world().resource::<Run>();
+        assert_eq!((run.id.family(), run.challenge, run.solo()), (family, true, 0));
+        assert!(family != Filter::Duels || run.duelists() == [0, 1]);
+        let end = g.seconds + 150.0;
+        while g.screen() == Screen::Minigame {
+            assert!(g.seconds < end, "el reto no termina");
+            g.step_and_begin();
+        }
+        let places: Vec<usize> = g.app.world().resource::<Run>().outcomes.iter().map(|o| o.place).collect();
+        let round = g.app.world().resource::<Board>().round;
+        g.until(12.0, "resultado", |g| g.app.world().resource::<Board>().phase() == crate::board::Phase::Outcome);
+        let at = |i: usize| g.app.world().resource::<Board>().world.runners[i].place;
+        let want = match (family, places[0], places[1]) {
+            // Del 39, seis más o tres menos.
+            (Filter::OneVsAll, 1, _) => (45, 24),
+            (Filter::OneVsAll, ..) => (36, 24),
+            (_, 1, 1) => (30, 24),
+            (_, 1, _) => (35, 24),
+            _ => (30, 29),
+        };
+        assert_eq!((at(0), at(1)), (Place::Isle(want.0), Place::Isle(want.1)), "{places:?}");
+        assert_eq!(g.app.world().resource::<Board>().round, round, "un reto no gasta ronda");
+    }
 }
 
 /// La erupción, con el tablero de verdad: tres tiradas y las casillas vuelven a su sitio.

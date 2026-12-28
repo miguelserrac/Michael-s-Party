@@ -11,28 +11,54 @@
 
 mod balance_ball;
 mod barrels;
+mod bomb_detonator;
+mod book_squirm;
+mod bumper_balls;
 mod button_mash;
 mod chop_veggies;
 mod color_flash;
+mod colossal_tug;
 mod cowboy_gallery;
 pub mod decor;
+mod delivery_duel;
+mod dont_look;
 mod fifty_fifty;
 mod forbidden_number;
 mod gift_tower;
+mod hide_and_peek;
+mod hot_bomb_team;
 mod info;
+mod jump_rope;
+mod log_duel;
 mod mental_count;
+mod minecart_pump;
 mod penguin_sled;
+mod penguin_stampede;
 mod perfect_photo;
+mod pizza_tower;
+mod pose_master;
 mod race;
 mod rock_baby;
 mod rocket_pick;
 mod seismic_ring;
+mod sequence_tug;
+mod shared;
 mod simon_says;
+mod ski_jump;
+mod soda_shake;
+mod spotlight_fight;
+mod spotlight_hunter;
 mod strategy_steps;
+mod super_keeper;
+mod sync_rowing;
 mod table;
 mod train_count;
+mod trap_rain;
+mod vault_rush;
 mod vine_climb;
 mod vote;
+mod wild_west_duel;
+mod zombie_tag;
 
 pub use info::MinigameId;
 
@@ -45,7 +71,8 @@ use crate::board::Board;
 use crate::board::rules::Medal;
 use crate::booth::Photos;
 use crate::geo::*;
-use crate::input::{KEYS, Press};
+use crate::catalog::Filter;
+use crate::input::{KEYS, Motion, Press};
 use crate::kit::Kit;
 use crate::network::{Button, Buzz, Haptic, PhoneView, PhoneViews, host};
 use crate::podium;
@@ -89,11 +116,38 @@ pub struct Run {
     /// Segundos en la fase actual.
     pub t: f32,
     pub outcomes: Vec<Outcome>,
+    /// Quién hace de qué: el solitario, los dos duelistas o el reparto de equipos.
+    pub roles: Option<(usize, usize)>,
+    /// Es el reto de una casilla de la isla: los papeles no se tocan y no hay dados de premio.
+    pub challenge: bool,
 }
 
 impl Run {
     pub fn new(id: MinigameId, from_board: bool) -> Self {
         Self { id, from_board, ..default() }
+    }
+
+    /// Reto de una casilla, con los papeles ya decididos.
+    pub fn challenge(id: MinigameId, roles: (usize, usize)) -> Self {
+        Self { id, from_board: true, roles: Some(roles), challenge: true, ..default() }
+    }
+
+    /// Quien juega contra todos.
+    pub fn solo(&self) -> usize {
+        self.roles.map_or(0, |r| r.0)
+    }
+
+    pub fn duelists(&self) -> [usize; 2] {
+        self.roles.map_or([0, 1], |r| [r.0, r.1])
+    }
+
+    pub fn teams(&self, n: usize) -> shared::Teams {
+        shared::Teams::new(n, self.roles.map_or(0, |r| r.0))
+    }
+
+    /// ¿Está viendo un duelo en el que no se bate?
+    pub fn spectator(&self, i: usize) -> bool {
+        self.id.family() == Filter::Duels && self.roles.is_some_and(|(a, b)| i != a && i != b)
     }
 
     fn enter(&mut self, p: Phase) {
@@ -109,6 +163,19 @@ impl Run {
     /// ¿Lo lleva la CPU? También a quien se sienta al teclado cuando ya no quedan teclas.
     pub fn bot(&self, session: &Session, seats: &Seats, i: usize) -> bool {
         session.automatic(seats, i) || (!seats.0[i].online() && i >= self.id.keyboard_seats())
+    }
+
+    /// Rótulo del botón que cambia los papeles en las instrucciones, si se puede.
+    pub fn recast_label(&self, n: usize) -> Option<&'static str> {
+        if self.challenge || self.roles.is_none() || n < 2 {
+            return None;
+        }
+        match self.id.family() {
+            Filter::OneVsAll => Some("Cambiar al 1"),
+            Filter::Duels if n > 2 => Some("Otros duelistas"),
+            Filter::Teams => Some("Otros equipos"),
+            _ => None,
+        }
     }
 
     pub fn finish(&mut self, outcomes: Vec<Outcome>) {
@@ -199,7 +266,33 @@ impl Plugin for MinigamePlugin {
         rocket_pick::plugin(app);
         fifty_fifty::plugin(app);
         forbidden_number::plugin(app);
+        bumper_balls::plugin(app);
+        ski_jump::plugin(app);
+        book_squirm::plugin(app);
+        spotlight_fight::plugin(app);
+        zombie_tag::plugin(app);
+        bomb_detonator::plugin(app);
+        penguin_stampede::plugin(app);
+        soda_shake::plugin(app);
+        hide_and_peek::plugin(app);
+        spotlight_hunter::plugin(app);
+        trap_rain::plugin(app);
+        colossal_tug::plugin(app);
+        pose_master::plugin(app);
+        super_keeper::plugin(app);
+        sequence_tug::plugin(app);
+        sync_rowing::plugin(app);
+        pizza_tower::plugin(app);
+        jump_rope::plugin(app);
+        minecart_pump::plugin(app);
+        hot_bomb_team::plugin(app);
+        wild_west_duel::plugin(app);
+        dont_look::plugin(app);
+        log_duel::plugin(app);
+        delivery_duel::plugin(app);
+        vault_rush::plugin(app);
         table::plugin(app);
+        shared::plugin(app);
     }
 }
 
@@ -228,7 +321,34 @@ pub fn miniature(kit: &mut Kit, id: MinigameId, kids: &mut Vec<Entity>) -> (Vec3
         MinigameId::StrategySteps => strategy_steps::miniature,
         MinigameId::RocketPick => rocket_pick::miniature,
         MinigameId::FiftyFifty => fifty_fifty::miniature,
-        _ => forbidden_number::miniature,
+        MinigameId::ForbiddenNumber => forbidden_number::miniature,
+        MinigameId::BumperBalls => bumper_balls::miniature,
+        MinigameId::SkiJump => ski_jump::miniature,
+        MinigameId::BookSquirm => book_squirm::miniature,
+        MinigameId::SpotlightFight => spotlight_fight::miniature,
+        MinigameId::ZombieTag => zombie_tag::miniature,
+        MinigameId::BombDetonator => bomb_detonator::miniature,
+        MinigameId::PenguinStampede => penguin_stampede::miniature,
+        MinigameId::SodaShake => soda_shake::miniature,
+        MinigameId::HideAndPeek => hide_and_peek::miniature,
+        MinigameId::SpotlightHunter => spotlight_hunter::miniature,
+        MinigameId::TrapRain => trap_rain::miniature,
+        MinigameId::ColossalTug => colossal_tug::miniature,
+        MinigameId::PoseMaster => pose_master::miniature,
+        MinigameId::SuperKeeper => super_keeper::miniature,
+        MinigameId::SequenceTug => sequence_tug::miniature,
+        MinigameId::SyncRowing => sync_rowing::miniature,
+        MinigameId::PizzaTower => pizza_tower::miniature,
+        MinigameId::JumpRope => jump_rope::miniature,
+        MinigameId::MinecartPump => minecart_pump::miniature,
+        MinigameId::HotBombTeam => hot_bomb_team::miniature,
+        MinigameId::WildWestDuel => wild_west_duel::miniature,
+        MinigameId::DontLook => dont_look::miniature,
+        MinigameId::LogDuel => log_duel::miniature,
+        MinigameId::DeliveryDuel => delivery_duel::miniature,
+        MinigameId::VaultRush => vault_rush::miniature,
+        // Estos tres llevan su propia maqueta en `booth`.
+        MinigameId::Barrels | MinigameId::MentalCount | MinigameId::SeismicRing => forbidden_number::miniature,
     };
     make(kit, kids)
 }
@@ -309,9 +429,22 @@ pub fn jolt(kit: &mut Kit, i: usize) {
     kit.commands.write_message(Buzz(i, Haptic::Hit));
 }
 
-fn enter(mut commands: Commands, mut run: ResMut<Run>, old: Query<Entity, With<SceneRoot>>, mut mood: ResMut<Mood>) {
+fn enter(mut commands: Commands, mut run: ResMut<Run>, session: Res<Session>, seats: Res<Seats>, mut motion: ResMut<Motion>, old: Query<Entity, With<SceneRoot>>, mut mood: ResMut<Mood>) {
     old.iter().for_each(|e| commands.entity(e).despawn());
-    *run = Run::new(run.id, run.from_board);
+    let (family, n) = (run.id.family(), session.len());
+    let roles = match run.roles.filter(|r| r.0.max(r.1) < n.max(1) || family == Filter::Teams) {
+        // «Otra vez»: le toca a otro.
+        Some(r) if !run.outcomes.is_empty() => Some(shared::recast(family, n, r)),
+        Some(r) => Some(r),
+        None if n < 2 => None,
+        None => {
+            let human: Vec<bool> = (0..n).map(|i| !run.bot(&session, &seats, i)).collect();
+            shared::cast(family, n, &human, |k| rand::random_range(0..k))
+        }
+    };
+    *run = Run { roles, challenge: run.challenge, ..Run::new(run.id, run.from_board) };
+    // Nadie empieza con la palanca o la puntería de la partida anterior.
+    *motion = Motion::default();
     mood.cut(run.id.look());
 }
 
@@ -350,7 +483,7 @@ fn instructions(
             if run.bot(&session, &seats, i) { "CPU".into() } else if seats.0[i].online() { "Móvil".into() } else { format!("Tecla {}", KEYS[i].1) }
         })
         .collect();
-    let key = format!("{:?}{}{how:?}", run.id, session.players.iter().map(|p| p.spec.name.as_str()).collect::<String>());
+    let key = format!("{:?}{:?}{}{how:?}", run.id, run.roles, session.players.iter().map(|p| p.spec.name.as_str()).collect::<String>());
     if *drawn == key && !old.is_empty() {
         return;
     }
@@ -382,6 +515,9 @@ fn instructions(
             p.spawn((Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(32.0)), ..at(frame[0], frame[1], frame[2], frame[3]) }, vertical(hex(0xfff0f3), Color::WHITE), BorderColor::all(hex(0xcfc6cc)))).with_children(panel);
         }
         btn("¡Comenzar!", PINK, UiAction::Begin, at(480.0, 424.0, 320.0, 84.0)).size(40.0).round().spawn(p);
+        if let Some(text) = run.recast_label(n) {
+            btn(text, SKY, UiAction::Recast, at(830.0, 432.0, 260.0, 68.0)).size(25.0).round().spawn(p);
+        }
         // Quién juega y con qué.
         let w = (1180.0 / n as f32 - 10.0).min(180.0);
         p.spawn(Node { column_gap: px(10.0), ..centered(at(0.0, 566.0, 1280.0, 130.0)) }).with_children(|p| {
@@ -395,9 +531,17 @@ fn instructions(
                     soft_shadow(0.3),
                 ))
                 .with_children(|p| {
-                    portrait(p, 60.0, PLAYER_COLORS[i], face);
+                    // Con papel y tecla hay una línea más: la cara encoge para hacerle sitio.
+                    let role = shared::role(&run, i, n);
+                    let keyed = role.is_some() && how[i].starts_with("Tecla");
+                    portrait(p, if keyed { 42.0 } else { 60.0 }, PLAYER_COLORS[i], face);
                     label(p, pl.spec.name.clone(), (w * 1.5 / pl.spec.name.chars().count().max(7) as f32).min(21.0), INK);
-                    label(p, how[i].clone(), 20.0, if bot { GREY } else { darken(PLAYER_COLORS[i], 0.2) });
+                    if let Some((text, c)) = &role {
+                        label(p, text.clone(), (w * 1.75 / text.chars().count() as f32).min(20.0), darken(*c, 0.15));
+                    }
+                    if role.is_none() || keyed {
+                        label(p, how[i].clone(), 20.0, if bot { GREY } else { darken(PLAYER_COLORS[i], 0.2) });
+                    }
                 });
             }
         });
@@ -418,11 +562,22 @@ fn advance(
     mut presses: MessageReader<Press>,
     mut actions: MessageReader<Activate>,
     mut said: Local<Option<u32>>,
+    session: Res<Session>,
+    mut next: ResMut<NextState<Screen>>,
 ) {
     let first = run.t == 0.0;
     run.t += time.delta_secs();
-    let begin = actions.read().any(|a| matches!(a.0, UiAction::Begin | UiAction::Default));
+    let (mut begin, mut recast) = (false, false);
+    for a in actions.read() {
+        begin |= matches!(a.0, UiAction::Begin | UiAction::Default);
+        recast |= a.0 == UiAction::Recast;
+    }
     match run.phase {
+        // Cambian los papeles y se vuelve a montar la escena con ellos.
+        Phase::Instructions if recast && run.t > 0.3 && run.recast_label(session.len()).is_some() => {
+            run.roles = run.roles.map(|r| shared::recast(run.id.family(), session.len(), r));
+            next.set(Screen::Minigame);
+        }
         // Un instante de gracia, por si aún se está pulsando el botón de la pantalla anterior.
         Phase::Instructions if begin && run.t > 0.4 && modal.is_none() => run.enter(Phase::Countdown),
         Phase::Countdown => {
@@ -478,7 +633,8 @@ fn results(
         scene.iter().for_each(|e| kit.commands.entity(e).despawn());
         let root = scene_root(&mut kit);
         let order = ranking(&run.outcomes);
-        podium::spawn(&mut kit, root, &session, &order, &mut rig);
+        let winners = run.outcomes.iter().filter(|o| o.place == 1).count();
+        podium::spawn(&mut kit, root, &session, &order, winners, &mut rig);
         sfx(&mut kit.commands, Sfx::Fanfare);
         records.minigames_played += 1;
         for (i, o) in run.outcomes.iter().enumerate() {
@@ -492,7 +648,7 @@ fn results(
                 player: i,
                 place: run.outcomes[i].place,
                 detail: run.outcomes[i].detail.clone(),
-                extra: if run.from_board { Medal::for_place(run.outcomes[i].place).label().into() } else { String::new() },
+                extra: if run.from_board && !run.challenge { Medal::for_place(run.outcomes[i].place).label().into() } else { String::new() },
             })
             .collect::<Vec<_>>();
         let title = run.id.info().title;
@@ -522,7 +678,11 @@ fn results(
     }
     if run.from_board {
         if live && (go_on || run.t > RESULTS) {
-            board.minigame_done(&run.outcomes, lobby.movement());
+            if run.challenge {
+                board.challenge_done(&run.outcomes);
+            } else {
+                board.minigame_done(&run.outcomes, lobby.movement());
+            }
             next.set(Screen::Board);
             run.t = f32::MIN; // evita repetir la transición
         }
@@ -539,16 +699,27 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
             Phase::Instructions => PhoneView::Instructions {
                 title: info.title.into(),
                 text: info.rules.into(),
-                how: info.how.into(),
+                how: match shared::role(&run, i, session.len()) {
+                    Some((role, _)) => format!("{role}. {}", if run.spectator(i) { "Anima a los duelistas con tus reacciones." } else { info.how }),
+                    None => info.how.into(),
+                },
                 wait: match boss {
                     Some(b) if b != i => format!("Esperando a que {} pulse Comenzar…", session.players.get(b).map_or("el anfitrión", |p| &p.spec.name)),
                     _ => String::new(),
                 },
-                buttons: if boss == Some(i) { vec![Button::new("begin", "¡Comenzar!", UiAction::Begin).style("grande")] } else { vec![] },
+                buttons: if boss == Some(i) {
+                    let mut all = vec![Button::new("begin", "¡Comenzar!", UiAction::Begin).style("grande")];
+                    all.extend(run.recast_label(session.len()).map(|t| Button::new("recast", t, UiAction::Recast)));
+                    all
+                } else {
+                    vec![]
+                },
             },
             // El mando que va a usar, apagado, para que coloque los dedos.
-            Phase::Countdown => run.id.resting_view(),
+            Phase::Countdown if run.spectator(i) => watching(run.id),
+            Phase::Countdown => run.id.resting_view_as(run.roles.is_some_and(|r| r.0 == i)),
             // Durante el juego la escribe cada minijuego.
+            Phase::Play if run.spectator(i) => watching(run.id),
             Phase::Play => continue,
             Phase::Results => {
                 let o = &run.outcomes[i];
@@ -566,6 +737,11 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
         };
         views.0[i] = Some(v);
     }
+}
+
+/// Lo que ve en su móvil quien anima desde la grada.
+fn watching(id: MinigameId) -> PhoneView {
+    PhoneView::Wait { title: id.info().title.into(), text: "¡Anima a los duelistas con tus reacciones!".into(), edit: false }
 }
 
 /// Vista de móvil habitual mientras se juega.
@@ -645,7 +821,7 @@ mod tests {
             let i = id.info();
             // Todo cabe en los recuadros de las instrucciones.
             assert!(i.how.chars().count() < 90 && i.pc.chars().count() < 100, "{id:?}");
-            assert!(id.min_players() <= 2 && id.keyboard_seats() >= 1);
+            assert!(id.min_players() <= 2 && id.keyboard_seats() >= 1 && id.min_players() == if id.family() == Filter::Everyone { id.min_players() } else { 2 });
             // La cuenta atrás enseña el mando, pero aún no se puede usar.
             assert!(matches!(id.resting_view(), PhoneView::Play { enabled: false, .. } | PhoneView::Pad { enabled: false, .. }));
         }

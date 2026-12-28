@@ -85,8 +85,9 @@ pub fn confetti(kit: &mut Kit, center: Vec3, count: usize, rain: bool) -> Vec<En
         .collect()
 }
 
-/// Escena de podio con todos los jugadores; `order` va del primero al último.
-pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], rig: &mut CameraRig) {
+/// Escena de podio con todos los jugadores; `order` va del primero al último y los
+/// `winners` primeros comparten la victoria, aunque no quepan en los escalones.
+pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], winners: usize, rig: &mut CameraRig) {
     sky(kit, root, hex(0xffe3ea), hex(0xff9fbe), 1.0);
     let mut kids = Vec::new();
     let mut g = Geo::new();
@@ -125,7 +126,7 @@ pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], ri
             _ => {
                 // Delante del podio, en los huecos entre escalones para no tapar a nadie.
                 let x = [-0.88, 0.88, -2.5, 2.5, 0.0][(k - 3) % 5];
-                (Vec3::new(x, 0.0, 1.5), Anim::Sad)
+                (Vec3::new(x, 0.0, 1.5), if k < winners { Anim::Cheer } else { Anim::Sad })
             }
         };
         let turn = Quat::from_rotation_y(-at.x * 0.06);

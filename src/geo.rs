@@ -392,8 +392,14 @@ impl Geo {
         self
     }
 
-    /// Prisma extruido en Z a partir de un contorno en el plano XY (antihorario).
+    /// Prisma extruido en Z a partir de un contorno en el plano XY, en cualquiera de los dos
+    /// sentidos.
     pub fn prism(&mut self, outline: &[Vec2], depth: f32, at: Transform, color: Color) -> &mut Self {
+        let mut outline = outline.to_vec();
+        let area: f32 = (0..outline.len()).map(|i| outline[i].perp_dot(outline[(i + 1) % outline.len()])).sum();
+        if area < 0.0 {
+            outline.reverse();
+        }
         let mut g = Geo::new();
         g.tex = self.tex;
         let mid = outline.iter().sum::<Vec2>() / outline.len() as f32;
@@ -455,6 +461,8 @@ impl Geo {
 
     pub fn build(mut self) -> Mesh {
         self.settle();
+        // Un solo vértice que no sea un número hace desaparecer la malla entera.
+        debug_assert!(self.pos.iter().chain(&self.nor).chain(&self.grain).all(|v| v.is_finite()), "malla con vértices sin sentido");
         let uv: Vec<[f32; 2]> = self.grain.iter().map(|g| [g.x, g.y]).collect();
         let uv_b: Vec<[f32; 2]> = self.grain.iter().zip(&self.layer).map(|(g, l)| [g.z, *l]).collect();
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)

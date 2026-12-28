@@ -49,8 +49,10 @@ pub fn draw(commands: &mut Commands, o: Overlay, in_game: bool, qr: Option<Handl
             Overlay::Detail(g) => detail(p, g, d),
             Overlay::Qr => qr_window(p, qr, d),
             Overlay::PickAvatar(i) => pick_avatar(p, i, d),
-            Overlay::Pause => pause(p, in_game, d),
+            Overlay::Pause => pause(p, in_game),
             Overlay::Soon => soon(p, d),
+            Overlay::Music => music(p, d),
+            Overlay::MusicPrompt => music_prompt(p, d),
         }
     });
     commands.entity(root).insert(ModalRoot);
@@ -249,13 +251,13 @@ pub(super) fn avatar_tile(p: &mut Ui, a: &AvatarSpec, w: f32, selected: bool, ac
     });
 }
 
-fn pause(p: &mut Ui, in_game: bool, d: &Data) {
+fn pause(p: &mut Ui, in_game: bool) {
     window(p, 400.0, 96.0, 480.0, 528.0, |p| {
         p.spawn(centered(at(0.0, 14.0, 474.0, 84.0)))
             .with_children(|p| stroked(p, "Pausa", Stroke::title(54.0, PINK)));
         btn("Reanudar", SKY, UiAction::CloseOverlay, at(46.0, 108.0, 382.0, 82.0)).size(34.0).round().spawn(p);
         btn("Ver código QR / Mandos", MINT, UiAction::Open(Overlay::Qr), at(46.0, 206.0, 382.0, 76.0)).size(28.0).round().spawn(p);
-        btn(format!("Efectos: {}", d.volume.label()), VIOLET, UiAction::CycleVolume, at(46.0, 298.0, 382.0, 76.0)).size(28.0).round().spawn(p);
+        btn("Música / Ajustes", VIOLET, UiAction::Open(Overlay::Music), at(46.0, 298.0, 382.0, 76.0)).size(28.0).round().spawn(p);
         if in_game {
             btn("Salir al menú principal", PINK, UiAction::Goto(Screen::MainMenu), at(46.0, 390.0, 382.0, 76.0)).size(28.0).round().spawn(p);
         }
@@ -271,6 +273,67 @@ fn soon(p: &mut Ui, d: &mut Data) {
             paragraph(p, "Estoy puliendo este modo con mi chistera de trabajo. ¡Llegará muy pronto! Mientras tanto, ¿una Isla Aventura?", 23.0, INK, 430.0)
         });
         btn("¡Vale!", SKY, UiAction::CloseOverlay, at(486.0, 236.0, 210.0, 60.0)).size(27.0).round().spawn(p);
+    });
+}
+
+/// Carpeta de música y los dos volúmenes.
+fn music(p: &mut Ui, d: &mut Data) {
+    window(p, 240.0, 56.0, 800.0, 604.0, |p| {
+        p.spawn(centered(at(0.0, 10.0, 794.0, 70.0))).with_children(|p| stroked(p, "Música y sonido", Stroke::title(44.0, PINK)));
+        // Qué carpeta hay y cuántas canciones trae.
+        let writing = d.music.typing.clone();
+        p.spawn((
+            Node { flex_direction: FlexDirection::Column, row_gap: px(6.0), border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), overflow: Overflow::clip(), ..centered(at(32.0, 88.0, 730.0, 112.0)) },
+            BackgroundColor(Color::WHITE),
+            BorderColor::all(if writing.is_some() { PINK } else { hex(0xd9c6f5) }),
+        ))
+        .with_children(|p| {
+            // De una ruta larga se ve el final, que es lo que la distingue.
+            let tail = |s: &str| if s.chars().count() > 52 { format!("…{}", s.chars().skip(s.chars().count() - 51).collect::<String>()) } else { s.to_string() };
+            match &writing {
+                Some(text) => {
+                    label(p, "Escribe la ruta de la carpeta y pulsa Intro", 22.0, GREY);
+                    label(p, format!("{}|", tail(text)), 24.0, INK);
+                }
+                None => {
+                    label(p, d.music.status(), 30.0, hex(0x7a45c9));
+                    let path = d.music.folder().map_or("Tus canciones deben empezar por su número: 001, 002…".into(), |f| tail(&f.to_string_lossy()));
+                    label(p, path, 20.0, INK);
+                }
+            }
+        });
+        let some = d.music.folder().is_some();
+        btn("Seleccionar carpeta…", SKY, UiAction::PickMusicFolder, at(32.0, 212.0, 358.0, 60.0)).size(25.0).round().spawn(p);
+        btn(if writing.is_some() { "Usar esta ruta" } else { "Escribir la ruta" }, SKY, UiAction::TypeMusicFolder, at(404.0, 212.0, 358.0, 60.0)).size(25.0).round().spawn(p);
+        btn("Volver a buscar", MINT, UiAction::RescanMusic, at(32.0, 284.0, 358.0, 56.0)).size(24.0).round().enabled(some).spawn(p);
+        btn("Quitar carpeta", CORAL, UiAction::ForgetMusic, at(404.0, 284.0, 358.0, 56.0)).size(24.0).round().enabled(some).spawn(p);
+        let rows = [("Volumen Música", d.settings.music_volume, UiAction::MusicVolume as fn(i8) -> UiAction, VIOLET), ("Volumen Efectos (SFX)", d.settings.sfx_volume, UiAction::SfxVolume, AMBER)];
+        for (k, (title, value, action, color)) in rows.into_iter().enumerate() {
+            let y = 356.0 + 74.0 * k as f32;
+            p.spawn(Node { align_items: AlignItems::Center, ..at(36.0, y, 270.0, 62.0) }).with_children(|p| label(p, title, 24.0, INK));
+            btn("−", color, action(-1), at(300.0, y + 3.0, 62.0, 56.0)).size(34.0).round().enabled(value > 0.0).spawn(p);
+            p.spawn((Node { border_radius: BorderRadius::MAX, ..at(376.0, y + 19.0, 236.0, 24.0) }, BackgroundColor(hex(0xeadfe6)))).with_children(|p| {
+                p.spawn((Node { border_radius: BorderRadius::MAX, ..at(0.0, 0.0, 236.0 * value, 24.0) }, BackgroundColor(color)));
+            });
+            btn("+", color, action(1), at(626.0, y + 3.0, 62.0, 56.0)).size(34.0).round().enabled(value < 1.0).spawn(p);
+            p.spawn(Node { align_items: AlignItems::Center, ..at(698.0, y, 80.0, 62.0) }).with_children(|p| label(p, format!("{} %", (value * 100.0).round()), 22.0, INK));
+        }
+        btn(format!("Sonido: {}", d.settings.sound.label()), GREY, UiAction::CycleVolume, at(32.0, 516.0, 358.0, 64.0)).size(25.0).round().spawn(p);
+        btn("Hecho", PINK, UiAction::CloseOverlay, at(404.0, 516.0, 358.0, 64.0)).size(29.0).round().spawn(p);
+    });
+}
+
+/// La primera vez que se abre el juego.
+fn music_prompt(p: &mut Ui, d: &mut Data) {
+    let face = d.photos.portrait(&AvatarSpec::michael());
+    window(p, 230.0, 150.0, 820.0, 420.0, |p| {
+        p.spawn(at(34.0, 40.0, 200.0, 200.0)).with_children(|p| portrait(p, 200.0, VIOLET, face));
+        p.spawn(at(262.0, 30.0, 520.0, 130.0)).with_children(|p| paragraph(p, "¿Quieres añadir una carpeta de música personalizada?", 36.0, PINK, 520.0));
+        p.spawn(at(262.0, 146.0, 520.0, 120.0)).with_children(|p| {
+            paragraph(p, "El juego no trae canciones, pero puede poner las tuyas en cada pantalla. Solo hace falta que empiecen por su número (001, 002…).", 23.0, INK, 520.0)
+        });
+        btn("Seleccionar carpeta…", SKY, UiAction::PickMusicFolder, at(34.0, 276.0, 746.0, 60.0)).size(28.0).round().spawn(p);
+        btn("Jugar sin música (configurar más tarde)", GREY, UiAction::CloseOverlay, at(34.0, 346.0, 746.0, 52.0)).size(23.0).round().spawn(p);
     });
 }
 

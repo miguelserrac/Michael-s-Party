@@ -125,6 +125,7 @@ fn bottom_row(p: &mut Ui) {
 }
 
 fn main_menu(p: &mut Ui, d: &mut Data) {
+    btn("Música / Ajustes", VIOLET, UiAction::Open(Overlay::Music), at(480.0, 10.0, 198.0, 40.0)).size(18.0).round().spawn(p);
     btn("Estudio de Avatares", PINK, UiAction::Goto(Screen::Studio), at(690.0, 10.0, 220.0, 40.0)).size(18.0).round().spawn(p);
     btn(phones_label(d), SKY, UiAction::Open(Overlay::Qr), at(922.0, 10.0, 284.0, 40.0)).size(18.0).round().spawn(p);
 
@@ -205,7 +206,7 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
     for (i, c) in Filter::ALL.into_iter().enumerate() {
         let on = filter == c;
         btn(c.label(), if on { PINK } else { GOLD }, UiAction::PickFilter(c), at(40.0, 104.0 + i as f32 * 84.0, 208.0, 72.0))
-            .size(25.0)
+            .size(if c == Filter::Everyone { 17.0 } else { 23.0 })
             .round()
             .selected(on)
             .spawn(p);
@@ -215,26 +216,18 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
     block(p, [268.0, 92.0, 972.0, 604.0], GOLD, 44.0, 0.0, |p| {
         p.spawn(centered(at(0.0, 0.0, 964.0, 44.0)))
             .with_children(|p| stroked(p, &filter.label(), Stroke::light(27.0, hex(0x9a5a00))));
-        // Con todos a la vez, cinco por fila; por categorías, más grandes.
-        let cols = if games.len() > 9 { 5 } else { 3 };
-        let (w, h) = if cols == 5 { (180.0, 128.0) } else { (302.0, 162.0) };
-        for (i, id) in games.iter().enumerate() {
+        // Las pestañas grandes van por páginas, a cinco por fila; las pequeñas, a lo grande.
+        let pages = games.len().div_ceil(PER_PAGE);
+        let cols = if pages > 1 { 5 } else { 3 };
+        let (w, h) = if cols == 5 { (180.0, 152.0) } else { (302.0, 162.0) };
+        let page = d.prefs.page.min(pages - 1);
+        for (i, id) in games.iter().skip(page * PER_PAGE).take(PER_PAGE).enumerate() {
             let image = d.photos.minigame(*id);
             let r = [12.0 + (i % cols) as f32 * (w + 10.0), 54.0 + (i / cols) as f32 * (h + 8.0), w, h];
             card(p, r, id.info().title, AMBER, image, None, false, UiAction::Open(Overlay::Detail(Game::Minigame(*id))));
         }
-        if cols == 5 {
-            // El hueco que queda en la rejilla cuenta lo que viene.
-            let i = games.len();
-            p.spawn((
-                Node { flex_direction: FlexDirection::Column, border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(12.0 + (i % cols) as f32 * (w + 10.0), 54.0 + (i / cols) as f32 * (h + 8.0), w, h)) },
-                BackgroundColor(alpha(Color::WHITE, 0.5)),
-                BorderColor::all(alpha(Color::WHITE, 0.9)),
-            ))
-            .with_children(|p| {
-                label(p, format!("+{}", soon.len()), 40.0, hex(0x9a5a00));
-                label(p, "Próximamente", 20.0, hex(0x9a5a00));
-            });
+        if pages > 1 {
+            pager(p, 372.0, 541.0, page, pages, hex(0x9a5a00));
             return;
         }
         let y = 54.0 + games.len().div_ceil(cols) as f32 * (h + 8.0) + 2.0;
@@ -254,6 +247,26 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
         }
     });
     back_button(p, 90.0, 546.0, UiAction::Back);
+}
+
+/// Minijuegos y marcas que caben en una página.
+pub const PER_PAGE: usize = 15;
+const MARKS: usize = 20;
+
+/// Flechas para pasar de página, con el número en medio.
+fn pager(p: &mut Ui, x: f32, y: f32, page: usize, pages: usize, ink: Color) {
+    arrow_button(p, x, y, true, UiAction::Page(-1));
+    p.spawn(centered(at(x + 50.0, y, 120.0, 46.0))).with_children(|p| label(p, format!("{} de {pages}", page + 1), 24.0, ink));
+    arrow_button(p, x + 174.0, y, false, UiAction::Page(1));
+}
+
+/// Cuántas páginas tiene lo que se está viendo.
+pub fn pages(screen: Screen, filter: Filter) -> usize {
+    match screen {
+        Screen::MinigameSelect => filter.games().count().div_ceil(PER_PAGE),
+        Screen::Records => (MinigameId::ALL.len() + 1).div_ceil(MARKS),
+        _ => 1,
+    }
 }
 
 fn tips(p: &mut Ui, d: &mut Data) {
@@ -323,7 +336,7 @@ fn records(p: &mut Ui, d: &mut Data) {
         }
     });
     block(p, [580.0, 104.0, 660.0, 566.0], SKY, 54.0, 0.05, |p| {
-        p.spawn(centered(at(0.0, 0.0, 652.0, 54.0))).with_children(|p| stroked(p, "Mejores marcas", Stroke::light(28.0, darken(SKY, 0.5))));
+        p.spawn(centered(at(0.0, 0.0, 420.0, 54.0))).with_children(|p| stroked(p, "Mejores marcas", Stroke::light(28.0, darken(SKY, 0.5))));
         let rounds = match &r.island_rounds {
             Some(b) => (format!("{} rondas", b.value as u32), b.name.clone()),
             None => ("—".into(), String::new()),
@@ -336,7 +349,10 @@ fn records(p: &mut Ui, d: &mut Data) {
                 None => ("—".into(), String::new()),
             })
         }));
-        for (i, (title, (value, who))) in marks.into_iter().enumerate() {
+        let total = pages(Screen::Records, Filter::All);
+        let page = d.prefs.page.min(total - 1);
+        pager(p, 416.0, 4.0, page, total, darken(SKY, 0.5));
+        for (i, (title, (value, who))) in marks.into_iter().skip(page * MARKS).take(MARKS).enumerate() {
             let (cx, cy) = ((i % 2) as f32, (i / 2) as f32);
             p.spawn((
                 Node { border_radius: BorderRadius::all(px(11.0)), ..at(12.0 + cx * 322.0, 62.0 + cy * 49.0, 314.0, 44.0) },

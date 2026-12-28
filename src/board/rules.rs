@@ -18,6 +18,14 @@ pub const UNDER_LEN: usize = 10;
 pub const UNDER_EXIT: usize = 38;
 /// Casilla de la gruta con la salida de emergencia.
 pub const ESCAPE: usize = 6;
+/// Lo que se avanza al ganar un «1 contra todos» y lo que se retrocede al perderlo.
+pub const VERSUS: (i32, i32) = (6, -3);
+/// Lo que avanza quien gana un duelo.
+pub const DUEL: i32 = 5;
+/// Resultado de un reto, visto desde quien ha caído en la casilla. Ocupa el sitio del dado.
+pub const LOST: i32 = 0;
+pub const WON: i32 = 1;
+pub const DRAW: i32 = 2;
 /// Tiradas que dura una erupción, contando las de toda la partida.
 pub const VOLCANO_ROLLS: u8 = 3;
 
@@ -67,6 +75,10 @@ pub enum Tile {
     /// Estatua roja: de 16 a 18 hacia atrás.
     Totem,
     Dino,
+    /// Minijuego de uno contra todos.
+    Versus,
+    /// Duelo con el rival más cercano.
+    Duel,
     Wall,
     Cliff,
     /// Salida de emergencia de la gruta.
@@ -92,6 +104,8 @@ pub fn tile(p: Place) -> Tile {
             26 | 50 => Tile::Rocket,
             41 | 65 => Tile::Totem,
             18 | 37 | 62 => Tile::Dino,
+            21 | 39 | 61 => Tile::Versus,
+            30 | 52 => Tile::Duel,
             WALL => Tile::Wall,
             CLIFF => Tile::Cliff,
             _ if n >= GOAL => Tile::Goal,
@@ -103,7 +117,7 @@ pub fn tile(p: Place) -> Tile {
 /// Durante la erupción casi todas las casillas especiales se vuelven «-4».
 pub fn erupted(t: Tile) -> Tile {
     match t {
-        Tile::Plus(_) | Tile::Tornado | Tile::Ufo | Tile::Rocket | Tile::Totem | Tile::Dino => Tile::Minus,
+        Tile::Plus(_) | Tile::Tornado | Tile::Ufo | Tile::Rocket | Tile::Totem | Tile::Dino | Tile::Versus | Tile::Duel => Tile::Minus,
         t => t,
     }
 }
@@ -266,7 +280,7 @@ pub struct Move {
 pub struct Landing {
     pub who: usize,
     pub tile: Tile,
-    /// Rival elegido por el tornado o el OVNI.
+    /// Rival elegido por el tornado, el OVNI o el duelo.
     pub other: Option<usize>,
     /// Tirada del turno, si ya se ha usado para superar el obstáculo.
     pub rolled: Option<i32>,
@@ -289,6 +303,11 @@ impl Landing {
                 Tile::Dino | Tile::Wall | Tile::Cliff | Tile::Goal => true,
                 _ => false,
             }
+    }
+
+    /// ¿Se decide jugando un minijuego?
+    pub fn wants_game(&self) -> bool {
+        self.tile == Tile::Versus || self.tile == Tile::Duel && self.other.is_some()
     }
 }
 
@@ -385,6 +404,26 @@ impl Island {
             .collect()
     }
 
+    /// A quién se reta en un duelo: al más cercano y, a igual distancia, al que va delante.
+    fn challenger(&self, who: usize) -> Option<usize> {
+        let at = |j: usize| self.runners[j].place.progress() as i32;
+        (0..self.runners.len()).filter(|j| *j != who).min_by_key(|j| ((at(*j) - at(who)).abs(), -at(*j)))
+    }
+
+    /// Avance ganado en un reto. Si el premio pilla ante un obstáculo, sirve para superarlo;
+    /// ante el Guardián, lo cansa un poco.
+    fn advance(&mut self, who: usize, steps: i32, hot: bool) -> Move {
+        let r = &mut self.runners[who];
+        if r.blocked() {
+            match r.place {
+                Place::Isle(WALL) => r.wall = true,
+                Place::Isle(CLIFF) => r.cliff = true,
+                _ => r.tries += 1,
+            }
+        }
+        self.shift(who, steps, Style::Walk, true, hot)
+    }
+
     /// Siguiente casilla por resolver. Descarta las de quien ya no esté en ella.
     pub fn next(&mut self, luck: Luck) -> Option<Landing> {
         if self.winner.is_some() {
@@ -397,13 +436,16 @@ impl Island {
             if matches!(e.tile, Tile::Tornado | Tile::Ufo) {
                 let t = self.targets(e.who, e.tile);
                 e.other = (!t.is_empty()).then(|| t[luck(0, t.len() as i32 - 1) as usize]);
+            } else if e.tile == Tile::Duel {
+                e.other = self.challenger(e.who);
             }
             return Some(e);
         }
         None
     }
 
-    /// Aplica una casilla. `die` es el dado del evento (si lo pide) y `luck`, el azar.
+    /// Aplica una casilla. `die` es el dado del evento (si lo pide) o el resultado del reto
+    /// (`WON`, `LOST` o `DRAW`), y `luck`, el azar.
     pub fn apply(&mut self, e: &Landing, die: i32, luck: Luck) -> Report {
         let who = e.who;
         let mut r = Report { who, tile: e.tile, other: e.other, success: true, steps: 0, moves: vec![], hot: e.hot };
@@ -419,6 +461,22 @@ impl Island {
             Tile::Dino => {
                 // Dado especial: pterodáctilo de 1 a 3 y T-Rex de 4 a 6.
                 if die <= 3 { push(self, 10, Style::Launch) } else { push(self, -luck(4, 9), Style::Flee) }
+            }
+            Tile::Versus => {
+                r.success = die == WON;
+                if r.success {
+                    r.steps = VERSUS.0;
+                    r.moves.push(self.advance(who, VERSUS.0, e.hot));
+                } else {
+                    push(self, VERSUS.1, Style::Drag);
+                }
+            }
+            Tile::Duel => {
+                r.success = die == WON;
+                if let Some(j) = e.other.filter(|_| die != DRAW) {
+                    r.steps = DUEL;
+                    r.moves.push(self.advance(if r.success { who } else { j }, DUEL, e.hot));
+                }
             }
             Tile::Tornado => {
                 if let Some(j) = e.other {
@@ -505,6 +563,8 @@ pub fn title(t: Tile) -> String {
         Tile::Rocket => "¡Estatua azul!".into(),
         Tile::Totem => "¡Estatua maldita!".into(),
         Tile::Dino => "¡Dinosaurio!".into(),
+        Tile::Versus => "¡Contra todos!".into(),
+        Tile::Duel => "¡Duelo!".into(),
         Tile::Wall => "¡Muralla!".into(),
         Tile::Cliff => "¡Puente roto!".into(),
         Tile::Escape => "¡Salida de emergencia!".into(),
@@ -527,6 +587,8 @@ pub fn describe(t: Tile) -> String {
         Tile::Rocket => "Estatua azul: avanzas de 16 a 18 casillas".into(),
         Tile::Totem => "Estatua maldita: retrocedes de 16 a 18 casillas".into(),
         Tile::Dino => "Dinosaurio: el dado decide entre pterodáctilo (+10) y T-Rex (de -4 a -9)".into(),
+        Tile::Versus => format!("Uno contra todos: si ganas avanzas {}; si pierdes, retrocedes {}", VERSUS.0, -VERSUS.1),
+        Tile::Duel => format!("Duelo con el rival más cercano: quien gana avanza {DUEL}"),
         Tile::Wall => "Muralla: hace falta un 4 o más para romperla".into(),
         Tile::Cliff => "Puente roto: un 3 o más para saltar; si no, al Inframundo".into(),
         Tile::Escape => format!("Salida de emergencia: vuelves a la casilla {UNDER_EXIT}"),
@@ -544,6 +606,8 @@ pub fn intro(e: &Landing, name: &dyn Fn(usize) -> String) -> String {
     match (e.tile, other) {
         (Tile::Tornado, Some(o)) => format!("El tornado va a por {o}. ¡Tira para ver cuánto retrocede!"),
         (Tile::Dino, _) => "Tira el dado: ¿pterodáctilo o T-Rex?".into(),
+        (Tile::Versus, _) => format!("Si ganas, avanzas {}; si pierdes, retrocedes {}", VERSUS.0, -VERSUS.1),
+        (Tile::Duel, Some(o)) => format!("Retas a {o}: quien gane avanza {DUEL} casillas"),
         (Tile::Wall, _) => format!("Necesitas un {} o más para romperla", e.need),
         (Tile::Cliff, _) => format!("Necesitas un {} o más para saltar. ¡Si no, al Inframundo!", e.need),
         (Tile::Goal, _) if e.need <= 1 => "El Guardián está agotado: ¡cualquier tirada lo vence!".into(),
@@ -570,6 +634,12 @@ pub fn outcome(r: &Report, name: &dyn Fn(usize) -> String) -> String {
         (Tile::Totem, _) => format!("La estatua te manda {} hacia atrás", plural(r.steps)),
         (Tile::Dino, _) if r.steps > 0 => format!("¡Un pterodáctilo te lleva {} volando!", plural(r.steps)),
         (Tile::Dino, _) => format!("¡Un T-Rex te persigue {} hacia atrás!", plural(r.steps)),
+        (Tile::Versus, _) if r.success => format!("¡Has podido con todos! Avanzas {}", plural(r.steps)),
+        (Tile::Versus, _) => format!("Eran demasiados… Retrocedes {}", plural(r.steps)),
+        (Tile::Duel, Some(o)) if r.steps == 0 => format!("{o} y tú empatáis: nadie se mueve"),
+        (Tile::Duel, Some(o)) if r.success => format!("¡Ganas a {o}! Avanzas {}", plural(r.steps)),
+        (Tile::Duel, Some(o)) => format!("{o} te gana el duelo y avanza {}", plural(r.steps)),
+        (Tile::Duel, None) => "No hay nadie a quien retar".into(),
         (Tile::Tornado, Some(o)) => format!("{o} retrocede {}", plural(r.steps)),
         (Tile::Tornado, None) => "No hay nadie a quien llevarse. ¡Qué suerte tienen!".into(),
         (Tile::Ufo, Some(o)) => format!("Intercambias posición con {o}"),
@@ -590,6 +660,9 @@ pub fn outcome(r: &Report, name: &dyn Fn(usize) -> String) -> String {
 /// Lo que ve en su móvil el rival afectado.
 pub fn victim(r: &Report, name: &dyn Fn(usize) -> String) -> String {
     match r.tile {
+        Tile::Duel if r.steps == 0 => format!("{} y tú empatáis: nadie se mueve", name(r.who)),
+        Tile::Duel if r.success => format!("{} gana el duelo y avanza {}", name(r.who), plural(r.steps)),
+        Tile::Duel => format!("¡Ganas el duelo a {}! Avanzas {}", name(r.who), plural(r.steps)),
         Tile::Tornado => format!("El tornado de {} te hace retroceder {}", name(r.who), plural(r.steps)),
         _ => format!("{} intercambia su posición contigo", name(r.who)),
     }
@@ -624,6 +697,7 @@ mod tests {
     fn settle(w: &mut Island, die: i32) -> Vec<Report> {
         let mut v = Vec::new();
         while let Some(e) = w.next(&mut low) {
+            let die = if e.wants_game() { DRAW } else { die };
             v.push(w.apply(&e, die, &mut low));
             assert!(v.len() < 30, "la cadena no termina");
         }
@@ -641,10 +715,13 @@ mod tests {
         let count = |t: fn(Tile) -> bool| (0..=GOAL).filter(|i| t(tile(Isle(*i)))).count();
         assert_eq!(count(|t| t == Tile::Volcano), 2, "exactamente dos volcanes");
         assert_eq!(tile(Isle(GOAL)), Tile::Goal);
-        for t in [Tile::Plus(4), Tile::Plus(5), Tile::Plus(6), Tile::Minus, Tile::Tornado, Tile::Ufo, Tile::Skull, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Wall, Tile::Cliff] {
+        for t in [Tile::Plus(4), Tile::Plus(5), Tile::Plus(6), Tile::Minus, Tile::Tornado, Tile::Ufo, Tile::Skull, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Wall, Tile::Cliff] {
             assert!((1..GOAL).any(|i| tile(Isle(i)) == t), "{t:?}");
         }
         assert_eq!((1..=UNDER_LEN).filter(|k| tile(Under(*k)) == Tile::Escape).count(), 1);
+        for t in [|t| t == Tile::Versus, |t| t == Tile::Duel] as [fn(Tile) -> bool; 2] {
+            assert!((2..=3).contains(&count(t)), "dos o tres casillas de cada reto");
+        }
         assert!(count(|t| t == Tile::Normal) > 30, "también hay que poder descansar");
     }
 
@@ -691,7 +768,7 @@ mod tests {
 
     #[test]
     fn volcano_turns_specials_into_chained_minus_four() {
-        for t in [Tile::Plus(4), Tile::Tornado, Tile::Ufo, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Minus] {
+        for t in [Tile::Plus(4), Tile::Tornado, Tile::Ufo, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Minus] {
             assert_eq!(erupted(t), Tile::Minus);
         }
         for t in [Tile::Wall, Tile::Cliff, Tile::Goal, Tile::Skull, Tile::Volcano, Tile::Escape, Tile::Normal] {
@@ -921,6 +998,56 @@ mod tests {
         }
     }
 
+    /// Cae en `at`, con los rivales en su sitio, y resuelve el reto con ese resultado.
+    fn challenge(at: usize, rivals: &[Place], result: i32) -> (Island, Landing, Report) {
+        let mut w = world(&[&[Isle(0)], rivals].concat());
+        put(&mut w, 0, at);
+        let e = w.next(&mut low).unwrap();
+        assert!(e.wants_game() && !e.wants_die());
+        let r = w.apply(&e, result, &mut low);
+        (w, e, r)
+    }
+
+    #[test]
+    fn one_against_all_gives_six_or_takes_three() {
+        for at in (1..GOAL).filter(|n| tile(Isle(*n)) == Tile::Versus) {
+            let (w, e, r) = challenge(at, &[Isle(5), Isle(9)], WON);
+            assert_eq!((e.other, r.success, w.runners[0].place), (None, true, Isle((at + 6).min(if at < WALL { WALL } else { GOAL }))));
+            let (w, _, r) = challenge(at, &[Isle(5), Isle(9)], LOST);
+            assert_eq!((r.success, w.runners[0].place), (false, Isle(at - 3)));
+            // Los demás no se mueven, pase lo que pase.
+            assert_eq!([w.runners[1].place, w.runners[2].place], [Isle(5), Isle(9)]);
+        }
+    }
+
+    #[test]
+    fn duels_pick_the_closest_rival_and_only_the_winner_moves() {
+        let rivals = [Isle(3), Isle(33), Isle(27), Under(9)];
+        // A igual distancia (33 y 27), se reta al que va delante.
+        let (w, e, r) = challenge(30, &rivals, WON);
+        assert_eq!((e.other, r.steps), (Some(2), 5));
+        assert_eq!((w.runners[0].place, w.runners[2].place), (Isle(35), Isle(33)));
+        let (w, _, r) = challenge(30, &rivals, LOST);
+        assert_eq!((r.success, w.runners[0].place, w.runners[2].place), (false, Isle(30), Isle(38)));
+        let names = |i: usize| ["Leo", "Teo", "Ana", "Eva", "Gus"][i].to_string();
+        assert_eq!(outcome(&r, &names), "Ana te gana el duelo y avanza 5 casillas");
+        assert_eq!(victim(&r, &names), "¡Ganas el duelo a Leo! Avanzas 5 casillas");
+        let (w, _, r) = challenge(30, &rivals, DRAW);
+        assert!(r.moves.is_empty() && w.runners[0].place == Isle(30) && w.runners[2].place == Isle(33));
+    }
+
+    /// Un premio que llega ante un obstáculo lo supera; ante el Guardián, lo cansa.
+    #[test]
+    fn duel_prizes_break_the_obstacle_in_front() {
+        let (mut w, _, _) = challenge(30, &[Isle(WALL)], LOST);
+        assert_eq!((w.runners[1].place, w.runners[1].wall), (Isle(WALL + 5), true));
+        w.runners[1] = Runner { place: Isle(GOAL), wall: true, cliff: true, tries: 0 };
+        put(&mut w, 0, 52);
+        let e = w.next(&mut low).unwrap();
+        w.apply(&e, LOST, &mut low);
+        assert_eq!((w.runners[1].place, w.runners[1].need(Tile::Goal), w.winner), (Isle(GOAL), 5, None));
+    }
+
     #[test]
     fn guardian_gets_tired_with_each_attempt() {
         let mut w = world(&[Isle(70)]);
@@ -985,7 +1112,8 @@ mod tests {
                         w.play(i, r.total());
                         let mut chain = 0;
                         while let Some(e) = { w.cool(); w.next(&mut random) } {
-                            w.apply(&e, random(1, 6), &mut random);
+                            let die = if e.wants_game() { random(LOST, WON) } else { random(1, 6) };
+                            w.apply(&e, die, &mut random);
                             chain += 1;
                             assert!(chain < 40, "cadena sin fin");
                         }

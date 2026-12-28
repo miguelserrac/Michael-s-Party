@@ -75,6 +75,16 @@ impl Table<'_, '_> {
         v.into_iter().filter(|p| p.0 < self.n() && !self.bot(p.0)).map(|p| (p.0, p.1)).collect()
     }
 
+    /// Punto del mapa que señala quien lleva `Pad::Arena`, de -1 a 1.
+    pub fn aim(&self, i: usize) -> Vec2 {
+        self.motion.aim[i]
+    }
+
+    /// ¿Mantiene pulsado el botón de `Pad::Hold`?
+    pub fn holding(&self, i: usize) -> bool {
+        self.motion.hold[i]
+    }
+
     pub fn tilt(&self, i: usize) -> Vec2 {
         self.motion.tilt[i]
     }
@@ -374,7 +384,7 @@ fn pc_pad(
         }
     };
     // Los latidos y los huecos de la caseta cambian sin parar, pero aquí no se dibujan.
-    let now = now.filter(|(p, _)| matches!(p, Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. } | Pad::Secret { .. }));
+    let now = now.filter(|(p, _)| matches!(p, Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. } | Pad::Secret { .. } | Pad::Dirs { .. } | Pad::Flick { balance: true, .. }));
     if *drawn == now && (now.is_none() || !old.is_empty()) {
         return;
     }
@@ -420,7 +430,7 @@ fn pc_pad(
             }),
             Pad::Secret { options, picked } => {
                 let long = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(1);
-                let w = if long > 3 { 118.0 } else { 52.0 };
+                let w = if long > 3 { (1206.0 / options.len() as f32 - 8.0).min(118.0) } else { 52.0 };
                 frame(p, options.len() as f32 * (w + 8.0) + 22.0, 84.0, &mut |p| {
                     for (k, o) in options.iter().enumerate() {
                         let c = Srgba::hex(o.color).map_or(PINK, Color::Srgba);
@@ -429,7 +439,12 @@ fn pc_pad(
                     }
                 });
             }
-            Pad::Tilt { .. } => {
+            Pad::Dirs { picked } => frame(p, 456.0, 84.0, &mut |p| {
+                for (k, t) in ["Arriba", "Abajo", "Izda.", "Dcha."].into_iter().enumerate() {
+                    key(p, k, 102.0, t, VIOLET, alone && *picked == Some(k as u8), enabled);
+                }
+            }),
+            Pad::Tilt { .. } | Pad::Flick { .. } => {
                 p.spawn((
                     Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::MAX, ..centered(at(1148.0, 78.0, 116.0, 116.0)) },
                     BackgroundColor(alpha(hex(0xc9f7d8), 0.9)),

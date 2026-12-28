@@ -76,28 +76,33 @@ impl Mode {
     }
 }
 
-/// Pestañas del menú «Minijuegos». Cada minijuego pertenece a una sola, además de `All`.
+/// Pestañas del menú «Minijuegos», según cómo se reparte la gente. Cada minijuego pertenece a
+/// una sola, además de `All`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Filter {
     All,
-    /// Se juegan moviendo el móvil (o con su mando táctil).
-    Sensors,
-    Skill,
-    Memory,
-    Luck,
+    /// Todos contra todos.
+    Everyone,
+    /// Uno contra el resto.
+    OneVsAll,
+    /// Rojo contra azul.
+    Teams,
+    /// Dos se baten y los demás animan.
+    Duels,
 }
 
 impl Filter {
-    pub const ALL: [Filter; 5] = [Filter::All, Filter::Sensors, Filter::Skill, Filter::Memory, Filter::Luck];
+    pub const ALL: [Filter; 5] = [Filter::All, Filter::Everyone, Filter::OneVsAll, Filter::Teams, Filter::Duels];
 
     pub fn label(self) -> String {
-        match self {
-            Filter::All => format!("Todos ({})", MinigameId::ALL.len()),
-            Filter::Sensors => "Sensores".into(),
-            Filter::Skill => "Habilidad".into(),
-            Filter::Memory => "Memoria".into(),
-            Filter::Luck => "Azar".into(),
-        }
+        let name = match self {
+            Filter::All => "Todos",
+            Filter::Everyone => "Todos contra todos",
+            Filter::OneVsAll => "1 contra Todos",
+            Filter::Teams => "Por Equipos",
+            Filter::Duels => "Duelos 1v1",
+        };
+        format!("{name} ({})", self.games().count())
     }
 
     pub fn games(self) -> impl Iterator<Item = MinigameId> {
@@ -110,21 +115,14 @@ impl Filter {
     }
 }
 
-/// Minijuegos decididos que aún no se pueden jugar: los de la Oleada 2 y, detrás, los demás.
-/// Al implementar uno, sale de aquí y entra en `MinigameId`.
-pub const SOON: [(&str, Filter); 12] = [
-    ("Bolas chocadoras", Filter::Sensors),
-    ("Salto de esquí", Filter::Sensors),
-    ("Soga-tira de secuencia", Filter::Memory),
-    ("Escondite explosivo", Filter::Luck),
-    ("El gigante dormilón", Filter::Skill),
-    ("Lluvia de sandías", Filter::Skill),
-    ("El faro vigilante", Filter::Skill),
-    ("Remo a dos bandas", Filter::Skill),
-    ("Sube la carpa", Filter::Skill),
-    ("Relevos con tarta", Filter::Skill),
-    ("Duelo de almohadas", Filter::Skill),
-    ("Sumo de gelatina", Filter::Sensors),
+/// Minijuegos decididos que aún no se pueden jugar. Al implementar uno, sale de aquí y entra en
+/// `MinigameId`.
+pub const SOON: [(&str, Filter); 5] = [
+    ("El gigante dormilón", Filter::OneVsAll),
+    ("Sube la carpa", Filter::Teams),
+    ("Relevos con tarta", Filter::Teams),
+    ("Duelo de almohadas", Filter::Duels),
+    ("Sumo de gelatina", Filter::Duels),
 ];
 
 #[cfg(test)]
@@ -133,14 +131,13 @@ mod tests {
 
     #[test]
     fn catalog_is_complete() {
-        assert_eq!(MinigameId::ALL.len(), 19);
-        assert_eq!(Filter::All.label(), "Todos (19)");
-        assert_eq!(Filter::All.games().count(), 19);
+        assert_eq!(MinigameId::ALL.len(), 44);
+        let labels = Filter::ALL.map(|f| f.label());
+        assert_eq!(labels, ["Todos (44)", "Todos contra todos (27)", "1 contra Todos (6)", "Por Equipos (6)", "Duelos 1v1 (5)"]);
         // Las demás pestañas se reparten todos, sin repetir ninguno.
         let split: Vec<_> = Filter::ALL[1..].iter().flat_map(|f| f.games()).collect();
-        assert_eq!(split.len(), 19);
+        assert_eq!(split.len(), 44);
         assert!(MinigameId::ALL.iter().all(|m| split.contains(m)));
-        assert!(Filter::ALL.iter().all(|f| f.games().count() >= 4 && f.soon().count() >= 1));
         // Nada figura a la vez como listo y como pendiente.
         assert!(MinigameId::ALL.iter().all(|m| SOON.iter().all(|s| s.0 != m.info().title)));
         assert_eq!(Mode::all().count(), 13);

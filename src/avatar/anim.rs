@@ -59,6 +59,10 @@ pub enum Anim {
     Distracted,
     /// Las cuatro poses de Simón: una por color.
     Strike(u8),
+    /// Señala: arriba, abajo, a la izquierda o a la derecha de la pantalla.
+    Point(u8),
+    /// Gira la cabeza en esas mismas direcciones.
+    Glance(u8),
 }
 
 #[derive(Component)]
@@ -325,6 +329,21 @@ fn pose(anim: Anim, t: f32) -> Pose {
             p.torso = v(0.0, 0.45, 0.04);
             p.arms = [v(0.1, 0.13, 0.3), v(0.5, 0.1, 1.9)];
         }
+        Anim::Point(k) => {
+            let b = 0.04 * s(3.0);
+            p.arms = [v(0.15, 0.35, 0.9); 2];
+            match k {
+                0 => p.arms[0] = v(2.95 + b, 0.12, 0.0),
+                1 => p.arms[0] = v(0.62 + b, 0.14, 0.0),
+                2 => p.arms[1] = v(0.0, 1.55 + b, 0.0),
+                _ => p.arms[0] = v(0.0, 1.55 + b, 0.0),
+            }
+            p.torso.z = [0.0, 0.0, 0.12, -0.12][k.min(3) as usize];
+        }
+        Anim::Glance(k) => {
+            p.arms = [v(0.1, 0.28, 0.35); 2];
+            p.head = [v(-0.62, 0.0, 0.0), v(0.62, 0.0, 0.0), v(0.0, -1.05, 0.0), v(0.0, 1.05, 0.0)][k.min(3) as usize];
+        }
         Anim::Strike(k) => {
             let b = 0.05 * s(1.6);
             match k {
@@ -372,7 +391,7 @@ pub fn animate_avatars(
         let target = pose(a.anim, a.t);
         let rate = match a.anim {
             Anim::Squashed | Anim::Tumble | Anim::Shock => 40.0,
-            Anim::Chop | Anim::Pump | Anim::Strike(_) => 24.0,
+            Anim::Chop | Anim::Pump | Anim::Strike(_) | Anim::Point(_) | Anim::Glance(_) => 24.0,
             Anim::Slam | Anim::Jump => 26.0,
             _ => 13.0,
         };
@@ -427,7 +446,7 @@ mod tests {
     #[test]
     fn poses_stay_finite() {
         use Anim::*;
-        for a in [Idle, Walk, Run, Jump, Slam, Wave, Cheer, Party, Sad, Tumble, Squashed, LookUp, Think, HoldHands, Present, Chop, Rock, Carry, Climb, Slip, Pump, Sit, Shock, Hang, Aim, Distracted, Strike(0), Strike(1), Strike(2), Strike(3)] {
+        for a in [Idle, Walk, Run, Jump, Slam, Wave, Cheer, Party, Sad, Tumble, Squashed, LookUp, Think, HoldHands, Present, Chop, Rock, Carry, Climb, Slip, Pump, Sit, Shock, Hang, Aim, Distracted, Strike(0), Strike(1), Strike(2), Strike(3), Point(0), Point(1), Point(2), Point(3), Glance(0), Glance(1), Glance(2), Glance(3)] {
             for i in 0..200 {
                 let p = pose(a, i as f32 * 0.07);
                 assert!(p.squash > 0.1 && p.squash < 1.3, "{a:?}");

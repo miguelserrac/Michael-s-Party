@@ -12,6 +12,8 @@ use crate::textures::Tex;
 
 const LIVES: u8 = 3;
 const ROUNDS: u32 = 6;
+/// Rondas de muerte súbita como mucho, si caen a la vez los últimos que quedaban.
+const SUDDEN: u32 = 2;
 const THINK: f32 = 6.5;
 /// Camino al pedestal, redoble y desenlace.
 const REVEAL: f32 = 1.5;
@@ -28,37 +30,78 @@ fn clashes(picks: &[Option<u8>]) -> Vec<usize> {
     (0..picks.len()).filter(|i| picks[*i].is_some() && picks.iter().filter(|p| **p == picks[*i]).count() > 1).collect()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Contestant {
     lives: u8,
     /// Rondas que ha terminado con vida.
     rounds: u32,
+    /// Calambrazos que se ha llevado en total: desempatan al final.
+    hits: u32,
+    /// Finalista que cayó a la vez que los demás en la última muerte súbita: gana con ellos.
+    crowned: bool,
 }
 
-/// Aplica una ronda y devuelve los calambrazos. `house` es el número de la máquina.
+/// Qué pasa al terminar una ronda.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Verdict {
+    Next,
+    /// No queda nadie en pie: los últimos en caer vuelven con una vida.
+    Sudden,
+    Over,
+}
+
+/// Aplica una ronda y devuelve los calambrazos. `house` es el número de la máquina. Los
+/// eliminados no cuentan para nada, aunque les quede una elección antigua.
 fn resolve(all: &mut [Contestant], picks: &[Option<u8>], house: Option<u8>) -> Vec<usize> {
-    let mut with = picks.to_vec();
+    let mut with: Vec<Option<u8>> = all.iter().zip(picks).map(|(c, p)| p.filter(|_| c.lives > 0)).collect();
     with.push(house);
     let hit: Vec<usize> = clashes(&with).into_iter().filter(|i| *i < all.len()).collect();
     for i in &hit {
         all[*i].lives -= 1;
+        all[*i].hits += 1;
     }
     all.iter_mut().filter(|c| c.lives > 0).for_each(|c| c.rounds += 1);
     hit
 }
 
-fn over(all: &[Contestant], round: u32) -> bool {
+/// Decide cómo sigue la partida tras la ronda `round`, en la que han caído `hit`. `sudden` son
+/// las rondas de muerte súbita jugadas ya, contando esta. Siempre se sale de aquí: con el
+/// siguiente número, con otra vida para los finalistas o con ganadores.
+fn settle(all: &mut [Contestant], hit: &[usize], round: u32, sudden: u32) -> Verdict {
     let left = all.iter().filter(|c| c.lives > 0).count();
-    left == 0 || (left == 1 && all.len() > 1) || round >= ROUNDS
+    if all.len() == 1 {
+        return if left == 0 || round >= ROUNDS { Verdict::Over } else { Verdict::Next };
+    }
+    match left {
+        1 => Verdict::Over,
+        0 if sudden < SUDDEN => {
+            hit.iter().for_each(|i| all[*i].lives = 1);
+            Verdict::Sudden
+        }
+        0 => {
+            hit.iter().for_each(|i| all[*i].crowned = true);
+            Verdict::Over
+        }
+        _ if sudden >= SUDDEN || (sudden == 0 && round >= ROUNDS) => Verdict::Over,
+        _ => Verdict::Next,
+    }
 }
 
+/// Primero los que siguen vivos, por vidas y por menos calambrazos; después, los que más
+/// aguantaron. Quien está idéntico comparte puesto.
 fn outcomes(all: &[Contestant]) -> Vec<Outcome> {
-    places(&all.iter().map(|c| (-(c.lives as i32), -(c.rounds as i32))).collect::<Vec<_>>())
+    let key = |c: &Contestant| match (c.crowned, c.lives) {
+        (true, _) => (0, 0, 0),
+        (_, 0) => (2, -(c.rounds as i32), 0),
+        (_, l) => (1, -(l as i32), c.hits as i32),
+    };
+    places(&all.iter().map(key).collect::<Vec<_>>())
         .into_iter()
         .zip(all)
         .map(|(place, c)| Outcome {
             place,
             detail: match c.lives {
+                _ if c.crowned => "¡Empate en muerte súbita!".into(),
                 0 => format!("Frito en la ronda {}", c.rounds + 1),
                 1 => "Le queda 1 vida".into(),
                 l => format!("Le quedan {l} vidas"),
@@ -80,6 +123,8 @@ struct Show {
     all: Vec<Contestant>,
     vote: Vote,
     round: u32,
+    /// Muertes súbitas jugadas, contando la que está en marcha.
+    sudden: u32,
     stage: Stage,
     t: f32,
     hit: Vec<usize>,
@@ -295,9 +340,10 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     kit.adopt(root, &kids);
     rig.cut_to(Vec3::new(0.0, 4.3, 11.6), Vec3::new(0.0, 1.55, -1.2), 0.6);
     kit.commands.insert_resource(Show {
-        all: vec![Contestant { lives: LIVES, rounds: 0 }; n],
+        all: vec![Contestant { lives: LIVES, ..default() }; n],
         vote: Vote::new(n, THINK, false),
         round: 1,
+        sudden: 0,
         stage: Stage::Vote,
         t: 0.0,
         hit: vec![],
@@ -326,7 +372,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
     match s.stage {
         Stage::Vote => {
             let options: Vec<Choice> = (0..m).map(|k| Choice::new((k + 1).to_string(), PAINT[k])).collect();
-            let text = format!("Ronda {} de {ROUNDS}. Elige un número que nadie elija", s.round);
+            let text = if s.sudden > 0 { "¡Muerte súbita! Elige un número que nadie elija".to_string() } else { format!("Ronda {} de {ROUNDS}. Elige un número que nadie elija", s.round) };
             let last = s.last.clone();
             if s.vote.run(&mut table, &mut kit, &options, &able, &text, |i| pick(level, last[i], m as u8)) {
                 s.last = s.vote.picked.iter().map(|p| p.unwrap_or(u8::MAX)).collect();
@@ -364,29 +410,39 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
         Stage::After => {
             table.clock(match s.hit.len() { 0 => "¡Todos distintos!".to_string(), _ => format!("¡{} calambrazos!", s.hit.len()).replace("¡1 calambrazos!", "¡1 calambrazo!") });
             if s.t > AFTER {
+                let verdict = settle(&mut s.all, &s.hit, s.round, s.sudden);
                 for i in 0..n {
-                    if s.all[i].lives == 0 && !s.out[i] {
-                        s.out[i] = true;
+                    let fried = s.all[i].lives == 0;
+                    if fried && !s.out[i] {
                         table.record(i, s.all[i].rounds as f32);
                     }
+                    s.out[i] = fried && !s.all[i].crowned;
                 }
                 s.hit.clear();
                 s.t = 0.0;
-                if over(&s.all, s.round) {
+                // Ronda nueva, elecciones nuevas: no queda nada de la anterior.
+                let picked = std::mem::replace(&mut s.vote, Vote::new(n, THINK, false)).picked;
+                if verdict == Verdict::Over {
                     s.stage = Stage::End;
+                    s.vote.picked = picked;
                     for i in 0..n {
                         if s.all[i].lives > 0 {
                             table.record(i, s.all[i].rounds as f32);
                         }
                     }
-                    let best = s.all.iter().map(|c| c.lives).max().unwrap_or(0);
-                    for i in (0..n).filter(|i| best > 0 && s.all[*i].lives == best) {
-                        hooray(&mut kit, stand_at(i, &s.vote.picked, m) + Vec3::Y * 2.0);
+                    for (i, o) in outcomes(&s.all).into_iter().enumerate() {
+                        if o.place == 1 && !s.out[i] {
+                            hooray(&mut kit, stand_at(i, &s.vote.picked, m) + Vec3::Y * 2.0);
+                        }
                     }
                 } else {
                     s.round += 1;
                     s.stage = Stage::Vote;
-                    s.vote = Vote::new(n, THINK, false);
+                    if verdict == Verdict::Sudden || s.sudden > 0 {
+                        s.sudden += 1;
+                        shout(&mut kit.commands, "¡Muerte Súbita!", hex(0xff3f5f), 1.5);
+                        sfx(&mut kit.commands, Sfx::Bell);
+                    }
                 }
             }
         }
@@ -407,6 +463,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
             table.button(i, match (s.stage, hit) {
                 (_, true) if c.lives == 0 => "¡Frito! Te has quedado sin vidas".into(),
                 (_, true) => format!("¡El {k} estaba repetido! Pierdes una vida"),
+                _ if c.crowned => "¡Empate en lo más alto!".into(),
                 _ if c.lives == 0 => "Estás fuera. ¡A mirar!".into(),
                 (Stage::Walk, _) => format!("Has elegido el {k}…"),
                 _ => "¡Te has librado!".to_string(),
@@ -430,7 +487,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
             Stage::Vote => walk(&mut at, &mut anim, lounge(i, n), dt, if s.vote.picked[i].is_some() { Anim::Idle } else { Anim::Think }),
             Stage::Walk => walk(&mut at, &mut anim, stand_at(i, &s.vote.picked, m), dt, Anim::Idle),
             Stage::After => anim.play(if !hit { Anim::Cheer } else if s.t < 0.95 { Anim::Shock } else { Anim::Sad }),
-            Stage::End => anim.play(if s.all[i].lives > 0 { Anim::Party } else { Anim::Sad }),
+            Stage::End => anim.play(if s.all[i].lives > 0 || s.all[i].crowned { Anim::Party } else { Anim::Sad }),
         }
         if !reflected {
             heads[i] = Some((at.translation, s.all[i].lives));
@@ -480,7 +537,7 @@ mod tests {
     use super::*;
 
     fn cast(n: usize) -> Vec<Contestant> {
-        vec![Contestant { lives: LIVES, rounds: 0 }; n]
+        vec![Contestant { lives: LIVES, ..default() }; n]
     }
 
     #[test]
@@ -498,20 +555,82 @@ mod tests {
     fn last_one_standing_or_most_lives_after_six_rounds() {
         let mut all = cast(3);
         for r in 1..=3 {
-            assert!(!over(&all, r));
-            resolve(&mut all, &[Some(0), Some(0), Some(1)], None);
+            let hit = resolve(&mut all, &[Some(0), Some(0), Some(1)], None);
+            assert_eq!(settle(&mut all, &hit, r, 0), if r < 3 { Verdict::Next } else { Verdict::Over });
         }
-        assert!(over(&all, 3), "solo queda uno");
         assert_eq!(outcomes(&all).iter().map(|o| o.place).collect::<Vec<_>>(), [2, 2, 1]);
         assert_eq!(outcomes(&all)[0].detail, "Frito en la ronda 3");
-        let all = [Contestant { lives: 2, rounds: 6 }, Contestant { lives: 3, rounds: 6 }];
-        assert!(over(&all, ROUNDS) && !over(&all, ROUNDS - 1));
+        let mut all = [Contestant { lives: 2, rounds: 6, hits: 1, ..default() }, Contestant { lives: 3, rounds: 6, ..default() }];
+        assert_eq!([ROUNDS - 1, ROUNDS].map(|r| settle(&mut all, &[], r, 0)), [Verdict::Next, Verdict::Over]);
         assert_eq!(outcomes(&all)[1].place, 1);
     }
 
+    /// El caso que dejaba la partida sin ganador: los dos últimos, con una vida, coinciden.
     #[test]
-    fn eliminated_players_do_not_block_numbers() {
+    fn two_finalists_falling_together_go_to_sudden_death() {
+        let last = Contestant { lives: 1, rounds: 3, hits: 2, ..default() };
+        let mut all = [last, last, Contestant { rounds: 1, hits: 3, ..default() }];
+        let same = [Some(0), Some(0), None];
+        let hit = resolve(&mut all, &same, None);
+        assert_eq!(settle(&mut all, &hit, 4, 0), Verdict::Sudden);
+        assert_eq!(all.map(|c| c.lives), [1, 1, 0], "solo vuelven los finalistas");
+        // Si vuelven a caer, queda otra; a la segunda, ganan los dos.
+        let hit = resolve(&mut all, &same, None);
+        assert_eq!(settle(&mut all, &hit, 5, 1), Verdict::Sudden);
+        let hit = resolve(&mut all, &same, None);
+        assert_eq!(settle(&mut all, &hit, 6, 2), Verdict::Over);
+        assert_eq!(outcomes(&all).iter().map(|o| o.place).collect::<Vec<_>>(), [1, 1, 3]);
+    }
+
+    #[test]
+    fn sudden_death_ends_even_if_nobody_falls() {
+        let last = Contestant { lives: 1, rounds: 5, hits: 3, ..default() };
+        let mut all = [last, last];
+        let hit = resolve(&mut all, &[Some(0), Some(1)], None);
+        assert_eq!(settle(&mut all, &hit, 7, 1), Verdict::Next);
+        assert_eq!(settle(&mut all, &hit, 8, 2), Verdict::Over);
+        assert_eq!(outcomes(&all).iter().map(|o| o.place).collect::<Vec<_>>(), [1, 1]);
+    }
+
+    /// Mismas vidas al llegar al tope: decide quién se ha llevado menos calambrazos.
+    #[test]
+    fn the_round_limit_breaks_ties_by_clashes() {
+        let mut all = [Contestant { lives: 1, rounds: 6, hits: 3, ..default() }, Contestant { lives: 1, rounds: 6, hits: 2, ..default() }];
+        assert_eq!(settle(&mut all, &[], ROUNDS, 0), Verdict::Over);
+        assert_eq!(outcomes(&all).iter().map(|o| o.place).collect::<Vec<_>>(), [2, 1]);
+        all[0].hits = 2;
+        assert_eq!(outcomes(&all).iter().map(|o| o.place).collect::<Vec<_>>(), [1, 1], "idénticos: comparten");
+    }
+
+    #[test]
+    fn eliminated_players_never_clash() {
         assert_eq!(clashes(&[None, None, Some(1), Some(0)]), Vec::<usize>::new());
+        // Ni siquiera si se colara una elección vieja suya.
+        let mut all = cast(3);
+        all[0].lives = 0;
+        assert_eq!(resolve(&mut all, &[Some(1), Some(1), Some(0)], None), Vec::<usize>::new());
+        assert_eq!(all.iter().map(|c| c.lives).collect::<Vec<_>>(), [0, 3, 3]);
+    }
+
+    /// Miles de partidas al azar: siempre acaban, y siempre con alguien en lo más alto.
+    #[test]
+    fn every_game_ends_with_a_winner() {
+        for k in 0..4000 {
+            let n = 1 + k % 8;
+            let (mut all, mut round, mut sudden) = (cast(n), 1, 0);
+            loop {
+                let picks: Vec<_> = (0..n).map(|_| Some(rand::random_range(0..numbers(n) as u8))).collect();
+                let hit = resolve(&mut all, &picks, (n == 1).then_some(0));
+                match settle(&mut all, &hit, round, sudden) {
+                    Verdict::Over => break,
+                    Verdict::Sudden => sudden += 1,
+                    Verdict::Next => sudden += u32::from(sudden > 0),
+                }
+                round += 1;
+            }
+            assert!(round <= ROUNDS + SUDDEN, "{round} rondas");
+            assert!(outcomes(&all).iter().any(|o| o.place == 1));
+        }
     }
 
     #[test]
@@ -519,7 +638,7 @@ mod tests {
         let mut all = cast(1);
         assert_eq!(resolve(&mut all, &[Some(1)], Some(1)), [0]);
         assert_eq!(resolve(&mut all, &[Some(1)], Some(2)), Vec::<usize>::new());
-        assert!(!over(&all, 2) && over(&all, ROUNDS));
+        assert_eq!([2, ROUNDS].map(|r| settle(&mut all, &[], r, 0)), [Verdict::Next, Verdict::Over]);
     }
 
     #[test]

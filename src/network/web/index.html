@@ -164,6 +164,21 @@ main.mando .txt{flex:none}main.mando h1{font-size:clamp(20px,6vw,28px)}main.mand
 .huecos button.h1,.huecos button.h2{border-color:#ffd23a}.huecos button.h1{background:linear-gradient(#ffe6a8,#f0b45a)}.huecos button.h2{background:linear-gradient(#ffd6ec,#f58fc4)}.huecos button.h3{background:linear-gradient(#e0d6cc,#a89a8c)}
 .huecos button.h1 span,.huecos button.h2 span,.huecos button.h3 span{transform:none}
 .huecos button.on{transform:scale(.94)}
+/* Palanca, mapa táctil, cruceta de direcciones, mantener y levantar */
+.duo{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:12px;width:100%;flex:1;min-height:0}
+.duo .nivel{width:min(78vw,40vh);background:radial-gradient(circle,#ffffffa0 0 16%,#fff0 16.5%),linear-gradient(#dff3ff,#9fd6fa)}
+#extra{width:min(62vw,300px);height:min(17vh,120px);border-radius:40px;border:7px solid #fff;font-size:clamp(24px,8vw,36px);color:#fff;text-shadow:0 2px 0 #0003;background:linear-gradient(#ffffff4d,#fff0 50%),var(--rosa);box-shadow:0 8px 0 #0000001f,0 12px 22px #00000024;transition:transform .1s,filter .2s,opacity .2s}
+#extra.on{transform:scale(.94) translateY(5px)}#extra:disabled{filter:grayscale(.8);opacity:.5}
+#arena{position:relative;width:min(92vw,56vh);aspect-ratio:1;border-radius:34px;border:8px solid #fff;overflow:hidden;box-shadow:0 9px 0 #0000001f,0 14px 24px #00000024;background:linear-gradient(#ffffff26 2px,#fff0 2px) 0 0/100% 20%,linear-gradient(90deg,#ffffff26 2px,#fff0 2px) 0 0/20% 100%,linear-gradient(#5a6fae,#33407a)}
+#arena.redonda{border-radius:50%}
+#arena i{position:absolute;width:11%;height:11%;margin:-5.5%;border-radius:30%;background:#c8d0ea;box-shadow:0 3px 0 #0004}
+#mira{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px;border-radius:50%;border:6px solid #ffe14a;background:radial-gradient(circle,#ffe14a 0 9%,#ffe14a33 10%);box-shadow:0 0 24px #ffe14a88;will-change:transform}
+#pad .cruz{width:min(88vw,50vh)}#pad .cruz button{border-radius:28%}#pad .cruz.hay button{opacity:.5}
+#pad .cruz button.mia{opacity:1;background:linear-gradient(#fff2b8,#ffc928);box-shadow:0 0 0 5px #ffb400,0 8px 16px #c0406026}
+#manten{cursor:pointer}#manten.on{filter:brightness(1.18);transform:scale(.98)}#manten b,#lanza b{font-size:clamp(30px,10vw,50px);line-height:1}
+.duo .nivel.plano{width:100%;height:min(20vh,120px)}
+/* Desde la grada: solo las reacciones */
+.animando #emotes{display:flex}.animando #emotes button{height:76px;font-size:42px}
 /* Sensores */
 #sens{display:none;width:100%;flex:none}#sens.ver{display:block}
 #pasos{position:fixed;inset:0;background:#fff3f5f7;display:none;z-index:8;padding:26px;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
@@ -300,7 +315,7 @@ function recibe(m){
     $("#hjug").textContent="Jugador "+(seat+1);conRed();
   }else if(m.t==="avatars"){mine=m.mine;library=m.library;cabecera();if(modo==="lib")biblioteca();else if(view&&["menu","lobby"].includes(view.screen)&&!modo)pinta()}
   else if(m.t==="full"){lleno=true}
-  else if(m.t==="view"){view=m.view;tools=m.tools||[];document.body.classList.toggle("tablero",m.board);atajos(m.board);pinta()}
+  else if(m.t==="view"){view=m.view;tools=m.tools||[];document.body.classList.toggle("tablero",m.board);document.body.classList.toggle("animando",!!m.cheer);atajos(m.board||!!m.cheer);pinta()}
   else if(m.t==="board_map"){mapa=prepara(m);$("#lienzo").innerHTML="";isla()}
   else if(m.t==="board_state"){estado=m;isla()}
   else if(m.t==="buzz")vibra(m.pattern);
@@ -429,8 +444,13 @@ function monta(v){
     tilt:()=>`<div class="nivel ${p.flat?"plano":""}" id="nivel"><div class="burbuja" id="burb"></div></div><p class="nota"></p><button class="btn sm azul" id="centra" hidden>Centrar</button>`,
     secret:()=>`<div class="secreto"></div>`,
     targets:()=>`<div class="huecos" style="grid-template-columns:repeat(${+p.cols},1fr)">${p.holes.map((_,i)=>`<button data-tecla="${i}" aria-label="Hueco ${i+1}"><span></span></button>`).join("")}</div>`,
+    joystick:()=>`<div class="duo"><div class="nivel" id="nivel"><div class="burbuja" id="burb"></div></div>${p.action?`<button id="extra" data-golpe></button>`:`<p class="nota">Arrastra la palanca hacia donde quieras ir</p>`}</div>`,
+    arena:()=>`<div id="arena" class="${p.round?"redonda":""}">${p.marks.map(m=>`<i style="left:${50+m[0]*50}%;top:${50-m[1]*50}%"></i>`).join("")}<b id="mira"></b></div><p class="nota"></p>`,
+    dirs:()=>`<div class="cruz">${["u","d","l","r"].map((d,i)=>`<button class="${d}" data-tecla="${i}" aria-label="${["Arriba","Abajo","Izquierda","Derecha"][i]}">${flecha(d)}</button>`).join("")}</div>`,
+    hold:()=>`<button id="manten" class="zona"><b></b><span class="nota">Mantén pulsado para correr. ¡Suelta para equilibrar!</span></button>`,
+    flick:()=>`<div class="duo">${p.balance?`<div class="nivel plano" id="nivel"><div class="burbuja" id="burb"></div></div>`:""}<div class="zona" id="lanza">${flecha("u").replace("<svg",'<svg class="mano"')}<b></b><span class="nota"></span></div></div>`,
   }[p.kind];
-  main.innerHTML=`<div class="txt"><h1 id="tit"></h1><p id="tex"></p></div><div id="pad">${dentro?dentro():""}</div>`;main.scrollTop=0;
+  punto={x:0,y:0};main.innerHTML=`<div class="txt"><h1 id="tit"></h1><p id="tex"></p></div><div id="pad">${dentro?dentro():""}</div>`;main.scrollTop=0;
 }
 const cambia=(e,t)=>{if(e&&e.textContent!==t)e.textContent=t};
 function ajusta(v){
@@ -447,13 +467,21 @@ function ajusta(v){
     g.classList.toggle("hay",p.picked!=null);
     l.forEach((o,i)=>{const b=g.children[i];cambia(b,o.label);b.style.setProperty("--k",o.color);b.disabled=!!o.off;b.classList.toggle("mia",p.picked===i)});
   }else if(p.kind==="targets")p.holes.forEach((h,i)=>{const b=pad.firstChild.children[i];if(!b||b.dataset.h==h)return;b.dataset.h=h;b.classList.remove("h1","h2","h3");if(h)b.classList.add("h"+h);if(h)b.firstChild.textContent=FIGURAS[h]||""});
+  else if(p.kind==="joystick"){const b=$("#extra");if(b){cambia(b,p.action||"");b.disabled=!p.ready}}
+  else if(p.kind==="arena")cambia($("#pad .nota"),p.hint);
+  else if(p.kind==="dirs"){const c=pad.firstChild;c.classList.toggle("hay",p.picked!=null);[...c.children].forEach((b,i)=>b.classList.toggle("mia",p.picked===i))}
+  else if(p.kind==="hold")cambia($("#manten b"),p.label);
+  else if(p.kind==="flick")cambia($("#lanza b"),p.label);
   notas();
 }
 function notas(){
   if(!view||view.screen!=="pad")return;const n=$("#pad .nota"),con=sensor==="si";
   if(view.pad.kind==="shake")cambia(n,view.pad.rhythm?(con?"Mece el móvil con cada latido, o toca aquí":"Toca o desliza con cada latido"):(con?"¡Agita el móvil! También vale deslizar":"Desliza arriba y abajo, o toca muy rápido"));
   if(view.pad.kind==="tilt"){cambia(n,con?"Inclina el móvil. También puedes arrastrar la burbuja":view.pad.flat?"Arrastra la burbuja a izquierda y derecha":"Arrastra la burbuja hacia donde quieras ir");$("#centra").hidden=!con}
+  if(view.pad.kind==="flick")cambia(n,(con?"Levanta el móvil de golpe, o toca aquí":"Toca aquí")+(view.pad.balance?" para saltar":""));
 }
+/* Mandos con burbuja que se arrastra. */
+const conPalanca=()=>activo("tilt")||activo("joystick")||(activo("flick")&&view.pad.balance);
 const activo=k=>view&&view.screen==="pad"&&view.enabled&&view.pad.kind===k;
 const golpe=()=>{vibra(12);send({t:"press"});fuerza=Math.min(1,fuerza+.3)};
 /* Agitar con el dedo: cuenta el toque y, después, cada cambio de sentido. */
@@ -465,14 +493,23 @@ function mueveZona(e){
   else if(Math.abs(d)>26){dedo.s=-dedo.s;dedo.y=e.clientY;golpe()}
 }
 /* Inclinar con el dedo: una palanca que vuelve sola al centro. */
+const plana=()=>!!view.pad.flat||view.pad.kind==="flick";
 function muevePalanca(e){
-  const r=$("#nivel").getBoundingClientRect(),plano=view.pad.flat,m=(plano?r.width:Math.min(r.width,r.height))/2-44;
+  const r=$("#nivel").getBoundingClientRect(),plano=plana(),m=(plano?r.width:Math.min(r.width,r.height))/2-44;
   let x=(e.clientX-r.left-r.width/2)/m,y=plano?0:-(e.clientY-r.top-r.height/2)/m;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}
   suelto={x,y};
 }
+/* Señalar en el mapa: el dedo es el punto. Un toque sale en el acto; al arrastrar, a 25 Hz. */
+let punto={x:0,y:0},apuntado="";
+function apunta(e,toque){
+  const r=$("#arena").getBoundingClientRect(),c=v=>+Math.max(-1,Math.min(1,v)).toFixed(3);
+  punto={x:c((e.clientX-r.left)/r.width*2-1),y:c(1-(e.clientY-r.top)/r.height*2)};
+  $("#mira").style.transform=`translate(${punto.x*r.width/2}px,${-punto.y*r.height/2}px)`;
+  if(toque){vibra(14);apuntado=JSON.stringify(punto);send({t:"aim",...punto,tap:true})}
+}
 document.addEventListener("pointermove",e=>{
   if(!dedo||dedo.id!==e.pointerId)return;
-  if(activo("shake"))mueveZona(e);else if(activo("tilt"))muevePalanca(e);
+  if(activo("shake"))mueveZona(e);else if(activo("arena"))apunta(e);else if(conPalanca())muevePalanca(e);
 });
 /* 25 veces por segundo: manda la inclinación y la agitación, y mueve la burbuja. */
 let dicho="",callado=0,salio=0,sacudida=0;
@@ -487,16 +524,22 @@ setInterval(()=>{
   fuerza*=.86;const k=view.pad.kind;
   if(k==="mash"){const t=Date.now();toques=toques.filter(x=>t-x<1000);cambia($("#ritmo"),String(toques.length));return}
   if(k==="shake"){const a=$("#agit");if(a)a.style.width=Math.round(Math.max(fuerza,Math.min(1,agita/24))*100)+"%"}
-  if(k!=="tilt"&&k!=="shake")return;
+  if(k==="arena"){
+    const j=JSON.stringify(punto);
+    if(view.enabled&&dedo&&j!==apuntado&&abierto()&&ws.bufferedAmount<2048){apuntado=j;send({t:"aim",...punto})}
+    return;
+  }
+  const palanca=k==="tilt"||k==="joystick"||(k==="flick"&&view.pad.balance);
+  if(!palanca&&k!=="shake")return;
   let x=0,y=0;
-  if(k==="tilt"){
-    if(dedo||sensor!=="si"){
+  if(palanca){
+    if(dedo||sensor!=="si"||k==="joystick"){
       if(!dedo){suelto.x*=.62;suelto.y*=.62;if(Math.hypot(suelto.x,suelto.y)<.02)suelto={x:0,y:0}}
       ({x,y}=suelto);
     }else ({x,y}=inclina);
-    if(view.pad.flat)y=0;
+    if(plana())y=0;
     const n=$("#nivel"),b=$("#burb");
-    if(n&&b){const m=(view.pad.flat?n.clientWidth:Math.min(n.clientWidth,n.clientHeight))/2-40;b.style.transform=`translate(${x*m}px,${-y*m}px)`}
+    if(n&&b){const m=(plana()?n.clientWidth:Math.min(n.clientWidth,n.clientHeight))/2-40;b.style.transform=`translate(${x*m}px,${-y*m}px)`}
   }
   if(!view.enabled){sacudida=0;return}
   if(Date.now()-salio<35)return;
@@ -507,7 +550,9 @@ setInterval(()=>{
 
 /* ---------- Entrada táctil ---------- */
 const suelta=()=>document.querySelectorAll(".on").forEach(b=>b.classList.remove("on"));
-const levanta=e=>{if(dedo&&dedo.id===e.pointerId)dedo=null;suelta()};
+const afloja=()=>{if(view&&view.screen==="pad"&&view.pad.kind==="hold")send({t:"hold",on:false})};
+const levanta=e=>{if(dedo&&dedo.id===e.pointerId)dedo=null;suelta();afloja()};
+addEventListener("blur",afloja);
 document.addEventListener("pointerdown",e=>{
   mantenDespierto();
   if(view&&view.screen==="pad"&&!modo&&e.target.closest("#pad")){
@@ -515,7 +560,10 @@ document.addEventListener("pointerdown",e=>{
     e.preventDefault();if(!view.enabled||Date.now()<quieto)return;
     const b=e.target.closest("button");
     if(activo("shake")&&!dedo&&e.target.closest("#zona"))pulsaZona(e);
-    else if(activo("tilt")&&!dedo&&e.target.closest("#nivel")){dedo={id:e.pointerId};muevePalanca(e)}
+    else if(activo("arena")&&e.target.closest("#arena")){dedo={id:e.pointerId};apunta(e,true)}
+    else if(activo("hold")&&b){b.classList.add("on");vibra(12);send({t:"hold",on:true})}
+    else if(activo("flick")&&e.target.closest("#lanza"))golpe();
+    else if(conPalanca()&&!dedo&&e.target.closest("#nivel")){dedo={id:e.pointerId};muevePalanca(e)}
     else if(b&&!b.disabled){
       b.classList.add("on");vibra(12);
       if("golpe"in b.dataset){toques.push(Date.now());send({t:"press"})}else if(b.dataset.tecla)send({t:"pick",key:+b.dataset.tecla});
@@ -657,7 +705,7 @@ const pidePermiso=()=>[window.DeviceMotionEvent,window.DeviceOrientationEvent].f
 function brindis(t){const b=$("#brindis");b.textContent=t;b.className="ver";clearTimeout(brindis.t);brindis.t=setTimeout(()=>b.className="",3200)}
 /* El botón está a mano fuera de las partidas, y en los mandos de movimiento también. */
 function avisaSensores(){
-  const v=view,sitio=v&&(["lobby","instructions","wait"].includes(v.screen)||(v.screen==="menu"&&!document.body.classList.contains("tablero"))||(v.screen==="pad"&&["tilt","shake"].includes(v.pad.kind)&&!v.enabled));
+  const v=view,sitio=v&&(["lobby","instructions","wait"].includes(v.screen)||(v.screen==="menu"&&!document.body.classList.contains("tablero"))||(v.screen==="pad"&&["tilt","shake","flick"].includes(v.pad.kind)&&!v.enabled));
   $("#sens").classList.toggle("ver",!!sitio&&(sensor===""||sensor==="espera")&&(window.isSecureContext||seguro>0));
 }
 function llegan(){if(sensor==="si")return;sensor="si";brindis("✅ Sensores activados");avisaSensores();notas()}
@@ -695,6 +743,12 @@ function mueve(e){
   const v=[a.x,a.y,a.z],l=v.map((q,i)=>q-(grave[i]+=(q-grave[i])*.08)),f=Math.hypot(...l),t=Date.now();
   agita+=(f-agita)*.35;
   if(view&&view.screen==="roll"&&f>14&&t-tirado>700){tirado=t;vibra(40);send({t:"shake",power:f});return}
+  if(activo("flick")){
+    // Levantarlo es un tirón en la dirección de la gravedad, hacia un lado o hacia el otro.
+    const g=Math.hypot(...grave)||1,tira=Math.abs(l[0]*grave[0]+l[1]*grave[1]+l[2]*grave[2])/g;
+    if(tira>9&&t-cuando>350){cuando=t;golpe()}
+    return;
+  }
   if(!activo("shake"))return;
   // Una sacudida es un empujón en sentido contrario al anterior.
   const suave=!!view.pad.rhythm,vuelta=!ultima||t-cuando>420||l[0]*ultima[0]+l[1]*ultima[1]+l[2]*ultima[2]<0;

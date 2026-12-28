@@ -96,7 +96,7 @@ pub fn palm(lean: f32) -> Geo {
                 false,
                 |u, v| {
                     let teeth = 1.0 - 0.42 * ((v * 28.0).round() % 2.0);
-                    let w = 0.2 * (v * PI).sin().powf(0.6) * (1.0 - 0.35 * v) * teeth;
+                    let w = 0.2 * (v * PI).sin().max(0.0).powf(0.6) * (1.0 - 0.35 * v) * teeth;
                     let x = (u - 0.5) * 2.0;
                     spine(v - 0.05 * x.abs() * v) + side * (up * x * w) - Vec3::Y * (x * x * 0.09)
                 },

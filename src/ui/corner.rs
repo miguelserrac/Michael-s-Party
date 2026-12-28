@@ -9,6 +9,7 @@ use super::{UiAction, canvas};
 use crate::audio::Volume;
 use crate::board::Board;
 use crate::geo::*;
+use crate::music::Settings;
 use crate::state::*;
 
 #[derive(Component)]
@@ -35,8 +36,8 @@ fn bar(p: &mut Ui, h: f32, color: Color) {
     p.spawn((Node { width: px(6.0), height: px(h), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(color)));
 }
 
-pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, volume: Res<Volume>, board: Res<Board>, old: Query<Entity, With<Corner>>, mut last: Local<Option<(Screen, Volume, bool)>>) {
-    let now = (*screen.get(), *volume, board.aerial);
+pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, settings: Res<Settings>, board: Res<Board>, old: Query<Entity, With<Corner>>, mut last: Local<Option<(Screen, Volume, bool)>>) {
+    let now = (*screen.get(), settings.sound, board.aerial);
     if *last == Some(now) {
         return;
     }

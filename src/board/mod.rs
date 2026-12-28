@@ -23,10 +23,12 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, sfx};
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::Photos;
+use crate::catalog::Filter;
 use crate::geo::*;
 use crate::input::Press;
 use crate::kit::Kit;
 use crate::minigames::{MinigameId, Outcome, Run, Ttl, accent, shout};
+use crate::music::Cue;
 use crate::network::{Buzz, Haptic, PhoneView, PhoneViews};
 use crate::podium;
 use crate::props;
@@ -60,6 +62,8 @@ const CHAIN: f32 = 0.8;
 /// El volcán se apaga.
 const CALM: f32 = 1.9;
 pub const PAWN_SCALE: f32 = 0.82;
+/// Desde aquí, la cima está a tiro y cambia la música.
+const SUMMIT: usize = 65;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Phase {
@@ -131,12 +135,38 @@ pub struct Board {
     focus: Vec<usize>,
     /// Los últimos minijuegos de esta partida, para no repetirlos.
     recent: VecDeque<MinigameId>,
+    /// Lo mismo con los de las casillas de reto.
+    retos: VecDeque<MinigameId>,
+    /// Minijuego con el que se decide la casilla en juego.
+    reto: Option<MinigameId>,
+    /// Cómo ha acabado: `WON`, `LOST` o `DRAW`.
+    result: Option<i32>,
 }
 
 /// Rondas que tarda en poder volver a salir un minijuego.
 const MEMORY: usize = 13;
+/// Retos distintos que pasan antes de repetir uno.
+const RETOS: usize = 3;
+/// Cada cuánto toca uno por equipos, si se puede.
+const TEAMS: f32 = 0.2;
+/// Lo que se lee el cartel de un reto antes de ir a jugarlo.
+const DARE: f32 = 3.2;
 
 impl Board {
+    /// Música que pide la isla: el volcán manda sobre todo, menos sobre quien ya ha ganado.
+    pub fn cue(&self) -> Cue {
+        let near = |r: &Runner| matches!(r.place, Place::Isle(k) if k >= SUMMIT);
+        if self.phase == Phase::Victory || self.world.winner.is_some() {
+            Cue::IslandWinner
+        } else if self.world.lit {
+            Cue::Volcano
+        } else if self.world.runners.iter().any(near) {
+            Cue::Summit
+        } else {
+            Cue::Island
+        }
+    }
+
     pub fn new(n: usize) -> Self {
         Self {
             world: Island::new(n),
@@ -147,6 +177,23 @@ impl Board {
             air: vec![0.0; n],
             ..default()
         }
+    }
+
+    /// Vuelta del minijuego de una casilla de reto. No reparte dados ni cambia el orden: solo
+    /// decide lo que pasa en la casilla.
+    pub fn challenge_done(&mut self, outcomes: &[Outcome]) {
+        let Some(e) = &self.event else {
+            self.enter(Phase::Event);
+            return;
+        };
+        let first = |i: usize| outcomes.get(i).is_some_and(|o| o.place == 1);
+        self.result = Some(match e.other {
+            Some(j) if first(e.who) && first(j) => DRAW,
+            _ if first(e.who) => WON,
+            Some(j) if !first(j) => DRAW,
+            _ => LOST,
+        });
+        self.enter(Phase::Event);
     }
 
     fn enter(&mut self, p: Phase) {
@@ -178,18 +225,13 @@ impl Board {
         self.enter(Phase::Roll);
     }
 
-    /// Uno al azar entre los que hace más que no salen y, si puede ser, de otra categoría.
+    /// Uno al azar entre los que hace más que no salen. Casi siempre, todos contra todos; de
+    /// vez en cuando, por equipos, si se pueden hacer dos iguales y el anterior no lo era.
     fn next_minigame(&mut self) -> MinigameId {
-        let fresh: Vec<_> = MinigameId::ALL.into_iter().filter(|m| !self.recent.contains(m)).collect();
-        let last = self.recent.back().map(|m| m.family());
-        let varied: Vec<_> = fresh.iter().copied().filter(|m| Some(m.family()) != last).collect();
-        let options = if varied.is_empty() { fresh } else { varied };
-        let id = options[rand::random_range(0..options.len())];
-        self.recent.push_back(id);
-        if self.recent.len() > MEMORY {
-            self.recent.pop_front();
-        }
-        id
+        let n = self.world.runners.len();
+        let again = self.recent.back().is_some_and(|m| m.family() == Filter::Teams);
+        let teams = n >= 4 && n.is_multiple_of(2) && !again && rand::random::<f32>() < TEAMS;
+        draw(&mut self.recent, if teams { Filter::Teams } else { Filter::Everyone }, MEMORY)
     }
 
     pub fn standings(&self) -> Vec<usize> {
@@ -268,6 +310,19 @@ impl Board {
     }
 }
 
+/// Saca un minijuego de esa categoría que no esté entre los recientes y lo apunta. Si han
+/// salido todos, vale cualquiera menos el último.
+fn draw(recent: &mut VecDeque<MinigameId>, family: Filter, memory: usize) -> MinigameId {
+    let fresh: Vec<_> = family.games().filter(|m| !recent.contains(m)).collect();
+    let options = if fresh.is_empty() { family.games().filter(|m| recent.back() != Some(m)).collect() } else { fresh };
+    let id = options[rand::random_range(0..options.len())];
+    recent.push_back(id);
+    if recent.len() > memory {
+        recent.pop_front();
+    }
+    id
+}
+
 /// Ficha: recorre en orden los desplazamientos pendientes.
 #[derive(Component)]
 pub struct Pawn {
@@ -301,8 +356,9 @@ impl Plugin for BoardPlugin {
             .add_systems(OnEnter(Screen::Board), enter)
             .add_systems(
                 Update,
-                ((step, pawns, fx::riding, dice, view, names).chain(), (hud::hud, banner, emotes::show, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
+                ((step, pawns, fx::riding, dice, view, names).chain(), (hud::hud, banner, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
             );
+        app.add_systems(Update, emotes::show.run_if(in_state(Screen::Board).or(in_state(Screen::Minigame))));
         scene::plugin(app);
         ceremony::plugin(app);
         emotes::install(app);
@@ -744,7 +800,8 @@ fn step(
             }
         }
         Phase::Event => {
-            if first {
+            // De vuelta de un reto, la casilla sigue abierta: falta aplicar el resultado.
+            if first && b.result.is_none() {
                 (b.event_die, b.event_due, b.event_air) = (None, None, 0.0);
                 if b.world.cool() {
                     b.banner = None;
@@ -759,12 +816,18 @@ fn step(
                 // Venía de otro «-4» del volcán: es un rebote más.
                 b.chained = e.hot && e.tile == Tile::Minus && b.banner.as_ref().is_some_and(|x| (x.who, x.tile) == (e.who, e.tile));
                 b.focus = std::iter::once(e.who).chain(e.other).collect();
+                b.reto = e.wants_game().then(|| draw(&mut b.retos, if e.tile == Tile::Duel { Filter::Duels } else { Filter::OneVsAll }, RETOS));
+                let text = intro(e, &name);
                 b.banner = Some(Banner {
                     who: e.who,
                     tile: e.tile,
                     title: title(e.tile),
-                    text: e.rolled.map_or_else(|| intro(e, &name), |v| format!("{}. ¡Llevas un {v}!", intro(e, &name))),
-                    victim: None,
+                    text: match (b.reto, e.rolled) {
+                        (Some(id), _) => format!("«{}». {text}", id.info().title),
+                        (_, Some(v)) => format!("{text}. ¡Llevas un {v}!"),
+                        _ => text,
+                    },
+                    victim: e.other.filter(|_| b.reto.is_some()).map(|j| (j, format!("¡{} te reta! Quien gane avanza {DUEL} casillas", name(e.who)))),
                     happy: false,
                 });
                 return;
@@ -802,11 +865,21 @@ fn step(
                     return;
                 }
             }
+            if let Some(id) = b.reto.filter(|_| b.result.is_none()) {
+                if b.t > DARE || (skip && b.t > 1.2) {
+                    *run = Run::challenge(id, (e.who, e.other.unwrap_or(e.who)));
+                    next.set(Screen::Minigame);
+                    b.t = f32::MIN; // evita repetir la transición
+                }
+                return;
+            }
             let wait = if e.wants_die() { 0.2 + SHOW } else if b.chained { CHAIN } else { INTRO };
             if b.t < wait {
                 return;
             }
-            let r = b.world.apply(&e, b.event_die.map_or(0, i32::from), &mut random);
+            b.reto = None;
+            let result = b.result.take().or(b.event_die.map(i32::from));
+            let r = b.world.apply(&e, result.unwrap_or(0), &mut random);
             let spot = |i: usize| (entity(i), pawns.iter().find(|p| p.1.i == i).map_or(Place::Isle(0), |p| p.1.at));
             fx::play(&mut kit, &r, &spot, &mut walls);
             match r.tile {
@@ -826,7 +899,8 @@ fn step(
                 kit.commands.write_message(Buzz(r.who, if happy { Haptic::Good } else { Haptic::Bad }));
             }
             if let Some(j) = r.other {
-                kit.commands.write_message(Buzz(j, Haptic::Bad));
+                let lucky = r.tile == Tile::Duel && !r.success && r.steps > 0;
+                kit.commands.write_message(Buzz(j, if lucky { Haptic::Good } else { Haptic::Bad }));
             }
             b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))), happy });
             // La cámara sigue a quien se mueve; en un tornado, a la víctima.
@@ -886,6 +960,7 @@ fn verdict(r: &Report) -> (Sfx, bool) {
         Tile::Tornado => (Sfx::Whoosh, r.other.is_some()),
         Tile::Ufo => (Sfx::Ufo, false),
         Tile::Volcano => (Sfx::Volcano, false),
+        Tile::Versus | Tile::Duel => (if r.success { Sfx::Fanfare } else { Sfx::Bad }, r.success),
         Tile::Wall if r.success => (Sfx::Crumble, true),
         Tile::Cliff | Tile::Goal if r.success => (Sfx::Good, true),
         _ => (Sfx::Bad, false),
@@ -1072,10 +1147,37 @@ mod tests {
 
     #[test]
     fn recent_minigames_do_not_come_back() {
-        let mut b = Board::new(2);
-        let v: Vec<_> = (0..300).map(|_| b.next_minigame()).collect();
-        assert!(v.windows(MEMORY + 1).all(|w| !w[..MEMORY].contains(&w[MEMORY])));
-        assert!(MinigameId::ALL.iter().all(|m| v.contains(m)));
+        for n in 2..=8 {
+            let mut b = Board::new(n);
+            let v: Vec<_> = (0..500).map(|_| b.next_minigame()).collect();
+            assert!(v.windows(MEMORY + 1).all(|w| !w[..MEMORY].contains(&w[MEMORY])));
+            assert!(Filter::Everyone.games().all(|m| v.contains(&m)));
+            // Por equipos, solo si salen dos iguales y nunca dos veces seguidas. Los retos,
+            // solo en sus casillas.
+            let teams = v.iter().filter(|m| m.family() == Filter::Teams).count();
+            assert!(if [4, 6, 8].contains(&n) { (30..200).contains(&teams) } else { teams == 0 }, "{n}: {teams}");
+            assert!(v.windows(2).all(|w| w.iter().any(|m| m.family() == Filter::Everyone)));
+            assert!(v.iter().all(|m| matches!(m.family(), Filter::Everyone | Filter::Teams)));
+        }
+    }
+
+    #[test]
+    fn challenges_only_decide_their_own_tile() {
+        // El jugador 1 cae en la casilla de duelo y gana su rival, que es el 2.
+        for (places, moved) in [(&[2, 3, 1], [30, 1, 33]), (&[1, 3, 2], [35, 1, 28]), (&[1, 3, 1], [30, 1, 28])] {
+            let mut b = Board::new(3);
+            b.minigame_done(&outcomes(&[1, 2, 3]), Movement::Parallel);
+            (b.order, b.medals) = (vec![1, 0, 2], vec![Medal::None, Medal::Gold, Medal::None]);
+            [29, 1, 28].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
+            b.world.play(0, 1);
+            b.event = b.world.next(&mut random);
+            assert_eq!(b.event.as_ref().and_then(|e| e.other), Some(2));
+            b.challenge_done(&outcomes(places));
+            assert_eq!((b.phase, b.order.as_slice(), b.medals[1]), (Phase::Event, &[1, 0, 2][..], Medal::Gold));
+            let (e, result) = (b.event.clone().unwrap(), b.result.unwrap());
+            b.world.apply(&e, result, &mut random);
+            assert_eq!([0, 1, 2].map(|i| b.place(i)), moved.map(Place::Isle));
+        }
     }
 
     #[test]

@@ -15,12 +15,12 @@ pub mod world;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::audio::Volume;
 use crate::avatar::{AvatarLibrary, AvatarSpec, Field};
 use crate::board::Board;
 use crate::booth::Photos;
 use crate::catalog::{Filter, Mode};
 use crate::minigames::{MinigameId, Run};
+use crate::music::{Music, Settings};
 use crate::network::NetInfo;
 use crate::state::*;
 use crate::storage::Records;
@@ -50,6 +50,8 @@ pub enum UiAction {
     /// Tecla del mando que se dibuja en la tele para el jugador 1 cuando no tiene móvil.
     Pad(u8),
     PickFilter(Filter),
+    /// Página siguiente o anterior de minijuegos o de marcas; da la vuelta.
+    Page(i8),
     PickTime(u8),
     StudioPick(String),
     StudioStep(Field, i32),
@@ -64,8 +66,19 @@ pub enum UiAction {
     Continue,
     /// ¡Comenzar!: cerrar las instrucciones de un minijuego.
     Begin,
-    /// Volumen de los efectos: alto, medio o silencio.
+    /// Cambiar los papeles de un minijuego en sus instrucciones: solitario, equipos o duelistas.
+    Recast,
+    /// Volumen de todo: alto, medio o silencio.
     CycleVolume,
+    /// Elegir la carpeta de música con el selector de Windows.
+    PickMusicFolder,
+    /// Escribir su ruta a mano; otra vez, aceptarla.
+    TypeMusicFolder,
+    RescanMusic,
+    ForgetMusic,
+    /// Bajar o subir un punto la música o los efectos.
+    MusicVolume(i8),
+    SfxVolume(i8),
     /// Vista aérea del tablero.
     ToggleIsle,
     ExitToMenu,
@@ -78,15 +91,20 @@ pub struct Activate(pub UiAction);
 #[derive(Resource)]
 pub struct UiPrefs {
     pub filter: Filter,
+    pub page: usize,
     /// Tiempo disponible en Sugerencias: 0 poco, 1 normal, 2 mucho.
     pub time: u8,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { filter: Filter::All, time: 1 }
+        Self { filter: Filter::All, page: 0, time: 1 }
     }
 }
+
+/// Todo lo que atiende a los botones y redibuja la interfaz.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct UiFlow;
 
 #[derive(Component)]
 struct ScreenRoot;
@@ -114,7 +132,8 @@ impl Plugin for UiPlugin {
                     corner::draw,
                     nav::springs,
                 )
-                    .chain(),
+                    .chain()
+                    .in_set(UiFlow),
             )
             .add_systems(PostUpdate, world::place_labels.after(scenery::camera).before(bevy::ui::UiSystems::Layout));
     }
@@ -144,7 +163,8 @@ pub struct Data<'w> {
     pub net: Res<'w, NetInfo>,
     pub prefs: Res<'w, UiPrefs>,
     pub studio: Res<'w, Studio>,
-    pub volume: Res<'w, Volume>,
+    pub settings: Res<'w, Settings>,
+    pub music: Res<'w, Music>,
     pub photos: Photos<'w>,
 }
 
@@ -157,7 +177,7 @@ impl Data<'_> {
             || self.net.is_changed()
             || self.prefs.is_changed()
             || self.studio.is_changed()
-            || self.volume.is_changed()
+            || self.settings.is_changed()
     }
 }
 
@@ -212,7 +232,9 @@ fn draw_overlay(
     old: Query<Entity, With<nav::ModalRoot>>,
     mut extra: ResMut<nav::Focus>,
 ) {
-    if !modal.is_changed() && !data.changed() {
+    // El estado de la carpeta cambia solo mientras se busca en ella.
+    let music = matches!(modal.0, Some(Overlay::Music)) && data.music.is_changed();
+    if !modal.is_changed() && !data.changed() && !music {
         return;
     }
     if modal.is_changed() {
@@ -248,7 +270,7 @@ struct Flow<'w> {
     focus: ResMut<'w, nav::Focus>,
     run: ResMut<'w, Run>,
     board: ResMut<'w, Board>,
-    volume: ResMut<'w, Volume>,
+    settings: ResMut<'w, Settings>,
 }
 
 impl Flow<'_> {
@@ -258,9 +280,13 @@ impl Flow<'_> {
         self.next.set(s);
     }
 
-    /// Cierra la ventana. En partida, el QR vuelve a la pausa desde la que se abrió.
+    /// Cierra la ventana. En partida, el QR y la música vuelven a la pausa desde la que se
+    /// abrieron.
     fn close(&mut self) {
-        let paused = self.screen.get().in_game() && self.modal.0 == Some(Overlay::Qr);
+        if self.modal.0 == Some(Overlay::MusicPrompt) {
+            self.settings.music_prompt_shown = true;
+        }
+        let paused = self.screen.get().in_game() && matches!(self.modal.0, Some(Overlay::Qr | Overlay::Music));
         self.modal.0 = paused.then_some(Overlay::Pause);
     }
 
@@ -352,7 +378,14 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 f.net.selected = (f.net.selected + 1) % f.net.ips.len().max(1);
             }
             UiAction::SetSecure(on) => f.net.secure = on,
-            UiAction::PickFilter(c) => f.prefs.filter = c,
+            UiAction::PickFilter(c) => {
+                f.prefs.filter = c;
+                f.prefs.page = 0;
+            }
+            UiAction::Page(d) => {
+                let n = screens::pages(*f.screen.get(), f.prefs.filter) as i32;
+                f.prefs.page = (f.prefs.page as i32 + d as i32).rem_euclid(n) as usize;
+            }
             UiAction::PickTime(t) => f.prefs.time = t,
             UiAction::StudioPick(id) => {
                 if let Some(a) = f.library.avatars.iter().find(|a| a.id == id).cloned() {
@@ -394,13 +427,14 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                     f.studio.message = "Avatar borrado";
                 }
             }
-            UiAction::CycleVolume => *f.volume = f.volume.next(),
+            UiAction::CycleVolume => f.settings.sound = f.settings.sound.next(),
             UiAction::ExitToMenu => {
                 let to = f.origin();
                 f.go(to);
             }
-            // Los atienden el tablero, los minijuegos y la ceremonia.
-            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::ToggleIsle | UiAction::Pad(_) => {}
+            // Los atienden la música, el tablero, los minijuegos y la ceremonia.
+            UiAction::PickMusicFolder | UiAction::TypeMusicFolder | UiAction::RescanMusic | UiAction::ForgetMusic | UiAction::MusicVolume(_) | UiAction::SfxVolume(_) => {}
+            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::Recast | UiAction::ToggleIsle | UiAction::Pad(_) => {}
         }
     }
 }
@@ -482,7 +516,7 @@ mod tests {
             .init_resource::<nav::Focus>()
             .init_resource::<Run>()
             .init_resource::<Board>()
-            .init_resource::<Volume>()
+            .init_resource::<Settings>()
             .add_message::<Activate>()
             .add_systems(Update, flow);
         let mut go = |a: UiAction, expected: Screen| {

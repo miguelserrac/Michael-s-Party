@@ -9,7 +9,7 @@ use super::rules::{Place, Tile};
 use crate::geo::*;
 use crate::kit::Mats;
 use crate::surface::Surface;
-use crate::textures::{Painter, arc, grain, rounded_rect};
+use crate::textures::{Painter, arc, ellipse, grain, rounded_rect};
 
 /// Qué dibujo lleva una casilla; la piedra de la gruta tiene el suyo.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -26,9 +26,10 @@ impl Art {
         }
     }
 
-    const ALL: [Tile; 17] = [
+    const ALL: [Tile; 19] = [
         Tile::Start, Tile::Normal, Tile::Plus(4), Tile::Plus(5), Tile::Plus(6), Tile::Minus, Tile::Tornado, Tile::Ufo, Tile::Volcano,
-        Tile::Skull, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Wall, Tile::Cliff, Tile::Escape, Tile::Goal,
+        Tile::Skull, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Wall,
+        Tile::Cliff, Tile::Escape, Tile::Goal,
     ];
 }
 
@@ -46,6 +47,8 @@ pub fn color(t: Tile) -> Color {
         Tile::Rocket => hex(0x12a5f2),
         Tile::Totem => hex(0x8f1420),
         Tile::Dino => hex(0x2f9e3f),
+        Tile::Versus => hex(0xd6249a),
+        Tile::Duel => hex(0x0f9aa3),
         Tile::Wall => hex(0x7d746b),
         Tile::Cliff => hex(0xa9662f),
         Tile::Escape => hex(0x1fbf63),
@@ -170,6 +173,37 @@ fn icon(p: &mut Painter, t: Tile) {
             }
             p.circle(v(-0.02, 0.32), 0.13, INK).circle(v(-0.02, 0.32), 0.09, hex(0xfff1a0)).circle(v(0.02, 0.32), 0.045, INK);
             p.circle(v(0.56, 0.24), 0.032, INK);
+        }
+        Tile::Versus => {
+            // Uno grande y con corona frente a los demás, en fila.
+            let mut person = |x: f32, y: f32, k: f32, c: Color| {
+                for (grow, col) in [(0.055, INK), (0.0, c)] {
+                    p.fill(col, move |q| ellipse(q - v(x, y - 0.5 * k), v(0.3 * k + grow, 0.36 * k + grow)).max(y - 0.62 * k - grow - q.y));
+                    p.circle(v(x, y), 0.22 * k + grow, col);
+                }
+            };
+            for (x, y, c) in [(0.62, 0.3, hex(0x4db4ff)), (0.24, 0.3, hex(0x57d364)), (0.43, -0.02, hex(0xffa028))] {
+                person(x, y, 0.72, c);
+            }
+            person(-0.36, 0.08, 1.5, hex(0xffe14a));
+            let crown = [v(-0.62, 0.42), v(-0.66, 0.76), v(-0.49, 0.6), v(-0.36, 0.82), v(-0.23, 0.6), v(-0.06, 0.76), v(-0.1, 0.42)];
+            p.polygon_grown(&crown, 0.05, INK).polygon_grown(&crown, 0.01, WHITE);
+        }
+        Tile::Duel => {
+            // Dos espadas de madera cruzadas.
+            for s in [-1.0, 1.0] {
+                let at = |along: f32, side: f32| {
+                    let d = v(s, 1.0).normalize();
+                    d * along + v(-d.y, d.x) * side
+                };
+                for (grow, blade, guard, grip) in [(0.05, INK, INK, INK), (0.0, WHITE, hex(0xffc62e), hex(0x8a4b22))] {
+                    p.line(&[at(-0.3, 0.0), at(0.72, 0.0)], 0.105 + grow, blade);
+                    p.line(&[at(-0.74, 0.0), at(-0.42, 0.0)], 0.075 + grow, grip);
+                    p.line(&[at(-0.36, -0.24), at(-0.36, 0.24)], 0.07 + grow, guard);
+                    p.circle(at(-0.8, 0.0), 0.09 + grow, guard);
+                }
+                p.line(&[at(-0.2, 0.0), at(0.66, 0.0)], 0.018, hex(0xaeb9cf));
+            }
         }
         Tile::Wall => {
             for r in 0..4 {

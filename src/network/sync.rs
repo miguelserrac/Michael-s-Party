@@ -11,9 +11,10 @@ use super::server::NetEvent;
 use super::{Inbox, NetInfo};
 use super::protocol::Button;
 use super::menu::{Menu, screen_name};
-use crate::audio::Volume;
 use crate::avatar::{AvatarLibrary, AvatarSpec};
 use crate::input::{Motion, Nav, Pick, Press};
+use crate::minigames::Run;
+use crate::music::{Music, Settings};
 use crate::state::*;
 use crate::ui::{Activate, UiAction, UiPrefs};
 
@@ -30,7 +31,7 @@ const FLOW_GAP: f32 = 0.08;
 struct Conn {
     out: Outbox,
     /// Lo último que se le ha mandado, para no repetir.
-    view: Option<(PhoneView, Vec<Button>, bool)>,
+    view: Option<(PhoneView, Vec<Button>, (bool, bool))>,
     view_at: f32,
     board: Option<BoardState>,
     board_at: f32,
@@ -105,14 +106,14 @@ fn receive(
     screen: Res<State<Screen>>,
     session: Res<Session>,
     modal: Res<Modal>,
+    run: Option<Res<Run>>,
     time: Res<Time<Real>>,
     mut quiet: Local<[f32; MAX_PLAYERS]>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
     mut pick: MessageWriter<Pick>,
     mut actions: MessageWriter<Activate>,
-    mut emotes: MessageWriter<Emote>,
-    mut changed: MessageWriter<AvatarChanged>,
+    (mut emotes, mut changed): (MessageWriter<Emote>, MessageWriter<AvatarChanged>),
 ) {
     let now = time.elapsed_secs();
     while let Ok(event) = inbox.0.try_recv() {
@@ -129,6 +130,7 @@ fn receive(
                     info!("Jugador {}: se ha cortado su conexión (conn_id={conn}); se le guarda el sitio", i + 1);
                     // Sin móvil no se inclina nada.
                     motion.tilt[i] = Vec2::ZERO;
+                    motion.hold[i] = false;
                 }
                 continue;
             }
@@ -214,7 +216,8 @@ fn receive(
                 }
             }
             ClientMsg::Emote { id } => {
-                let playing = *screen.get() == Screen::Board && i < session.len() && modal.is_none();
+                let place = *screen.get() == Screen::Board || cheering(*screen.get(), run.as_deref(), i);
+                let playing = place && i < session.len() && modal.is_none();
                 if playing && (id as usize) < EMOTES.len() && now >= quiet[i] {
                     quiet[i] = now + EMOTE_PAUSE;
                     emotes.write(Emote(i, id as usize));
@@ -244,10 +247,23 @@ fn receive(
                 motion.tilt[i] = Vec2::new(clean(tilt_x), clean(tilt_y));
                 motion.shake[i] = if shake_intensity.is_finite() { shake_intensity.clamp(0.0, 80.0) } else { 0.0 };
                 // Una sacudida vale lo mismo que un toque, donde se pide agitar.
-                let shaking = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Shake { .. }, enabled: true, .. }, ..)));
+                let shaking = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Shake { .. } | Pad::Flick { .. }, enabled: true, .. }, ..)));
                 if shake_pulse && shaking {
                     press.write(Press(i));
                 }
+            }
+            ClientMsg::Aim { x, y, tap } => {
+                let aiming = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Arena { .. }, enabled: true, .. }, ..)));
+                if aiming && x.is_finite() && y.is_finite() {
+                    motion.aim[i] = Vec2::new(x, y).clamp(-Vec2::ONE, Vec2::ONE);
+                    if tap {
+                        press.write(Press(i));
+                    }
+                }
+            }
+            // Soltar vale siempre: nadie se queda corriendo solo.
+            ClientMsg::Hold { on } => {
+                motion.hold[i] = on && matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Hold { .. }, enabled: true, .. }, ..)));
             }
         }
     }
@@ -256,6 +272,11 @@ fn receive(
         info!("Jugador {} desconectado: no ha vuelto en {grace} s", i + 1);
         seats.set_changed();
     }
+}
+
+/// En un duelo, quien no se bate puede animar con sus reacciones.
+fn cheering(screen: Screen, run: Option<&Run>, i: usize) -> bool {
+    screen == Screen::Minigame && run.is_some_and(|r| r.spectator(i))
 }
 
 fn drop_conn(conns: &mut Conns, conn: u64, end: End) {
@@ -289,7 +310,8 @@ fn menu_views(
     seats: Res<Seats>,
     library: Res<AvatarLibrary>,
     prefs: Res<UiPrefs>,
-    volume: Res<Volume>,
+    settings: Res<Settings>,
+    music: Option<Res<Music>>,
     net: Res<NetInfo>,
     session: Res<Session>,
     modal: Res<Modal>,
@@ -297,7 +319,7 @@ fn menu_views(
 ) {
     let host = host(&seats);
     let boss = host.map_or(String::new(), |h| seats.0[h].spec.name.clone());
-    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, volume: *volume, secure: net.secure() }.view();
+    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, settings: &settings, music: music.as_ref().map_or(String::new(), |m| m.status()), secure: net.secure() }.view();
     let wait = |title: &str, text: String, edit: bool| PhoneView::Wait { title: title.into(), text, edit };
     for i in 0..MAX_PLAYERS {
         if !seats.0[i].online() {
@@ -337,7 +359,7 @@ fn tools(screen: Screen) -> Vec<Button> {
     v
 }
 
-fn send_views(screen: Res<State<Screen>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, time: Res<Time<Real>>, mut conns: ResMut<Conns>) {
+fn send_views(screen: Res<State<Screen>>, run: Option<Res<Run>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, time: Res<Time<Real>>, mut conns: ResMut<Conns>) {
     let clock = time.elapsed_secs();
     let host = host(&seats);
     for (i, (seat, view)) in seats.0.iter().zip(&views.0).enumerate() {
@@ -345,7 +367,8 @@ fn send_views(screen: Res<State<Screen>>, session: Res<Session>, modal: Res<Moda
         let (Some(c), Some(v)) = (conn, view) else { continue };
         let tools = if host == Some(i) && modal.is_none() { tools(*screen.get()) } else { vec![] };
         let board = *screen.get() == Screen::Board && modal.is_none() && i < session.len();
-        let now = (v.clone(), tools, board);
+        let cheer = modal.is_none() && i < session.len() && cheering(*screen.get(), run.as_deref(), i);
+        let now = (v.clone(), tools, (board, cheer));
         if c.view.as_ref() == Some(&now) {
             continue;
         }
@@ -354,7 +377,7 @@ fn send_views(screen: Res<State<Screen>>, session: Res<Session>, modal: Res<Moda
         if flow && clock - c.view_at < FLOW_GAP {
             continue;
         }
-        c.send(ServerMsg::View { view: now.0.clone(), tools: now.1.clone(), board });
+        c.send(ServerMsg::View { view: now.0.clone(), tools: now.1.clone(), board, cheer });
         (c.view, c.view_at) = (Some(now), clock);
     }
 }
@@ -418,7 +441,7 @@ mod tests {
             .init_resource::<Session>()
             .init_resource::<Modal>()
             .init_resource::<UiPrefs>()
-            .init_resource::<Volume>()
+            .init_resource::<Settings>()
             .add_message::<Activate>()
             .add_message::<Nav>()
             .add_message::<Press>()
@@ -854,6 +877,50 @@ mod tests {
         tx.send(NetEvent::Closed { conn: 2 }).unwrap();
         app.update();
         assert_eq!(app.world().resource::<Motion>().tilt[1], Vec2::ZERO);
+    }
+
+    #[test]
+    fn aiming_and_holding_need_their_own_pad() {
+        let (mut app, tx) = app();
+        let _a = connect(&tx, 1, "");
+        app.update();
+        enter(&mut app, Screen::Minigame, 1);
+        msg(&tx, 1, ClientMsg::Aim { x: 0.5, y: 0.5, tap: true });
+        msg(&tx, 1, ClientMsg::Hold { on: true });
+        app.update();
+        let m = app.world().resource::<Motion>();
+        assert!(m.aim[0] == Vec2::ZERO && !m.hold[0] && app.world().resource::<Messages<Press>>().is_empty());
+        pad(&mut app, 0, true, Pad::Arena { round: false, hint: "".into(), marks: vec![] });
+        msg(&tx, 1, ClientMsg::Aim { x: 0.5, y: -7.0, tap: true });
+        msg(&tx, 1, ClientMsg::Aim { x: f32::NAN, y: 0.0, tap: true });
+        app.update();
+        assert_eq!(app.world().resource::<Motion>().aim[0], Vec2::new(0.5, -1.0));
+        assert_eq!(app.world_mut().resource_mut::<Messages<Press>>().drain().count(), 1);
+        pad(&mut app, 0, true, Pad::Hold { label: "".into() });
+        msg(&tx, 1, ClientMsg::Hold { on: true });
+        app.update();
+        assert!(app.world().resource::<Motion>().hold[0]);
+        // Al perder la conexión se suelta solo.
+        tx.send(NetEvent::Closed { conn: 1 }).unwrap();
+        app.update();
+        assert!(!app.world().resource::<Motion>().hold[0]);
+    }
+
+    /// En un duelo, los demás animan desde su móvil; los duelistas, a lo suyo.
+    #[test]
+    fn spectators_of_a_duel_can_cheer() {
+        let (mut app, tx) = app();
+        let mut phones: Vec<_> = (0..3).map(|i| connect(&tx, i, "")).collect();
+        app.update();
+        app.insert_resource(Run { roles: Some((0, 1)), ..Run::new(crate::minigames::MinigameId::WildWestDuel, false) });
+        enter(&mut app, Screen::Minigame, 3);
+        (0..3).for_each(|i| pad(&mut app, i, false, Pad::Sides));
+        assert_eq!(last_view(&drain(&mut phones[2]))["cheer"], true);
+        assert!(last_view(&drain(&mut phones[0])).get("cheer").is_none());
+        (0..3).for_each(|i| msg(&tx, i, ClientMsg::Emote { id: 2 }));
+        app.update();
+        let got: Vec<_> = app.world_mut().resource_mut::<Messages<Emote>>().drain().collect();
+        assert_eq!(got, [Emote(2, 2)]);
     }
 
     #[test]

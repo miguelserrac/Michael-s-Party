@@ -174,6 +174,12 @@ fn shots() {
             // Las miniaturas del catálogo se fotografían de una en una.
             s.run(if name == "select" { 6.0 } else { 3.0 });
             s.snap(name);
+            // Las demás páginas del catálogo y de las marcas.
+            for k in 2..=if matches!(name, "select" | "records") { 3 } else { 1 } {
+                s.act(UiAction::Page(1));
+                s.run(5.0);
+                s.snap(&format!("{name}{k}"));
+            }
         }
     }
     lobby(&mut s);
@@ -199,7 +205,7 @@ fn lobby(s: &mut Studio) {
         seats.leave(2);
         s.act(UiAction::Goto(Screen::MainMenu));
     }
-    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
+    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-music", Overlay::Music), ("ov-ask", Overlay::MusicPrompt), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
         if s.wants(name) {
             s.act(UiAction::Open(overlay));
             s.run(1.2);
@@ -256,7 +262,7 @@ fn minigames(s: &mut Studio) {
 /// Tablero en sus momentos clave. Cada jugada se prepara colocando a los jugadores.
 fn board(s: &mut Studio) {
     use crate::board::{Board, rules::Place::*};
-    let views: [(&str, [crate::board::rules::Place; 4], u8, &[f32]); 12] = [
+    let views: [(&str, [crate::board::rules::Place; 4], u8, &[f32]); 14] = [
         ("bd-start", [Isle(1), Isle(4), Isle(9), Isle(13)], 1, &[0.6, 1.6]),
         ("bd-plus", [Isle(1), Isle(4), Isle(9), Isle(13)], 2, &[2.7]),
         ("bd-ufo", [Isle(12), Isle(33), Isle(40), Isle(44)], 2, &[3.4]),
@@ -268,6 +274,8 @@ fn board(s: &mut Studio) {
         ("bd-erupted", [Isle(51), Isle(49), Isle(47), Isle(28)], 1, &[0.5, 3.0]),
         ("bd-high", [Isle(65), Isle(63), Isle(36), Isle(66)], 1, &[1.2]),
         ("bd-goal", [Isle(71), Isle(70), Isle(69), Isle(39)], 2, &[2.6]),
+        ("bd-versus", [Isle(37), Isle(35), Isle(47), Isle(28)], 2, &[3.2]),
+        ("bd-duel", [Isle(28), Isle(26), Isle(47), Isle(20)], 2, &[3.2]),
         ("bd-aerial", [Isle(2), Isle(70), Isle(36), Under(3)], 2, &[1.6]),
     ];
     if !views.iter().any(|v| s.wants(v.0)) && !s.wants("bd-intro") {

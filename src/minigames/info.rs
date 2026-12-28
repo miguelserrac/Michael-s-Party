@@ -28,6 +28,31 @@ pub enum MinigameId {
     RocketPick,
     FiftyFifty,
     ForbiddenNumber,
+    BumperBalls,
+    SkiJump,
+    BookSquirm,
+    SpotlightFight,
+    ZombieTag,
+    BombDetonator,
+    PenguinStampede,
+    SodaShake,
+    HideAndPeek,
+    SpotlightHunter,
+    TrapRain,
+    ColossalTug,
+    PoseMaster,
+    SuperKeeper,
+    SequenceTug,
+    SyncRowing,
+    PizzaTower,
+    JumpRope,
+    MinecartPump,
+    HotBombTeam,
+    WildWestDuel,
+    DontLook,
+    LogDuel,
+    DeliveryDuel,
+    VaultRush,
 }
 
 pub struct Info {
@@ -65,13 +90,17 @@ impl Mark {
 pub const FOUR: [&str; 4] = ["#f5464f", "#2f9bff", "#35c065", "#ffc928"];
 
 impl MinigameId {
-
     /// Orden del menú y de la hoja de ruta.
-    pub const ALL: [MinigameId; 19] = {
+    pub const ALL: [MinigameId; 44] = {
         use MinigameId::*;
         [
             Barrels, MentalCount, SeismicRing, ChopVeggies, RockBaby, GiftTower, BalanceBall, PenguinSled, CowboyGallery, VineClimb,
             ButtonMash, ColorFlash, PerfectPhoto, SimonSays, TrainCount, StrategySteps, RocketPick, FiftyFifty, ForbiddenNumber,
+            BumperBalls, SkiJump, BookSquirm, SpotlightFight, ZombieTag, BombDetonator,
+            PenguinStampede, SodaShake, HideAndPeek, SpotlightHunter, TrapRain, ColossalTug,
+            PoseMaster, SuperKeeper, SequenceTug, SyncRowing, PizzaTower, JumpRope,
+            MinecartPump, HotBombTeam, WildWestDuel, DontLook, LogDuel, DeliveryDuel,
+            VaultRush,
         ]
     };
 
@@ -97,23 +126,49 @@ impl MinigameId {
             MinigameId::RocketPick => "rocket_pick",
             MinigameId::FiftyFifty => "fifty_fifty",
             MinigameId::ForbiddenNumber => "forbidden_number",
+            MinigameId::BumperBalls => "bumper_balls",
+            MinigameId::SkiJump => "ski_jump",
+            MinigameId::BookSquirm => "book_squirm",
+            MinigameId::SpotlightFight => "spotlight_fight",
+            MinigameId::ZombieTag => "zombie_tag",
+            MinigameId::BombDetonator => "bomb_detonator",
+            MinigameId::PenguinStampede => "penguin_stampede",
+            MinigameId::SodaShake => "soda_shake",
+            MinigameId::HideAndPeek => "hide_and_peek",
+            MinigameId::SpotlightHunter => "spotlight_hunter",
+            MinigameId::TrapRain => "trap_rain",
+            MinigameId::ColossalTug => "colossal_tug",
+            MinigameId::PoseMaster => "pose_master",
+            MinigameId::SuperKeeper => "super_keeper",
+            MinigameId::SequenceTug => "sequence_tug",
+            MinigameId::SyncRowing => "sync_rowing",
+            MinigameId::PizzaTower => "pizza_tower",
+            MinigameId::JumpRope => "jump_rope",
+            MinigameId::MinecartPump => "minecart_pump",
+            MinigameId::HotBombTeam => "hot_bomb_team",
+            MinigameId::WildWestDuel => "wild_west_duel",
+            MinigameId::DontLook => "dont_look",
+            MinigameId::LogDuel => "log_duel",
+            MinigameId::DeliveryDuel => "delivery_duel",
+            MinigameId::VaultRush => "vault_rush",
         }
     }
 
     pub fn family(self) -> Filter {
         use MinigameId::*;
         match self {
-            ChopVeggies | RockBaby | GiftTower | BalanceBall => Filter::Sensors,
-            Barrels | SeismicRing | PenguinSled | CowboyGallery | VineClimb | ButtonMash | ColorFlash => Filter::Skill,
-            MentalCount | PerfectPhoto | SimonSays | TrainCount => Filter::Memory,
-            StrategySteps | RocketPick | FiftyFifty | ForbiddenNumber => Filter::Luck,
+            HideAndPeek | SpotlightHunter | TrapRain | ColossalTug | PoseMaster | SuperKeeper => Filter::OneVsAll,
+            SequenceTug | SyncRowing | PizzaTower | JumpRope | MinecartPump | HotBombTeam => Filter::Teams,
+            WildWestDuel | DontLook | LogDuel | DeliveryDuel | VaultRush => Filter::Duels,
+            _ => Filter::Everyone,
         }
     }
 
     /// Con uno solo no hay con quién coincidir ni a quién ganar.
     pub fn min_players(self) -> usize {
         match self {
-            MinigameId::StrategySteps | MinigameId::RocketPick | MinigameId::ForbiddenNumber => 2,
+            MinigameId::StrategySteps | MinigameId::RocketPick | MinigameId::ForbiddenNumber | MinigameId::BumperBalls | MinigameId::BombDetonator => 2,
+            _ if self.family() != Filter::Everyone => 2,
             _ => 1,
         }
     }
@@ -132,6 +187,31 @@ impl MinigameId {
             MinigameId::StrategySteps => m("ronda", "rondas", 0, true),
             MinigameId::RocketPick => m("km", "km", 0, false),
             MinigameId::FiftyFifty => m("vida", "vidas", 0, false),
+            MinigameId::BumperBalls => m("s en pie", "s en pie", 1, false),
+            MinigameId::SkiJump => m("m", "m", 1, false),
+            MinigameId::BookSquirm => m("s en pie", "s en pie", 1, false),
+            MinigameId::SpotlightFight => m("punto", "puntos", 0, false),
+            MinigameId::ZombieTag => m("s en pie", "s en pie", 1, false),
+            MinigameId::BombDetonator => m("ronda superada", "rondas superadas", 0, false),
+            MinigameId::PenguinStampede => m("s en pie", "s en pie", 1, false),
+            MinigameId::SodaShake => m("m", "m", 1, false),
+            MinigameId::HideAndPeek => m("descubierto", "descubiertos", 0, false),
+            MinigameId::SpotlightHunter => m("s sin luz", "s sin luz", 1, false),
+            MinigameId::TrapRain => m("s a bordo", "s a bordo", 1, false),
+            MinigameId::ColossalTug => m("s", "s", 1, true),
+            MinigameId::PoseMaster => m("pose clavada", "poses clavadas", 0, false),
+            MinigameId::SuperKeeper => m("gol", "goles", 0, false),
+            MinigameId::SequenceTug => m("acierto", "aciertos", 0, false),
+            MinigameId::SyncRowing => m("s", "s", 1, true),
+            MinigameId::PizzaTower => m("piso", "pisos", 0, false),
+            MinigameId::JumpRope => m("salto", "saltos", 0, false),
+            MinigameId::MinecartPump => m("s", "s", 1, true),
+            MinigameId::HotBombTeam => m("devolución", "devoluciones", 0, false),
+            MinigameId::WildWestDuel => m("s de reflejos", "s de reflejos", 2, true),
+            MinigameId::DontLook => m("corazón", "corazones", 0, false),
+            MinigameId::LogDuel => m("asalto", "asaltos", 0, false),
+            MinigameId::DeliveryDuel => m("s", "s", 1, true),
+            MinigameId::VaultRush => m("s", "s", 1, true),
             _ => m("s", "s", 2, true),
         }
     }
@@ -139,12 +219,12 @@ impl MinigameId {
     pub fn look(self) -> Look {
         match self {
             MinigameId::MentalCount => Look::MENU,
-            MinigameId::ChopVeggies | MinigameId::PerfectPhoto => Look::INDOOR,
-            MinigameId::RockBaby => Look::NIGHT,
-            MinigameId::PenguinSled => Look::ARCTIC,
-            MinigameId::CowboyGallery | MinigameId::TrainCount => Look::SUNSET,
-            MinigameId::VineClimb => Look::JUNGLE,
-            MinigameId::ColorFlash | MinigameId::SimonSays | MinigameId::ForbiddenNumber => Look::STAGE,
+            MinigameId::ChopVeggies | MinigameId::PerfectPhoto | MinigameId::BookSquirm | MinigameId::PizzaTower => Look::INDOOR,
+            MinigameId::RockBaby | MinigameId::ZombieTag | MinigameId::SpotlightHunter | MinigameId::MinecartPump | MinigameId::VaultRush => Look::NIGHT,
+            MinigameId::PenguinSled | MinigameId::SkiJump | MinigameId::PenguinStampede => Look::ARCTIC,
+            MinigameId::CowboyGallery | MinigameId::TrainCount | MinigameId::BombDetonator | MinigameId::ColossalTug | MinigameId::WildWestDuel => Look::SUNSET,
+            MinigameId::VineClimb | MinigameId::SyncRowing | MinigameId::LogDuel => Look::JUNGLE,
+            MinigameId::ColorFlash | MinigameId::SimonSays | MinigameId::ForbiddenNumber | MinigameId::SpotlightFight | MinigameId::PoseMaster | MinigameId::HotBombTeam | MinigameId::DontLook => Look::STAGE,
             _ => Look::DAY,
         }
     }
@@ -162,17 +242,50 @@ impl MinigameId {
             MinigameId::ColorFlash | MinigameId::SimonSays => Pad::Colors { lit: None },
             MinigameId::StrategySteps => Pad::Secret { options: ["1", "3", "5"].map(|t| Choice::new(t, "#c98a3c")).into(), picked: None },
             MinigameId::FiftyFifty => Pad::Secret { options: vec![Choice::new("Rojo", FOUR[0]), Choice::new("Azul", FOUR[1])], picked: None },
+            MinigameId::SuperKeeper => Pad::Secret { options: super::super_keeper::zones(), picked: None },
+            MinigameId::LogDuel => Pad::Secret { options: super::log_duel::moves(), picked: None },
+            MinigameId::BumperBalls => Pad::Tilt { flat: false },
+            MinigameId::SkiJump => Pad::Flick { label: info.button.into(), balance: true },
+            MinigameId::BookSquirm => Pad::Joystick { action: None, ready: true },
+            MinigameId::SpotlightFight => Pad::Joystick { action: Some(info.button.into()), ready: true },
+            MinigameId::ZombieTag => Pad::Joystick { action: None, ready: true },
+            MinigameId::PenguinStampede => Pad::Joystick { action: None, ready: true },
+            MinigameId::SodaShake => Pad::Shake { rhythm: None },
+            MinigameId::SpotlightHunter => Pad::Joystick { action: None, ready: true },
+            MinigameId::TrapRain => Pad::Joystick { action: None, ready: true },
+            MinigameId::ColossalTug => Pad::Shake { rhythm: None },
+            MinigameId::PoseMaster => Pad::Dirs { picked: None },
+            MinigameId::SequenceTug => Pad::Colors { lit: None },
+            MinigameId::SyncRowing => Pad::Sides,
+            MinigameId::PizzaTower => Pad::Joystick { action: Some(info.button.into()), ready: true },
+            MinigameId::MinecartPump => Pad::Mash { label: info.button.into() },
+            MinigameId::WildWestDuel => Pad::Flick { label: info.button.into(), balance: false },
+            MinigameId::DontLook => Pad::Dirs { picked: None },
+            MinigameId::DeliveryDuel => Pad::Hold { label: info.button.into() },
+            MinigameId::VaultRush => Pad::Colors { lit: None },
             // Las opciones dependen de cuántos juegan: salen al empezar.
             _ => return play_view(self, info.how, false),
         };
         PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
     }
 
+    /// El mando del solitario puede ser otro: el mapa para mover el foco o lanzar trampas.
+    pub fn resting_view_as(self, solo: bool) -> PhoneView {
+        match self {
+            MinigameId::SpotlightHunter | MinigameId::TrapRain if solo => {
+                let info = self.info();
+                let pad = Pad::Arena { round: false, hint: String::new(), marks: vec![] };
+                PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
+            }
+            _ => self.resting_view(),
+        }
+    }
+
     /// Personas que caben ante un mismo teclado. Los mandos de varias teclas no dan para más.
     pub fn keyboard_seats(self) -> usize {
         match self.resting_view() {
             PhoneView::Pad { pad: Pad::Targets { .. }, .. } => 1,
-            PhoneView::Pad { pad: Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. }, .. } => 2,
+            PhoneView::Pad { pad: Pad::Colors { .. } | Pad::Sides | Pad::Dirs { .. } | Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Flick { balance: true, .. }, .. } => 2,
             _ => 8,
         }
     }
@@ -180,6 +293,12 @@ impl MinigameId {
     pub fn info(self) -> Info {
         const ONE_KEY: &str = "Lo mismo, con la tecla que sale en tu ficha. El jugador 1, con Espacio o un clic.";
         const SECRET: &str = "Teclas 1, 2, 3… o haz clic en tu opción. También puedes ir pasando con tu tecla.";
+        const ARROWS: &str = "Jugador 1: flechas o WASD. Jugador 2: IJKL.";
+        const SHOVE: &str = "Jugador 1: flechas o WASD, y Espacio para empujar. Jugador 2: IJKL y su tecla.";
+        const MASH: &str = "Machaca tu tecla. El jugador 1, Espacio, un clic o flechas arriba y abajo.";
+        const AIM: &str = "Con el mapa, mueve el ratón y haz clic. Si huyes, flechas o WASD; jugador 2, IJKL.";
+        const DIRS: &str = "Jugador 1: flechas o WASD. Jugador 2: IJKL.";
+        const COLORS: &str = "Jugador 1: teclas 1 (rojo), 2 (azul), 3 (verde) y 4 (amarillo). Jugador 2: 7, 8, 9 y 0.";
         match self {
             MinigameId::Barrels => Info {
                 title: "Barriles",
@@ -328,9 +447,209 @@ impl MinigameId {
             MinigameId::ForbiddenNumber => Info {
                 title: "Número prohibido",
                 text: "Elige un número que nadie más elija. Los repetidos se llevan un calambrazo.",
-                rules: "En cada ronda eliges un número en secreto. Si alguien coincide contigo, ¡calambrazo! y los dos perdéis una de vuestras 3 vidas. Gana el último en pie, o quien más vidas guarde tras 6 rondas.",
+                rules: "Elige un número en secreto: si coincides con alguien, ¡calambrazo y una de tus 3 vidas menos! Gana el último en pie o quien más guarde tras 6 rondas. Si caéis a la vez, ¡muerte súbita!",
                 how: "Elige número en tu pantalla: nadie más lo ve.",
                 pc: SECRET,
+                button: "",
+            },
+            MinigameId::BumperBalls => Info {
+                title: "Bolas chocadoras",
+                text: "Dentro de una bola, sobre el hielo y con siete rivales con muy malas intenciones.",
+                rules: "Rueda por la isla helada y embiste a los demás para tirarlos al agua. El hielo resbala cada vez más. ¡Gana el último que quede en pie!",
+                how: "Inclina el móvil hacia donde quieras rodar, o usa la palanca táctil.",
+                pc: ARROWS,
+                button: "",
+            },
+            MinigameId::SkiJump => Info {
+                title: "Salto de esquí",
+                text: "Baja la rampa en equilibrio y despega justo en el borde. ¡A volar!",
+                rules: "Mantén el equilibrio en la rampa: cuanto más recto, más velocidad. Despega lo más cerca que puedas del borde, pero ni un metro más allá. ¡Gana quien vuele más lejos!",
+                how: "Inclina a los lados y levanta el móvil de golpe en el borde, o usa el dedo.",
+                pc: "Equilibrio con flechas o A y D. Para saltar, tu tecla (Espacio para el jugador 1).",
+                button: "¡SALTA!",
+            },
+            MinigameId::BookSquirm => Info {
+                title: "El libro aplastante",
+                text: "Las páginas de este libro se pasan solas… y pesan una barbaridad.",
+                rules: "Las páginas caen del cielo con huecos recortados. Fíjate en la sombra y corre a meterte en un hueco. Cada página cae más deprisa: ¡gana quien no acabe planchado!",
+                how: "Mueve la palanca para correr hasta un hueco.",
+                pc: ARROWS,
+                button: "",
+            },
+            MinigameId::SpotlightFight => Info {
+                title: "Lucha de focos",
+                text: "Solo hay un foco y todo el mundo quiere ser la estrella.",
+                rules: "Dentro de la luz sumas puntos sin parar. El foco cambia de rumbo cuando le da la gana, y a empujones se hace sitio cualquiera. ¡Gana quien más brille en 30 segundos!",
+                how: "Muévete con la palanca y aparta a los demás con el botón.",
+                pc: SHOVE,
+                button: "¡EMPUJA!",
+            },
+            MinigameId::ZombieTag => Info {
+                title: "Pilla-pilla zombi",
+                text: "Son lentos, son torpes y te han cogido muchísimo cariño.",
+                rules: "Los zombis entran por todas partes y cada vez corren más. Si uno te toca, quedas fuera. ¡Aguanta 30 segundos o sé el último en pie!",
+                how: "Mueve la palanca para esquivarlos.",
+                pc: ARROWS,
+                button: "",
+            },
+            MinigameId::BombDetonator => Info {
+                title: "Detonador explosivo",
+                text: "Varios botones, una bomba enorme y muy mala suerte repartida.",
+                rules: "Por turnos, cada uno aprieta un pulsador. Uno de ellos, en secreto, hace estallar la bomba y elimina a quien lo toca. Se repite hasta que solo quede uno.",
+                how: "Cuando sea tu turno, elige qué pulsador apretar.",
+                pc: SECRET,
+                button: "",
+            },
+            MinigameId::PenguinStampede => Info {
+                title: "Avalancha de pingüinos",
+                text: "Tienen prisa, vienen en manada y no piensan frenar.",
+                rules: "Una estampida de pingüinos cruza el puente helado. Cuélate por los huecos: si te arrollan, vas al agua. ¡Aguanta 30 segundos o sé el último en pie!",
+                how: "Mueve la palanca para colarte por los huecos.",
+                pc: ARROWS,
+                button: "",
+            },
+            MinigameId::SodaShake => Info {
+                title: "Agitar el refresco",
+                text: "Agita, agita y agita… y luego apártate, que salpica.",
+                rules: "Tienes 10 segundos para agitar tu botella gigante. Al acabar se destapan todas a la vez y el chorro sale disparado. ¡Gana el que llegue más alto!",
+                how: "Agita el móvil sin parar, o desliza el dedo arriba y abajo muy deprisa.",
+                pc: MASH,
+                button: "¡AGITA!",
+            },
+            MinigameId::HideAndPeek => Info {
+                title: "¡Escondite explosivo!",
+                text: "Uno busca y los demás se esconden. Pero hay un escondite que se ve desde la tele…",
+                rules: "Escondeos en secreto. Quien busca tiene un intento más que escondidos y ha de pillar a todos. Si alguien se mete en el escondite visible, tendrá que gastar ahí un intento.",
+                how: "Elige tu escondite o, si buscas, dónde mirar.",
+                pc: SECRET,
+                button: "",
+            },
+            MinigameId::SpotlightHunter => Info {
+                title: "El foco cazador",
+                text: "Alguien maneja el foco de la torre. Los demás, a correr por la sombra.",
+                rules: "Uno mueve el foco y los demás corren por la plaza. Si la luz te sigue 0,7 segundos, quedas fuera; tras una estatua aguantas más. Si alguien aguanta 25 segundos, gana el grupo.",
+                how: "Con el foco, arrastra el dedo por el mapa. Si huyes, usa la palanca.",
+                pc: AIM,
+                button: "",
+            },
+            MinigameId::TrapRain => Info {
+                title: "Lluvia de trampas",
+                text: "Sandías desde un dirigible sobre una balsa con demasiada gente.",
+                rules: "Uno lanza bombas y sandías desde el dirigible; los demás esquivan en la balsa. El círculo rojo avisa 0,7 segundos antes. Si alguien sigue a bordo a los 25 segundos, gana el grupo.",
+                how: "Para lanzar, toca el mapa. Para esquivar, usa la palanca.",
+                pc: AIM,
+                button: "",
+            },
+            MinigameId::ColossalTug => Info {
+                title: "Tira y afloja colosal",
+                text: "Un robot gigante contra todos los demás. Y un foso de barro en medio.",
+                rules: "Uno tira a los mandos de un robot y el resto tira del otro lado de la cuerda. La fuerza está igualada, seáis los que seáis. ¡Gana quien arrastre al rival al foso!",
+                how: "Agita el móvil sin parar, o toca muy rápido.",
+                pc: MASH,
+                button: "¡TIRA!",
+            },
+            MinigameId::PoseMaster => Info {
+                title: "Maestro de poses",
+                text: "Inventa un baile imposible y que los demás lo sigan. Si pueden.",
+                rules: "En cada una de las 3 rondas, uno baila 4 poses y los demás las repiten en orden. Quien falla queda fuera. Si al final sobrevive alguien, gana el grupo.",
+                how: "Pulsa las flechas: para crear el baile o para copiarlo.",
+                pc: DIRS,
+                button: "",
+            },
+            MinigameId::SuperKeeper => Info {
+                title: "Portero imbatible",
+                text: "Una portería, cinco rincones y una lluvia de penaltis.",
+                rules: "Los demás eligen en secreto dónde chutar y el portero, dónde tirarse. Son 3 tandas. Gana el portero si para bastantes tiros; si no, ganan los delanteros.",
+                how: "Elige una de las cinco zonas de la portería: nadie más lo ve.",
+                pc: SECRET,
+                button: "",
+            },
+            MinigameId::SequenceTug => Info {
+                title: "Soga-tira de secuencia",
+                text: "Tirar de la cuerda no va de fuerza: va de reflejos. Y de no caer al barro.",
+                rules: "Se te enciende un color: púlsalo rápido y tu equipo pega un tirón. Si te equivocas, tropiezas y perdéis fuerza. ¡Gana quien arrastre al rival al barro!",
+                how: "Toca el botón que se ilumina. Cada vez es uno distinto.",
+                pc: COLORS,
+                button: "",
+            },
+            MinigameId::SyncRowing => Info {
+                title: "Remo sincronizado",
+                text: "Izquierda, derecha, izquierda… o acabaréis dando vueltas.",
+                rules: "Cada uno rema por un lado de la canoa. Si los dos lados reman a la par, salís disparados; si no, la canoa se tuerce y choca con la orilla. ¡Gana quien cruce antes la meta!",
+                how: "Rema por tu lado a la vez que el otro. Si vas solo, usa los dos.",
+                pc: "Tu tecla para tu lado. Si vas solo, flechas izquierda y derecha, o A y D.",
+                button: "¡REMA!",
+            },
+            MinigameId::PizzaTower => Info {
+                title: "Torre de pizzas",
+                text: "Masa, tomate, queso… y otra más encima. ¿Qué puede salir mal?",
+                rules: "Unos mueven la bandeja y otros sueltan los ingredientes. Lo que cae centrado hace crecer la torre; lo que cae fuera, no. ¡Gana la pizza más alta en 30 segundos!",
+                how: "Mueve la bandeja con la palanca o suelta el ingrediente con el botón.",
+                pc: "Bandeja con flechas o A y D. Para soltar, tu tecla (Espacio para el jugador 1).",
+                button: "¡SUELTA!",
+            },
+            MinigameId::JumpRope => Info {
+                title: "Salto a la comba",
+                text: "Una comba gigante, dos máquinas simpáticas y mucho sentido del ritmo.",
+                rules: "Salta cuando la comba pase por el suelo. Cada tropiezo le quita a tu equipo uno de sus 3 corazones, y la comba no para de acelerar. ¡Gana quien más conserve en 30 segundos!",
+                how: "Pulsa para saltar justo antes de que llegue la comba.",
+                pc: ONE_KEY,
+                button: "¡SALTA!",
+            },
+            MinigameId::MinecartPump => Info {
+                title: "Vagoneta a toda pastilla",
+                text: "Una palanca, dos raíles y ni un solo freno.",
+                rules: "Bombead por turnos: solo empuja quien tenga la palanca iluminada. Encadenad bombeos rápidos y la vagoneta volará. ¡Gana el equipo que llegue antes a la salida!",
+                how: "Pulsa en cuanto te salga «¡TU TURNO!».",
+                pc: ONE_KEY,
+                button: "¡BOMBEA!",
+            },
+            MinigameId::HotBombTeam => Info {
+                title: "Patata caliente en equipo",
+                text: "Va, viene, se hincha y chisporrotea. Que no os explote a vosotros.",
+                rules: "La bomba vuela de un campo a otro, cada vez más rápido. Cuando llegue al vuestro, pulsad en la zona verde para devolverla. Si os explota, punto para el rival. ¡Al mejor de 3!",
+                how: "Pulsa cuando la bomba esté en la zona verde de tu campo.",
+                pc: ONE_KEY,
+                button: "¡FUERA!",
+            },
+            MinigameId::WildWestDuel => Info {
+                title: "Duelo en el Oeste",
+                text: "Dos sombreros, una calle vacía y una bola de paja que pasa rodando.",
+                rules: "Espera a que suene el gong. Puede haber alguna señal falsa: ni caso. Quien reaccione antes gana, pero si te adelantas al gong pierdes al instante.",
+                how: "Tras el gong, levanta el móvil de golpe o toca la pantalla.",
+                pc: ONE_KEY,
+                button: "¡YA!",
+            },
+            MinigameId::DontLook => Info {
+                title: "¡No mires!",
+                text: "Te señalan para un lado. Pase lo que pase, tú no mires.",
+                rules: "Uno elige en secreto hacia dónde señalar y el otro, hacia dónde mirar. Si coincidís, quien mira pierde uno de sus 3 corazones. Luego cambiáis los papeles.",
+                how: "Elige una dirección en la cruceta: nadie más la ve.",
+                pc: DIRS,
+                button: "",
+            },
+            MinigameId::LogDuel => Info {
+                title: "Pelea en el tronco",
+                text: "Un tronco, un río muy frío y sitio para uno solo.",
+                rules: "Elegid en secreto: el empujón gana a la finta, la finta gana al esquive y el esquive gana al empujón. Quien pierde, al agua. ¡Al mejor de 3!",
+                how: "Elige empujar, esquivar o hacer una finta: nadie más lo ve.",
+                pc: SECRET,
+                button: "",
+            },
+            MinigameId::DeliveryDuel => Info {
+                title: "Reparto peligroso",
+                text: "Paquetería urgente. Muy urgente. Y muy mal apilada.",
+                rules: "Corre hasta la meta con una torre de cajas. Cuanto más corres, más se inclina: suelta para enderezarla. Si se cae, pierdes 2 segundos en recogerla.",
+                how: "Mantén pulsado para correr y suelta para equilibrar.",
+                pc: "Mantén pulsada tu tecla. El jugador 1, Espacio o el ratón.",
+                button: "¡CORRE!",
+            },
+            MinigameId::VaultRush => Info {
+                title: "Cerradura relámpago",
+                text: "Un tesoro pirata tras tres candados y alguien con la misma idea que tú.",
+                rules: "Tu cofre muestra 5 símbolos: púlsalos en orden para abrirlo. Un fallo y el candado vuelve a empezar. ¡Gana quien abra antes 3 cofres!",
+                how: "Pulsa los símbolos en el orden que ves en tu cofre.",
+                pc: COLORS,
                 button: "",
             },
         }

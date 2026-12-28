@@ -16,6 +16,7 @@ mod geo;
 mod input;
 mod kit;
 mod minigames;
+mod music;
 mod network;
 #[cfg(test)]
 mod playtest;
@@ -79,7 +80,7 @@ fn main() {
 fn build(app: &mut App, data: Option<PathBuf>) {
     app.add_plugins(surface::plugin);
     kit::install_assets(app);
-    app.add_plugins(storage::StoragePlugin(data));
+    app.add_plugins(storage::StoragePlugin(data.clone()));
     let seats = Seats::new(app.world().resource::<AvatarLibrary>());
     app.insert_resource(seats)
         .init_resource::<Lobby>()
@@ -97,6 +98,7 @@ fn build(app: &mut App, data: Option<PathBuf>) {
             podium::plugin,
             sky::plugin,
             audio::plugin,
+            music::MusicPlugin(data),
         ))
         .add_systems(Update, fullscreen);
 }

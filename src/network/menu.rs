@@ -2,9 +2,9 @@
 //! tener que buscarlos con flechas. Cada uno lleva la acción que ejecuta en el PC.
 
 use super::protocol::{Button, Group, PhoneView};
-use crate::audio::Volume;
 use crate::avatar::AvatarLibrary;
 use crate::catalog::{Filter, Mode};
+use crate::music::Settings;
 use crate::state::*;
 use crate::ui::{UiAction, UiPrefs, suggestion};
 
@@ -16,7 +16,9 @@ pub struct Menu<'a> {
     pub seats: &'a Seats,
     pub library: &'a AvatarLibrary,
     pub prefs: &'a UiPrefs,
-    pub volume: Volume,
+    pub settings: &'a Settings,
+    /// Qué hay en la carpeta de música.
+    pub music: String,
     /// El QR de la tele es el de los sensores.
     pub secure: bool,
 }
@@ -54,7 +56,11 @@ pub fn screen_name(s: Screen) -> &'static str {
 
 impl Menu<'_> {
     fn volume(&self) -> Button {
-        Button::new("volume", format!("Efectos: {}", self.volume.label()), UiAction::CycleVolume).style("azul")
+        Button::new("volume", format!("Sonido: {}", self.settings.sound.label()), UiAction::CycleVolume).style("azul")
+    }
+
+    fn music(&self) -> Button {
+        Button::new("music", "Música / Ajustes", UiAction::Open(Overlay::Music)).style("azul")
     }
 
     fn qr(&self) -> Button {
@@ -118,10 +124,32 @@ impl Menu<'_> {
                     vec![
                         Button::new("resume", "Reanudar", UiAction::CloseOverlay).style("grande"),
                         Button::new("qr", "Ver código QR / Mandos", UiAction::Open(Overlay::Qr)).style("azul"),
+                        self.music(),
                         self.volume(),
                         Button::new("quit", "Salir al menú principal", UiAction::Goto(Screen::MainMenu)).style("gris"),
                     ],
                 )],
+            ),
+            Overlay::Music => {
+                let level = |id: &str, v: f32, action: fn(i8) -> UiAction| {
+                    [(-1, "−"), (1, "+")].map(|(by, t)| Button::new(format!("{id}:{by}"), t, action(by)).style("azul").off(if by < 0 { v <= 0.0 } else { v >= 1.0 })).into()
+                };
+                let s = self.settings;
+                (
+                    "Música y sonido".into(),
+                    self.music.clone(),
+                    vec![
+                        group("Carpeta (se elige en el PC)", vec![Button::new("folder", "Seleccionar carpeta…", UiAction::PickMusicFolder), Button::new("rescan", "Volver a buscar", UiAction::RescanMusic).style("verde"), Button::new("forget", "Quitar carpeta", UiAction::ForgetMusic).style("gris")]),
+                        group(format!("Volumen Música: {} %", (s.music_volume * 100.0).round()), level("music", s.music_volume, UiAction::MusicVolume)),
+                        group(format!("Volumen Efectos: {} %", (s.sfx_volume * 100.0).round()), level("sfx", s.sfx_volume, UiAction::SfxVolume)),
+                        group("", vec![self.volume(), close("Hecho")]),
+                    ],
+                )
+            }
+            Overlay::MusicPrompt => (
+                "¿Añadimos música?".into(),
+                "Puedes elegir una carpeta con tus canciones en el PC, ahora o más tarde.".into(),
+                vec![group("", vec![Button::new("folder", "Seleccionar carpeta…", UiAction::PickMusicFolder).style("grande"), close("Jugar sin música")])],
             ),
             Overlay::Soon => ("¡Paciencia!".into(), "Este modo llegará muy pronto.".into(), vec![group("", vec![close("¡Vale!")])]),
         }
@@ -159,6 +187,7 @@ impl Menu<'_> {
                             go(Screen::Records, "records", "Récords").style("azul"),
                             go(Screen::Studio, "studio", "Estudio de Avatares").style("azul"),
                             self.qr(),
+                            self.music(),
                             self.volume(),
                             back(),
                         ],
@@ -182,7 +211,7 @@ impl Menu<'_> {
                     vec![group("¿Cuánto tiempo tenéis?", times), group("", vec![Button::new("tip", "¡Vamos!", UiAction::Open(Overlay::Detail(game))).style("grande"), back()])],
                 )
             }
-            Screen::Records => ("Récords".into(), "Están en la tele. ¿Quién manda aquí?".into(), vec![group("", vec![back()])]),
+            Screen::Records => ("Récords".into(), "Están en la tele. ¿Quién manda aquí?".into(), vec![group("", vec![Button::new("page:prev", "Anterior", UiAction::Page(-1)).style("azul"), Button::new("page:next", "Siguiente", UiAction::Page(1)).style("azul"), back()])]),
             Screen::Studio => (
                 "Estudio de Avatares".into(),
                 "Muévete con la cruceta o edita el tuyo aquí mismo.".into(),
@@ -228,7 +257,7 @@ mod tests {
     fn ids(screen: Screen, overlay: Option<Overlay>, lobby: &Lobby) -> Vec<(String, bool)> {
         let library = AvatarLibrary::default();
         let seats = Seats::new(&library);
-        let m = Menu { screen, overlay, lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), volume: Volume::High, secure: false };
+        let m = Menu { screen, overlay, lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), settings: &Settings::default(), music: String::new(), secure: false };
         let v = m.view();
         let list: Vec<_> = v.buttons().iter().map(|b| (b.id.clone(), b.soon)).collect();
         let mut unique = list.clone();
@@ -252,13 +281,15 @@ mod tests {
         has(&menu, &["mode:Island", "minigames", "tips", "records", "studio", "home"]);
         // Lo que aún no existe va marcado; lo que se puede jugar, no.
         assert!(menu.iter().any(|b| b.1) && menu.contains(&("mode:Island".into(), false)));
-        has(&ids(Screen::MinigameSelect, None, &island), &["filter:All", "filter:Sensors", "filter:Luck", "game:Barrels", "game:MentalCount", "game:SeismicRing", "game:SimonSays", "game:ForbiddenNumber", "back"]);
+        has(&ids(Screen::MinigameSelect, None, &island), &["filter:All", "filter:Everyone", "filter:OneVsAll", "filter:Teams", "filter:Duels", "game:Barrels", "game:MentalCount", "game:SeismicRing", "game:SimonSays", "game:HideAndPeek", "game:VaultRush", "game:ForbiddenNumber", "back"]);
         has(&ids(Screen::MainMenu, Some(Overlay::Detail(Game::Mode(Mode::Island))), &island), &["accept", "close"]);
         has(&ids(Screen::MinigameSelect, Some(Overlay::Detail(Game::Minigame(MinigameId::Barrels))), &island), &["quick", "accept", "close"]);
         for s in [Screen::Players, Screen::Avatars, Screen::Config] {
             has(&ids(s, None, &island), &["players:1", "players:8", "qr", "level:Easy", "level:Medium", "level:Hard", "move:Classic", "move:Parallel", "avatar", "start", "back"]);
         }
-        has(&ids(Screen::Board, Some(Overlay::Pause), &island), &["resume", "qr", "volume", "quit"]);
+        has(&ids(Screen::Board, Some(Overlay::Pause), &island), &["resume", "qr", "music", "volume", "quit"]);
+        has(&ids(Screen::MainMenu, Some(Overlay::Music), &island), &["folder", "rescan", "forget", "music:1", "music:-1", "sfx:1", "sfx:-1", "close"]);
+        has(&ids(Screen::Title, Some(Overlay::MusicPrompt), &island), &["folder", "close"]);
         for s in [Screen::HomeParty, Screen::Tips, Screen::Records, Screen::Studio] {
             has(&ids(s, None, &island), &["back"]);
         }
@@ -276,7 +307,7 @@ mod tests {
         let mut seats = Seats::new(&library);
         (0..3).for_each(|i| { seats.join(i, &format!("t{i}")); });
         let lobby = Lobby { players: 5, ..Default::default() };
-        let v = Menu { screen: Screen::Players, overlay: None, lobby: &lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), volume: Volume::High, secure: false }.view();
+        let v = Menu { screen: Screen::Players, overlay: None, lobby: &lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), settings: &Settings::default(), music: String::new(), secure: false }.view();
         let off = |n: usize| v.buttons().iter().find(|b| b.id == format!("players:{n}")).unwrap().off;
         assert_eq!([1, 2, 3, 8].map(off), [true, true, false, false]);
         let PhoneView::Menu { text, .. } = v else { panic!() };

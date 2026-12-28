@@ -91,7 +91,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Pino con la nieve cuajada en las ramas.
-fn snowy_pine(k: usize) -> Geo {
+pub fn snowy_pine(k: usize) -> Geo {
     let mut g = Geo::new();
     g.tex(Tex::Bark).cylinder(Vec3::ZERO, 0.17, 0.8, 0.02, WALNUT);
     for j in 0..4 {

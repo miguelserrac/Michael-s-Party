@@ -27,6 +27,8 @@ fn kind(t: Tile) -> (&'static str, &'static str) {
         Tile::Rocket => ("rocket", "🚀"),
         Tile::Totem => ("totem", "🗿"),
         Tile::Dino => ("dino", "🦖"),
+        Tile::Versus => ("versus", "👊"),
+        Tile::Duel => ("duel", "⚔️"),
         Tile::Wall => ("wall", "🧱"),
         Tile::Cliff => ("cliff", "🌉"),
         Tile::Escape => ("escape", "🪜"),

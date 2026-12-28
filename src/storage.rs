@@ -1,5 +1,5 @@
 //! Persistencia en JSON junto al ejecutable: `avatars.json`, `records.json` y, si se toca
-//! el volumen, `settings.json`.
+//! algún ajuste de sonido, `settings.json`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::audio::Volume;
 use crate::avatar::AvatarLibrary;
 use crate::minigames::MinigameId;
+use crate::music::Settings;
 
 /// Carpeta de datos: la del ejecutable, o la actual si no se puede escribir en ella.
 pub fn data_dir() -> PathBuf {
@@ -29,10 +29,14 @@ fn writable(dir: &Path) -> bool {
 
 /// Lee un JSON. Si está dañado lo aparta como `.bak` para no perder datos del usuario.
 fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
+    load_with(path, |s| serde_json::from_str(s))
+}
+
+fn load_with<T: Default>(path: &Path, parse: impl Fn(&str) -> serde_json::Result<T>) -> T {
     let Ok(text) = std::fs::read_to_string(path) else {
         return T::default();
     };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
+    parse(&text).unwrap_or_else(|e| {
         warn!("{} está dañado ({e}); se guarda copia y se empieza de cero", path.display());
         let _ = std::fs::rename(path, path.with_extension("json.bak"));
         T::default()
@@ -132,22 +136,23 @@ pub struct StoragePlugin(pub Option<PathBuf>);
 impl Plugin for StoragePlugin {
     fn build(&self, app: &mut App) {
         let Some(dir) = &self.0 else {
-            app.init_resource::<AvatarLibrary>().init_resource::<Records>();
+            // En las pruebas no se pregunta por la música.
+            app.init_resource::<AvatarLibrary>().init_resource::<Records>().insert_resource(Settings { music_prompt_shown: true, ..default() });
             return;
         };
         let mut library: AvatarLibrary = load(&dir.join("avatars.json"));
         library.sanitize();
         app.insert_resource(library)
             .insert_resource(load::<Records>(&dir.join("records.json")))
-            .insert_resource(load::<Volume>(&dir.join("settings.json")))
+            .insert_resource(load_with(&dir.join("settings.json"), Settings::parse))
             .insert_resource(DataDir(dir.clone()))
             .add_systems(Last, persist);
     }
 }
 
-fn persist(dir: Res<DataDir>, library: Res<AvatarLibrary>, records: Res<Records>, volume: Res<Volume>) {
-    if volume.is_changed() && !volume.is_added() {
-        save(&dir.0.join("settings.json"), &*volume);
+fn persist(dir: Res<DataDir>, library: Res<AvatarLibrary>, records: Res<Records>, settings: Res<Settings>) {
+    if settings.is_changed() && !settings.is_added() {
+        save(&dir.0.join("settings.json"), &*settings);
     }
     if library.is_changed() {
         save(&dir.0.join("avatars.json"), &*library);

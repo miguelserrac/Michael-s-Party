@@ -3,3 +3,9 @@ avatars.json
 records.json
 michaels-party.log
 settings.json
+# La música la pone cada cual: aquí no entra ninguna canción.
+music/
+*.mp3
+*.ogg
+*.flac
+*.wav

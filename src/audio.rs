@@ -1,4 +1,4 @@
-//! Efectos de sonido, sin música. Se sintetizan al arrancar en forma de WAV en memoria:
+//! Efectos de sonido; la música es cosa de `music.rs`. Se sintetizan al arrancar en forma de WAV en memoria:
 //! no hay ningún archivo externo. Sin dispositivo de audio, todo sigue igual en silencio.
 //!
 //! Para que suene algo basta con `sfx(&mut commands, Sfx::Pop)`.
@@ -10,6 +10,7 @@ use bevy::audio::Volume as Gain;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::music::Settings;
 use crate::ui::{Activate, UiAction};
 
 /// Muestras por segundo; de sobra para efectos cortos y rápido de sintetizar.
@@ -388,7 +389,7 @@ impl Wave {
     }
 }
 
-/// Volumen de los efectos.
+/// Volumen de todo, el del botón de la esquina. Música y efectos llevan además el suyo.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Volume {
@@ -415,7 +416,7 @@ impl Volume {
         }
     }
 
-    fn gain(self) -> f32 {
+    pub fn gain(self) -> f32 {
         match self {
             Volume::High => 1.0,
             Volume::Medium => 0.4,
@@ -441,7 +442,7 @@ struct Bank(HashMap<Sfx, (Handle<AudioSource>, f32)>);
 struct Voice(Sfx, f32);
 
 pub fn plugin(app: &mut App) {
-    app.add_message::<Play>().init_resource::<Bank>().init_resource::<Volume>().add_systems(Startup, synthesize).add_systems(PostUpdate, (clicks, play).chain());
+    app.add_message::<Play>().init_resource::<Bank>().add_systems(Startup, synthesize).add_systems(PostUpdate, (clicks, play).chain());
 }
 
 fn synthesize(mut bank: ResMut<Bank>, mut sources: ResMut<Assets<AudioSource>>) {
@@ -459,11 +460,12 @@ fn clicks(mut actions: MessageReader<Activate>, mut out: MessageWriter<Play>) {
     }
 }
 
-fn play(mut commands: Commands, time: Res<Time<Real>>, bank: Res<Bank>, volume: Res<Volume>, mut requests: MessageReader<Play>, mut voices: Query<(Entity, &mut Voice)>) {
+fn play(mut commands: Commands, time: Res<Time<Real>>, bank: Res<Bank>, settings: Res<Settings>, mut requests: MessageReader<Play>, mut voices: Query<(Entity, &mut Voice)>) {
+    let gain = settings.sfx_gain();
     let mut live = Vec::new();
     for (e, mut v) in &mut voices {
         v.1 -= time.delta_secs();
-        if v.1 <= 0.0 || *volume == Volume::Mute {
+        if v.1 <= 0.0 || gain <= 0.0 {
             commands.entity(e).despawn();
         } else {
             live.push((v.0, v.1));
@@ -472,11 +474,11 @@ fn play(mut commands: Commands, time: Res<Time<Real>>, bank: Res<Bank>, volume: 
     for Play(s) in requests.read() {
         let Some((source, seconds)) = bank.0.get(s) else { continue };
         let life = seconds + 0.25;
-        if *volume == Volume::Mute || live.len() >= VOICES || live.iter().any(|(o, left)| o == s && life - left < GAP) {
+        if gain <= 0.0 || live.len() >= VOICES || live.iter().any(|(o, left)| o == s && life - left < GAP) {
             continue;
         }
         live.push((*s, life));
-        commands.spawn((AudioPlayer(source.clone()), PlaybackSettings::ONCE.with_volume(Gain::Linear(volume.gain())), Voice(*s, life)));
+        commands.spawn((AudioPlayer(source.clone()), PlaybackSettings::ONCE.with_volume(Gain::Linear(gain)), Voice(*s, life)));
     }
 }
 

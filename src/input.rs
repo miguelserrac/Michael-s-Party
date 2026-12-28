@@ -34,6 +34,10 @@ pub struct Motion {
     pub tilt: [Vec2; MAX_PLAYERS],
     /// Fuerza de la última agitación, en m/s².
     pub shake: [f32; MAX_PLAYERS],
+    /// Punto señalado en el mapa del móvil, con los mismos ejes.
+    pub aim: [Vec2; MAX_PLAYERS],
+    /// Tiene pulsado el botón de mantener.
+    pub hold: [bool; MAX_PLAYERS],
 }
 
 /// Tecla de acción de cada jugador en el PC, para jugar sin móvil.
@@ -182,13 +186,39 @@ pub fn keyboard(
                 None
             }
             Pad::Shake { .. } => None,
-            Pad::Tilt { flat } => {
+            // Levantar el móvil es la flecha de arriba.
+            Pad::Flick { balance, .. } if hit(2) || !balance => {
+                if hit(2) {
+                    claims.push(i);
+                    press.write(Press(i));
+                }
+                None
+            }
+            Pad::Hold { .. } => {
+                if !seats.0[i].online() {
+                    motion.hold[i] = keys.pressed(KEYS[i].0) || (i == 0 && !busy && mouse.pressed(MouseButton::Left));
+                }
+                None
+            }
+            // El ratón lo lee cada minijuego sobre su escenario; aquí, las flechas.
+            Pad::Arena { .. } => {
+                let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
+                let step = Vec2::new(held(1) - held(0), held(2) - held(3));
+                if step != Vec2::ZERO {
+                    claims.push(i);
+                    motion.aim[i] = (motion.aim[i] + step * 1.5 * time.delta_secs()).clamp(-Vec2::ONE, Vec2::ONE);
+                }
+                None
+            }
+            Pad::Dirs { .. } => [2, 3, 0, 1].iter().position(|k| hit(*k)).map(|k| k as u8).or(digit),
+            Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Flick { .. } => {
+                let flat = matches!(pad, Pad::Tilt { flat: true } | Pad::Flick { .. });
                 let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
                 let mut want = Vec2::new(held(1) - held(0), held(2) - held(3));
                 if i == 0 && mouse.pressed(MouseButton::Left) && !busy && let Some(c) = cursor {
                     want = (c * 1.6).clamp_length_max(1.0);
                 }
-                if *flat {
+                if flat {
                     want.y = 0.0;
                 }
                 // Con el móvil en la mano mandan sus sensores, salvo que se toquen las teclas.
@@ -214,6 +244,8 @@ pub fn keyboard(
             claims.push(i);
             pick.write(Pick(i, k));
         }
+        // Con la palanca, el ratón sirve para moverse, no para empujar.
+        let click = click && !matches!(pad, Pad::Joystick { .. });
         if action || (i == 0 && click) {
             claims.push(i);
             press.write(Press(i));

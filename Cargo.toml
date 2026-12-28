@@ -32,9 +32,13 @@ bevy = { version = "=0.18.1", default-features = false, features = [
     "bevy_ui_render",
     "bevy_log",
     "png",
-    # Solo para los efectos de sonido, que se sintetizan en memoria (`audio.rs`).
+    # Los efectos se sintetizan en memoria (`audio.rs`); los demás formatos son para la carpeta
+    # de música de cada cual (`music.rs`). Todos los descodificadores son Rust puro.
     "bevy_audio",
     "wav",
+    "mp3",
+    "vorbis",
+    "flac",
 ] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros"] }
@@ -46,12 +50,21 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 time = { version = "0.3", default-features = false, features = ["std"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+# La misma que usa Bevy por debajo: comprueba que una canción se puede leer antes de ponerla.
+rodio = { version = "0.20", default-features = false }
 crossbeam-channel = "0.5"
 local-ip-address = "0.6"
 qrcode = { version = "0.14", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.9"
+
+# Selector nativo de carpetas para la música. Solo en Windows: en Linux pediría GTK, y allí la
+# ruta se escribe o se pega.
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.15", default-features = false }
+# Pegar la ruta con Ctrl+V.
+arboard = { version = "3", default-features = false }
 
 [profile.dev]
 opt-level = 1

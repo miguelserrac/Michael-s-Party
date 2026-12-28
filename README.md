@@ -4,20 +4,20 @@ Juego party en 3D para **1 a 8 jugadores** en el que **vuestros móviles son los
 
 Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 
-## Qué trae la versión 1.0
+## Qué trae
 
-- **Isla Aventura**, el juego de tablero completo: 73 casillas de la playa a la cima, con volcán en erupción, tornados, ovnis, dinosaurios, estatuas, una muralla, un puente roto y un Guardián de piedra al final. Si caes en el Inframundo, toca salir andando. Los minijuegos dan dados de oro, plata y bronce.
-- **19 minijuegos** completos, que también se pueden jugar sueltos:
-  - **Sensores**: *Cortar verduras*, *Dormir al bebé*, *Torre de regalos* y *Bola en equilibrio*.
-  - **Habilidad**: *Barriles*, *Ring sísmico*, *Trineo de pingüinos*, *Feria de vaqueros*, *Liana trepadora*, *¡A toda mecha!* y *Teclas relámpago*.
-  - **Memoria**: *Cuenta mental*, *Fotografía perfecta*, *Simón dice* y *Pasajeros al tren*.
-  - **Azar**: *Escaleras traicioneras*, *Elegir cohetes*, *50/50* y *Número prohibido*.
+- **Isla Aventura**, el juego de tablero completo: 73 casillas de la playa a la cima, con volcán en erupción, tornados, ovnis, dinosaurios, estatuas, una muralla, un puente roto y un Guardián de piedra al final. Si caes en el Inframundo, toca salir andando. Los minijuegos dan dados de oro, plata y bronce, y hay casillas que te enfrentan a todos los demás o te llevan a un duelo.
+- **44 minijuegos** completos, que también se pueden jugar sueltos:
+  - **Todos contra todos (27)**: *Barriles*, *Bolas chocadoras*, *Salto de esquí*, *Pilla-pilla zombi*, *Número prohibido*, *Agitar el refresco*…
+  - **1 contra todos (6)**: *¡Escondite explosivo!*, *El foco cazador*, *Lluvia de trampas*, *Tira y afloja colosal*, *Maestro de poses* y *Portero imbatible*.
+  - **Por equipos (6)**: *Soga-tira de secuencia*, *Remo sincronizado*, *Torre de pizzas*, *Salto a la comba*, *Vagoneta a toda pastilla* y *Patata caliente en equipo*.
+  - **Duelos (5)**: *Duelo en el Oeste*, *¡No mires!*, *Pelea en el tronco*, *Reparto peligroso* y *Cerradura relámpago*. Los demás animan desde el móvil.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
 - **CPU** con tres niveles de rival. Eliges cuántos vais a ser en total y solo rellena los sitios que faltan: con 2 móviles y 3 jugadores, juegan 2 personas y 1 CPU.
 - **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, un mando distinto para cada minijuego, minimapa de la isla, reacciones (😂 😱 👏 🔥) y vibración.
 - **Récords** y sugerencias de Michael, el anfitrión.
 
-El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Hay efectos de sonido, pero no música: esa la ponéis vosotros.
+El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Trae efectos de sonido, pero ninguna canción: la música la ponéis vosotros.
 
 ## Descargar y jugar (Windows)
 
@@ -29,7 +29,17 @@ El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**
 
 Hace falta Windows 10 u 11 de 64 bits y una gráfica compatible con DirectX 12 o Vulkan.
 
-El juego guarda junto al ejecutable `avatars.json`, `records.json`, `settings.json` (el volumen) y el registro `michaels-party.log`.
+El juego guarda junto al ejecutable `avatars.json`, `records.json`, `settings.json` (la música y los volúmenes) y el registro `michaels-party.log`.
+
+## Poner vuestra música
+
+El juego no incluye canciones, pero puede usar las vuestras. La primera vez que lo abras te preguntará por una carpeta; también puedes dejar una llamada `music` junto a `michaels-party.exe` y la encontrará sola.
+
+- Valen `.mp3`, `.ogg`, `.wav` y `.flac`, también en subcarpetas.
+- El nombre de cada archivo tiene que **empezar por un número de tres cifras**, que decide dónde suena: `005 - Lo que quieras.mp3` es la isla, `006` la erupción, `037` las instrucciones… La lista completa está en `Cue::songs`, en [`src/music.rs`](src/music.rs).
+- En **Música / Ajustes** (menú principal y pausa) puedes cambiar o quitar la carpeta, ver cuántas canciones ha encontrado y ajustar por separado la música y los efectos.
+
+Si falta alguna canción, o todas, no pasa nada: ese momento se queda sin música.
 
 ## Conectar los móviles
 
@@ -72,13 +82,13 @@ Si prefieres no hacerlo, no te pierdes nada: todos esos minijuegos tienen un man
 | Aceptar | Intro, Espacio o clic |
 | Volver | Esc |
 | Pausa en partida | Esc o el botón de la esquina |
-| Volumen de los efectos | Botón de la esquina o menú de pausa |
+| Volumen | Botón de la esquina; por separado, en **Música / Ajustes** |
 | Ver toda la isla | Botón **Ver isla** |
 | Pantalla completa | F11 |
 
 Quien no tenga móvil puede jugar con el teclado: pulsa tu tecla en la sala o en plena partida y el sitio es tuyo. Mientras nadie lo ocupe, lo juega la CPU. Cada jugador tiene su botón:
 
-El jugador 1 tiene además las flechas o WASD, las teclas del 1 al 9 y el ratón para los minijuegos que piden dirección, colores o elegir una opción. Las instrucciones de cada uno dicen qué usar.
+El jugador 1 tiene además las flechas o WASD, las teclas del 1 al 9 y el ratón para los minijuegos que piden dirección, colores o elegir una opción; el jugador 2, IJKL para la dirección. Las instrucciones de cada uno dicen qué usar.
 
 | Jugador | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

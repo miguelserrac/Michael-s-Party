@@ -77,6 +77,10 @@ pub enum Overlay {
     Pause,
     /// Modo "Próximamente": mensaje del anfitrión.
     Soon,
+    /// Carpeta de música y volúmenes.
+    Music,
+    /// La primera vez: ¿quieres añadir música?
+    MusicPrompt,
 }
 
 /// Ventana superpuesta activa, si la hay.
