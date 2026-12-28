@@ -32,6 +32,9 @@ bevy = { version = "=0.18.1", default-features = false, features = [
     "bevy_ui_render",
     "bevy_log",
     "png",
+    # Solo para los efectos de sonido, que se sintetizan en memoria (`audio.rs`).
+    "bevy_audio",
+    "wav",
 ] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros"] }

@@ -9,13 +9,28 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::protocol::*;
 use super::server::NetEvent;
 use super::Inbox;
+use super::protocol::Button;
+use super::menu::{Menu, screen_name};
+use crate::audio::Volume;
 use crate::avatar::{AvatarLibrary, AvatarSpec};
 use crate::input::{Nav, Press};
 use crate::state::*;
+use crate::ui::{Activate, UiAction, UiPrefs};
+
+/// Segundos entre dos reacciones de la misma persona.
+const EMOTE_PAUSE: f32 = 2.0;
 
 struct Conn {
     out: UnboundedSender<String>,
-    view: Option<PhoneView>,
+    /// Lo último que se le ha mandado, para no repetir.
+    view: Option<(PhoneView, Vec<Button>, bool)>,
+    board: Option<BoardState>,
+}
+
+impl Conn {
+    fn send(&self, m: ServerMsg) {
+        let _ = self.out.send(m.json());
+    }
 }
 
 #[derive(Resource, Default)]
@@ -25,6 +40,21 @@ struct Conns(HashMap<u64, Conn>);
 /// en los menús se calcula aquí.
 #[derive(Resource, Default)]
 pub struct PhoneViews(pub [Option<PhoneView>; MAX_PLAYERS]);
+
+/// Tablero para los minimapas: el trazado, fijo, y la situación. Lo rellena el tablero.
+#[derive(Resource, Default)]
+pub struct BoardFeed {
+    pub map: Option<BoardMap>,
+    pub state: Option<BoardState>,
+}
+
+/// Hace vibrar el móvil de un asiento.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Buzz(pub usize, pub Haptic);
+
+/// Un jugador ha mandado una reacción: índice de `EMOTES`.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Emote(pub usize, pub usize);
 
 /// Últimos datos de los sensores de cada móvil, listos para minijuegos de movimiento.
 #[derive(Resource, Default)]
@@ -43,9 +73,12 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Conns>()
         .init_resource::<PhoneViews>()
         .init_resource::<MotionState>()
+        .init_resource::<BoardFeed>()
         .add_message::<AvatarChanged>()
+        .add_message::<Buzz>()
+        .add_message::<Emote>()
         .add_systems(PreUpdate, receive)
-        .add_systems(PostUpdate, (menu_views, send_views, send_library).chain());
+        .add_systems(PostUpdate, (menu_views, send_views, send_board, send_buzz, send_library).chain());
 }
 
 /// El móvil que manda en los menús: el del jugador 1 o, si falta, el primero conectado.
@@ -70,14 +103,21 @@ fn receive(
     mut lobby: ResMut<Lobby>,
     mut motion: ResMut<MotionState>,
     screen: Res<State<Screen>>,
+    session: Res<Session>,
+    modal: Res<Modal>,
+    time: Res<Time<Real>>,
+    mut quiet: Local<[f32; MAX_PLAYERS]>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
+    mut actions: MessageWriter<Activate>,
+    mut emotes: MessageWriter<Emote>,
     mut changed: MessageWriter<AvatarChanged>,
 ) {
+    let now = time.elapsed_secs();
     while let Ok(event) = inbox.0.try_recv() {
         let (conn, msg) = match event {
             NetEvent::Open { conn, out } => {
-                conns.0.insert(conn, Conn { out, view: None });
+                conns.0.insert(conn, Conn { out, view: None, board: None });
                 continue;
             }
             NetEvent::Closed { conn } => {
@@ -92,7 +132,7 @@ fn receive(
         };
         let send = |conns: &Conns, m: ServerMsg| {
             if let Some(c) = conns.0.get(&conn) {
-                let _ = c.out.send(m.json());
+                c.send(m);
             }
         };
         if let ClientMsg::Hello { token } = msg {
@@ -102,6 +142,7 @@ fn receive(
                 .0
                 .iter()
                 .find_map(|s| s.phone.as_ref().filter(|p| p.token == token).and_then(|p| p.conn));
+            let back = seats.0.iter().any(|s| s.phone.as_ref().is_some_and(|p| p.token == token));
             let Some(i) = seats.join(conn, &token) else {
                 send(&conns, ServerMsg::Full);
                 conns.0.remove(&conn);
@@ -110,15 +151,17 @@ fn receive(
             if let Some(old) = previous.filter(|old| *old != conn) {
                 conns.0.remove(&old);
             }
-            if let Some(a) = library.avatars.iter().find(|a| a.id == own_avatar_id(&token)) {
+            // Quien vuelve conserva lo que llevaba puesto; quien estrena sitio recupera el
+            // avatar que se hizo otro día.
+            if !back && let Some(a) = library.avatars.iter().find(|a| a.id == own_avatar_id(&token)) {
                 seats.0[i].spec = a.clone();
             }
-            info!("Jugador {} conectado", i + 1);
+            info!("Jugador {} {}", i + 1, if back { "ha vuelto" } else { "conectado" });
             if !screen.get().in_game() {
                 lobby.players = lobby.players.max(seats.span());
             }
             changed.write(AvatarChanged(i));
-            send(&conns, ServerMsg::Welcome { seat: i, color: PLAYER_HEX[i], token, fields: field_infos() });
+            send(&conns, ServerMsg::Welcome { seat: i, color: PLAYER_HEX[i], token, fields: field_infos(), look: look_info() });
             send(&conns, avatars_msg(&seats.0[i].spec, &library));
             continue;
         }
@@ -129,15 +172,18 @@ fn receive(
                 let token = seats.0[i].phone.as_ref().map(|p| p.token.clone()).unwrap_or_default();
                 avatar.id = own_avatar_id(&token);
                 avatar.sanitize();
-                library.upsert(avatar.clone());
-                seats.0[i].spec = avatar;
-                changed.write(AvatarChanged(i));
+                // Quien ya llevara este mismo avatar también estrena los cambios.
+                let worn: Vec<usize> = (0..MAX_PLAYERS).filter(|j| *j == i || seats.0[*j].spec.id == avatar.id).collect();
+                for j in worn {
+                    seats.0[j].spec = avatar.clone();
+                    changed.write(AvatarChanged(j));
+                }
+                library.upsert(avatar);
             }
             ClientMsg::Choose { id } => {
                 if let Some(a) = library.avatars.iter().find(|a| a.id == id) {
                     seats.0[i].spec = a.clone();
                     changed.write(AvatarChanged(i));
-                    send(&conns, avatars_msg(&seats.0[i].spec, &library));
                 }
             }
             ClientMsg::Nav { dir } => {
@@ -152,13 +198,29 @@ fn receive(
                     });
                 }
             }
+            ClientMsg::Action { id } => {
+                // Solo valen los botones que ese móvil tiene ahora mismo en pantalla.
+                let offered = conns.0.get(&conn).and_then(|c| c.view.as_ref()).and_then(|(view, tools, _)| {
+                    view.buttons().into_iter().chain(tools).find(|b| b.id == id && !b.soon).and_then(|b| b.action.clone())
+                });
+                if let Some(a) = offered.filter(|_| host(&seats) == Some(i)) {
+                    actions.write(Activate(a));
+                }
+            }
+            ClientMsg::Emote { id } => {
+                let playing = *screen.get() == Screen::Board && i < session.len() && modal.is_none();
+                if playing && (id as usize) < EMOTES.len() && now >= quiet[i] {
+                    quiet[i] = now + EMOTE_PAUSE;
+                    emotes.write(Emote(i, id as usize));
+                }
+            }
             ClientMsg::Ready { ready } => seats.0[i].ready = ready,
             ClientMsg::Press => {
                 press.write(Press(i));
             }
             ClientMsg::Shake { power } => {
                 // Agitar solo cuenta cuando se está pidiendo tirar el dado.
-                let rolling = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some(PhoneView::Roll { .. }));
+                let rolling = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Roll { .. }, ..)));
                 if rolling && power > 0.0 {
                     press.write(Press(i));
                 }
@@ -180,66 +242,103 @@ fn menu_views(
     screen: Res<State<Screen>>,
     lobby: Res<Lobby>,
     seats: Res<Seats>,
+    library: Res<AvatarLibrary>,
+    prefs: Res<UiPrefs>,
+    volume: Res<Volume>,
     session: Res<Session>,
     modal: Res<Modal>,
     mut views: ResMut<PhoneViews>,
 ) {
     let host = host(&seats);
-    let spectator = || PhoneView::Wait {
-        title: "¡Partida en marcha!".into(),
-        text: "Entrarás en la próxima. Mientras tanto, ¡anima!".into(),
-        edit: true,
-    };
+    let boss = host.map_or(String::new(), |h| seats.0[h].spec.name.clone());
+    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, volume: *volume }.view();
+    let wait = |title: &str, text: String, edit: bool| PhoneView::Wait { title: title.into(), text, edit };
     for i in 0..MAX_PLAYERS {
         if !seats.0[i].online() {
             continue;
         }
         let is_host = host == Some(i);
-        let nav = |title: &str| PhoneView::Nav { title: title.into() };
         if screen.get().in_game() {
-            if is_host && modal.is_some() {
-                views.0[i] = Some(nav("Pausa"));
+            // Lo demás lo escriben el tablero, los minijuegos y la ceremonia.
+            if modal.is_some() {
+                views.0[i] = Some(if is_host { menu() } else { wait("Pausa", format!("{boss} ha parado la partida un momento."), false) });
             } else if i >= session.len() {
-                views.0[i] = Some(spectator());
+                views.0[i] = Some(wait("¡Partida en marcha!", "Entrarás en la próxima. Mientras tanto, ¡anima!".into(), true));
             }
             continue;
         }
         views.0[i] = Some(match screen.get() {
-            Screen::Avatars | Screen::Config if modal.is_none() => PhoneView::Lobby {
+            _ if is_host => menu(),
+            Screen::Players | Screen::Avatars | Screen::Config => PhoneView::Lobby {
                 title: lobby.game.title().into(),
+                text: format!("{boss} está preparando la partida."),
                 ready: seats.0[i].ready,
-                host: is_host,
             },
-            _ if is_host => nav("Elige en la pantalla"),
-            _ => PhoneView::Wait {
-                title: "¡Estás dentro!".into(),
-                text: "Esperando a que empiece la fiesta…".into(),
-                edit: true,
-            },
+            s => wait("¡Estás dentro!", format!("{boss} está en {}.", screen_name(*s)), true),
         });
     }
 }
 
-fn send_views(seats: Res<Seats>, views: Res<PhoneViews>, mut conns: ResMut<Conns>) {
-    for (seat, view) in seats.0.iter().zip(&views.0) {
+/// Atajos del anfitrión durante la partida.
+fn tools(screen: Screen) -> Vec<Button> {
+    let mut v = Vec::new();
+    if screen == Screen::Board {
+        v.push(Button::new("isle", "Ver isla", UiAction::ToggleIsle).style("azul"));
+    }
+    if screen.in_game() {
+        v.push(Button::new("pause", "Pausa", UiAction::Open(Overlay::Pause)).style("gris"));
+    }
+    v
+}
+
+fn send_views(screen: Res<State<Screen>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, mut conns: ResMut<Conns>) {
+    let host = host(&seats);
+    for (i, (seat, view)) in seats.0.iter().zip(&views.0).enumerate() {
         let conn = seat.phone.as_ref().and_then(|p| p.conn).and_then(|id| conns.0.get_mut(&id));
-        if let (Some(c), Some(v)) = (conn, view)
-            && c.view.as_ref() != Some(v)
-        {
-            let _ = c.out.send(ServerMsg::View { view: v.clone() }.json());
-            c.view = Some(v.clone());
+        let (Some(c), Some(v)) = (conn, view) else { continue };
+        let tools = if host == Some(i) && modal.is_none() { tools(*screen.get()) } else { vec![] };
+        let board = *screen.get() == Screen::Board && modal.is_none() && i < session.len();
+        let now = (v.clone(), tools, board);
+        if c.view.as_ref() != Some(&now) {
+            c.send(ServerMsg::View { view: now.0.clone(), tools: now.1.clone(), board });
+            c.view = Some(now);
+        }
+    }
+}
+
+/// Manda a cada móvil el tablero la primera vez y, después, solo cuando cambia.
+fn send_board(feed: Res<BoardFeed>, seats: Res<Seats>, mut conns: ResMut<Conns>) {
+    let (Some(map), Some(state)) = (&feed.map, &feed.state) else { return };
+    for seat in &seats.0 {
+        let Some(c) = seat.phone.as_ref().and_then(|p| p.conn).and_then(|id| conns.bypass_change_detection().0.get_mut(&id)) else { continue };
+        if c.board.is_none() {
+            c.send(ServerMsg::BoardMap(map.clone()));
+        }
+        if c.board.as_ref() != Some(state) {
+            c.send(ServerMsg::BoardState(state.clone()));
+            c.board = Some(state.clone());
+        }
+    }
+}
+
+fn send_buzz(mut events: MessageReader<Buzz>, seats: Res<Seats>, conns: Res<Conns>) {
+    for Buzz(i, kind) in events.read() {
+        if let Some(c) = seats.0.get(*i).and_then(|s| s.phone.as_ref()).and_then(|p| p.conn).and_then(|id| conns.0.get(&id)) {
+            c.send(ServerMsg::Buzz { pattern: kind.pattern() });
         }
     }
 }
 
 /// Reenvía la biblioteca cuando cambia, para que todos vean los avatares nuevos.
-fn send_library(library: Res<AvatarLibrary>, seats: Res<Seats>, conns: Res<Conns>) {
-    if !library.is_changed() {
-        return;
-    }
-    for seat in &seats.0 {
+/// Y a cada uno el suyo cuando se lo cambian desde la tele.
+fn send_library(library: Res<AvatarLibrary>, seats: Res<Seats>, conns: Res<Conns>, mut worn: Local<[AvatarSpec; MAX_PLAYERS]>) {
+    for (seat, worn) in seats.0.iter().zip(worn.iter_mut()) {
+        if !library.is_changed() && *worn == seat.spec {
+            continue;
+        }
+        *worn = seat.spec.clone();
         if let Some(c) = seat.phone.as_ref().and_then(|p| p.conn).and_then(|id| conns.0.get(&id)) {
-            let _ = c.out.send(avatars_msg(&seat.spec, &library).json());
+            c.send(avatars_msg(&seat.spec, &library));
         }
     }
 }
@@ -261,6 +360,9 @@ mod tests {
             .init_resource::<Lobby>()
             .init_resource::<Session>()
             .init_resource::<Modal>()
+            .init_resource::<UiPrefs>()
+            .init_resource::<Volume>()
+            .add_message::<Activate>()
             .add_message::<Nav>()
             .add_message::<Press>()
             .insert_resource(Inbox(rx));
@@ -293,7 +395,7 @@ mod tests {
         assert_eq!(a[0]["token"].as_str().unwrap().len(), 32);
         assert_eq!(a[1]["library"].as_array().unwrap().len(), 8);
         let view = |v: &[serde_json::Value]| v.iter().rev().find(|m| m["t"] == "view").unwrap()["view"]["screen"].clone();
-        assert_eq!((view(&a), view(&b)), ("nav".into(), "wait".into()));
+        assert_eq!((view(&a), view(&b)), ("menu".into(), "wait".into()));
         assert_eq!(app.world().resource::<Lobby>().players, 2);
     }
 
@@ -331,6 +433,174 @@ mod tests {
         let seats = app.world().resource::<Seats>();
         assert!(seats.0[0].online() && !seats.0[1].online());
         assert_eq!(seats.0[0].spec.name, "Begoña");
+    }
+
+    fn msg(tx: &Sender<NetEvent>, conn: u64, msg: ClientMsg) {
+        tx.send(NetEvent::Msg { conn, msg }).unwrap();
+    }
+
+    fn last_view(v: &[serde_json::Value]) -> serde_json::Value {
+        v.iter().rev().find(|m| m["t"] == "view").expect("sin vista").clone()
+    }
+
+    fn enter(app: &mut App, s: Screen, players: usize) {
+        let mut lobby = app.world_mut().resource_mut::<Lobby>();
+        (lobby.players, lobby.fill_cpu) = (players, false);
+        let session = Session::start(app.world().resource::<Lobby>(), app.world().resource::<Seats>());
+        app.insert_resource(session);
+        app.world_mut().resource_mut::<NextState<Screen>>().set(s);
+        app.update();
+    }
+
+    /// Recargar la página o perder la señal a mitad de partida no cambia nada: el mismo
+    /// `player_token` devuelve el mismo sitio, el mismo avatar y la vista que tocaba.
+    #[test]
+    fn player_token_brings_back_the_same_seat_and_avatar_mid_game() {
+        let (mut app, tx) = app();
+        let mut phones: Vec<_> = (0..3).map(|i| connect(&tx, i, "")).collect();
+        app.update();
+        let token = drain(&mut phones[1])[0]["token"].as_str().unwrap().to_string();
+        // Lleva un avatar elegido de la biblioteca, no el suyo.
+        msg(&tx, 1, ClientMsg::Avatar { avatar: AvatarSpec { name: "Mío".into(), ..default() } });
+        msg(&tx, 1, ClientMsg::Choose { id: "pre-7".into() });
+        app.update();
+        enter(&mut app, Screen::Board, 3);
+        app.world_mut().resource_mut::<PhoneViews>().0[1] = Some(PhoneView::Roll { title: "¡Tira!".into(), text: "".into() });
+        app.update();
+
+        tx.send(NetEvent::Closed { conn: 1 }).unwrap();
+        app.update();
+        assert!(!app.world().resource::<Seats>().0[1].online());
+        assert_eq!(app.world().resource::<Session>().len(), 3, "nadie sale de la partida");
+
+        let mut again = connect(&tx, 9, &token);
+        app.update();
+        let got = drain(&mut again);
+        assert_eq!((got[0]["t"].as_str(), got[0]["seat"].as_u64(), got[0]["token"].as_str()), (Some("welcome"), Some(1), Some(token.as_str())));
+        assert_eq!(got[1]["mine"]["id"], "pre-7");
+        assert_eq!(last_view(&got)["view"]["screen"], "roll", "vuelve justo a donde estaba");
+        let seats = app.world().resource::<Seats>();
+        assert_eq!((seats.0[1].spec.id.as_str(), seats.by_conn(9)), ("pre-7", Some(1)));
+    }
+
+    #[test]
+    fn menu_buttons_act_only_when_offered_and_only_for_the_host() {
+        let (mut app, tx) = app();
+        let (mut a, _b) = (connect(&tx, 1, ""), connect(&tx, 2, ""));
+        app.update();
+        let v = last_view(&drain(&mut a));
+        assert_eq!((v["view"]["screen"].as_str(), v["view"]["groups"][0]["buttons"][0]["id"].as_str()), (Some("menu"), Some("enter")));
+        for (conn, id) in [(1, "enter"), (2, "enter"), (1, "start"), (1, "rm -rf"), (1, "avatar")] {
+            msg(&tx, conn, ClientMsg::Action { id: id.into() });
+        }
+        app.update();
+        let acts: Vec<_> = app.world_mut().resource_mut::<Messages<Activate>>().drain().map(|a| a.0).collect();
+        assert_eq!(acts, [UiAction::Goto(Screen::MainMenu)]);
+        // Lo que está por llegar se ve, pero no se puede pulsar.
+        app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::MainMenu);
+        app.update();
+        app.update();
+        msg(&tx, 1, ClientMsg::Action { id: "mode:Bingo".into() });
+        msg(&tx, 1, ClientMsg::Action { id: "mode:Island".into() });
+        app.update();
+        let acts: Vec<_> = app.world_mut().resource_mut::<Messages<Activate>>().drain().map(|a| a.0).collect();
+        assert_eq!(acts, [UiAction::Open(Overlay::Detail(Game::Mode(crate::catalog::Mode::Island)))]);
+    }
+
+    #[test]
+    fn begin_button_starts_the_minigame_from_the_host_phone() {
+        let (mut app, tx) = app();
+        let (_a, mut b) = (connect(&tx, 1, ""), connect(&tx, 2, ""));
+        app.update();
+        enter(&mut app, Screen::Minigame, 2);
+        for i in 0..2 {
+            let buttons = if i == 0 { vec![Button::new("begin", "¡Comenzar!", UiAction::Begin).style("grande")] } else { vec![] };
+            app.world_mut().resource_mut::<PhoneViews>().0[i] = Some(PhoneView::Instructions { title: "Barriles".into(), text: "".into(), how: "".into(), wait: "".into(), buttons });
+        }
+        app.update();
+        let v = last_view(&drain(&mut b));
+        assert_eq!((v["view"]["screen"].as_str(), v["view"]["buttons"].as_array().map(Vec::len)), (Some("instructions"), Some(0)));
+        for conn in [2, 1] {
+            msg(&tx, conn, ClientMsg::Action { id: "begin".into() });
+        }
+        app.update();
+        let acts: Vec<_> = app.world_mut().resource_mut::<Messages<Activate>>().drain().map(|a| a.0).collect();
+        assert_eq!(acts, [UiAction::Begin], "solo cuenta el del anfitrión");
+    }
+
+    #[test]
+    fn emotes_need_the_board_and_have_a_cooldown() {
+        let (mut app, tx) = app();
+        let (_a, _b) = (connect(&tx, 1, ""), connect(&tx, 2, ""));
+        app.update();
+        let send = |conn, id| msg(&tx, conn, ClientMsg::Emote { id });
+        send(1, 0);
+        app.update();
+        assert!(app.world().resource::<Messages<Emote>>().is_empty(), "en los menús no hay a quién ponérselo");
+        enter(&mut app, Screen::Board, 2);
+        for (conn, id) in [(1, 1), (1, 2), (2, 3), (2, 9)] {
+            send(conn, id);
+        }
+        app.update();
+        let got: Vec<_> = app.world_mut().resource_mut::<Messages<Emote>>().drain().collect();
+        assert_eq!(got, [Emote(0, 1), Emote(1, 3)]);
+    }
+
+    #[test]
+    fn minimap_is_sent_whole_once_and_then_only_changes() {
+        let (mut app, tx) = app();
+        let mut a = connect(&tx, 1, "");
+        app.update();
+        enter(&mut app, Screen::Board, 1);
+        let state = BoardState { tiles: vec!["start", "minus"], ..default() };
+        let map = BoardMap { isle: vec![[0.0, 1.0]], under: vec![], exit: 38, kinds: default() };
+        app.insert_resource(BoardFeed { map: Some(map), state: Some(state) });
+        drain(&mut a);
+        app.update();
+        let kinds = |v: Vec<serde_json::Value>| v.iter().map(|m| m["t"].as_str().unwrap().to_string()).filter(|t| t.starts_with("board")).collect::<Vec<_>>();
+        assert_eq!(kinds(drain(&mut a)), ["board_map", "board_state"]);
+        app.update();
+        assert!(drain(&mut a).is_empty());
+        app.world_mut().resource_mut::<BoardFeed>().state.as_mut().unwrap().volcano = Some(3);
+        app.update();
+        let got = drain(&mut a);
+        assert_eq!((got.len(), got[0]["volcano"].as_u64()), (1, Some(3)));
+    }
+
+    #[test]
+    fn buzz_reaches_only_its_phone() {
+        let (mut app, tx) = app();
+        let (mut a, mut b) = (connect(&tx, 1, ""), connect(&tx, 2, ""));
+        app.update();
+        drain(&mut a);
+        drain(&mut b);
+        app.world_mut().write_message(Buzz(1, Haptic::Turn));
+        app.world_mut().write_message(Buzz(6, Haptic::Turn));
+        app.update();
+        assert!(drain(&mut a).is_empty());
+        assert_eq!(drain(&mut b)[0]["t"], "buzz");
+    }
+
+    #[test]
+    fn avatars_reach_every_phone_wherever_they_change() {
+        let (mut app, tx) = app();
+        let (mut a, mut b) = (connect(&tx, 1, ""), connect(&tx, 2, ""));
+        app.update();
+        drain(&mut a);
+        drain(&mut b);
+        // Desde un móvil.
+        msg(&tx, 1, ClientMsg::Avatar { avatar: AvatarSpec { name: "Nuevo".into(), hat: 3, ..default() } });
+        app.update();
+        for rx in [&mut a, &mut b] {
+            let got = drain(rx);
+            let m = got.iter().find(|m| m["t"] == "avatars").expect("sin avatares");
+            assert!(m["library"].as_array().unwrap().iter().any(|x| x["name"] == "Nuevo" && x["hat"] == 3));
+        }
+        // Desde la tele, a quien se lo han cambiado.
+        app.world_mut().resource_mut::<Seats>().0[1].spec.name = "Tele".into();
+        app.update();
+        assert!(drain(&mut a).iter().all(|m| m["t"] != "avatars"));
+        assert_eq!(drain(&mut b)[0]["mine"]["name"], "Tele");
     }
 
     #[test]

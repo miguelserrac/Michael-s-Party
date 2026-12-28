@@ -395,7 +395,10 @@ fn play(
                     SceneRoot,
                     DespawnOnExit(Screen::Minigame),
                 ));
-                rig.shake = rig.shake.max(0.09);
+                rig.shake = rig.shake.max(0.14);
+                sfx(&mut kit.commands, Sfx::Quake);
+                let at = Vec3::new(w.origin.x, 0.1, w.origin.y);
+                burst(&mut kit, at, w.owner.map_or(hex(0xff8a7a), accent), 14, 0.13, 2.6);
             }
             Event::Hit(i, dir) => {
                 for (e, a, _, mut anim) in &mut actors {
@@ -405,7 +408,14 @@ fn play(
                     }
                 }
                 tags.iter().filter(|t| t.1.0 == i).for_each(|t| kit.commands.entity(t.0).despawn());
-                rig.shake = 0.16;
+                rig.shake = 0.24;
+                sfx(&mut kit.commands, Sfx::Bonk);
+                jolt(&mut kit, i);
+                let p = ring.sim.fighters[i].pos;
+                let at = Vec3::new(p.x, 0.9, p.y);
+                burst(&mut kit, at, hex(0xffd23a), 18, 0.11, 4.0);
+                let t = tag(&mut kit.commands, WorldLabel::point(at + Vec3::Y * 1.8), "¡Fuera!", 34.0, accent(i), Color::WHITE);
+                kit.commands.entity(t).insert((Ttl(0.9), SceneRoot, DespawnOnExit(Screen::Minigame)));
                 if let Some(t) = ring.sim.fighters[i].out_at {
                     record(&mut records, &session, i, |r| &mut r.ring_seconds, t, false);
                 }
@@ -491,6 +501,8 @@ fn flying(
             let s = kit.geo(g, &glow, Transform::from_xyz(t.translation.x, -2.95, t.translation.z));
             kit.commands.entity(s).insert((Splash(0.0), SceneRoot, DespawnOnExit(Screen::Minigame)));
             kit.commands.entity(e).remove::<Flying>().insert(Visibility::Hidden);
+            burst(&mut kit, t.translation.with_y(-2.9), hex(0xe8f8ff), 22, 0.16, 4.6);
+            sfx(&mut kit.commands, Sfx::Splash);
         }
     }
     for (e, mut s, mut t) in &mut splashes {

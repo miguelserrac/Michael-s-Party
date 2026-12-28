@@ -1,7 +1,8 @@
 //! Marco común de los minijuegos.
 //!
-//! Fases: cuenta atrás (con las reglas a la vista) → juego → resultados. Cada minijuego es un módulo con
-//! sus reglas puras (con pruebas) y un `plugin` que monta la escena al entrar en
+//! Fases: instrucciones → cuenta atrás → juego → resultados. Las instrucciones no se
+//! cierran solas: esperan a que el anfitrión pulse «¡Comenzar!», en su móvil o en el PC.
+//! Cada minijuego es un módulo con sus reglas puras (con pruebas) y un `plugin` que monta la escena al entrar en
 //! `Screen::Minigame` y la mueve mientras `Run::phase == Play`. Al acabar llama a
 //! `Run::finish` y el marco se ocupa del podio, los récords y la vuelta al tablero.
 
@@ -9,15 +10,17 @@ pub mod barrels;
 pub mod mental_count;
 pub mod seismic_ring;
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
+use crate::audio::{Sfx, sfx};
 use crate::board::Board;
 use crate::board::rules::Medal;
 use crate::booth::Photos;
 use crate::geo::*;
 use crate::input::{KEYS, Press};
 use crate::kit::Kit;
-use crate::network::{PhoneView, PhoneViews, host};
+use crate::network::{Button, Buzz, Haptic, PhoneView, PhoneViews, host};
 use crate::podium;
 use crate::sky::{Look, Mood};
 use crate::state::*;
@@ -37,7 +40,10 @@ pub enum MinigameId {
 
 pub struct Info {
     pub title: &'static str,
+    /// Una frase para el catálogo.
     pub text: &'static str,
+    /// Objetivo y reglas, en dos o tres frases.
+    pub rules: &'static str,
     /// Cómo se maneja, en una frase.
     pub how: &'static str,
     /// Rótulo del botón del móvil.
@@ -53,34 +59,38 @@ impl MinigameId {
             MinigameId::Barrels => Info {
                 title: "Barriles",
                 text: "¡Te cae un barril encima! Frénalo lo más cerca posible de tu cabeza… sin que te aplaste.",
-                how: "Pulsa una vez para frenar tu barril. Son 3 rondas: cuanto más apures, más puntos.",
+                rules: "Tu barril cae de golpe. Frénalo lo más cerca posible de tu cabeza, pero si te aplasta no puntúas. Son 3 rondas: cuanto más apures, más puntos.",
+                how: "Pulsa una sola vez para frenar tu barril.",
                 button: "¡PARA!",
             },
             MinigameId::MentalCount => Info {
                 title: "Cuenta mental",
                 text: "El reloj se esconde a los dos segundos. ¿Sabrás clavar el tiempo contando mentalmente?",
-                how: "Pulsa cuando creas que se ha cumplido el tiempo objetivo. Gana quien más se acerque.",
+                rules: "Sale un tiempo objetivo y el reloj se pone en marcha, pero a los dos segundos lo tapan las nubes. Sigue contando de cabeza: gana quien más se acerque.",
+                how: "Pulsa una sola vez cuando creas que se ha cumplido el tiempo.",
                 button: "¡AHORA!",
             },
             MinigameId::SeismicRing => Info {
                 title: "Ring sísmico",
                 text: "Salta las ondas de los demás y lanza las tuyas con un buen salto bomba. ¡El último en pie gana!",
-                how: "Un toque: saltar. Otro toque en el aire: salto bomba, que lanza una onda. ¡No dejes que te alcancen!",
+                rules: "Cada salto bomba lanza una onda por la lona. Salta las de los demás y derriba a tus rivales con las tuyas. Quien se queda en el suelo acaba en el agua: ¡gana el último en pie!",
+                how: "Un toque para saltar. Otro toque en el aire: ¡salto bomba!",
                 button: "¡SALTA!",
             },
         }
     }
 }
 
-/// «¡Prepárate!» y cada número de la cuenta atrás: 2,3 s en total.
-const PREPARE: f32 = 0.65;
-const BEAT: f32 = 0.55;
+/// Cada número de la cuenta atrás: 3, 2, 1 y ¡YA! en 2,6 s.
+const BEAT: f32 = 0.867;
 /// Los resultados siguen solos al volver al tablero.
-const RESULTS: f32 = 3.5;
+const RESULTS: f32 = 5.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Phase {
+    /// Las reglas en pantalla, el tiempo que haga falta.
     #[default]
+    Instructions,
     Countdown,
     Play,
     Results,
@@ -113,6 +123,11 @@ impl Run {
     fn enter(&mut self, p: Phase) {
         self.phase = p;
         self.t = 0.0;
+    }
+
+    /// ¿Se manejan botones en pantalla en vez de jugar?
+    pub fn in_menu(&self) -> bool {
+        matches!(self.phase, Phase::Instructions | Phase::Results)
     }
 
     pub fn finish(&mut self, outcomes: Vec<Outcome>) {
@@ -179,10 +194,10 @@ impl Plugin for MinigamePlugin {
             .configure_sets(OnEnter(Screen::Minigame), MinigameSet::Setup.after(enter))
             .configure_sets(Update, MinigameSet::Play.after(advance).run_if(in_state(Screen::Minigame)))
             .add_systems(OnEnter(Screen::Minigame), enter)
-            .add_systems(Update, expire)
+            .add_systems(Update, (expire, bits))
             .add_systems(
                 Update,
-                (advance, results.after(MinigameSet::Play), phones.after(results)).run_if(in_state(Screen::Minigame)),
+                ((instructions, advance).chain(), results.after(MinigameSet::Play), phones.after(results)).run_if(in_state(Screen::Minigame)),
             );
         barrels::plugin(app);
         mental_count::plugin(app);
@@ -215,45 +230,146 @@ fn expire(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Tt
     }
 }
 
-fn enter(
-    mut commands: Commands,
-    mut run: ResMut<Run>,
-    session: Res<Session>,
-    seats: Res<Seats>,
-    old: Query<Entity, With<SceneRoot>>,
-    mut photos: Photos,
-    mut mood: ResMut<Mood>,
-) {
+/// Trocitos que saltan y se deshacen: polvo, chispas, astillas…
+#[derive(Component)]
+struct Bit {
+    velocity: Vec3,
+    size: f32,
+    t: f32,
+    life: f32,
+}
+
+/// Explosión de bolitas de un color.
+pub fn burst(kit: &mut Kit, at: Vec3, color: Color, n: usize, size: f32, power: f32) {
+    let mesh = kit.cached("bola", || {
+        let mut g = Geo::new();
+        g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, Color::WHITE, 14, 9);
+        g
+    });
+    let m = kit.materials.add(StandardMaterial { base_color: color, perceptual_roughness: 1.0, reflectance: 0.05, ..default() });
+    for i in 0..n {
+        let r = rand::random::<f32>;
+        let a = (i as f32 + r()) / n as f32 * std::f32::consts::TAU;
+        kit.commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(m.clone()),
+            Transform::from_translation(at).with_scale(Vec3::splat(1e-3)),
+            Bit { velocity: Vec3::new(a.cos() * power * (0.5 + r()), power * (0.5 + r()), a.sin() * power * (0.5 + r())), size: size * (0.6 + 0.8 * r()), t: 0.0, life: 0.6 + 0.5 * r() },
+            NotShadowCaster,
+            SceneRoot,
+            DespawnOnExit(Screen::Minigame),
+        ));
+    }
+}
+
+fn bits(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Bit, &mut Transform)>) {
+    let dt = time.delta_secs();
+    for (e, mut b, mut t) in &mut q {
+        b.t += dt;
+        if b.t >= b.life {
+            commands.entity(e).despawn();
+            continue;
+        }
+        b.velocity.y -= 9.0 * dt;
+        t.translation += b.velocity * dt;
+        t.scale = Vec3::splat(b.size * (b.t * 14.0).min(1.0) * (1.0 - (b.t / b.life).powi(2)).max(1e-3));
+    }
+}
+
+/// El móvil de un jugador nota un impacto.
+pub fn jolt(kit: &mut Kit, i: usize) {
+    kit.commands.write_message(Buzz(i, Haptic::Hit));
+}
+
+fn enter(mut commands: Commands, mut run: ResMut<Run>, old: Query<Entity, With<SceneRoot>>, mut mood: ResMut<Mood>) {
     old.iter().for_each(|e| commands.entity(e).despawn());
     *run = Run::new(run.id, run.from_board);
     mood.cut(if run.id == MinigameId::MentalCount { Look::MENU } else { Look::DAY });
+}
+
+/// Cartel de las reglas. Se redibuja si alguien coge un móvil o toca su tecla mientras se
+/// espera a que el anfitrión pulse «¡Comenzar!».
+fn instructions(
+    mut commands: Commands,
+    run: Res<Run>,
+    session: Res<Session>,
+    seats: Res<Seats>,
+    time: Res<Time>,
+    mut photos: Photos,
+    mut rig: ResMut<CameraRig>,
+    old: Query<Entity, With<RulesHud>>,
+    mut drawn: Local<String>,
+    mut home: Local<Option<(Vec3, Vec3, f32)>>,
+) {
+    if run.phase != Phase::Instructions {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        if let Some((eye, look, fov)) = home.take() {
+            rig.aim(eye, look, fov);
+        }
+        return;
+    }
+    // La cámara se mece despacio alrededor del encuadre del juego.
+    if run.t == 0.0 {
+        *home = Some((rig.eye, rig.look, rig.fov));
+        rig.speed = 2.0;
+    }
+    if let Some((eye, look, fov)) = *home {
+        let a = (time.elapsed_secs() * 0.35).sin() * 0.3;
+        rig.aim(look + Quat::from_rotation_y(a) * (eye - look) * 1.04 + Vec3::Y * 0.5, look, fov);
+    }
+    let how: Vec<String> = (0..session.len())
+        .map(|i| {
+            if session.automatic(&seats, i) { "CPU".into() } else if seats.0[i].online() { "Móvil".into() } else { format!("Tecla {}", KEYS[i].1) }
+        })
+        .collect();
+    let key = format!("{:?}{}{how:?}", run.id, session.players.iter().map(|p| p.spec.name.as_str()).collect::<String>());
+    if *drawn == key && !old.is_empty() {
+        return;
+    }
+    let again = *drawn == key || old.is_empty();
+    *drawn = key;
+    old.iter().for_each(|e| commands.entity(e).despawn());
     let info = run.id.info();
+    let n = session.len();
     let e = canvas(&mut commands, 10, |p| {
-        window(p, 190.0, 22.0, 900.0, 186.0, |p| {
-            p.spawn(centered(at(0.0, 6.0, 894.0, 70.0))).with_children(|p| stroked(p, info.title, Stroke::title(50.0, PINK)));
-            p.spawn(centered(at(40.0, 74.0, 814.0, 100.0))).with_children(|p| {
-                p.spawn((Text::new(info.how), font(26.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(800.0), ..default() }));
+        let panel = |p: &mut Ui| {
+            p.spawn(centered(at(0.0, 10.0, 894.0, 80.0))).with_children(|p| stroked(p, info.title, Stroke::title(60.0, PINK)));
+            p.spawn(centered(at(40.0, 92.0, 814.0, 124.0))).with_children(|p| {
+                p.spawn((Text::new(info.rules), font(27.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(806.0), ..default() }));
             });
-        });
-        // Quién juega, con qué y si ya está listo.
-        let n = session.len();
+            for (x, head, text, color) in [(36.0, "Con el móvil", info.how, SKY), (457.0, "En el PC", "Lo mismo, con la tecla que sale en tu ficha. El jugador 1, con Espacio o un clic.", MINT)] {
+                p.spawn((Node { border_radius: BorderRadius::all(px(20.0)), ..at(x, 226.0, 401.0, 128.0) }, BackgroundColor(alpha(color, 0.16)))).with_children(|p| {
+                    p.spawn(centered(at(0.0, 8.0, 401.0, 34.0))).with_children(|p| label(p, head, 25.0, darken(color, 0.35)));
+                    p.spawn(centered(at(16.0, 44.0, 369.0, 78.0))).with_children(|p| {
+                        p.spawn((Text::new(text), font(21.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(365.0), ..default() }));
+                    });
+                });
+            }
+        };
+        let frame = [190.0, 30.0, 900.0, 374.0];
+        if again {
+            window(p, frame[0], frame[1], frame[2], frame[3], panel);
+        } else {
+            // El mismo cartel, sin volver a entrar.
+            p.spawn((Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(32.0)), ..at(frame[0], frame[1], frame[2], frame[3]) }, vertical(hex(0xfff0f3), Color::WHITE), BorderColor::all(hex(0xcfc6cc)))).with_children(panel);
+        }
+        btn("¡Comenzar!", PINK, UiAction::Begin, at(480.0, 424.0, 320.0, 84.0)).size(40.0).round().spawn(p);
+        // Quién juega y con qué.
         let w = (1180.0 / n as f32 - 10.0).min(180.0);
-        p.spawn(Node { column_gap: px(10.0), ..centered(at(0.0, 560.0, 1280.0, 130.0)) }).with_children(|p| {
+        p.spawn(Node { column_gap: px(10.0), ..centered(at(0.0, 566.0, 1280.0, 130.0)) }).with_children(|p| {
             for (i, pl) in session.players.iter().enumerate() {
-                let bot = session.automatic(&seats, i);
-                let how = if bot { "CPU".into() } else if seats.0[i].online() { "Móvil".into() } else { format!("Tecla {}", KEYS[i].1) };
+                let bot = how[i] == "CPU";
                 let face = photos.portrait(&pl.spec);
                 p.spawn((
                     Node { width: px(w), height: px(126.0), flex_direction: FlexDirection::Column, border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), ..centered(Node::default()) },
                     BackgroundColor(alpha(Color::WHITE, 0.92)),
                     BorderColor::all(if bot { alpha(PLAYER_COLORS[i], 0.45) } else { PLAYER_COLORS[i] }),
                     soft_shadow(0.3),
-                    Spring::default(),
                 ))
                 .with_children(|p| {
                     portrait(p, 60.0, PLAYER_COLORS[i], face);
-                    label(p, pl.spec.name.clone(), (w * 1.5 / pl.spec.name.chars().count().max(7) as f32).min(20.0), INK);
-                    label(p, how, 15.0, GREY);
+                    label(p, pl.spec.name.clone(), (w * 1.5 / pl.spec.name.chars().count().max(7) as f32).min(21.0), INK);
+                    label(p, how[i].clone(), 20.0, if bot { GREY } else { darken(PLAYER_COLORS[i], 0.2) });
                 });
             }
         });
@@ -261,43 +377,50 @@ fn enter(
     commands.entity(e).insert((RulesHud, DespawnOnExit(Screen::Minigame)));
 }
 
-/// Qué toca gritar en la cuenta atrás: 0 «¡Prepárate!», 1 a 3 los números y 4 «¡YA!».
+/// Qué toca gritar en la cuenta atrás: 0 a 2 son los números y 3, «¡YA!».
 fn beat(t: f32) -> u32 {
-    if t < PREPARE { 0 } else { ((t - PREPARE) / BEAT) as u32 + 1 }
+    (t / BEAT) as u32
 }
 
 fn advance(
     mut commands: Commands,
     time: Res<Time>,
+    modal: Res<Modal>,
     mut run: ResMut<Run>,
     mut presses: MessageReader<Press>,
     mut actions: MessageReader<Activate>,
-    rules: Query<Entity, With<RulesHud>>,
     mut said: Local<Option<u32>>,
 ) {
     let first = run.t == 0.0;
     run.t += time.delta_secs();
-    if run.phase == Phase::Countdown {
-        if first {
-            *said = None;
-        }
-        let step = beat(run.t);
-        if *said != Some(step) {
-            *said = Some(step);
-            match step {
-                0 => shout(&mut commands, "¡Prepárate!", hex(0xff8a1f), PREPARE),
-                1..=3 => shout(&mut commands, &(4 - step).to_string(), PLAYER_COLORS[step as usize % 4], BEAT),
-                _ => {
-                    shout(&mut commands, "¡YA!", PINK, 0.7);
-                    rules.iter().for_each(|e| commands.entity(e).despawn());
-                    run.enter(Phase::Play);
+    let begin = actions.read().any(|a| matches!(a.0, UiAction::Begin | UiAction::Default));
+    match run.phase {
+        // Un instante de gracia, por si aún se está pulsando el botón de la pantalla anterior.
+        Phase::Instructions if begin && run.t > 0.4 && modal.is_none() => run.enter(Phase::Countdown),
+        Phase::Countdown => {
+            if first {
+                *said = None;
+            }
+            let step = beat(run.t);
+            if *said != Some(step) {
+                *said = Some(step);
+                match step {
+                    0..=2 => {
+                        shout(&mut commands, &(3 - step).to_string(), PLAYER_COLORS[step as usize % 4], BEAT);
+                        sfx(&mut commands, Sfx::Tick);
+                    }
+                    _ => {
+                        shout(&mut commands, "¡YA!", PINK, 0.7);
+                        sfx(&mut commands, Sfx::Go);
+                        run.enter(Phase::Play);
+                    }
                 }
             }
         }
+        _ => {}
     }
     // Las pulsaciones de antes de empezar no cuentan.
     presses.clear();
-    actions.clear();
 }
 
 /// Monta el podio al entrar en resultados y atiende a los botones para seguir.
@@ -328,6 +451,7 @@ fn results(
         let root = scene_root(&mut kit);
         let order = ranking(&run.outcomes);
         podium::spawn(&mut kit, root, &session, &order, &mut rig);
+        sfx(&mut kit.commands, Sfx::Fanfare);
         records.minigames_played += 1;
         for (i, o) in run.outcomes.iter().enumerate() {
             if o.place == 1 && !session.players[i].cpu {
@@ -358,11 +482,12 @@ fn results(
         actions.clear();
         return;
     }
-    // Un instante de gracia: nadie quiere saltarse el podio por una pulsación tardía.
-    let live = run.t > 0.5;
-    let pressed = presses.read().any(|p| p.0 < session.len());
+    // Un instante de gracia: nadie quiere saltarse el podio por una pulsación tardía. Y
+    // solo sigue el anfitrión, con «Continuar»; el botón de juego ya no hace nada.
+    let live = run.t > 1.0;
+    presses.clear();
     let mut again = false;
-    let mut go_on = pressed;
+    let mut go_on = false;
     for a in actions.read() {
         again |= a.0 == UiAction::Again;
         go_on |= matches!(a.0, UiAction::Continue | UiAction::Default);
@@ -386,6 +511,16 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
             continue;
         }
         let v = match run.phase {
+            Phase::Instructions => PhoneView::Instructions {
+                title: info.title.into(),
+                text: info.rules.into(),
+                how: info.how.into(),
+                wait: match boss {
+                    Some(b) if b != i => format!("Esperando a que {} pulse Comenzar…", session.players.get(b).map_or("el anfitrión", |p| &p.spec.name)),
+                    _ => String::new(),
+                },
+                buttons: if boss == Some(i) { vec![Button::new("begin", "¡Comenzar!", UiAction::Begin).style("grande")] } else { vec![] },
+            },
             Phase::Countdown => PhoneView::Play {
                 title: info.title.into(),
                 text: info.how.into(),
@@ -401,7 +536,11 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
                     title: if o.place == 1 { "¡Has ganado!".into() } else { format!("Puesto {}", o.place) },
                     place: o.place,
                     text: o.detail.clone(),
-                    host: boss == Some(i),
+                    buttons: match boss {
+                        Some(b) if b != i => vec![],
+                        _ if run.from_board => vec![Button::new("continue", "Continuar", UiAction::Continue).style("grande")],
+                        _ => vec![Button::new("again", "Otra vez", UiAction::Again).style("verde"), Button::new("exit", "Salir", UiAction::ExitToMenu).style("gris")],
+                    },
                 }
             }
         };
@@ -459,10 +598,23 @@ mod tests {
     }
 
     #[test]
-    fn countdown_is_short() {
-        assert_eq!([0.0, 0.6, 0.7, 1.3, 1.8, 2.29].map(beat), [0, 0, 1, 2, 3, 3]);
-        assert_eq!(beat(PREPARE + 3.0 * BEAT + 0.01), 4);
-        assert!((2.0..=2.5).contains(&(PREPARE + 3.0 * BEAT)));
+    fn countdown_says_three_two_one_go_in_2_6_seconds() {
+        assert_eq!([0.0, 0.8, 0.9, 1.7, 1.8, 2.5, 2.61].map(beat), [0, 0, 1, 1, 2, 2, 3]);
+        assert!((3.0 * BEAT - 2.6).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_run_starts_with_its_instructions() {
+        let mut r = Run::new(MinigameId::Barrels, true);
+        assert!(r.phase == Phase::Instructions && r.in_menu());
+        r.enter(Phase::Play);
+        assert!(!r.in_menu());
+        for id in MinigameId::ALL {
+            // Dos o tres frases, que quepan en el cartel.
+            let i = id.info();
+            let sentences = i.rules.split(['.', '!', '?']).filter(|s| s.trim().len() > 3).count();
+            assert!((2..=4).contains(&sentences) && i.rules.chars().count() < 200, "{id:?}: {sentences}");
+        }
     }
 
     #[test]

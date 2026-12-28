@@ -3,6 +3,7 @@
 //! Cada pantalla es una función pura `datos -> nodos` (`screens.rs`, `overlays.rs`).
 //! Cuando cambia algo que se muestra, se borra la raíz y se vuelve a dibujar.
 
+mod corner;
 pub mod nav;
 mod overlays;
 pub mod scenery;
@@ -14,6 +15,7 @@ pub mod world;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::audio::Volume;
 use crate::avatar::{AvatarLibrary, AvatarSpec, Field};
 use crate::board::Board;
 use crate::booth::Photos;
@@ -55,6 +57,12 @@ pub enum UiAction {
     Again,
     /// Continuar tras unos resultados.
     Continue,
+    /// ¡Comenzar!: cerrar las instrucciones de un minijuego.
+    Begin,
+    /// Volumen de los efectos: alto, medio o silencio.
+    CycleVolume,
+    /// Vista aérea del tablero.
+    ToggleIsle,
     ExitToMenu,
 }
 
@@ -98,6 +106,7 @@ impl Plugin for UiPlugin {
                     pause_clock,
                     draw_screen,
                     draw_overlay,
+                    corner::draw,
                     nav::springs,
                 )
                     .chain(),
@@ -130,6 +139,7 @@ pub struct Data<'w> {
     pub net: Res<'w, NetInfo>,
     pub prefs: Res<'w, UiPrefs>,
     pub studio: Res<'w, Studio>,
+    pub volume: Res<'w, Volume>,
     pub photos: Photos<'w>,
 }
 
@@ -142,6 +152,7 @@ impl Data<'_> {
             || self.net.is_changed()
             || self.prefs.is_changed()
             || self.studio.is_changed()
+            || self.volume.is_changed()
     }
 }
 
@@ -232,6 +243,7 @@ struct Flow<'w> {
     focus: ResMut<'w, nav::Focus>,
     run: ResMut<'w, Run>,
     board: ResMut<'w, Board>,
+    volume: ResMut<'w, Volume>,
 }
 
 impl Flow<'_> {
@@ -239,6 +251,12 @@ impl Flow<'_> {
         self.modal.0 = None;
         self.focus.action = None;
         self.next.set(s);
+    }
+
+    /// Cierra la ventana. En partida, el QR vuelve a la pausa desde la que se abrió.
+    fn close(&mut self) {
+        let paused = self.screen.get().in_game() && self.modal.0 == Some(Overlay::Qr);
+        self.modal.0 = paused.then_some(Overlay::Pause);
     }
 
     fn origin(&self) -> Screen {
@@ -252,7 +270,7 @@ impl Flow<'_> {
     fn back(&mut self) {
         let s = *self.screen.get();
         if self.modal.is_some() {
-            self.modal.0 = None;
+            self.close();
             return;
         }
         match s {
@@ -280,7 +298,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
         match action.clone() {
             UiAction::Default => match (screen, f.modal.0) {
                 (_, Some(Overlay::Detail(g))) => accept(&mut f, g),
-                (_, Some(_)) => f.modal.0 = None,
+                (_, Some(_)) => f.close(),
                 (Screen::Title, _) => f.go(Screen::MainMenu),
                 (Screen::Players, _) => f.go(Screen::Avatars),
                 (Screen::Avatars, _) => f.go(Screen::Config),
@@ -296,7 +314,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             }
             UiAction::Goto(s) => f.go(s),
             UiAction::Open(o) => f.modal.0 = Some(o),
-            UiAction::CloseOverlay => f.modal.0 = None,
+            UiAction::CloseOverlay => f.close(),
             UiAction::AcceptGame(g) => accept(&mut f, g),
             UiAction::SetPlayers(n) => {
                 f.lobby.players = n;
@@ -362,12 +380,13 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                     f.studio.message = "Avatar borrado";
                 }
             }
+            UiAction::CycleVolume => *f.volume = f.volume.next(),
             UiAction::ExitToMenu => {
                 let to = f.origin();
                 f.go(to);
             }
             // Los atienden el tablero, los minijuegos y la ceremonia.
-            UiAction::Again | UiAction::Continue => {}
+            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::ToggleIsle => {}
         }
     }
 }
@@ -448,6 +467,7 @@ mod tests {
             .init_resource::<nav::Focus>()
             .init_resource::<Run>()
             .init_resource::<Board>()
+            .init_resource::<Volume>()
             .add_message::<Activate>()
             .add_systems(Update, flow);
         let mut go = |a: UiAction, expected: Screen| {
@@ -471,6 +491,9 @@ mod tests {
         go(UiAction::Default, Screen::Config);
         go(UiAction::Start, Screen::Board);
         go(UiAction::Back, Screen::Board); // pausa
+        go(UiAction::Open(Overlay::Qr), Screen::Board);
+        go(UiAction::CloseOverlay, Screen::Board); // vuelve a la pausa
+        go(UiAction::CycleVolume, Screen::Board);
         go(UiAction::ExitToMenu, Screen::MainMenu);
         assert_eq!(app.world().resource::<Session>().len(), 4);
         assert_eq!(app.world().resource::<AvatarLibrary>().avatars.len(), 9);

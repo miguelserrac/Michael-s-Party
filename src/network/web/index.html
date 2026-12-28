@@ -64,6 +64,49 @@ p{font-size:18px;line-height:1.3;max-width:24em;text-wrap:balance}
 .ops button.sel{border-color:var(--rosa)}
 .ops svg{width:100%;height:66px;display:block}.ops i{display:block;height:52px;border-radius:13px;box-shadow:inset 0 0 0 1px #0001}
 .lib .ops{grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}
+/* Menús con los botones de la tele */
+main.menu{justify-content:flex-start;overflow-y:auto;scrollbar-width:none;gap:12px;padding:2px 2px 14px;margin:0 -2px}
+main.menu>*{flex:none}
+.grupo{width:100%;display:flex;flex-direction:column;gap:9px}
+.grupo h2{font-size:16px;text-align:left;padding-left:10px;opacity:.75}
+.rej{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rej.uno{grid-template-columns:1fr}.rej.nums{grid-template-columns:repeat(4,1fr)}.rej.tres{grid-template-columns:repeat(3,1fr)}
+.rej .btn{padding:14px 10px;font-size:18px;line-height:1.1;border-radius:24px;min-height:58px;text-wrap:balance}
+.rej .btn::before{inset:4px 12px 58%}
+.rej.tres .btn{font-size:16px;padding:12px 6px}.rej.nums .btn{font-size:24px}
+.rej .btn.ancho{grid-column:1/-1}
+.btn.grande{font-size:25px;padding:18px 26px;grid-column:1/-1;background:linear-gradient(#ff7cbc,#ea2b86)}
+.btn.oro{background:linear-gradient(#ffc95a,#f2920c)}
+.btn.sel{border-color:#fff27a;box-shadow:0 0 0 4px #ffb400,0 9px 18px #c0406033}
+.btn.pronto{background:linear-gradient(#d4d6de,#b0b4c0);opacity:.85}
+.btn.pronto small{display:block;font-size:12px;opacity:.95}
+.btn.carita{padding:4px 6px 8px;background:#fff;color:var(--tinta);font-size:15px}.btn.carita::before{display:none}.btn.carita svg{height:64px;width:100%;display:block}
+details{width:100%}summary{list-style:none;font-size:15px;opacity:.7;padding:8px}details .cruz{margin:6px auto}
+.reglas{background:#fff;border-radius:24px;padding:16px 18px;box-shadow:0 4px 0 #0000000f,0 8px 22px #d0607526;display:grid;gap:8px;justify-items:center}
+.reglas b{color:var(--rosa);font-size:16px}
+.espera{animation:late 1.5s ease-in-out infinite;color:#8a5a70}
+/* Isla: minimapa, reacciones y atajos */
+#isla{flex:1 1 0;min-height:0;display:none;flex-direction:column;gap:8px;position:relative}
+.tablero #isla{display:flex}.tablero main{flex:none;gap:10px}
+.tablero main h1{font-size:clamp(21px,6vw,28px)}.tablero main p{font-size:16px}
+.tablero #gran{width:min(42vw,21vh);font-size:clamp(20px,6vw,30px);border-width:7px}
+.tablero main .btn{display:none}
+#aviso{display:none;background:linear-gradient(#ff6a3a,#c22a12);color:#fff;border-radius:99px;padding:8px 16px;text-align:center;font-size:17px;box-shadow:0 4px 12px #c22a1255}
+#aviso.ver{display:block;animation:late 1.2s ease-in-out infinite}
+#mapa{flex:1;min-height:0;background:radial-gradient(#bfeaff,#7fcdf5);border-radius:24px;border:4px solid #fff;box-shadow:0 6px 18px #d0607526;overflow:hidden;position:relative;touch-action:manipulation}
+#mapa svg{width:100%;height:100%;display:block}
+#mapa .ficha{transition:transform .35s ease-out}
+#mapa .turno{animation:turno 1s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes turno{50%{transform:scale(1.35)}}
+#lupa{position:absolute;right:8px;top:8px;width:42px;height:42px;border-radius:50%;background:#fffd;font-size:20px;box-shadow:0 2px 6px #0003}
+#info{position:absolute;left:8px;right:8px;bottom:8px;background:#fffffff2;border-radius:16px;padding:9px 13px;font-size:15px;line-height:1.25;display:none;text-align:left;box-shadow:0 3px 10px #0003}
+#info.ver{display:block}#info b{color:var(--rosa)}
+#pie{display:none;flex-direction:column;gap:9px;flex:none}
+#pie.ver{display:flex}
+#emotes{display:none;justify-content:space-between;gap:8px}.tablero #emotes{display:flex}
+#emotes button{flex:1;height:52px;border-radius:18px;background:#fff;font-size:28px;box-shadow:0 4px 0 #0000001a;transition:transform .12s,opacity .2s}
+#emotes button:active{transform:scale(.9)}#emotes.frio button{opacity:.4}
+#atajos{display:flex;gap:8px}#atajos .btn{flex:1;font-size:17px;padding:10px}#atajos:empty{display:none}
 #red{position:fixed;inset:0;background:#fff3f5f2;display:none;place-items:center;z-index:9;text-align:center;padding:30px}
 #red.ver{display:grid}
 @media (orientation:landscape) and (max-height:520px){
@@ -76,27 +119,34 @@ p{font-size:18px;line-height:1.3;max-width:24em;text-wrap:balance}
 <div id="app">
  <header><div class="cara" id="cara"></div><div class="nombre"><span id="hnom">Michael's Party</span><small id="hjug">Conectando…</small></div>
  <button class="btn sm azul" id="edita" hidden>Avatar</button></header>
+ <section id="isla"><div id="aviso"></div><div id="mapa"><div id="lienzo" style="height:100%"></div><button id="lupa" aria-label="Acercar">🔍</button><div id="info"></div></div></section>
  <main id="main"></main>
+ <footer id="pie"><div id="emotes"><button data-emote="0" aria-label="Risa">😂</button><button data-emote="1" aria-label="Susto">😱</button><button data-emote="2" aria-label="Aplauso">👏</button><button data-emote="3" aria-label="Fuego">🔥</button></div><div id="atajos"></div></footer>
 </div>
 <div id="editor"></div>
 <div id="red"><div><h1 id="redt">Conectando…</h1><br><p id="redp">Comprueba que el móvil está en la misma red Wi-Fi que el ordenador.</p></div></div>
 <script>
 "use strict";
 const $=s=>document.querySelector(s),main=$("#main"),ed=$("#editor");
-let ws,seat=0,fields=[],mine=null,library=[],view=null,draft=null,tab="skin",modo=null,lleno=false,ultimo=0;
+let ws,seat=0,fields=[],look={outfits:[],iris:[]},tools=[],mapa=null,estado=null,cerca=false,vuelve=0,quieto=0,mine=null,library=[],view=null,draft=null,tab="skin",modo=null,lleno=false,ultimo=0;
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const guarda={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const vibra=n=>{try{navigator.vibrate&&navigator.vibrate(n)}catch{}};
 
+/* El `player_token` identifica a este móvil: con él se recupera el sitio y el avatar. */
+const token=()=>guarda.get("player_token")||guarda.get("mp-token")||"";
 function conecta(){
+  clearTimeout(vuelve);if(ws&&ws.readyState<2)return;
   ws=new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen=()=>{ultimo=Date.now();send({t:"hello",token:guarda.get("mp-token")||""})};
+  ws.onopen=()=>{ultimo=Date.now();send({t:"hello",token:token()})};
   ws.onmessage=e=>{ultimo=Date.now();recibe(JSON.parse(e.data))};
   ws.onclose=()=>{
     $("#redt").textContent=lleno?"¡La fiesta está llena!":"Reconectando…";
     $("#redp").textContent=lleno?"Ya hay 8 móviles conectados. Volveré a probar en un momento.":"Comprueba que el móvil está en la misma red Wi-Fi que el ordenador y que el juego sigue abierto.";
-    $("#red").classList.add("ver");view=null;setTimeout(conecta,lleno?5000:1200);
+    $("#red").classList.add("ver");view=null;estado=null;
+    // Con la pantalla apagada se espera a que vuelvan a mirar.
+    if(!document.hidden)vuelve=setTimeout(conecta,lleno?5000:1200);
   };
 }
 setInterval(()=>{
@@ -104,41 +154,113 @@ setInterval(()=>{
   if(Date.now()-ultimo>7000)return ws.close();
   send({t:"ping",ts:performance.now()});
 },2000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){mantenDespierto();if(ws&&ws.readyState>1&&!lleno)location.reload()}});
+/* Al desbloquear el móvil o recuperar la Wi-Fi se reconecta sin esperar. */
+const despierta=()=>{if(document.hidden)return;mantenDespierto();if(ws&&ws.readyState>1)conecta();else if(Date.now()-ultimo>7000&&ws&&ws.readyState===1)ws.close()};
+document.addEventListener("visibilitychange",despierta);addEventListener("online",despierta);addEventListener("pageshow",despierta);
 let bloqueo;async function mantenDespierto(){try{bloqueo=await navigator.wakeLock.request("screen")}catch{}}
 
 function recibe(m){
   if(m.t==="welcome"){
-    lleno=false;seat=m.seat;fields=m.fields;guarda.set("mp-token",m.token);
+    lleno=false;seat=m.seat;fields=m.fields;look=m.look;guarda.set("player_token",m.token);
     document.documentElement.style.setProperty("--c",m.color);
     $("#hjug").textContent="Jugador "+(seat+1);$("#red").classList.remove("ver");
-  }else if(m.t==="avatars"){mine=m.mine;library=m.library;cabecera();if(modo==="lib")biblioteca()}
+  }else if(m.t==="avatars"){mine=m.mine;library=m.library;cabecera();if(modo==="lib")biblioteca();else if(view&&["menu","lobby"].includes(view.screen)&&!modo)pinta()}
   else if(m.t==="full"){lleno=true}
-  else if(m.t==="view"){view=m.view;pinta()}
+  else if(m.t==="view"){view=m.view;tools=m.tools||[];document.body.classList.toggle("tablero",m.board);atajos(m.board);pinta()}
+  else if(m.t==="board_map"){mapa=prepara(m);$("#lienzo").innerHTML="";isla()}
+  else if(m.t==="board_state"){estado=m;isla()}
+  else if(m.t==="buzz")vibra(m.pattern);
 }
 function cabecera(){if(!mine)return;$("#cara").innerHTML=dibuja(mine,"cara");$("#hnom").textContent=mine.name}
 
 /* ---------- Pantallas ---------- */
 const flecha=d=>`<svg viewBox="0 0 24 24"><path transform="rotate(${{u:0,r:90,d:180,l:270}[d]} 12 12)" d="M10.3 4.8a2 2 0 0 1 3.4 0l7.6 12.4a1.9 1.9 0 0 1-1.7 2.9H4.4a1.9 1.9 0 0 1-1.7-2.9z"/></svg>`;
 const cruz=()=>`<div class="cruz"><button class="u" data-nav="up" aria-label="Arriba">${flecha("u")}</button><button class="d" data-nav="down" aria-label="Abajo">${flecha("d")}</button><button class="l" data-nav="left" aria-label="Izquierda">${flecha("l")}</button><button class="r" data-nav="right" aria-label="Derecha">${flecha("r")}</button><button class="o" data-nav="ok">OK</button></div>`;
-const mando=()=>cruz()+`<div class="fila"><button class="btn sm gris" data-nav="back">Volver</button><button class="btn sm azul" data-nav="ok">Aceptar</button></div>`;
-let previo="";
+let previo="",titulo="";
+/* Cada botón es el gemelo de uno de la tele: se pide por su identificador. */
+function boton(b,extra=""){
+  const cara=b.id.startsWith("face:")&&library.find(a=>"face:"+a.id===b.id);
+  if(b.soon)return`<button class="btn pronto ${extra}" disabled>${esc(b.label)}<small>Próximamente</small></button>`;
+  return`<button class="btn ${b.style} ${b.on?"sel":""} ${cara?"carita":""} ${extra}" data-do="${esc(b.id)}">${cara?dibuja(cara,"cara"):""}${esc(b.label)}</button>`;
+}
+function grupo(g){
+  const l=g.buttons,n=l.filter(b=>b.style!=="grande").length,forma=l.every(b=>b.label.length<3)?"nums":l.length===1?"uno":n===3||g.title==="Avatares"?"tres":"";
+  return`<div class="grupo">${g.title?`<h2>${esc(g.title)}</h2>`:""}<div class="rej ${forma}">${l.map((b,i)=>boton(b,!forma&&n%2&&i===l.length-1?"ancho":"")).join("")}</div></div>`;
+}
+function atajos(tablero){$("#atajos").innerHTML=tools.map(b=>boton(b)).join("");$("#pie").classList.toggle("ver",tablero||tools.length>0)}
 function pinta(){
   const v=view;if(!v)return;
-  const jugando=["roll","play","result"].includes(v.screen);
+  const jugando=["roll","play","result","instructions"].includes(v.screen);
   if(jugando&&modo)cierraEditor();
-  $("#edita").hidden=jugando||(v.screen==="wait"&&!v.edit);
+  $("#edita").hidden=jugando||(v.screen==="wait"&&!v.edit)||document.body.classList.contains("tablero")||(v.groups||[]).some(g=>g.buttons.some(b=>b.id==="resume"));
   // En pleno minijuego solo cambian textos: no se recrea el botón bajo el dedo.
   if(v.screen==="play"&&previo==="play"&&$("#gran")){textos(v);return}
-  previo=v.screen;main.className=jugando||v.screen==="nav"?"jug":"";
+  const nueva=v.screen+(v.title||""),sube=main.scrollTop;
+  // Una pantalla recién cambiada no hace caso a un dedo que iba a la anterior.
+  if(nueva!==titulo)quieto=Date.now()+300;
+  previo=v.screen;main.className=v.screen==="menu"?"menu":jugando?"jug":"";
   const t=x=>`<div class="txt"><h1 id="tit">${esc(x)}</h1><p id="tex">${esc(v.text||"")}</p></div>`;
-  if(v.screen==="nav")main.innerHTML=t(v.title)+mando();
-  else if(v.screen==="wait")main.innerHTML=t(v.title)+(v.edit?`<button class="btn" data-act="lib">Elegir avatar</button><button class="btn azul" data-act="nuevo">Crear el mío</button>`:"");
-  else if(v.screen==="lobby")main.innerHTML=(v.host?"":`<div style="height:30vh">${mine?dibuja(mine,"todo"):""}</div>`)+`<h1>${esc(v.title)}</h1><button class="btn ${v.ready?"verde":""}" data-act="listo">${v.ready?"¡Estoy listo!":"¡Listo!"}</button>`+(v.host?mando():`<div class="fila"><button class="btn sm azul" data-act="lib">Elegir avatar</button><button class="btn sm azul" data-act="nuevo">Editar</button></div>`);
-  else if(v.screen==="roll"){main.innerHTML=t(v.title)+`<button id="gran" class="dado"><span class="pips">${"<i></i>".repeat(9)}</span>¡Tirar!</button>`;vibra([60,50,60])}
+  const mio=`<button class="btn" data-act="lib">Elegir avatar</button><button class="btn azul" data-act="nuevo">Crear el mío</button>`;
+  if(v.screen==="menu")main.innerHTML=t(v.title)+(v.nav?cruz():"")+v.groups.map(grupo).join("")+(v.nav?"":`<details><summary>Usar cruceta</summary>${cruz()}</details>`);
+  else if(v.screen==="wait")main.innerHTML=(v.edit&&mine?`<div style="height:26vh">${dibuja(mine,"todo")}</div>`:"")+t(v.title)+(v.edit?mio:"");
+  else if(v.screen==="lobby")main.innerHTML=`<div style="height:26vh">${mine?dibuja(mine,"todo"):""}</div>${t(v.title)}<button class="btn grande ${v.ready?"verde":""}" data-act="listo">${v.ready?"¡Estoy listo!":"¡Listo!"}</button><div class="fila"><button class="btn sm azul" data-act="lib">Elegir avatar</button><button class="btn sm azul" data-act="nuevo">Crear el mío</button></div>`;
+  else if(v.screen==="instructions")main.innerHTML=`<h1>${esc(v.title)}</h1><div class="reglas"><p>${esc(v.text)}</p><b>Con el móvil</b><p>${esc(v.how)}</p></div>`+(v.buttons.length?v.buttons.map(b=>boton(b)).join(""):`<p class="espera">${esc(v.wait)}</p>`);
+  else if(v.screen==="roll")main.innerHTML=t(v.title)+`<button id="gran" class="dado"><span class="pips">${"<i></i>".repeat(9)}</span>¡Tirar!</button>`;
   else if(v.screen==="play"){main.innerHTML=t(v.title)+`<button id="gran"></button>`;textos(v)}
-  else if(v.screen==="result")main.innerHTML=(v.place?`<div class="puesto">${v.place}º</div>`:"")+t(v.title)+(v.host?`<button class="btn" data-nav="ok">Continuar</button>`:"");
+  else if(v.screen==="result")main.innerHTML=(v.place?`<div class="puesto">${v.place}º</div>`:"")+(v.place&&v.title.startsWith("Puesto")?`<p>${esc(v.text)}</p>`:t(v.title))+v.buttons.map(b=>boton(b)).join("");
+  main.scrollTop=nueva===titulo?sube:0;titulo=nueva;
 }
+
+/* ---------- Minimapa de la isla ---------- */
+/* El Inframundo se dibuja como una fila bajo la isla: así no pisa el camino y todo se ve
+   más grande. `prepara` calcula la fila una sola vez, al llegar el trazado. */
+function prepara(m){
+  const xs=m.isle.map(p=>p[0]),ys=m.isle.map(p=>p[1]),x0=Math.min(...xs),ancho=Math.max(...xs)-x0,n=m.under.length;
+  m.y=Math.max(...ys)+6.6;m.under=m.under.map((_,i)=>[x0+ancho*i/(n-1),m.y]);
+  m.caja=[x0-3.9,Math.min(...ys)-3.9,ancho+7.8,m.y-Math.min(...ys)+6.2];return m;
+}
+function sitio(under,at){return under?mapa.under[Math.max(0,Math.min(at-1,mapa.under.length-1))]:mapa.isle[Math.min(at,mapa.isle.length-1)]}
+function isla(){
+  if(!mapa||!estado)return;
+  const l=$("#lienzo"),todas=mapa.isle.concat(mapa.under),caja=mapa.caja;
+  if(!l.firstChild){
+    const linea=(p,c,w)=>`<polyline points="${p.map(q=>q.join()).join(" ")}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    l.innerHTML=`<svg preserveAspectRatio="xMidYMid meet">${linea(mapa.isle,"#8fd07a",7)}${linea(mapa.isle,"#c4e89a",5.4)}${linea(mapa.under,"#3a2a4a",4.6)}${linea(mapa.isle,"#e8d3a0",1.1)}${linea(mapa.under,"#ff7a2a",.9)}<text x="${mapa.under[0][0]-1.2}" y="${mapa.y-2.9}" font-size="1.5" fill="#3a2a4a">Inframundo · la salida lleva a la casilla ${mapa.exit}</text>
+     <g id="casillas">${todas.map((p,i)=>`<g transform="translate(${p})"><rect x="-1.2" y="-1.2" width="2.4" height="2.4" rx=".6" stroke="#fff" stroke-width=".25"/><text text-anchor="middle" dominant-baseline="central" y=".08"></text></g>`).join("")}</g><g id="fichas"></g></svg>`;
+  }
+  const tipos=estado.tiles.concat(estado.under),n=mapa.isle.length;
+  [...$("#casillas").children].forEach((g,i)=>{
+    const k=mapa.kinds[tipos[i]];if(!k||g.dataset.k===tipos[i])return;g.dataset.k=tipos[i];
+    const liso=tipos[i]==="normal",[caja,t]=g.children;
+    caja.setAttribute("fill",liso?(i<n?"#fff6e0":"#6a5866"):k.color);
+    t.textContent=k.icon;t.setAttribute("font-size",/[0-9]/.test(k.icon)?1.4:1.6);t.setAttribute("fill","#fff");
+  });
+  const f=$("#fichas");
+  if(f.children.length!==estado.players.length)f.innerHTML=estado.players.map(p=>`<g class="ficha"><g><circle r="1.35" stroke="#fff" stroke-width=".4" fill="${p.color}"/><text text-anchor="middle" dominant-baseline="central" y=".08" font-size="1.5" fill="#fff">${esc([...p.name][0]||"?").toUpperCase()}</text></g></g>`).join("");
+  estado.players.forEach((p,i)=>{
+    const juntos=estado.players.map((q,j)=>j).filter(j=>estado.players[j].at===p.at&&estado.players[j].under===p.under),k=juntos.indexOf(i),c=sitio(p.under,p.at);
+    const a=juntos.length>1?k/juntos.length*6.283:0,d=juntos.length>1?1.25:0,g=f.children[i];
+    g.setAttribute("style",`transform:translate(${c[0]+Math.cos(a)*d}px,${c[1]-.5+Math.sin(a)*d}px)`);
+    const toca=estado.turn.includes(i);g.firstChild.setAttribute("class",toca?"turno":"");
+    g.firstChild.firstChild.setAttribute("stroke",toca?"#ffd400":"#fff");g.firstChild.firstChild.setAttribute("stroke-width",toca?.7:.4);
+  });
+  const yo=estado.players[seat],s=$("#lienzo svg");
+  if(cerca&&yo){const c=sitio(yo.under,yo.at);s.setAttribute("viewBox",[c[0]-10,c[1]-10,20,20].join(" "))}else s.setAttribute("viewBox",caja.join(" "));
+  const v=estado.volcano,av=$("#aviso");av.classList.toggle("ver",v!=null);
+  if(v!=null)av.textContent=v===0?"🌋 Volcán: ¡última tirada!":`🌋 Volcán: ${v===1?"queda 1 tirada":`quedan ${v} tiradas`}`;
+}
+/* La casilla más cercana al dedo, con lo que hace y quién hay. */
+function mira(e){
+  const s=$("#lienzo svg");if(!s||!estado)return;
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse()),n=mapa.isle.length;
+  let mejor=-1,lejos=9;mapa.isle.concat(mapa.under).forEach((c,i)=>{const d=Math.hypot(c[0]-p.x,c[1]-p.y);if(d<lejos){lejos=d;mejor=i}});
+  const i=$("#info");if(mejor<0){i.className="";return}
+  const under=mejor>=n,at=under?mejor-n+1:mejor,k=mapa.kinds[under?estado.under[mejor-n]:estado.tiles[mejor]];
+  const gente=estado.players.filter(q=>q.under===under&&q.at===at).map(q=>q.name);
+  i.innerHTML=`<b>${under?"Inframundo ":"Casilla "}${at}</b> ${k.icon&&!/[0-9]/.test(k.icon)?k.icon:""}<br>${esc(k.text)}${gente.length?`<br>Aquí: ${esc(gente.join(", "))}`:""}`;
+  i.className="ver";clearTimeout(mira.t);mira.t=setTimeout(()=>i.className="",4500);
+}
+
 function textos(v){
   $("#tit").textContent=v.title;$("#tex").textContent=v.text;
   const g=$("#gran");g.textContent=v.button;g.disabled=!v.enabled;
@@ -153,10 +275,14 @@ document.addEventListener("pointerdown",e=>{
   else if(b.dataset.nav){e.preventDefault();b.classList.add("on");vibra(12);send({t:"nav",dir:b.dataset.nav})}
 },{passive:false});
 ["pointerup","pointercancel"].forEach(n=>document.addEventListener(n,suelta));
+$("#lienzo").addEventListener("click",mira);
 document.addEventListener("contextmenu",e=>e.preventDefault());
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;const a=b.dataset;
   if(b.id==="edita"||a.act==="lib")biblioteca();
+  else if(b.id==="lupa"){cerca=!cerca;b.textContent=cerca?"🗺️":"🔍";isla()}
+  else if(a.do){if(Date.now()<quieto)return;vibra(15);if(a.do==="avatar")biblioteca();else send({t:"action",id:a.do})}
+  else if(a.emote){const f=$("#emotes");if(f.className)return;f.className="frio";setTimeout(()=>f.className="",2000);vibra(15);send({t:"emote",id:+a.emote})}
   else if(a.act==="nuevo")editor();
   else if(a.act==="listo"){vibra(30);send({t:"ready",ready:!view.ready})}
   else if(a.act==="cierra")cierraEditor();
@@ -188,48 +314,80 @@ function pintaEditor(){
   ed.querySelector(".ops").innerHTML=(f.colors||f.names).map((o,i)=>`<button data-op="${i}" class="${draft[tab]===i?"sel":""}">${f.colors?`<i style="background:${o}"></i>`:dibuja(Object.assign({},draft,{[tab]:i}),tab==="height"?"todo":"cara")+o}</button>`).join("");
 }
 
-/* ---------- Dibujo 2D del avatar (vista previa del 3D de la tele) ---------- */
-const color=(k,i)=>{const f=fields.find(f=>f.key===k);return f?f.colors[i]||f.colors[0]:"#ccc"};
-const oscuro=(h,t)=>"#"+[1,3,5].map(i=>Math.round(parseInt(h.substr(i,2),16)*(1-t)).toString(16).padStart(2,"0")).join("");
+/* ---------- Dibujo 2D del avatar ----------
+   Mismas medidas que el modelo 3D de la tele (100 = 1 unidad, pies en y=0) y mismos trazos
+   de cara. Paletas, prendas e iris llegan del PC: aquí no hay ninguna lista de avatares. */
+const color=(k,i)=>{const f=fields.find(f=>f.key===k);return f?f.colors[i]||f.colors[0]:"#cccccc"};
+const mezcla=(a,b,t)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,"0")).join("");
+const oscuro=(h,t)=>mezcla(h,"#000000",t),claro=(h,t)=>mezcla(h,"#ffffff",t);
 function dibuja(a,parte){
-  const s=color("skin",a.skin),h=color("hair_color",a.hair_color),o=color("outfit",a.outfit),n=oscuro(s,.16),I="#2a2024",hd=oscuro(h,.3);
-  const E=(x,y,rx,ry,f,e="")=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" ${e}/>`,
-   P=(d,f,e="")=>`<path d="${d}" fill="${f}" ${e}/>`,L=(d,w,c=I)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const dos=f=>f(-1)+f(1),tapa=a.hat>0&&a.hat<4;let atras="",g="",pelo="";
-  const casco=(f=22)=>P(`M12 52C8 18 28 6 50 6s42 12 38 46c-3-6-5-12-8-${f>24?14:18}C70 ${f+2} 60 ${f} 50 ${f}S28 ${f+4} 20 ${f+12}c-3 5-5 12-8 18z`,h);
-  if(a.hair===5)atras=P("M10 46C6 10 30 4 50 4s44 6 40 42l2 48c-10 8-74 8-84 0z",h);
-  if(a.hair===6)atras=dos(d=>E(50+d*48,66,9,20,h,`transform="rotate(${-d*12} ${50+d*48} 66)"`));
-  if(a.hair===7&&!tapa)atras=E(50,-2,14,13,h);
-  if(a.hair===4)pelo=casco(20)+[[14,40],[10,54],[16,26],[27,15],[40,9],[54,8],[67,12],[79,20],[86,33],[90,48],[33,22],[48,19],[63,21]].filter(p=>!(tapa&&p[1]<30)).map((p,i)=>E(p[0],p[1],9,9,i%3?h:oscuro(h,.1))).join("");
-  else if(a.hair===3)pelo=casco(22)+(tapa?"":P("M12 36 6 20l12 4 0-16 13 9 6-17 11 14 11-15 8 16 13-9-1 16 13-3-8 18z",h));
-  else if(a.hair===2)pelo=P("M12 54C6 18 28 5 50 5s44 13 38 49c-2-8-5-14-8-19-12 2-34-1-46-12-4 10-11 17-15 20-3 3-5 7-7 11z",h);
-  else if(a.hair===8)pelo=P("M14 42C14 20 30 8 50 8s36 12 36 34c-6-14-20-22-36-22S20 28 14 42z",oscuro(h,.2),'opacity=".5"')+(tapa?"":P("M40 24C38 4 42-10 50-14c8 4 12 18 10 38-6-3-14-3-20 0z",h));
-  else if(a.hair)pelo=casco(a.hair===5?26:22);
-  g+=dos(d=>E(50+d*39,54,6,9,s))+E(50,50,39,42,s)+dos(d=>E(50+d*23,64,6,4,"#ff7a7a",'opacity=".32"'));
-  g+=dos(d=>{const x=50+d*15,y=50;switch(a.eyes){
-    case 0:return E(x,y,5,5,I)+E(x+1.6,y-1.8,1.6,1.6,"#fff");
-    case 1:return E(x,y,4.2,7.4,I)+E(x+1.2,y-3,1.6,1.6,"#fff");
-    case 2:return E(x,y,9,9,"#fff",`stroke="${I}" stroke-width="1.4"`)+E(x-d*1.4,y,5,5,"#3b9ad9")+E(x-d*1.4,y,3,3,I)+E(x+.6,y-2.4,1.5,1.5,"#fff");
-    case 3:return L(`M${x-6} ${y+2}q6-10 12 0`,2.8);
-    case 4:return P(`M${x-6} ${y}h12a6 6 0 0 1-12 0z`,I)+L(`M${x-7} ${y}h14`,2.4);
-    default:return E(x,y,6.4,8.2,I)+E(x,y+2.6,4,4,"#7a4fd0")+E(x+2,y-3,2.3,2.3,"#fff")+E(x-2,y+3,1.2,1.2,"#fff")}});
-  g+=dos(d=>{const p=(u,v)=>`${50+d*u} ${v}`,b=[[36,35.6,2.6],[35.6,35.6,3],[38.6,32.6,3.4],[33,38,2.8],[35.6,35.8,5]][a.brows]||[36,36,2.6];return L(`M${p(8.6,b[0])}Q${p(15,(b[0]+b[1])/2-(a.brows===1?0:3))} ${p(21.5,b[1])}`,b[2],hd)});
-  g+=[E(50,58,4,4,n),E(50,58,6.4,6.4,n),E(50,57,4.4,8.4,n),E(50,58.6,7.8,4,n)][a.nose]||"";
-  g+=[L("M39.500 67.500q10.500 10.500 21 0",2.6),P("M38 66.500h24a12 11.500 0 0 1-24 0z","#9c2f3c")+E(50,75,6,2.800,"#ff8a94")+P("M40 66.500h20l-1.500 2.600h-17z","#fff"),L("M43 70.500q9 6 18.500-4",2.6),L("M43.500 69.500q6.500 1.500 13 0",2.6),E(50,71,4.400,5.400,I)+E(50,72.500,2.400,2.600,"#9c2f3c"),P("M38 66.500h24a12 8.500 0 0 1-24 0z","#fff",`stroke="${I}" stroke-width="2" stroke-linejoin="round"`)][a.mouth]||"";
-  g+=pelo;
-  switch(a.hat){
-    case 1:g+=`<g transform="rotate(5 50 20)">${P("M22 20 18-18q32-7 64 0l-4 38z","#2b2a3a")+P("M22 20 21 10q29 5 58 0l-1 10z",o)+E(50,20,50,6,"#2b2a3a")}</g>`;break;
-    case 2:g+=P("M10 34C10 10 28 2 50 2s40 8 40 32z",o)+P("M12 32q38-9 76 0 5 7-4 8-34-8-68 0-9-1-4-8z",oscuro(o,.14))+E(50,2,3,2.600,"#fff");break;
-    case 3:g+=P("M20 20 15-10 31 5 50-15 69 5 85-10 80 20q-30 7-60 0z","#ffc93a")+[[15,-11],[50,-16],[85,-11]].map(p=>E(p[0],p[1],3.600,3.600,"#ff5f7e")).join("")+E(50,13,3.500,3.500,"#49b8ff");break;
-    case 4:g+=dos(d=>E(50+d*15,50.500,11.500,11.500,"#ffffff30",`stroke="${a.outfit===8?"#ff5f7e":"#33384d"}" stroke-width="3"`)+L(`M${50+d*26.500} 48L${50+d*39} 47`,2.600,a.outfit===8?"#ff5f7e":"#33384d"))+L("M46.500 48q3.500-3 7 0",2.600,a.outfit===8?"#ff5f7e":"#33384d");break;
-    case 5:{const c=a.outfit===1?"#ffc928":"#ff4f6d";g+=`<g transform="translate(66 8) rotate(16)">${dos(d=>E(d*12,0,13,9.500,c,`transform="rotate(${-d*18})"`))+E(0,0,5.500,5.500,oscuro(c,.14))}</g>`;break}
-    case 6:g+=L("M7 48C7-8 93-8 93 48",5,"#3a3f58")+dos(d=>E(50+d*43,53,8,14,"#3a3f58")+E(50+d*46,53,5,9.500,o));break;
+  const s=color("skin",a.skin),h=color("hair_color",a.hair_color),o=color("outfit",a.outfit),r=look.outfits[a.outfit]||{top:"tee",bottom:"long",accent:"#ffffff",pants:"#44638f",shoes:"#ffffff",bow:"#ff4f6d",frame:"#33384d"};
+  const I="#2b1d20",hd=oscuro(h,.14),hc=claro(h,.12),ceja=oscuro(h,.32),labio=mezcla(s,"#9b2438",.62),nar=mezcla(s,"#c8553d",.22),sombra=mezcla(s,"#a8452f",.3);
+  const n=x=>+x.toFixed(2),E=(x,y,rx,ry,f,e="")=>`<ellipse cx="${n(x)}" cy="${n(y)}" rx="${rx}" ry="${ry}" fill="${f}" ${e}/>`,
+   P=(d,f,e="")=>`<path d="${d}" fill="${f}" ${e}/>`,L=(d,w,c=I,e="")=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${e}/>`;
+  const dos=f=>f(-1)+f(1),tapa=a.hat>0&&a.hat<4,id="c"+(dibuja.n=(dibuja.n||0)+1);
+  const craneo="M-20.500 -1C-20.500-14-11.500-24 0-24S20.500-14 20.500-1C20.500 12 11 23.300 0 23.300S-20.500 12-20.500-1z";
+  let atras="",pelo="",g="";
+  /* Pelo */
+  const gorro=(y=-13,l=-1)=>P(`M-22 ${l}C-24.500-17-13-26.500 0-26.500S24.500-17 22 ${l}C20-5 19-8 16.500-10 11 ${y} 5 ${y-1} 0 ${y-1}S-11 ${y}-16.500-10C-19-8-20-5-22 ${l}z`,h);
+  const mechon=(d,c=h,w=4.6)=>L(d,w,c);
+  switch(a.hair){
+    case 1:pelo=gorro(-12.5)+(a.hat===2?"":mechon("M9-22Q-4-20-13-12",hd,5)+mechon("M12-21Q3-19-5-12.500",h,5)+mechon("M15-19Q9-17 4-13",hc,4.500)+mechon("M18-15Q15-14 12-12.500",hd,4))+(tapa?"":mechon("M-8-24Q-3-29 3-27",h,4.500)+mechon("M1-26Q7-29 12-24",hc,4));break;
+    case 2:pelo=gorro(-14,3)+(a.hat===2?"":mechon("M12-22Q-8-22-19-5",h,6)+mechon("M13-21Q-3-19-12-8",hd,6)+mechon("M14-20Q3-17-4-10",hc,5.500)+mechon("M16-18Q10-15 6-11.500",h,5)+mechon("M18-15Q15-12 13-10",hd,4.500))+dos(d=>mechon(`M${d*20.5}-9Q${d*22.5}-2 ${d*21} 6`,hd,3.600));break;
+    case 3:pelo=gorro()+(tapa?"":P("M-21-8-27-17-19.500-17.500-23-27-14-23.500-13-33-5.500-26-1-36 4-26.500 12-34 13-24 22.500-28 19.500-17.500 27-18 21-8Q0-22-21-8z",h)+P("M-10-22-9-29-3-24z M4-24 9-30 10-22z M-17-15-20-21-13-19z M14-19 19-23 18-15z",hc)+P("M-14-14-13-19-8-15z M-2-15 1-20 5-15z M9-15 14-18 14-13z",h));break;
+    case 4:pelo=gorro(-13)+[[-22,2],[-24,-5],[-23,-12],[-19,-18],[-13,-23],[-6,-26.500],[2,-27.500],[10,-25.500],[16,-21],[21,-15],[24,-8],[23.500,-1],[22,4],[-15,-14],[-9,-16.500],[-2,-17.500],[5,-17],[11,-15.500],[16,-11.500],[-8,-22],[1,-22.500],[9,-20.500]].filter(p=>!(tapa&&p[1]<-9)).map((p,i)=>E(p[0],p[1],4.600,4.600,[h,hd,hc][i%3])+L(`M${p[0]-2} ${p[1]}a2 2 0 1 1 2 2`,1,[hd,oscuro(h,.3),h][i%3])).join("");break;
+    case 5:atras=P("M-23-6C-26-20-13-27 0-27S26-20 23-6L25 22C26 34 20 37 15 35L-15 35C-20 37-26 34-25 22z",h)+L("M-20 0Q-24 18-20 33M20 0Q24 18 20 33",1.500,hd)+L("M-15 24V34M15 24V34",1.200,hc);pelo=P("M0-23C-9-21-17-13-19.500 6L-23.500 4C-26-18-13-27 0-27S26-18 23.500 4L19.500 6C17-13 9-21 0-23z",h)+L("M0-26V-22",1,hd)+L("M-3-24Q-16-20-21-4M3-24Q16-20 21-4",1.300,hc);break;
+    case 6:atras=dos(d=>P(`M${d*22}-6C${d*31}-11 ${d*37} 2 ${d*34} 14 ${d*32.500} 21 ${d*28} 24 ${d*26} 22 ${d*29} 12 ${d*24} 4 ${d*22}-1z`,h)+L(`M${d*25}-4Q${d*32} 2 ${d*29} 18`,1.400,hd))+dos(d=>E(d*23,-4,3.400,3.900,o));pelo=P("M0-20C-9-18.500-16-12-20.500-2L-22.500-3C-24-18-13-26.500 0-26.500S24-18 22.500-3L20.500-2C16-12 9-18.500 0-20z",h)+L("M0-26V-20",1,hd)+L("M-4-23Q-14-18-20-8M4-23Q14-18 20-8",1.300,hc);break;
+    case 7:atras=tapa?"":E(0,-35,8.600,8.200,h)+L("M-5-38Q0-43 5-38M-6-34Q0-29 6-34",1.500,hd)+E(0,-28,5.500,2.400,o);pelo=gorro(-12)+L("M-15-11Q-9-20-2-25M15-11Q9-20 2-25M-7-13Q-4-20-1-25M7-13Q4-20 1-25",1.300,hd);break;
+    case 8:pelo=P("M-20.500-6C-20-17-11-24.300 0-24.300S20-17 20.500-6C16-13 9-15.500 0-15.500S-16-13-20.500-6z",hd,'opacity=".75"')+(tapa?"":P("M-5-15C-7-24-7-33-3-41L0-36 3-41C7-33 7-24 5-15Q0-18-5-15z",h)+L("M-2-19V-33M2-19V-33",1.200,hc));break;
   }
-  if(parte==="cara")return`<svg viewBox="-6 -28 112 128">${atras+g}</svg>`;
-  const pt=a.outfit===8?"#8b93a8":"#3b4058",k=.84+.08*a.height,cl="#ffffffb8";
-  const cuerpo=dos(d=>P(`M${50+d*10} 134v34`,"none",`stroke="${pt}" stroke-width="15" stroke-linecap="round"`)+E(50+d*12,177,11,8,"#f4f5fa",'stroke="#d5d8e4"'))
-   +dos(d=>L(`M${50+d*20} 100L${50+d*30} 130`,13,o)+E(50+d*32,138,7.800,8.500,s))+P("M31 94q19-10 38 0l5 38q-1 11-24 11T26 132z",o)+P("M26.500 131q23.500 6 47 0-1 12-23.500 12t-23.500-12z",pt)+L("M39 93q11 5 22 0",4.500,cl)+E(60,108,4.500,4.500,cl);
-  return`<svg viewBox="-14 -34 128 224" style="height:100%"><ellipse cx="50" cy="183" rx="34" ry="6" fill="#0001"/><g transform="translate(${50*(1-k)} ${184*(1-k)}) scale(${k})">${atras+cuerpo+g}</g></svg>`;
+  /* Cara: mismas coordenadas que `face.rs`, por 100 */
+  g+=dos(d=>E(d*20.700,1.200,2.600,5,s)+E(d*21.100,1,1.400,3,mezcla(s,"#c8553d",.25)))+P(craneo,s)+E(0,20,9,4,"#a8452f",'opacity=".10"');
+  g+=dos(d=>E(d*12.500,5.400,4.600,3.800,"#ff5a5a",'opacity=".20"'));
+  g+=dos(d=>{
+    const x=d*8.300,y=-.4;
+    if(a.eyes===3)return L(`M${n(x-4.200)} ${y+1.200}Q${n(x)} ${y-4.600} ${n(x+4.200)} ${y+1.200}`,1.300);
+    const[rx,ry,m]=[[4.100,4.700,3.100],[3.400,5.300,2.900],[4.700,5.700,3.700],0,[4.200,4.400,2.600],[4.500,5.600,3.600]][a.eyes]||[4.100,4.700,3.100],iris=(look.iris[a.eyes]||[])[a.hair_color]||"#3d9a6a",ix=x-d*.5,iy=y+.3,q=id+(d>0?"r":"l");
+    let e=E(x,y,rx+.4,ry+.4,sombra)+E(x,y,rx,ry,"#fffdf8")+`<clipPath id="${q}">${E(x,y,rx,ry,"#000")}</clipPath><g clip-path="url(#${q})">${E(ix,iy,m,m,oscuro(iris,.45))+E(ix,iy,m*.87,m*.87,iris)+E(ix,iy+m*.34,m*.5,m*.5,claro(iris,.35))+E(ix,iy,m*.52,m*.52,"#140c12")}<rect x="${n(x-rx)}" y="${n(y-ry)}" width="${2*rx}" height="${n(ry*.38)}" fill="#5a3a52" opacity=".22"/>${a.eyes===4?`<rect x="${n(x-rx-1)}" y="${n(y-ry-1)}" width="${2*rx+2}" height="${n(ry+.6)}" fill="${mezcla(s,"#c8553d",.12)}"/>`:""}</g>`;
+    if(a.eyes===4)e+=L(`M${n(x-rx*1.080)} ${y-.6}h${n(rx*2.160)}`,1.200);
+    else{e+=L(`M${n(x-rx*.95)} ${n(y-ry*.31)}A${rx} ${ry} 0 0 1 ${n(x+rx*.95)} ${n(y-ry*.31)}`,1.100)+L(`M${n(x+d*rx*.93)} ${n(y-ry*.42)}l${d*1.300}-.9`,.8);
+      if(a.eyes===5)e+=L(`M${n(x+d*rx*.75)} ${n(y-ry*.72)}l${d*1.100}-1.400M${n(x+d*rx*.45)} ${n(y-ry*.93)}l${d*1.100}-1.400`,.7)}
+    return e+E(ix+1,iy-1.300,m*.3,m*.3,"#fff")+E(ix-.9,iy+1.200,m*.15,m*.15,"#fff",'opacity=".85"')});
+  g+=dos(d=>{const[i,u,c,w]=[[7.900,7.400,1.300,1.200],[8,8,.2,1.400],[6.800,9.300,.7,1.600],[9.500,7,.6,1.300],[8.200,7.600,1.100,2.200]][a.brows]||[8,7.400,1.300,1.200];return L(`M${d*4.500} ${-i}Q${d*8.400} ${n(-(i+u)/2-c*2)} ${d*12.300} ${-u}`,w,ceja)});
+  g+=[E(0,4.300,1.900,1.600,nar),E(0,4.500,3.100,2.600,nar),L("M0 0V4",2,nar)+E(0,4.500,2,1.900,nar),E(0,4.800,3.800,1.700,nar)][a.nose]||"";
+  g+=E(-.5,3.600,.7,.5,"#fff",'opacity=".35"');
+  const cuenco=(ry,f)=>P(`M-6 9.200Q0 8.200 6 9.200Q6 ${n(9+ry)} 0 ${n(9+ry)}T-6 9.200z`,f,`stroke="${I}" stroke-width=".9" stroke-linejoin="round"`);
+  g+=[L("M-5.700 9.400Q0 14.200 5.700 9.400",1.200,labio),cuenco(6,"#7a1f2e")+E(0,13.300,3.200,1.500,"#f2747f")+P("M-5.300 9.300Q0 8.500 5.300 9.300L4.900 10.500H-4.900z","#fffdf6"),L("M-1.500 11.300Q3.500 12.500 6.400 9.200",1.200,labio)+L("M6.500 7.400Q8 8.400 7.300 9.700",.7,labio),L("M-3.600 10Q0 11.500 3.600 10",1.100,labio),E(0,11.200,2.400,3.100,labio)+E(0,11.300,1.800,2.500,"#5c1523")+E(0,12.600,1.200,.9,"#f2747f"),cuenco(4.200,"#fffdf6")+L("M-5.300 10.200Q0 11.800 5.300 10.200",.35,"#c9c1c4")][a.mouth]||"";
+  g+=pelo;
+  /* Complementos */
+  switch(a.hat){
+    case 1:g+=`<g transform="translate(2-13) rotate(6)">${P("M-17 0-18.500-28Q0-32 18.500-28L17 0z","#2b2a3a")+P("M-16.500-2-16.800-8Q0-10 16.800-8L16.500-2Q0-4-16.500-2z",o)+E(0,0,27.500,4.200,"#2b2a3a")+E(0,-.8,26,3,"#3b3a4e")}</g>`;break;
+    case 2:g+=P("M-23.500-8C-24-21-13-28 0-28S24-21 23.500-8Q0-14-23.500-8z",o)+L("M0-27.500V-12",.6,oscuro(o,.2))+L("M-13-24Q-9-17-10-11M13-24Q9-17 10-11",.6,oscuro(o,.2))+P("M-17-10Q0-15 17-10 19-5.500 13-5.500 0-9-13-5.500-19-5.500-17-10z",oscuro(o,.12))+E(0,-28,1.900,1.300,"#fff");break;
+    case 3:g+=P("M-16-15-19-29-11-22-8-33-2.500-23 0-34 2.500-23 8-33 11-22 19-29 16-15Q0-11.500-16-15z","#ffc93a")+L("M-16-16Q0-12.500 16-16",1.400,"#e09a10")+[[-19,-29.500],[-8,-33.500],[0,-34.500],[8,-33.500],[19,-29.500]].map(p=>E(p[0],p[1],1.700,1.700,"#ff5f7e")).join("")+[-9,0,9].map(x=>E(x,-17.500,1.200,1.200,"#49b8ff")).join("");break;
+    case 4:g+=dos(d=>E(d*7.900,.2,6.100,6.300,"#dff3ff",`fill-opacity=".28" stroke="${r.frame}" stroke-width="1.200"`)+L(`M${d*14}-1.200L${d*20.500}-1.600`,1,r.frame))+L("M-2-1.200Q0-2.300 2-1.200",1,r.frame);break;
+    case 5:g+=`<g transform="translate(8-24) rotate(17)">${dos(d=>E(d*6.500,-.8,7,5.500,r.bow,`transform="rotate(${-d*20} ${d*6.500} 0)"`)+L(`M${d*3}-.5L${d*8}-2`,.8,oscuro(r.bow,.2)))+E(0,0,3,3.200,oscuro(r.bow,.12))}</g>`;break;
+    case 6:g+=L("M-23.800-1C-25-39 25-39 23.800-1",3.200,"#3a3f58")+dos(d=>E(d*22.800,.6,4,8,"#3a3f58")+E(d*24.800,.6,2.600,5.600,o));break;
+  }
+  if(parte==="cara")return`<svg viewBox="-34 -45 68 74">${atras+g}</svg>`;
+  /* Cuerpo */
+  const larga=r.top==="hoodie"||r.top==="jacket",borde=oscuro(o,.14);
+  const torso="M-17.200-76.500C-16.800-82-15.400-86-15.600-92S-19-104-19.600-109.500-15-119.500-7.400-121.500H7.400C15-119.500 20.200-115 19.600-109.500S15.400-98 15.600-92 16.800-82 17.200-76.500Q0-73.500-17.200-76.500z";
+  const zapato=d=>P(`M${n(d*9.200-6)} 0V-5Q${n(d*9.200-5)}-10.500 ${n(d*9.200)}-10.500T${n(d*9.200+6)}-5V0Q${n(d*9.200)} 1.500 ${n(d*9.200-6)} 0z`,r.shoes,`stroke="${oscuro(r.shoes,.14)}" stroke-width=".7"`)+L(`M${n(d*9.200-5.600)}-1h11.200`,1.500,"#ffffffcc");
+  const pierna=d=>{const x=d*9.200;return(r.bottom==="long"?L(`M${n(x*.95)}-74V-14`,15,r.pants)+L(`M${n(x)}-12h.01`,13.600,claro(r.pants,.12)):
+    L(`M${n(x*.95)}-70V-14`,10.500,s)+L(`M${n(x)}-19V-13`,9.600,"#f6f4ef")+(r.bottom==="shorts"?P(`M${n(x*.95-9)}-76h18l.8 28.500q-9.800 2.500-19.600 0z`,r.pants):""))+zapato(d)};
+  const brazo=d=>{const x=d*18.700,co=[d*22.400,-91.500],ma=[d*23.800,-68];return larga?L(`M${x}-112.500L${co}L${n(ma[0]-d*.3)} -74`,11.600,o)+L(`M${n(ma[0]-d*.4)}-72.500h.01`,9,borde)+E(ma[0],ma[1]+2,4,5.600,s):
+    L(`M${x}-111L${co}L${ma}`,8.800,s)+E(ma[0],ma[1]+2,4,5.600,s)+L(`M${x}-112.500L${n(d*21)}-101`,13.400,o)+L(`M${n(d*21.400-6)} ${n(-97.500+d*1)}L${n(d*21.400+6)} ${n(-97.500-d*1)}`,1.500,r.top==="tee"?borde:r.accent)};
+  let ropa=P(torso,o);
+  const cp=id+"t",corte=x=>`<clipPath id="${cp}"><path d="${torso}"/></clipPath><g clip-path="url(#${cp})">${x}</g>`;
+  if(r.top==="band")ropa+=corte(`<rect x="-24" y="-106.500" width="48" height="8" fill="${r.accent}"/>`);
+  if(r.top==="stripes")ropa+=corte([0,1,2,3,4,5].map(i=>`<rect x="-24" y="${n(-79.500-i*6.450)}" width="48" height="2.900" fill="${r.accent}"/>`).join(""));
+  if(r.top==="jacket")ropa+=corte(P("M-3-76-7.500-122H7.500L3-76z",r.accent)+L("M-7-121-3-76M7-121 3-76",2.400,borde));
+  if(r.top==="hoodie")ropa+=P("M-9.200-90H9.200L10-81H-10z",oscuro(o,.1))+L("M-3-117V-107M3-117V-107",1.100,r.accent);
+  if(r.top==="tee")ropa+=`<rect x="5" y="-106.500" width="7" height="7" rx="1.500" fill="${r.accent}"/>`;
+  const cuello=r.top==="hoodie"?L("M-9.500-120Q0-114.500 9.500-120",6,borde):L("M-7.600-121Q0-116.500 7.600-121",2.400,r.top==="tee"?borde:r.accent);
+  const falda=r.bottom==="skirt"?P("M-16-80H16L25.500-56Q0-51-25.500-56z",r.pants)+L("M-9-78-14-55M0-78V-54M9-78 14-55",.9,oscuro(r.pants,.16))+L("M-25-56.500Q0-51.500 25-56.500",1.800,claro(r.pants,.25)):P("M-16.500-79H16.500L18-69Q0-64-18-69z",r.pants);
+  const k=.84+.08*a.height;
+  return`<svg viewBox="-52 -204 104 212" style="height:100%"><ellipse cx="0" cy="1" rx="27" ry="4" fill="#0002"/><g transform="scale(${k})"><g transform="translate(0-152)">${atras}</g>${dos(pierna)+falda+dos(brazo)+L("M0-119V-131",12.600,oscuro(s,.07))+ropa+cuello}<g transform="translate(0-152)">${g}</g></g></svg>`;
 }
 
 /* ---------- Sensores (si el navegador los da; siempre queda el botón) ---------- */

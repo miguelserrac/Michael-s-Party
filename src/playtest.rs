@@ -21,6 +21,8 @@ use crate::ui::{Activate, UiAction};
 struct Playtest {
     app: App,
     seconds: f32,
+    /// Segundos por fotograma.
+    dt: f32,
 }
 
 impl Playtest {
@@ -40,18 +42,25 @@ impl Playtest {
         crate::build(&mut app, None);
         app.finish();
         app.cleanup();
-        let mut g = Self { app, seconds: 0.0 };
+        let mut g = Self { app, seconds: 0.0, dt: 1.0 / 30.0 };
         g.run(1.0);
         g
     }
 
+    /// Fotogramas más largos, para partidas enteras.
+    fn coarse(mut self, fps: f32) -> Self {
+        self.dt = 1.0 / fps;
+        self.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(self.dt)));
+        self
+    }
+
     fn step(&mut self) {
         self.app.update();
-        self.seconds += 1.0 / 30.0;
+        self.seconds += self.dt;
     }
 
     fn run(&mut self, seconds: f32) {
-        for _ in 0..(seconds * 30.0) as usize {
+        for _ in 0..(seconds / self.dt).ceil() as usize {
             self.step();
         }
     }
@@ -71,6 +80,19 @@ impl Playtest {
             assert!(self.seconds < end, "{what}: no ha llegado en {limit} s ({:?})", self.screen());
             self.step();
         }
+    }
+
+    fn phase(&self) -> Phase {
+        self.app.world().resource::<Run>().phase
+    }
+
+    /// Avanza un fotograma y, si se han quedado en las instrucciones, pulsa «¡Comenzar!».
+    fn step_and_begin(&mut self) {
+        let run = self.app.world().resource::<Run>();
+        if self.screen() == Screen::Minigame && run.phase == Phase::Instructions && run.t > 1.0 {
+            self.app.world_mut().write_message(Activate(UiAction::Begin));
+        }
+        self.step();
     }
 
     fn count<C: Component>(&mut self) -> usize {
@@ -103,9 +125,19 @@ fn every_minigame_plays_to_the_podium() {
             g.act(UiAction::SetPlayers(people));
             g.act(UiAction::Start);
             assert_eq!(g.screen(), Screen::Minigame);
+            // Nadie empieza de golpe: las reglas esperan lo que haga falta, aunque se
+            // aporreen los botones de juego.
+            for _ in 0..10 {
+                g.run(3.0);
+                g.app.world_mut().write_message(Press(0));
+                assert_eq!(g.phase(), Phase::Instructions, "{id:?} ha empezado solo");
+            }
+            g.act(UiAction::Begin);
+            assert_eq!(g.phase(), Phase::Countdown);
+            g.until(2.7, "¡YA!", |g| g.phase() == Phase::Play);
             // La persona machaca el botón de vez en cuando; no debe romper nada.
             let end = g.seconds + 120.0;
-            while g.app.world().resource::<Run>().phase != Phase::Results {
+            while g.phase() != Phase::Results {
                 assert!(g.seconds < end, "{id:?} no termina");
                 g.run(0.7);
                 g.app.world_mut().write_message(Press(0));
@@ -131,7 +163,9 @@ fn empty_seats_play_by_themselves() {
         g.act(UiAction::AcceptGame(Game::Minigame(id)));
         g.act(UiAction::SetPlayers(4));
         g.act(UiAction::Start);
-        g.until(limit, "resultados", |g| g.app.world().resource::<Run>().phase == Phase::Results);
+        g.run(0.5);
+        g.act(UiAction::Begin);
+        g.until(limit, "resultados", |g| g.phase() == Phase::Results);
         let o = &g.app.world().resource::<Run>().outcomes;
         for i in 1..4 {
             assert!(!o[i].detail.contains("No pulsó"), "{id:?}: el {i} no ha jugado");
@@ -158,7 +192,7 @@ fn bots_keep_the_board_moving() {
     let (mut time, mut rounds, mut waiting) = (0.0, 0, 0.0f32);
     let mut last = String::new();
     while rounds < 6 && g.screen() != Screen::Ceremony {
-        g.step();
+        g.step_and_begin();
         if g.screen() == Screen::Board {
             time += 1.0 / 30.0;
             let b = g.app.world().resource::<Board>();
@@ -166,11 +200,12 @@ fn bots_keep_the_board_moving() {
             let now = format!("{:?}{:?}", b.phase(), b.world.runners);
             waiting = if now == last { waiting + 1.0 / 30.0 } else { 0.0 };
             last = now;
-            assert!(waiting < 5.0, "el tablero se ha parado en {last}");
+            assert!(waiting < 7.0, "el tablero se ha parado en {last}");
         }
     }
     println!("{:.1} s de tablero por ronda", time / rounds as f32);
-    assert!(time / (rounds as f32) < 32.0, "{time} s para {rounds} rondas");
+    let round = time / rounds as f32;
+    assert!((15.0..55.0).contains(&round), "{time} s para {rounds} rondas");
 }
 
 #[test]
@@ -185,16 +220,16 @@ fn island_adventure_in_parallel() {
 
 /// De la salida a la ceremonia, revancha, pausa y vuelta al menú.
 fn island(people: usize, movement: Movement) {
-    let mut g = Playtest::new();
+    let mut g = Playtest::new().coarse(12.0);
     g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
     g.act(UiAction::SetPlayers(people));
     g.act(UiAction::SetMovement(movement));
     g.act(UiAction::Start);
     assert_eq!(g.screen(), Screen::Board);
-    let end = g.seconds + 4000.0;
+    let end = g.seconds + 9000.0;
     while g.screen() != Screen::Ceremony {
         assert!(g.seconds < end, "la partida no termina");
-        g.step();
+        g.step_and_begin();
     }
     g.run(0.5);
     let b = g.app.world().resource::<Board>();
@@ -208,4 +243,58 @@ fn island(people: usize, movement: Movement) {
     g.act(UiAction::ExitToMenu);
     assert_eq!(g.screen(), Screen::MainMenu);
     g.until(1.0, "reanudar", |g| !g.app.world().resource::<Time<Virtual>>().is_paused());
+}
+
+/// La erupción, con el tablero de verdad: tres tiradas y las casillas vuelven a su sitio.
+#[test]
+fn volcano_lasts_three_rolls_on_the_real_board() {
+    use crate::board::rules::{Tile, VOLCANO_ROLLS};
+    let mut g = Playtest::new();
+    g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
+    g.act(UiAction::SetPlayers(1));
+    g.act(UiAction::SetMovement(Movement::Classic));
+    g.act(UiAction::Start);
+    let mut b = Board::new(4);
+    [29, 1, 1, 1].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
+    b.force(0, 2);
+    *g.app.world_mut().resource_mut::<Board>() = b;
+    let lit = |g: &Playtest| g.app.world().resource::<Board>().world.lit;
+    let left = |g: &Playtest| g.app.world().resource::<Board>().world.volcano_rolls_remaining;
+    g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Title);
+    g.run(0.2);
+    g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Board);
+    g.until(8.0, "erupción", |g| lit(g));
+    assert_eq!(left(&g), VOLCANO_ROLLS);
+    assert_eq!(g.app.world().resource::<Board>().world.tile(Place::Isle(5)), Tile::Minus);
+    // Cada tirada la gasta de una en una; en medio puede haber un minijuego.
+    let mut seen = vec![3];
+    let end = g.seconds + 400.0;
+    while lit(&g) {
+        assert!(g.seconds < end, "el volcán no se apaga");
+        g.step_and_begin();
+        // La persona del asiento 1 también tira.
+        g.app.world_mut().write_message(Press(0));
+        if left(&g) != *seen.last().unwrap() {
+            seen.push(left(&g));
+        }
+    }
+    assert_eq!(seen, [3, 2, 1, 0]);
+    assert_eq!(left(&g), 0);
+    assert_eq!(g.app.world().resource::<Board>().world.tile(Place::Isle(5)), Tile::Tornado);
+}
+
+/// Deja el juego en marcha, sin ventana, con el servidor de mandos de verdad, para probar
+/// la web con un navegador: `SERVE=60 cargo test serve_phones -- --ignored --nocapture`.
+#[test]
+#[ignore = "es para probar los móviles a mano"]
+fn serve_phones() {
+    let seconds: f32 = std::env::var("SERVE").ok().and_then(|s| s.parse().ok()).unwrap_or(60.0);
+    let mut g = Playtest::new();
+    g.app.insert_resource(TimeUpdateStrategy::Automatic);
+    println!("{:?}", g.app.world().resource::<crate::network::NetInfo>().url());
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs_f32() < seconds {
+        g.app.update();
+        std::thread::sleep(Duration::from_millis(12));
+    }
 }

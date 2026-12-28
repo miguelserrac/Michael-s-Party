@@ -10,9 +10,10 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 - **3 minijuegos** completos: *Barriles*, *Cuenta mental* y *Ring sísmico*. También se pueden jugar sueltos.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
 - **CPU** con tres niveles de rival, para completar la partida o jugar en solitario.
+- **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, minimapa de la isla, reacciones (😂 😱 👏 🔥) y vibración.
 - **Récords** y sugerencias de Michael, el anfitrión.
 
-El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). El juego todavía no tiene sonido.
+El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Hay efectos de sonido, pero no música: esa la ponéis vosotros.
 
 ## Descargar y jugar (Windows)
 
@@ -24,15 +25,15 @@ El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**
 
 Hace falta Windows 10 u 11 de 64 bits y una gráfica compatible con DirectX 12 o Vulkan.
 
-El juego guarda junto al ejecutable `avatars.json`, `records.json` y el registro `michaels-party.log`.
+El juego guarda junto al ejecutable `avatars.json`, `records.json`, `settings.json` (el volumen) y el registro `michaels-party.log`.
 
 ## Conectar los móviles
 
 1. Conecta los móviles a la **misma red Wi-Fi** que el ordenador.
 2. En el juego, pulsa **Mandos / QR** y escanea el código con la cámara.
-3. Se abre una página web y ya estás dentro. El primer móvil en entrar puede manejar también los menús.
+3. Se abre una página web y ya estás dentro. El primer móvil en entrar maneja los menús, empieza los minijuegos y puede poner la pausa.
 
-Si se corta la conexión, el móvil vuelve solo a su sitio.
+Si se corta la conexión, se bloquea el móvil o recargas la página, vuelve solo a su sitio con su avatar, aunque la partida esté a medias.
 
 **¿No conecta?**
 
@@ -49,7 +50,10 @@ Si se corta la conexión, el móvil vuelve solo a su sitio.
 | --- | --- |
 | Moverse por los menús | Flechas o ratón |
 | Aceptar | Intro, Espacio o clic |
-| Volver / pausa | Esc |
+| Volver | Esc |
+| Pausa en partida | Esc o el botón de la esquina |
+| Volumen de los efectos | Botón de la esquina o menú de pausa |
+| Ver toda la isla | Botón **Ver isla** |
 | Pantalla completa | F11 |
 
 Quien no tenga móvil puede jugar con el teclado: pulsa tu tecla en la sala o en plena partida y el sitio es tuyo. Mientras nadie lo ocupe, lo juega la CPU. Cada jugador tiene un único botón:

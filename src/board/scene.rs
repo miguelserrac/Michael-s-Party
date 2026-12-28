@@ -392,7 +392,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
 
 fn puffs(time: Res<Time>, board: Res<Board>, rig: Res<CameraRig>, mut commands: Commands, mut q: Query<(Entity, &mut Puff, &mut Transform)>) {
     let dt = time.delta_secs();
-    let erupting = board.world.eruption > 0;
+    let erupting = board.world.lit;
     for (e, mut p, mut t) in &mut q {
         p.t += dt;
         if p.t >= p.life {
@@ -468,7 +468,7 @@ fn rampart(time: Res<Time>, mut q: Query<(&mut Rampart, &mut Transform)>) {
 
 /// Cambia los dibujos cuando empieza o termina una erupción.
 fn tiles(board: Res<Board>, art: Res<TileArt>, mut q: Query<(&Spot, &mut MeshMaterial3d<Surface>)>, mut was: Local<Option<bool>>, fresh: Query<(), Added<Spot>>) {
-    let on = board.world.eruption > 0;
+    let on = board.world.lit;
     if *was == Some(on) && fresh.is_empty() {
         return;
     }

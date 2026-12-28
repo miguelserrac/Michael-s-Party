@@ -11,11 +11,17 @@ pub struct Focusable {
     pub action: UiAction,
     /// Las ventanas usan una capa superior: solo se navega por la más alta.
     pub layer: u8,
+    /// Solo se pulsa con el ratón: no entra en el foco.
+    pub mouse: bool,
 }
 
 impl Focusable {
     pub fn new(action: UiAction) -> Self {
-        Self { action, layer: 0 }
+        Self { action, layer: 0, mouse: false }
+    }
+
+    pub fn mouse(action: UiAction) -> Self {
+        Self { mouse: true, ..Self::new(action) }
     }
 }
 
@@ -111,7 +117,7 @@ pub fn navigate(
     let top = buttons.iter().map(|b| b.1.layer).max().unwrap_or(0);
     let mut chosen = focus.entity.filter(|e| buttons.get(*e).is_ok_and(|b| b.1.layer == top));
     if chosen.is_none() {
-        let same = buttons.iter().find(|b| b.1.layer == top && Some(&b.1.action) == focus.action.as_ref());
+        let same = buttons.iter().find(|b| b.1.layer == top && !b.1.mouse && Some(&b.1.action) == focus.action.as_ref());
         chosen = same.map(|b| b.0);
     }
     // Un ratón quieto no roba el foco cuando un botón aparece justo debajo.
@@ -122,6 +128,10 @@ pub fn navigate(
             continue;
         }
         match i {
+            Interaction::Pressed if b.1.mouse => {
+                out.write(Activate(b.1.action.clone()));
+            }
+            Interaction::Hovered if b.1.mouse => {}
             Interaction::Hovered if mouse_moved => chosen = Some(e),
             Interaction::Pressed => {
                 chosen = Some(e);
@@ -132,7 +142,7 @@ pub fn navigate(
     }
     let rects: Vec<(Entity, Rect)> = buttons
         .iter()
-        .filter(|b| b.1.layer == top && b.2.size().x > 0.0)
+        .filter(|b| b.1.layer == top && !b.1.mouse && b.2.size().x > 0.0)
         .map(|b| (b.0, Rect::from_center_size(b.3.translation, b.2.size())))
         .collect();
     if focus.first {

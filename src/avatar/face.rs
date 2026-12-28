@@ -25,7 +25,7 @@ fn v(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
 }
 
-fn iris(s: &AvatarSpec) -> Color {
+pub fn iris(s: &AvatarSpec) -> Color {
     match (s.eyes, s.hair_color) {
         (5, _) => hex(0x7a4fd0),
         (_, 0 | 7) => hex(0x7b4a2a),

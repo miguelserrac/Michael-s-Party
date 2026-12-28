@@ -251,6 +251,7 @@ fn play(
                 shout(&mut kit.commands, &format!("Ronda {} de {ROUNDS}", s.history.len() + 1), hex(0xff7a1f), 0.9);
             }
             if s.t >= wait {
+                sfx(&mut kit.commands, Sfx::Whoosh);
                 s.stage = Stage::Fall;
                 s.t = 0.0;
             }
@@ -267,12 +268,22 @@ fn play(
                     pressed.contains(&i).then_some(s.t)
                 };
                 match stop {
-                    Some(t) if t < hit => s.stopped[i] = Some(t),
+                    Some(t) if t < hit => {
+                        s.stopped[i] = Some(t);
+                        // Frenazo: chispas en el cable, y doradas si ha sido por los pelos.
+                        let close = s.drop.gap(t) < 0.25;
+                        let at = Vec3::new(column(i, n), s.heads[i] + s.drop.gap(t) + 1.1, 0.2);
+                        burst(&mut kit, at, if close { hex(0xffd23a) } else { Color::WHITE }, if close { 18 } else { 8 }, 0.07, 2.4);
+                        sfx(&mut kit.commands, Sfx::Land);
+                    }
                     _ if s.t >= hit => {
                         s.crushed[i] = true;
-                        rig.shake = 0.22;
+                        rig.shake = 0.3;
+                        sfx(&mut kit.commands, Sfx::Bonk);
+                        jolt(&mut kit, i);
                         let at = Vec3::new(column(i, n), s.heads[i], 0.0);
                         crash(&mut kit, at);
+                        burst(&mut kit, at.with_y(0.2), hex(0xf3e2c0), 16, 0.2, 2.2);
                     }
                     _ => {}
                 }
@@ -289,9 +300,13 @@ fn play(
                 s.t = 0.0;
                 let points = round_points(s.history.last().expect("ronda recién apuntada"));
                 let best = points.iter().copied().max().unwrap_or(0);
+                sfx(&mut kit.commands, if best > 0 { Sfx::Good } else { Sfx::Bad });
+                for i in (0..n).filter(|i| best > 0 && points[*i] == best) {
+                    burst(&mut kit, Vec3::new(column(i, n), s.heads[i] * 0.6, 0.5), hex(0xffd23a), 20, 0.08, 3.6);
+                }
                 for (a, _, mut anim) in &mut actors {
                     if !s.crushed[a.0] {
-                        anim.play(if points[a.0] == best { Anim::Cheer } else { Anim::Idle });
+                        anim.play(if points[a.0] == best { Anim::Party } else if points[a.0] * 2 < best { Anim::Sad } else { Anim::Wave });
                     }
                 }
             }

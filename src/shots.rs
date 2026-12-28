@@ -181,15 +181,18 @@ fn shots() {
 
 fn minigames(s: &mut Studio) {
     use crate::minigames::{Outcome, Run, MinigameId::*};
-    for (name, id, at) in [("mg-barrels", Barrels, 4.3), ("mg-mental", MentalCount, 3.2), ("mg-ring", SeismicRing, 6.0)] {
+    for (name, id, at) in [("mg-barrels", Barrels, 5.3), ("mg-mental", MentalCount, 4.2), ("mg-ring", SeismicRing, 7.0)] {
         if !s.wants(name) {
             continue;
         }
         s.act(UiAction::AcceptGame(Game::Minigame(id)));
         s.act(UiAction::SetPlayers(4));
         s.act(UiAction::Start);
-        s.run(0.4);
+        s.run(1.2);
         s.snap(&format!("{name}-0"));
+        s.act(UiAction::Begin);
+        s.run(1.0);
+        s.snap(&format!("{name}-count"));
         s.run(at);
         s.snap(&format!("{name}-1"));
         s.run(1.8);
@@ -200,6 +203,9 @@ fn minigames(s: &mut Studio) {
             s.run(1.0);
             s.snap(&format!("{name}-podium"));
         }
+        s.act(UiAction::Open(Overlay::Pause));
+        s.run(1.0);
+        s.snap(&format!("{name}-pause"));
         s.act(UiAction::ExitToMenu);
     }
 }
@@ -207,22 +213,19 @@ fn minigames(s: &mut Studio) {
 /// Tablero en sus momentos clave. Cada jugada se prepara colocando a los jugadores.
 fn board(s: &mut Studio) {
     use crate::board::{Board, rules::Place::*};
-    let views: [(&str, [crate::board::rules::Place; 4], u8, f32); 15] = [
-        ("bd-start", [Isle(1), Isle(4), Isle(9), Isle(13)], 1, 0.2),
-        ("bd-plus", [Isle(1), Isle(4), Isle(9), Isle(13)], 2, 2.6),
-        ("bd-ufo", [Isle(12), Isle(33), Isle(40), Isle(44)], 2, 2.3),
-        ("bd-tornado", [Isle(23), Isle(20), Under(4), Isle(0)], 2, 3.0),
-        ("bd-wall", [Isle(20), Isle(21), Isle(23), Isle(28)], 2, 1.6),
-        ("bd-dino", [Isle(35), Isle(38), Isle(23), Isle(28)], 2, 3.0),
-        ("bd-cliff", [Isle(44), Isle(43), Isle(47), Isle(28)], 2, 1.6),
-        ("bd-under", [Under(2), Under(4), Under(8), Isle(28)], 2, 1.6),
-        ("bd-volcano", [Isle(29), Isle(30), Isle(47), Isle(28)], 2, 3.2),
-        ("bd-erupted", [Isle(51), Isle(49), Isle(47), Isle(28)], 1, 1.2),
-        ("bd-back", [Isle(38), Isle(36), Isle(36), Isle(39)], 1, 1.2),
-        ("bd-left", [Isle(55), Isle(36), Isle(36), Isle(39)], 2, 1.2),
-        ("bd-high", [Isle(65), Isle(63), Isle(36), Isle(66)], 1, 1.2),
-        ("bd-goal", [Isle(71), Isle(70), Isle(69), Isle(39)], 2, 1.8),
-        ("bd-far", [Isle(2), Isle(70), Isle(36), Under(3)], 2, 0.2),
+    let views: [(&str, [crate::board::rules::Place; 4], u8, &[f32]); 12] = [
+        ("bd-start", [Isle(1), Isle(4), Isle(9), Isle(13)], 1, &[0.6, 1.6]),
+        ("bd-plus", [Isle(1), Isle(4), Isle(9), Isle(13)], 2, &[2.7]),
+        ("bd-ufo", [Isle(12), Isle(33), Isle(40), Isle(44)], 2, &[3.4]),
+        ("bd-tornado", [Isle(23), Isle(20), Under(4), Isle(0)], 2, &[3.8]),
+        ("bd-wall", [Isle(20), Isle(21), Isle(23), Isle(28)], 2, &[2.6, 5.6]),
+        ("bd-dino", [Isle(35), Isle(38), Isle(23), Isle(28)], 2, &[4.0]),
+        ("bd-under", [Under(2), Under(4), Under(8), Isle(28)], 2, &[1.6]),
+        ("bd-volcano", [Isle(29), Isle(30), Isle(47), Isle(28)], 2, &[2.6, 4.0]),
+        ("bd-erupted", [Isle(51), Isle(49), Isle(47), Isle(28)], 1, &[0.5, 3.0]),
+        ("bd-high", [Isle(65), Isle(63), Isle(36), Isle(66)], 1, &[1.2]),
+        ("bd-goal", [Isle(71), Isle(70), Isle(69), Isle(39)], 2, &[2.6]),
+        ("bd-aerial", [Isle(2), Isle(70), Isle(36), Under(3)], 2, &[1.6]),
     ];
     if !views.iter().any(|v| s.wants(v.0)) && !s.wants("bd-intro") {
         return;
@@ -241,17 +244,27 @@ fn board(s: &mut Studio) {
             continue;
         }
         let mut b = Board::new(4);
-        b.world.classic = true;
+        b.classic = true;
         places.into_iter().enumerate().for_each(|(i, p)| b.put(i, p));
         if name == "bd-erupted" {
-            b.world.eruption = 3;
+            (b.world.volcano_rolls_remaining, b.world.lit) = (3, true);
         }
         b.force(0, die);
         *s.app.world_mut().resource_mut::<Board>() = b;
         s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Title);
         s.run(0.2);
         s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Board);
-        s.run(at + 0.15);
-        s.snap(name);
+        if name == "bd-aerial" {
+            s.act(UiAction::ToggleIsle);
+        }
+        if name == "bd-start" {
+            (0..4).for_each(|i| { s.app.world_mut().write_message(crate::network::Emote(i, i)); });
+        }
+        let mut t = 0.0;
+        for (i, at) in at.iter().enumerate() {
+            s.run(at - t);
+            t = *at;
+            s.snap(&format!("{name}-{i}"));
+        }
     }
 }

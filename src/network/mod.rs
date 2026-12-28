@@ -1,5 +1,6 @@
 //! Móviles como mandos: servidor web local, protocolo y sincronización con el juego.
 
+mod menu;
 pub mod protocol;
 mod server;
 mod sync;
@@ -10,8 +11,8 @@ use bevy::prelude::*;
 use crossbeam_channel::Receiver;
 
 pub use server::NetEvent;
-pub use protocol::PhoneView;
-pub use sync::{AvatarChanged, PhoneViews, host};
+pub use protocol::{BoardMap, BoardPlayer, BoardState, Button, Haptic, KindInfo, PhoneView};
+pub use sync::{AvatarChanged, BoardFeed, Buzz, Emote, PhoneViews, host};
 
 pub const DEFAULT_PORT: u16 = 7878;
 

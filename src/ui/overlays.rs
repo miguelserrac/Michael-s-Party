@@ -49,7 +49,7 @@ pub fn draw(commands: &mut Commands, o: Overlay, in_game: bool, qr: Option<Handl
             Overlay::Detail(g) => detail(p, g, d),
             Overlay::Qr => qr_window(p, qr, d),
             Overlay::PickAvatar(i) => pick_avatar(p, i, d),
-            Overlay::Pause => pause(p, in_game),
+            Overlay::Pause => pause(p, in_game, d),
             Overlay::Soon => soon(p, d),
         }
     });
@@ -228,14 +228,15 @@ pub(super) fn avatar_tile(p: &mut Ui, a: &AvatarSpec, w: f32, selected: bool, ac
     });
 }
 
-fn pause(p: &mut Ui, in_game: bool) {
-    window(p, 420.0, 130.0, 440.0, 440.0, |p| {
-        p.spawn(centered(at(0.0, 16.0, 434.0, 80.0)))
-            .with_children(|p| stroked(p, "Pausa", Stroke::title(48.0, PINK)));
-        btn("Continuar", SKY, UiAction::CloseOverlay, at(56.0, 112.0, 322.0, 76.0)).size(30.0).round().spawn(p);
-        btn("Mandos / QR", MINT, UiAction::Open(Overlay::Qr), at(56.0, 208.0, 322.0, 76.0)).size(28.0).round().spawn(p);
+fn pause(p: &mut Ui, in_game: bool, d: &Data) {
+    window(p, 400.0, 96.0, 480.0, 528.0, |p| {
+        p.spawn(centered(at(0.0, 14.0, 474.0, 84.0)))
+            .with_children(|p| stroked(p, "Pausa", Stroke::title(54.0, PINK)));
+        btn("Reanudar", SKY, UiAction::CloseOverlay, at(46.0, 108.0, 382.0, 82.0)).size(34.0).round().spawn(p);
+        btn("Ver código QR / Mandos", MINT, UiAction::Open(Overlay::Qr), at(46.0, 206.0, 382.0, 76.0)).size(28.0).round().spawn(p);
+        btn(format!("Efectos: {}", d.volume.label()), VIOLET, UiAction::CycleVolume, at(46.0, 298.0, 382.0, 76.0)).size(28.0).round().spawn(p);
         if in_game {
-            btn("Salir al menú", PINK, UiAction::ExitToMenu, at(56.0, 304.0, 322.0, 76.0)).size(28.0).round().spawn(p);
+            btn("Salir al menú principal", PINK, UiAction::Goto(Screen::MainMenu), at(46.0, 390.0, 382.0, 76.0)).size(28.0).round().spawn(p);
         }
     });
 }

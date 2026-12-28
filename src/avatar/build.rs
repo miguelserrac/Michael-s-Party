@@ -91,6 +91,58 @@ impl Style {
     }
 }
 
+/// Prendas y colores de un color de ropa, para que el móvil dibuje lo mismo que la tele.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct OutfitLook {
+    top: &'static str,
+    bottom: &'static str,
+    accent: String,
+    pants: String,
+    shoes: String,
+    /// Color del lazo y de la montura de las gafas con esta ropa.
+    bow: String,
+    frame: String,
+}
+
+pub fn css(c: Color) -> String {
+    c.to_srgba().with_alpha(1.0).to_hex().to_lowercase()
+}
+
+fn bow(outfit: u8) -> Color {
+    if outfit == 1 { hex(0xffc928) } else { hex(0xff4f6d) }
+}
+
+fn frame(outfit: u8) -> Color {
+    if outfit == 8 { hex(0xff5f7e) } else { hex(0x33384d) }
+}
+
+pub fn outfit_looks() -> Vec<OutfitLook> {
+    (0..OUTFITS.len() as u8)
+        .map(|outfit| {
+            let s = Style::of(&AvatarSpec { outfit, ..default() });
+            OutfitLook {
+                top: match s.top {
+                    Top::Tee => "tee",
+                    Top::Band => "band",
+                    Top::Stripes => "stripes",
+                    Top::Hoodie => "hoodie",
+                    Top::Jacket => "jacket",
+                },
+                bottom: match s.bottom {
+                    Bottom::Long => "long",
+                    Bottom::Shorts => "shorts",
+                    Bottom::Skirt => "skirt",
+                },
+                accent: css(s.accent),
+                pants: css(s.pants),
+                shoes: css(s.shoes),
+                bow: css(bow(outfit)),
+                frame: css(frame(outfit)),
+            }
+        })
+        .collect()
+}
+
 /// Forma de la cabeza: óvalo con mofletes que se afina hacia la barbilla.
 fn skull(d: Vec3) -> Vec3 {
     let low = smooth(0.0, 0.9, -d.y);
@@ -346,7 +398,7 @@ fn hat(g: &mut Geo, s: &AvatarSpec) {
             g.append(&h, Transform::from_xyz(0.0, 0.23, -0.01).with_rotation(Quat::from_rotation_x(-0.06)));
         }
         4 => {
-            let frame = if s.outfit == 8 { hex(0xff5f7e) } else { hex(0x33384d) };
+            let frame = frame(s.outfit);
             for sx in [-1.0, 1.0] {
                 let ring: Vec<Vec3> = (0..=28)
                     .map(|i| {
@@ -361,7 +413,7 @@ fn hat(g: &mut Geo, s: &AvatarSpec) {
             g.append(&h, Transform::IDENTITY);
         }
         5 => {
-            let c = if s.outfit == 1 { hex(0xffc928) } else { hex(0xff4f6d) };
+            let c = bow(s.outfit);
             for sx in [-1.0, 1.0] {
                 h.append(
                     Geo::new().ellipsoid(Vec3::ZERO, Vec3::new(0.12, 0.085, 0.05), c),

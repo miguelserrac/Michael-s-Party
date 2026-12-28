@@ -214,6 +214,8 @@ fn play(
                 };
                 if let Some(t) = t {
                     s.times[i] = Some(t);
+                    sfx(&mut kit.commands, Sfx::Pop);
+                    burst(&mut kit, spot(i, n) + Vec3::Y * 0.4, accent(i), 10, 0.08, 2.2);
                     let e = tag(&mut kit.commands, WorldLabel::point(spot(i, n) + Vec3::Y * 2.35), "¡Hecho!", 28.0, accent(i), Color::WHITE);
                     kit.commands.entity(e).insert((Ttl(1.0), SceneRoot, DespawnOnExit(Screen::Minigame)));
                 }
@@ -245,6 +247,15 @@ fn play(
                 let size = if n > 5 { 27.0 } else { 36.0 };
                 let e = tag(&mut kit.commands, WorldLabel::point(spot(i, n) + Vec3::Y * 2.45), &text, if win { size * 1.3 } else { size }, if win { hex(0xf0a000) } else { hex(0x6a5a8c) }, Color::WHITE);
                 kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
+                // Cuánto se ha desviado, del verde al rojo.
+                if let Some(t) = s.times[i] {
+                    let off = t - s.target;
+                    let color = if off.abs() < 0.3 { hex(0x1fa84f) } else if off.abs() < 1.0 { hex(0xe08a00) } else { hex(0xe0383f) };
+                    let sign = if off < 0.0 { "" } else { "+" };
+                    let e = tag(&mut kit.commands, WorldLabel::point(spot(i, n) + Vec3::new(0.0, -0.12, 0.8)), &format!("{sign}{}", decimal(off, 2)), size * 0.85, color, Color::WHITE);
+                    kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
+                }
+                sfx(&mut kit.commands, if win { Sfx::Good } else { Sfx::Land });
                 if win {
                     crate::podium::confetti(&mut kit, spot(i, n) + Vec3::Y * 2.0, 50, false);
                 }

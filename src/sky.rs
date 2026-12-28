@@ -151,8 +151,11 @@ fn weather(
     }
 }
 
-fn drift(time: Res<Time>, mut q: Query<(&Drift, &mut Transform)>) {
-    for (d, mut t) in &mut q {
+/// Mueve las nubes. Vistas desde muy arriba solo taparían el suelo, así que se esconden.
+fn drift(time: Res<Time>, cam: Query<&GlobalTransform, With<MainCamera>>, mut q: Query<(&Drift, &mut Transform, &mut Visibility)>) {
+    let height = cam.single().map_or(0.0, |c| c.translation().y);
+    for (d, mut t, mut seen) in &mut q {
+        seen.set_if_neq(if height > t.translation.y + 12.0 { Visibility::Hidden } else { Visibility::Inherited });
         t.translation.x += d.speed * time.delta_secs();
         if t.translation.x.abs() > d.limit {
             t.translation.x = -d.limit * d.speed.signum();

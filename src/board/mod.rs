@@ -7,7 +7,10 @@
 
 pub mod art;
 mod ceremony;
+mod emotes;
 mod fx;
+mod hud;
+mod minimap;
 mod models;
 pub mod rules;
 pub mod scene;
@@ -17,13 +20,14 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
+use crate::audio::{Sfx, sfx};
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::Photos;
 use crate::geo::*;
 use crate::input::Press;
 use crate::kit::Kit;
 use crate::minigames::{MinigameId, Outcome, Run, Ttl, accent, shout};
-use crate::network::{PhoneView, PhoneViews};
+use crate::network::{Buzz, Haptic, PhoneView, PhoneViews};
 use crate::podium;
 use crate::props;
 use crate::sky::{self, Look, Mood};
@@ -38,12 +42,23 @@ use terrain::{outward, point, visible};
 
 /// Segundos para tirar antes de que el dado se pare solo.
 const ROLL_LIMIT: f32 = 8.0;
-/// Lo que tarda la CPU en parar su dado.
-const BOT_ROLL: f32 = 0.4;
+/// Al empezar un turno, la cámara busca a quien le toca antes de que ruede nada.
+const FOCUS: f32 = 0.75;
+/// Lo que se lo piensa la CPU antes de tirar, entre estos dos valores.
+const BOT_ROLL: (f32, f32) = (1.1, 1.4);
 /// Y en resolver una casilla con dado: muralla, precipicio, tornado, dinosaurio…
-const BOT_EVENT: f32 = 0.5;
+const BOT_EVENT: f32 = 1.0;
+/// El dado gira y bota desde que se lanza hasta que enseña su número.
+const SPIN: f32 = 0.95;
 /// Lo que se ve quieto un dado ya tirado.
-const SHOW: f32 = 0.7;
+const SHOW: f32 = 0.9;
+/// Cartel de una casilla antes de que pase nada, y lo mínimo que se lee lo que ha pasado.
+const INTRO: f32 = 0.9;
+const READ: f32 = 1.7;
+/// Pausa entre los rebotes que encadena el volcán.
+const CHAIN: f32 = 0.8;
+/// El volcán se apaga.
+const CALM: f32 = 1.9;
 pub const PAWN_SCALE: f32 = 0.82;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -59,6 +74,9 @@ pub enum Phase {
     Event,
     /// Se ve lo que ha provocado la casilla.
     Outcome,
+    /// Se ha gastado la última tirada del volcán: se apaga y las casillas vuelven a ser
+    /// las de siempre.
+    Calm,
     Victory,
 }
 
@@ -71,12 +89,18 @@ struct Banner {
     text: String,
     /// Rival afectado y lo que lee en su móvil.
     victim: Option<(usize, String)>,
+    /// Ha salido bien para quien ha caído.
+    happy: bool,
 }
 
 #[derive(Resource, Default)]
 pub struct Board {
     pub round: u32,
     pub world: Island,
+    /// Uno detrás de otro en vez de todos a la vez.
+    pub classic: bool,
+    /// Vista aérea de toda la isla.
+    pub aerial: bool,
     /// Orden de juego, que decide el minijuego.
     pub order: Vec<usize>,
     medals: Vec<Medal>,
@@ -88,8 +112,18 @@ pub struct Board {
     encore: Vec<usize>,
     turn: usize,
     rolls: Vec<Option<Roll>>,
+    /// En qué segundo de la fase lanza cada uno, si ya se sabe.
+    due: Vec<Option<f32>>,
+    /// Lo que le queda en el aire a cada dado lanzado.
+    air: Vec<f32>,
     event: Option<Landing>,
     event_die: Option<u8>,
+    event_due: Option<f32>,
+    event_air: f32,
+    /// La casilla en juego es un rebote más de la cadena del volcán.
+    chained: bool,
+    /// Segundos que llevan quietas las fichas.
+    still: f32,
     banner: Option<Banner>,
     /// Desplazamientos por animar; los recogen las fichas.
     moves: Vec<Move>,
@@ -101,10 +135,12 @@ pub struct Board {
 impl Board {
     pub fn new(n: usize) -> Self {
         Self {
-            world: Island::new(n, false),
+            world: Island::new(n),
             order: (0..n).collect(),
             medals: vec![Medal::None; n],
             rolls: vec![None; n],
+            due: vec![None; n],
+            air: vec![0.0; n],
             ..default()
         }
     }
@@ -118,18 +154,20 @@ impl Board {
     pub fn minigame_done(&mut self, outcomes: &[Outcome], movement: Movement) {
         self.order = turn_order(outcomes, &self.order);
         self.medals = outcomes.iter().map(|o| Medal::for_place(o.place)).collect();
-        self.world.classic = movement == Movement::Classic;
+        self.classic = movement == Movement::Classic;
         self.turn = 0;
         self.start_turn();
     }
 
     fn start_turn(&mut self) {
-        let group = if self.world.classic { vec![self.order[self.turn]] } else { self.order.clone() };
+        let group = if self.classic { vec![self.order[self.turn]] } else { self.order.clone() };
         self.start_roll(group);
     }
 
     fn start_roll(&mut self, group: Vec<usize>) {
-        group.iter().for_each(|i| self.rolls[*i] = None);
+        for &i in &group {
+            (self.rolls[i], self.due[i], self.air[i]) = (None, None, 0.0);
+        }
         self.focus = group.clone();
         self.group = group;
         self.banner = None;
@@ -161,29 +199,45 @@ impl Board {
         self.enter(Phase::Move);
     }
 
-    /// Qué hacer cuando ya no quedan casillas que resolver. Devuelve si el volcán se ha
-    /// apagado.
-    fn after_events(&mut self) -> bool {
+    /// Qué hacer cuando ya no quedan casillas que resolver.
+    fn after_events(&mut self) {
         self.banner = None;
         self.event = None;
         if let Some(w) = self.world.winner {
             self.focus = vec![w];
             self.enter(Phase::Victory);
-            return false;
+            return;
         }
         if !self.encore.is_empty() {
             let group = std::mem::take(&mut self.encore);
             self.start_roll(group);
-            return false;
+            return;
         }
-        let calm = self.world.end_turn();
-        if self.world.classic && self.turn + 1 < self.order.len() {
+        if self.classic && self.turn + 1 < self.order.len() {
             self.turn += 1;
             self.start_turn();
         } else {
             self.enter(Phase::Announce);
         }
-        calm
+    }
+
+    /// ¿Ha lanzado ya su dado, aunque siga en el aire?
+    fn thrown(&self, i: usize) -> bool {
+        if self.rolling().1 { self.event_die.is_some() } else { self.rolls[i].is_some() }
+    }
+
+    /// Lo que le queda en el aire a su dado: 0 si ya se ve el número.
+    fn airborne(&self, i: usize) -> f32 {
+        if self.rolling().1 { self.event_air } else { self.air[i] }
+    }
+
+    /// A quién le toca, para el minimapa.
+    fn playing(&self) -> &[usize] {
+        match self.phase {
+            Phase::Roll | Phase::Show => &self.group,
+            Phase::Move | Phase::Event | Phase::Outcome | Phase::Victory => &self.focus,
+            _ => &[],
+        }
     }
 
     /// Jugadores con un dado en marcha y si es el de una casilla.
@@ -208,6 +262,8 @@ impl Board {
 pub struct Pawn {
     i: usize,
     at: Place,
+    /// Casilla que pisa ahora mismo, en mitad de un camino.
+    now: Place,
     legs: VecDeque<Move>,
     t: f32,
     offset: Vec3,
@@ -222,8 +278,6 @@ struct Die {
 }
 
 #[derive(Component)]
-struct Hud;
-#[derive(Component)]
 struct BannerHud;
 #[derive(Component)]
 struct Panel;
@@ -236,10 +290,11 @@ impl Plugin for BoardPlugin {
             .add_systems(OnEnter(Screen::Board), enter)
             .add_systems(
                 Update,
-                (step, pawns, fx::riding, dice, view, names, hud, banner, phones).chain().run_if(in_state(Screen::Board)),
+                ((step, pawns, fx::riding, dice, view, names).chain(), (hud::hud, banner, emotes::show, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
             );
         scene::plugin(app);
         ceremony::plugin(app);
+        emotes::install(app);
     }
 }
 
@@ -247,17 +302,18 @@ fn enter(mut kit: Kit, mut board: ResMut<Board>, session: Res<Session>, lobby: R
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
     let root = kit.root(Transform::IDENTITY);
     kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Board)));
-    board.world.classic = lobby.movement() == Movement::Classic;
+    board.classic = lobby.movement() == Movement::Classic;
+    board.aerial = false;
     board.moves.clear();
     let mut kids = Vec::new();
     scene::spawn_island(&mut kit, &mut kids, Some(&board.world));
     kids.extend(sky::spawn(&mut kit, hex(0xb4e6ff), hex(0x2584ee)));
-    mood.cut(if board.world.eruption > 0 { Look::ERUPTION } else { Look::DAY });
+    mood.cut(if board.world.lit { Look::ERUPTION } else { Look::DAY });
     for (i, p) in session.players.iter().enumerate() {
         let at = board.place(i);
         let offset = slot(i, &board.world.runners);
         let e = kit.avatar_playing(&p.spec, Transform::from_translation(point(at) + offset).with_scale(Vec3::splat(PAWN_SCALE)), Anim::Idle, i as f32);
-        kit.commands.entity(e).insert(Pawn { i, at, legs: VecDeque::new(), t: 0.0, offset });
+        kit.commands.entity(e).insert(Pawn { i, at, now: at, legs: VecDeque::new(), t: 0.0, offset });
         kids.push(e);
         let t = tag(&mut kit.commands, WorldLabel::over(e, 1.95), &p.spec.name, 20.0, accent(i), Color::WHITE);
         kit.commands.entity(t).insert((NameTag(i), DespawnOnExit(Screen::Board)));
@@ -305,6 +361,11 @@ fn overview() -> (Vec3, Vec3) {
     (Vec3::new(1.0, 24.0, 62.0), Vec3::new(-8.5, 5.6, 4.0))
 }
 
+/// La isla entera desde el aire.
+fn aerial() -> (Vec3, Vec3) {
+    (Vec3::new(-7.0, 74.0, 66.0), Vec3::new(-7.0, 0.0, 6.5))
+}
+
 /// Vuelo de presentación, de la vista general a la salida.
 fn fly_over(t: f32, start: Vec3) -> (Vec3, Vec3) {
     let k = ((t - 0.8) / 2.6).clamp(0.0, 1.0);
@@ -342,8 +403,13 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, mut rig: ResMut<Ca
         rig.aim(eye, look, 0.7);
         return;
     }
+    if board.aerial {
+        let (eye, look) = aerial();
+        rig.aim(eye, look, 0.7);
+        return;
+    }
     let bursting = board.phase == Phase::Outcome && board.banner.as_ref().is_some_and(|b| b.tile == Tile::Volcano);
-    if bursting && board.t < 2.3 {
+    if bursting && board.t < 2.0 || board.phase == Phase::Calm {
         rig.aim(terrain::CRATER + Vec3::new(13.0, 3.0, 27.0), terrain::CRATER + Vec3::Y * 2.0, 0.7);
         return;
     }
@@ -368,20 +434,29 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, mut rig: ResMut<Ca
         look = g + o * 1.0 + Vec3::Y * 2.0;
         eye = look + Quat::from_rotation_y(0.55) * o * 11.6 + Vec3::Y * 3.4;
     }
+    if board.focus.len() == 1 && matches!(board.phase, Phase::Roll | Phase::Show) {
+        // Un poco más cerca mientras rueda el dado.
+        eye = look + (eye - look) * 0.84;
+    }
+    if board.focus.len() == 1 && board.banner.is_some() {
+        // Se baja el encuadre para que el cartel no tape ni la cabeza ni el dado.
+        eye.y += 0.9;
+        look.y += 0.9;
+    }
     if board.phase == Phase::Victory {
         // Vuelta de honor alrededor del ganador.
         let q = Quat::from_rotation_y((board.t * 0.35).sin() * 0.6);
         eye = look + q * (eye - look) * 0.85;
     }
     // Entre puntas opuestas de la isla se corta el plano en vez de barrerla.
-    if look.distance(rig.look) > 12.0 && matches!(board.phase, Phase::Move | Phase::Outcome) {
+    if look.distance(rig.look) > 16.0 && matches!(board.phase, Phase::Move | Phase::Outcome) {
         rig.cut_to(eye, look, 0.7);
     } else {
         rig.aim(eye, look, 0.7);
     }
 }
 
-fn pawns(time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
+fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
     let dt = time.delta_secs();
     let moves = std::mem::take(&mut board.bypass_change_detection().moves);
     for (mut p, mut t, mut anim) in &mut q {
@@ -393,7 +468,16 @@ fn pawns(time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, mut q: 
             let s = fx::sample(p.at, m, p.t);
             let done = p.t >= fx::duration(p.at, m);
             let end = m.path[m.path.len() - 1];
+            let before = fx::reached(p.at, m, p.t);
             p.t += dt;
+            let after = fx::reached(p.at, m, p.t);
+            if after > before {
+                // Ha pisado una casilla, o ha aterrizado al final de un vuelo.
+                p.now = m.path[after - 1];
+                let hop = fx::hops(m);
+                fx::dust(&mut kit, point(p.now) + p.offset, !hop);
+                sfx(&mut kit.commands, if hop { Sfx::Hop } else { Sfx::Land });
+            }
             p.offset *= (-9.0 * dt).exp();
             t.translation = s.at + p.offset;
             t.scale = Vec3::splat(PAWN_SCALE * s.scale);
@@ -403,7 +487,7 @@ fn pawns(time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, mut q: 
             }
             dir = s.dir.with_y(0.0).normalize_or_zero();
             if done {
-                (p.at, p.t) = (end, 0.0);
+                (p.at, p.now, p.t) = (end, end, 0.0);
                 p.legs.pop_front();
                 t.scale = Vec3::splat(PAWN_SCALE);
             }
@@ -415,11 +499,13 @@ fn pawns(time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, mut q: 
             t.translation = point(p.at) + p.offset;
             // Parado, mira a la cámara.
             dir += ((rig.eye - t.translation) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::Z);
-            let (dice, event) = board.rolling();
-            let thrown = if event { board.event_die.is_some() } else { board.rolls[p.i].is_some() };
+            let (dice, _) = board.rolling();
+            let thrown = board.thrown(p.i) && board.airborne(p.i) <= 0.0;
             anim.play(match board.phase {
                 _ if dice.contains(&p.i) => if thrown { Anim::Cheer } else { Anim::LookUp },
                 Phase::Victory => if board.focus == [p.i] { Anim::Party } else { Anim::Wave },
+                Phase::Outcome if board.focus.contains(&p.i) && board.banner.as_ref().is_some_and(|b| b.happy) => Anim::Cheer,
+                Phase::Outcome if board.focus.contains(&p.i) && board.banner.as_ref().is_some_and(|b| b.tile == Tile::Minus) => Anim::Sad,
                 Phase::Outcome if board.world.runners[p.i].blocked() && board.focus.contains(&p.i) => Anim::Sad,
                 _ => Anim::Idle,
             });
@@ -438,6 +524,17 @@ fn medal_die(m: Medal) -> (Color, Color) {
     }
 }
 
+/// Altura de un dado lanzado, con `k` de 0 a 1: sube y da tres botes cada vez menores.
+fn bounce(k: f32) -> f32 {
+    [(0.0, 0.46, 1.25), (0.46, 0.76, 0.5), (0.76, 0.94, 0.16)]
+        .into_iter()
+        .find(|(a, b, _)| (*a..*b).contains(&k))
+        .map_or(0.0, |(a, b, high)| {
+            let x = (k - a) / (b - a);
+            4.0 * x * (1.0 - x) * high
+        })
+}
+
 /// Crea, gira y para los dados.
 fn dice(
     mut kit: Kit,
@@ -452,7 +549,7 @@ fn dice(
     let wanted: Vec<Die> = group.iter().flat_map(|&i| (0..slots(i)).map(move |slot| Die { i, slot, event })).collect();
     let dt = time.delta_secs();
     let now = time.elapsed_secs();
-    let ease = 1.0 - (-16.0 * dt).exp();
+    let ease = |rate: f32| 1.0 - (-rate * dt).exp();
     let mut have = Vec::new();
     for (e, d, mut t) in &mut dice {
         if !wanted.contains(d) {
@@ -462,15 +559,20 @@ fn dice(
         have.push(*d);
         let Some((_, at)) = pawns.iter().find(|p| p.0.i == d.i) else { continue };
         let side = (d.slot as f32 - (slots(d.i) as f32 - 1.0) / 2.0) * 0.86;
-        t.translation = at.translation + Vec3::Y * (2.55 + 0.06 * (now * 4.0 + d.i as f32).sin()) + camera.rotation * Vec3::X * side;
-        t.scale = t.scale.lerp(Vec3::splat(if d.slot == 0 { 0.66 } else { 0.56 }), ease);
         let value = if event { board.event_die } else { board.rolls[d.i].map(|r| if d.slot == 0 { r.die } else { r.bonus }) };
+        let air = board.airborne(d.i);
+        // De 0, recién lanzado, a 1, quieto con su número a la vista.
+        let k = if value.is_some() { 1.0 - air / SPIN } else { 0.0 };
+        let lift = if value.is_some() { bounce(k) } else { 0.06 * (now * 4.0 + d.i as f32).sin() };
+        t.translation = at.translation + Vec3::Y * (2.55 + lift) + camera.rotation * Vec3::X * side;
+        // Al pararse da un respingo: es el momento de mirar el número.
+        let size = if d.slot == 0 { 0.66 } else { 0.56 } * if k >= 1.0 { 1.3 } else { 1.0 };
+        t.scale = t.scale.lerp(Vec3::splat(size), ease(16.0));
+        let axis = Vec3::new(1.0 + d.slot as f32, 0.7, 0.4 + d.i as f32 * 0.1).normalize();
         match value {
-            Some(v) => t.rotation = t.rotation.slerp(camera.rotation * props::die_face(v), ease),
-            None => {
-                let axis = Vec3::new(1.0 + d.slot as f32, 0.7, 0.4 + d.i as f32 * 0.1).normalize();
-                t.rotate(Quat::from_axis_angle(axis, 13.0 * dt));
-            }
+            Some(v) if k > 0.8 => t.rotation = t.rotation.slerp(camera.rotation * props::die_face(v), ease(22.0)),
+            Some(_) => t.rotate(Quat::from_axis_angle(axis, 21.0 * (1.0 - 0.6 * k) * dt)),
+            None => t.rotate(Quat::from_axis_angle(axis, 3.2 * dt)),
         }
     }
     for d in wanted.into_iter().filter(|d| !have.contains(d)) {
@@ -507,9 +609,18 @@ fn step(
     let first = b.t == 0.0;
     b.t += time.delta_secs().max(1e-6);
     let pressed: Vec<usize> = presses.read().map(|p| p.0).filter(|i| *i < n).collect();
-    let skip = actions.read().any(|a| matches!(a.0, UiAction::Default | UiAction::Continue)) || !pressed.is_empty();
+    let mut skip = !pressed.is_empty();
+    for a in actions.read() {
+        match a.0 {
+            UiAction::Default | UiAction::Continue => skip = true,
+            UiAction::ToggleIsle => b.aerial = !b.aerial,
+            _ => {}
+        }
+    }
+    let dt = time.delta_secs();
     let entity = |i: usize| pawns.iter().find(|p| p.1.i == i).map(|p| p.0).unwrap_or(Entity::PLACEHOLDER);
     let arrived = b.moves.is_empty() && pawns.iter().all(|p| p.1.legs.is_empty());
+    b.still = if arrived { b.still + dt } else { 0.0 };
     let name = |i: usize| session.name(i).to_string();
 
     match b.phase {
@@ -549,32 +660,50 @@ fn step(
                 });
                 kit.commands.entity(e).insert((Panel, DespawnOnExit(Screen::Board)));
             }
-            if b.t > 1.8 || (skip && b.t > 0.4) {
+            if b.t > 2.6 || (skip && b.t > 0.8) {
                 next.set(Screen::Minigame);
                 b.t = f32::MIN; // evita repetir la transición
             }
         }
         Phase::Roll => {
-            if first && b.world.classic {
-                let i = b.group[0];
-                let e = canvas(&mut kit.commands, 9, |p| {
-                    p.spawn((centered(at(0.0, 8.0, 1280.0, 70.0)), Spring::from(0.4)))
-                        .with_children(|p| stroked(p, &format!("Turno de {}", session.name(i)), Stroke::title(48.0, accent(i))));
-                });
-                kit.commands.entity(e).insert((Ttl(1.1), SceneRoot, DespawnOnExit(Screen::Board)));
-            }
-            for i in b.group.clone() {
-                let auto = session.automatic(&seats, i);
-                let stop = if auto { b.t > BOT_ROLL } else { b.t > ROLL_LIMIT || (b.t > 0.25 && pressed.contains(&i)) };
-                if b.rolls[i].is_none() && stop {
-                    // Quien no contesta deja su sitio a la CPU hasta que vuelva a pulsar.
-                    if !auto && b.t > ROLL_LIMIT {
-                        seats.0[i].keyboard = false;
-                    }
-                    b.rolls[i] = Some(Roll::random(b.medals[i]));
+            if first {
+                if let [i] = b.group[..] {
+                    let e = canvas(&mut kit.commands, 9, |p| {
+                        p.spawn((centered(at(0.0, 84.0, 1280.0, 84.0)), Spring::from(0.4)))
+                            .with_children(|p| stroked(p, &format!("Turno de {}", session.name(i)), Stroke::title(60.0, accent(i))));
+                    });
+                    kit.commands.entity(e).insert((Ttl(FOCUS + 0.9), SceneRoot, DespawnOnExit(Screen::Board)));
+                }
+                for &i in b.group.iter().filter(|i| !session.automatic(&seats, **i)) {
+                    kit.commands.write_message(Buzz(i, Haptic::Turn));
                 }
             }
-            if b.group.iter().all(|i| b.rolls[*i].is_some()) {
+            for i in b.group.clone() {
+                if b.rolls[i].is_some() {
+                    let was = b.air[i];
+                    b.air[i] = (was - dt).max(0.0);
+                    if was > 0.0 && b.air[i] == 0.0 {
+                        sfx(&mut kit.commands, Sfx::Land);
+                    }
+                    continue;
+                }
+                if session.automatic(&seats, i) {
+                    b.due[i] = b.due[i].or(Some(b.t.max(FOCUS) + rand::random_range(BOT_ROLL.0..BOT_ROLL.1)));
+                } else if b.t > FOCUS + ROLL_LIMIT {
+                    // Quien no contesta deja su sitio a la CPU hasta que vuelva a pulsar.
+                    seats.0[i].keyboard = false;
+                    b.due[i] = Some(b.t);
+                } else if b.t > 0.25 && pressed.contains(&i) {
+                    // Si se adelanta, su dado sale en cuanto llega la cámara.
+                    b.due[i] = Some(b.t.max(FOCUS));
+                }
+                if b.due[i].is_some_and(|d| b.t >= d) {
+                    b.rolls[i] = Some(Roll::random(b.medals[i]));
+                    b.air[i] = SPIN;
+                    sfx(&mut kit.commands, Sfx::Dice);
+                }
+            }
+            if b.group.iter().all(|i| b.rolls[*i].is_some() && b.air[*i] == 0.0) {
                 b.enter(Phase::Show);
             }
         }
@@ -582,17 +711,19 @@ fn step(
             if first {
                 for &i in &b.group {
                     if let Some(r) = &b.rolls[i] {
-                        let t = tag(&mut kit.commands, WorldLabel::over(entity(i), 3.3), &r.label(), 44.0, accent(i), Color::WHITE);
-                        kit.commands.entity(t).insert((Ttl(SHOW + 0.2), DespawnOnExit(Screen::Board)));
+                        let t = tag(&mut kit.commands, WorldLabel::over(entity(i), 3.45), &r.label(), 68.0, accent(i), Color::WHITE);
+                        kit.commands.entity(t).insert((Ttl(SHOW + 0.3), DespawnOnExit(Screen::Board)));
                         if r.doubles() {
-                            let t = tag(&mut kit.commands, WorldLabel::over(entity(i), 3.9), "¡Dobles! Repites", 34.0, hex(0xffb400), Color::WHITE);
-                            kit.commands.entity(t).insert((Ttl(SHOW + 0.6), DespawnOnExit(Screen::Board)));
+                            let t = tag(&mut kit.commands, WorldLabel::over(entity(i), 4.35), "¡Dobles! Repites", 40.0, hex(0xffb400), Color::WHITE);
+                            kit.commands.entity(t).insert((Ttl(SHOW + 0.9), DespawnOnExit(Screen::Board)));
+                            fx::sparks(&mut kit, point(b.world.runners[i].place) + Vec3::Y * 2.4, 26);
+                            sfx(&mut kit.commands, Sfx::Good);
                         }
                     }
                 }
             }
             let doubles = b.group.iter().any(|i| b.rolls[*i].is_some_and(Roll::doubles));
-            if b.t > SHOW + if doubles { 0.4 } else { 0.0 } {
+            if b.t > SHOW + if doubles { 0.6 } else { 0.0 } {
                 b.play_rolls();
             }
         }
@@ -603,15 +734,19 @@ fn step(
         }
         Phase::Event => {
             if first {
-                b.event_die = None;
+                (b.event_die, b.event_due, b.event_air) = (None, None, 0.0);
+                if b.world.cool() {
+                    b.banner = None;
+                    b.enter(Phase::Calm);
+                    return;
+                }
                 b.event = b.world.next(&mut random);
                 let Some(e) = &b.event else {
-                    if b.after_events() {
-                        mood.want = Look::DAY;
-                        shout(&mut kit.commands, "El volcán se calma", hex(0x2f9e3f), 1.2);
-                    }
+                    b.after_events();
                     return;
                 };
+                // Venía de otro «-4» del volcán: es un rebote más.
+                b.chained = e.hot && e.tile == Tile::Minus && b.banner.as_ref().is_some_and(|x| (x.who, x.tile) == (e.who, e.tile));
                 b.focus = std::iter::once(e.who).chain(e.other).collect();
                 b.banner = Some(Banner {
                     who: e.who,
@@ -619,21 +754,44 @@ fn step(
                     title: title(e.tile),
                     text: e.rolled.map_or_else(|| intro(e, &name), |v| format!("{}. ¡Llevas un {v}!", intro(e, &name))),
                     victim: None,
+                    happy: false,
                 });
                 return;
             }
             let Some(e) = b.event.clone() else { return };
             let auto = session.automatic(&seats, e.who);
-            if e.wants_die() && b.event_die.is_none() {
-                let stop = if auto { b.t > BOT_EVENT } else { b.t > ROLL_LIMIT || (b.t > 0.3 && pressed.contains(&e.who)) };
-                if stop {
-                    b.event_die = Some(random(1, 6) as u8);
-                    // Lo justo para leer el dado antes de que pase nada.
-                    b.t = BOT_EVENT;
+            if e.wants_die() {
+                if b.event_die.is_none() {
+                    if auto {
+                        b.event_due = b.event_due.or(Some(b.t + BOT_EVENT));
+                    } else {
+                        if b.event_due.is_none() && b.t < 0.1 {
+                            kit.commands.write_message(Buzz(e.who, Haptic::Turn));
+                        }
+                        if b.t > ROLL_LIMIT || (b.t > 0.3 && pressed.contains(&e.who)) {
+                            b.event_due = Some(b.t);
+                        }
+                    }
+                    if b.event_due.is_some_and(|d| b.t >= d) {
+                        (b.event_die, b.event_air) = (Some(random(1, 6) as u8), SPIN);
+                        sfx(&mut kit.commands, Sfx::Dice);
+                    }
+                    return;
                 }
-                return;
+                if b.event_air > 0.0 {
+                    b.event_air = (b.event_air - dt).max(0.0);
+                    if b.event_air == 0.0 {
+                        sfx(&mut kit.commands, Sfx::Land);
+                        let value = b.event_die.unwrap_or(0).to_string();
+                        let t = tag(&mut kit.commands, WorldLabel::over(entity(e.who), 3.45), &value, 68.0, accent(e.who), Color::WHITE);
+                        kit.commands.entity(t).insert((Ttl(SHOW + 0.2), DespawnOnExit(Screen::Board)));
+                    }
+                    // El tiempo de verlo quieto cuenta desde aquí.
+                    b.t = 0.2;
+                    return;
+                }
             }
-            let wait = if e.wants_die() { BOT_EVENT + 0.45 } else if e.rolled.is_some() { 0.8 } else { 0.35 };
+            let wait = if e.wants_die() { 0.2 + SHOW } else if b.chained { CHAIN } else { INTRO };
             if b.t < wait {
                 return;
             }
@@ -644,11 +802,22 @@ fn step(
                 Tile::Volcano => {
                     mood.want = Look::ERUPTION;
                     rig.shake = 0.5;
+                    for i in 0..n {
+                        kit.commands.write_message(Buzz(i, Haptic::Volcano));
+                    }
                 }
                 Tile::Wall | Tile::Goal if r.success => rig.shake = 0.35,
                 _ => {}
             }
-            b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))) });
+            let (sound, happy) = verdict(&r);
+            sfx(&mut kit.commands, sound);
+            if r.tile != Tile::Volcano {
+                kit.commands.write_message(Buzz(r.who, if happy { Haptic::Good } else { Haptic::Bad }));
+            }
+            if let Some(j) = r.other {
+                kit.commands.write_message(Buzz(j, Haptic::Bad));
+            }
+            b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))), happy });
             // La cámara sigue a quien se mueve; en un tornado, a la víctima.
             b.focus = match r.moves.as_slice() {
                 [] => vec![r.who],
@@ -658,16 +827,26 @@ fn step(
             b.enter(Phase::Outcome);
         }
         Phase::Outcome => {
-            // Tiempo de lectura mínimo; si todo lo hace la CPU, más breve.
+            // Se lee el cartel entero y se ve aterrizar a todos antes de seguir.
             let tile = b.banner.as_ref().map(|b| b.tile);
-            let people = b.focus.iter().any(|i| !session.automatic(&seats, *i));
             let read = match tile {
-                Some(Tile::Volcano) => 2.6,
-                Some(Tile::Minus | Tile::Plus(_)) => 0.8,
-                _ if people => 1.7,
-                _ => 1.2,
+                Some(Tile::Volcano) => 2.7,
+                Some(Tile::Minus) if b.world.lit => 0.5,
+                _ => READ,
             };
-            if arrived && (b.t > read || (skip && b.t > 0.5)) {
+            let rest = if tile == Some(Tile::Minus) && b.world.lit { 0.1 } else { 0.45 };
+            if b.still > rest && (b.t > read || (skip && b.t > 1.2)) {
+                b.enter(Phase::Event);
+            }
+        }
+        Phase::Calm => {
+            if first {
+                mood.want = Look::DAY;
+                shout(&mut kit.commands, "El volcán se apaga", hex(0x2f9e3f), CALM - 0.2);
+                fx::steam(&mut kit, terrain::CRATER);
+                sfx(&mut kit.commands, Sfx::Whoosh);
+            }
+            if b.t > CALM {
                 b.enter(Phase::Event);
             }
         }
@@ -675,6 +854,7 @@ fn step(
             if first {
                 let i = b.focus[0];
                 shout(&mut kit.commands, &format!("¡{} vence al Guardián!", session.name(i)), accent(i), 3.4);
+                sfx(&mut kit.commands, Sfx::Fanfare);
                 for e in podium::confetti(&mut kit, point(Place::Isle(GOAL)) + Vec3::Y * 2.0, 90, false) {
                     kit.commands.entity(e).insert(DespawnOnExit(Screen::Board));
                 }
@@ -684,6 +864,20 @@ fn step(
                 b.t = f32::MIN;
             }
         }
+    }
+}
+
+/// Cómo suena una casilla resuelta y si le ha ido bien a quien ha caído en ella.
+fn verdict(r: &Report) -> (Sfx, bool) {
+    match r.tile {
+        Tile::Plus(_) | Tile::Rocket | Tile::Escape => (Sfx::Good, true),
+        Tile::Dino if r.steps > 0 => (Sfx::Good, true),
+        Tile::Tornado => (Sfx::Whoosh, r.other.is_some()),
+        Tile::Ufo => (Sfx::Ufo, false),
+        Tile::Volcano => (Sfx::Volcano, false),
+        Tile::Wall if r.success => (Sfx::Crumble, true),
+        Tile::Cliff | Tile::Goal if r.success => (Sfx::Good, true),
+        _ => (Sfx::Bad, false),
     }
 }
 
@@ -701,7 +895,7 @@ fn banner(mut commands: Commands, b: Res<Board>, session: Res<Session>, art: Res
     let face = photos.portrait(&session.players[x.who].spec);
     let e = canvas(&mut commands, 13, |p| {
         let mut frame = p.spawn((
-            Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..at(250.0, 18.0, 780.0, 150.0) },
+            Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..at(212.0, 14.0, 780.0, 150.0) },
             BackgroundColor(alpha(Color::WHITE, 0.96)),
             BorderColor::all(c),
             soft_shadow(0.45),
@@ -731,101 +925,6 @@ fn banner(mut commands: Commands, b: Res<Board>, session: Res<Session>, art: Res
     commands.entity(e).insert((BannerHud, DespawnOnExit(Screen::Board)));
 }
 
-/// Tira inferior con el estado de todos.
-fn hud(
-    mut commands: Commands,
-    b: Res<Board>,
-    session: Res<Session>,
-    seats: Res<Seats>,
-    mut photos: Photos,
-    old: Query<Entity, With<Hud>>,
-    mut last: Local<String>,
-) {
-    // Personas que aún tienen que tirar.
-    let (group, event) = b.rolling();
-    let thrown = |i: usize| if event { b.event_die.is_some() } else { b.rolls[i].is_some() };
-    let waiting = group.iter().any(|i| !thrown(*i) && !session.automatic(&seats, *i));
-    let spots: Vec<Place> = b.world.runners.iter().map(|r| r.place).collect();
-    // Lo que se ve no cambia hasta que la ficha llega.
-    let settled = !matches!(b.phase, Phase::Move | Phase::Outcome);
-    let key = format!("{waiting}{:?}{:?}{:?}{:?}{:?}", b.order, b.medals, b.focus, b.world.eruption, (b.round, b.phase == Phase::Intro));
-    let key = if settled || old.is_empty() { format!("{key}{spots:?}") } else { last.clone() };
-    if *last == key && !old.is_empty() {
-        return;
-    }
-    *last = key;
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    if b.phase == Phase::Intro {
-        // Raíz vacía: así se sabe que ya está dibujado.
-        commands.spawn((Node::default(), Hud, DespawnOnExit(Screen::Board)));
-        return;
-    }
-    let n = session.len();
-    let w = ((1256.0 - 8.0 * (n as f32 - 1.0)) / n as f32).min(212.0);
-    let face_size = if n > 6 { 40.0 } else { 50.0 };
-    let rank = b.standings();
-    let e = canvas(&mut commands, 8, |p| {
-        p.spawn((
-            Node { border_radius: BorderRadius::MAX, ..centered(at(20.0, 16.0, 150.0, 48.0)) },
-            BackgroundColor(alpha(Color::WHITE, 0.92)),
-            soft_shadow(0.3),
-        ))
-        .with_children(|p| label(p, format!("Ronda {}", b.round.max(1)), 25.0, hex(0xe87400)));
-        if b.world.eruption > 0 {
-            let left = b.world.eruption;
-            let text = if !b.world.classic { "¡Erupción!".into() } else if left == 1 { "Erupción: último turno".into() } else { format!("Erupción: {left} turnos") };
-            p.spawn((
-                Node { border_radius: BorderRadius::MAX, ..centered(at(1010.0, 16.0, 252.0, 48.0)) },
-                BackgroundColor(art::color(Tile::Volcano)),
-                soft_shadow(0.3),
-            ))
-            .with_children(|p| label(p, text, 21.0, Color::WHITE));
-        }
-        if waiting {
-            p.spawn((
-                Node { border_radius: BorderRadius::MAX, ..centered(at(400.0, 540.0, 480.0, 46.0)) },
-                BackgroundColor(alpha(PLUM, 0.85)),
-                Spring::pop(0.0),
-            ))
-            .with_children(|p| label(p, "¡Pulsa tu botón para tirar el dado!", 24.0, Color::WHITE));
-        }
-        p.spawn(Node { column_gap: px(8.0), align_items: AlignItems::End, justify_content: JustifyContent::Center, ..at(0.0, 612.0, 1280.0, 98.0) }).with_children(|p| {
-            for &i in &b.order {
-                let active = b.focus.contains(&i) && b.focus.len() < n;
-                let c = PLAYER_COLORS[i];
-                let face = photos.portrait(&session.players[i].spec);
-                p.spawn((
-                    Node { width: px(w), height: px(if active { 94.0 } else { 82.0 }), align_items: AlignItems::Center, column_gap: px(8.0), padding: UiRect::horizontal(px(8.0)), border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), ..default() },
-                    BackgroundColor(if active { hex(0xfff3c4) } else { alpha(Color::WHITE, 0.92) }),
-                    BorderColor::all(c),
-                    soft_shadow(0.3),
-                ))
-                .with_children(|p| {
-                    portrait(p, face_size, c, face);
-                    p.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(|p| {
-                        let name = session.name(i);
-                        let size = ((w - face_size - 30.0) * 1.75 / name.chars().count().max(6) as f32).clamp(11.0, 20.0);
-                        p.spawn((Text::new(name), bold(size), TextColor(darken(c, 0.12)), TextLayout::new_with_no_wrap()));
-                        let place = rank.iter().position(|j| *j == i).unwrap_or(0) + 1;
-                        let spot = b.place(i);
-                        let color = if matches!(spot, Place::Under(_)) { hex(0xd8401a) } else { INK };
-                        label(p, if w > 170.0 && spot != Place::Isle(0) { format!("{place}º · {}", spot.label()) } else { spot.label() }, 18.0, color);
-                    });
-                    if b.medals[i] != Medal::None {
-                        let (body, _) = medal_die(b.medals[i]);
-                        p.spawn((
-                            Node { padding: UiRect::axes(px(9.0), px(2.0)), border_radius: BorderRadius::MAX, position_type: PositionType::Absolute, right: px(6.0), top: px(-16.0), ..default() },
-                            BackgroundColor(body),
-                        ))
-                        .with_children(|p| label(p, b.medals[i].label(), 14.0, hex(0x3a2600)));
-                    }
-                });
-            }
-        });
-    });
-    commands.entity(e).insert((Hud, DespawnOnExit(Screen::Board)));
-}
-
 fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
     let (group, event) = b.rolling();
     for i in 0..session.len() {
@@ -841,6 +940,8 @@ fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: Re
         let say = |title: String, text: String| PhoneView::Wait { title, text, edit: false };
         let wait = |text: String| say(spot.clone(), text);
         let mine = group.contains(&i);
+        // El número no se chiva antes de que se pare el dado.
+        let shown = |i: usize| b.rolls[i].filter(|_| b.air[i] <= 0.0);
         views.0[i] = Some(match (b.phase, &b.banner) {
             (Phase::Event, Some(x)) if event && mine && b.event_die.is_none() => PhoneView::Roll { title: x.title.clone(), text: x.text.clone() },
             // La casilla, explicada a quien ha caído y al rival al que afecta.
@@ -857,11 +958,14 @@ fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: Re
                     false => format!("Premio: {}", b.medals[i].label().to_lowercase()),
                 },
             },
-            (Phase::Roll | Phase::Show, _) => match &b.rolls[i] {
+            (Phase::Roll | Phase::Show, _) => match shown(i) {
                 Some(r) if r.doubles() => wait(format!("¡Dobles! {} y repites", r.label())),
                 Some(r) => wait(format!("¡Has sacado {}!", r.total())),
+                None if mine => wait("¡Ahí va el dado!".into()),
+                None if b.group.len() > 1 => wait("Los demás están tirando".into()),
                 None => wait(format!("Turno de {}", session.name(b.group[0]))),
             },
+            (Phase::Calm, _) => wait("El volcán se apaga".into()),
             (Phase::Announce, _) => wait("¡Prepárate para el minijuego!".into()),
             (Phase::Victory, _) => wait(if b.focus == [i] { "¡Has vencido al Guardián!".into() } else { format!("¡{} ha vencido al Guardián!", session.name(b.focus[0])) }),
             _ => wait("Mira la pantalla".into()),
@@ -984,6 +1088,21 @@ mod tests {
             let (eye, _) = frame(&[at]);
             assert!(visible(eye, at + Vec3::Y), "{p:?}");
             assert!(eye.y > terrain::height(eye.xz()) + 1.0, "{p:?}: cámara enterrada");
+        }
+    }
+
+    /// «Ver isla» enseña todas las casillas, sin que las tape la clasificación, y el cráter.
+    #[test]
+    fn aerial_view_shows_the_whole_island() {
+        let (eye, look) = aerial();
+        let view = Transform::from_translation(eye).looking_at(look, Vec3::Y).to_matrix().inverse();
+        let clip = Mat4::perspective_rh(0.62, 16.0 / 9.0, 0.1, 480.0) * view;
+        let tiles = (0..=GOAL).map(Place::Isle).chain((1..=UNDER_LEN).map(Place::Under)).map(point);
+        for at in tiles.chain([terrain::CRATER]) {
+            let p = clip.project_point3(at);
+            let (x, y) = (640.0 + p.x * 640.0, 360.0 - p.y * 360.0);
+            assert!((20.0..1260.0).contains(&x) && (20.0..690.0).contains(&y), "{at}: {x}, {y}");
+            assert!(x < 990.0 || y > 400.0, "{at}: tapada por la clasificación");
         }
     }
 }

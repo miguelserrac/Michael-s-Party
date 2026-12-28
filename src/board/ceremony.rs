@@ -4,10 +4,11 @@ use bevy::prelude::*;
 
 use super::Board;
 use super::rules::{GOAL, Place};
+use crate::audio::{Sfx, sfx};
 use crate::booth::Photos;
 use crate::input::Press;
 use crate::kit::Kit;
-use crate::network::{PhoneView, PhoneViews, host};
+use crate::network::{Button, PhoneView, PhoneViews, host};
 use crate::podium::{self, Row};
 use crate::sky::{Look, Mood};
 use crate::state::*;
@@ -37,6 +38,10 @@ fn enter(
     kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Ceremony)));
     let order = board.standings();
     podium::spawn(&mut kit, root, &session, &order, &mut rig);
+    // Un estallido de confeti sobre el ganador, además de la lluvia.
+    let pop = podium::confetti(&mut kit, Vec3::new(0.0, 4.2, 0.4), 120, false);
+    kit.adopt(root, &pop);
+    sfx(&mut kit.commands, Sfx::Fanfare);
 
     let winner = order[0];
     records.island_games += 1;
@@ -94,7 +99,11 @@ fn phones(board: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views
                 title: if k == 0 { "¡La cima es tuya!".into() } else { format!("Puesto {}", k + 1) },
                 place: k + 1,
                 text: if k == 0 { "¡Has vencido al Guardián!".into() } else { whereabouts(&board, i) },
-                host: boss == Some(i),
+                buttons: if boss == Some(i) {
+                    vec![Button::new("again", "Revancha", UiAction::Again).style("verde"), Button::new("exit", "Volver al menú", UiAction::ExitToMenu).style("gris")]
+                } else {
+                    vec![]
+                },
             });
         }
     }

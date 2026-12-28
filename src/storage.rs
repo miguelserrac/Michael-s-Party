@@ -1,4 +1,5 @@
-//! Persistencia en JSON junto al ejecutable: `avatars.json` y `records.json`.
+//! Persistencia en JSON junto al ejecutable: `avatars.json`, `records.json` y, si se toca
+//! el volumen, `settings.json`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -6,6 +7,7 @@ use std::path::{Path, PathBuf};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use crate::audio::Volume;
 use crate::avatar::AvatarLibrary;
 
 /// Carpeta de datos: la del ejecutable, o la actual si no se puede escribir en ella.
@@ -106,12 +108,16 @@ impl Plugin for StoragePlugin {
         library.sanitize();
         app.insert_resource(library)
             .insert_resource(load::<Records>(&dir.join("records.json")))
+            .insert_resource(load::<Volume>(&dir.join("settings.json")))
             .insert_resource(DataDir(dir.clone()))
             .add_systems(Last, persist);
     }
 }
 
-fn persist(dir: Res<DataDir>, library: Res<AvatarLibrary>, records: Res<Records>) {
+fn persist(dir: Res<DataDir>, library: Res<AvatarLibrary>, records: Res<Records>, volume: Res<Volume>) {
+    if volume.is_changed() && !volume.is_added() {
+        save(&dir.0.join("settings.json"), &*volume);
+    }
     if library.is_changed() {
         save(&dir.0.join("avatars.json"), &*library);
     }

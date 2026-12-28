@@ -18,8 +18,8 @@ pub const UNDER_LEN: usize = 10;
 pub const UNDER_EXIT: usize = 38;
 /// Casilla de la gruta con la salida de emergencia.
 pub const ESCAPE: usize = 6;
-/// Turnos que dura una erupción en el clásico; en paralelo dura una ronda.
-pub const ERUPTION_TURNS: u8 = 3;
+/// Tiradas que dura una erupción, contando las de toda la partida.
+pub const VOLCANO_ROLLS: u8 = 3;
 
 /// Sitio del recorrido.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -48,15 +48,6 @@ impl Place {
             (Place::Under(k), false) => Place::Under(k.max(2) - 1),
         }
     }
-
-    pub fn label(self) -> String {
-        match self {
-            Place::Isle(0) => "Salida".into(),
-            Place::Isle(GOAL) => "¡Cima!".into(),
-            Place::Isle(n) => format!("{n} / {GOAL}"),
-            Place::Under(k) => format!("Gruta {k} / {UNDER_LEN}"),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -65,7 +56,7 @@ pub enum Tile {
     Normal,
     /// Lanza 4, 5 o 6 casillas hacia delante.
     Plus(u8),
-    /// Cuatro hacia atrás, y encadena.
+    /// Cuatro hacia atrás. Solo encadena con el volcán en erupción.
     Minus,
     Tornado,
     Ufo,
@@ -281,6 +272,9 @@ pub struct Landing {
     pub rolled: Option<i32>,
     /// Mínimo necesario, en los obstáculos.
     pub need: i32,
+    /// La tirada se hizo con el volcán en erupción: sus reglas valen hasta que se resuelva
+    /// del todo, aunque entre medias se agote la cuenta.
+    pub hot: bool,
     /// Pasos que quedaban al detenerse.
     left: i32,
     at: Place,
@@ -309,17 +303,19 @@ pub struct Report {
     /// Casillas de avance o retroceso.
     pub steps: i32,
     pub moves: Vec<Move>,
+    /// Resuelta con las reglas de la erupción.
+    pub hot: bool,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Island {
     pub runners: Vec<Runner>,
-    pub classic: bool,
     pub winner: Option<usize>,
-    /// Turnos (o rondas) que le quedan a la erupción.
-    pub eruption: u8,
-    /// La erupción ha empezado en este mismo turno, que no cuenta.
-    fresh: bool,
+    /// Tiradas de avance que le quedan a la erupción, entre todos los jugadores.
+    pub volcano_rolls_remaining: u8,
+    /// El volcán sigue encendido. Tras la última tirada lo está hasta que se resuelven
+    /// sus casillas; lo apaga `cool`.
+    pub lit: bool,
     queue: VecDeque<Landing>,
 }
 
@@ -331,38 +327,46 @@ pub fn random(lo: i32, hi: i32) -> i32 {
 }
 
 impl Island {
-    pub fn new(n: usize, classic: bool) -> Self {
-        Self { runners: vec![Runner::default(); n], classic, ..Default::default() }
+    pub fn new(n: usize) -> Self {
+        Self { runners: vec![Runner::default(); n], ..Default::default() }
     }
 
     /// Casilla tal y como está ahora, erupción incluida.
     pub fn tile(&self, p: Place) -> Tile {
-        if self.eruption > 0 { erupted(tile(p)) } else { tile(p) }
+        Self::tile_when(p, self.lit)
     }
 
-    /// Usa una tirada: avanza o, ante un obstáculo pendiente, intenta superarlo.
+    fn tile_when(p: Place, hot: bool) -> Tile {
+        if hot { erupted(tile(p)) } else { tile(p) }
+    }
+
+    /// Usa una tirada: avanza o, ante un obstáculo pendiente, intenta superarlo. Con el
+    /// volcán en erupción gasta una de las tiradas que le quedan.
     pub fn play(&mut self, who: usize, total: i32) -> Option<Move> {
+        let hot = self.volcano_rolls_remaining > 0;
+        self.volcano_rolls_remaining = self.volcano_rolls_remaining.saturating_sub(1);
         let r = &self.runners[who];
         if r.blocked() {
             let tile = tile(r.place);
-            let event = Landing { who, tile, other: None, rolled: Some(total), need: r.need(tile), left: total, at: r.place };
+            let event = Landing { who, tile, other: None, rolled: Some(total), need: r.need(tile), hot, left: total, at: r.place };
             self.queue.push_back(event);
             return None;
         }
-        Some(self.shift(who, total, Style::Walk, false))
+        Some(self.shift(who, total, Style::Walk, false, hot))
     }
 
     /// Mueve a alguien y apunta la casilla en la que cae.
-    fn shift(&mut self, who: usize, steps: i32, style: Style, first: bool) -> Move {
+    fn shift(&mut self, who: usize, steps: i32, style: Style, first: bool, hot: bool) -> Move {
         let path = self.runners[who].walk(steps);
         let left = (steps.abs() - path.len() as i32).max(0);
         let at = self.runners[who].place;
-        let t = self.tile(at);
-        // Al ir hacia atrás solo afectan las «-4», que encadenan.
-        let counts = if steps > 0 { !matches!(t, Tile::Normal | Tile::Start) } else { t == Tile::Minus };
+        let t = Self::tile_when(at, hot);
+        // Un retroceso termina el movimiento. Solo durante la erupción, y solo en las
+        // «-4», se encadena con otro.
+        let counts = if steps > 0 { !matches!(t, Tile::Normal | Tile::Start) } else { hot && t == Tile::Minus };
         let passed = matches!(t, Tile::Wall | Tile::Cliff) && !self.runners[who].blocked();
         if counts && !passed && !path.is_empty() {
-            let event = Landing { who, tile: t, other: None, rolled: None, need: self.runners[who].need(t), left, at };
+            let event = Landing { who, tile: t, other: None, rolled: None, need: self.runners[who].need(t), hot, left, at };
             if first { self.queue.push_front(event) } else { self.queue.push_back(event) }
         }
         Move { who, path, style }
@@ -381,8 +385,7 @@ impl Island {
             .collect()
     }
 
-    /// Siguiente casilla por resolver. Descarta las de quien ya no esté en ella y tiene
-    /// en cuenta que la erupción puede haberla cambiado.
+    /// Siguiente casilla por resolver. Descarta las de quien ya no esté en ella.
     pub fn next(&mut self, luck: Luck) -> Option<Landing> {
         if self.winner.is_some() {
             self.queue.clear();
@@ -391,7 +394,6 @@ impl Island {
             if self.runners[e.who].place != e.at {
                 continue;
             }
-            e.tile = self.tile(e.at);
             if matches!(e.tile, Tile::Tornado | Tile::Ufo) {
                 let t = self.targets(e.who, e.tile);
                 e.other = (!t.is_empty()).then(|| t[luck(0, t.len() as i32 - 1) as usize]);
@@ -404,10 +406,10 @@ impl Island {
     /// Aplica una casilla. `die` es el dado del evento (si lo pide) y `luck`, el azar.
     pub fn apply(&mut self, e: &Landing, die: i32, luck: Luck) -> Report {
         let who = e.who;
-        let mut r = Report { who, tile: e.tile, other: e.other, success: true, steps: 0, moves: vec![] };
+        let mut r = Report { who, tile: e.tile, other: e.other, success: true, steps: 0, moves: vec![], hot: e.hot };
         let mut push = |w: &mut Self, steps: i32, style: Style| {
             r.steps = steps;
-            r.moves.push(w.shift(who, steps, style, true));
+            r.moves.push(w.shift(who, steps, style, true, e.hot));
         };
         match e.tile {
             Tile::Plus(n) => push(self, n as i32, Style::Launch),
@@ -421,7 +423,7 @@ impl Island {
             Tile::Tornado => {
                 if let Some(j) = e.other {
                     r.steps = -die;
-                    r.moves.push(self.shift(j, -die, Style::Whirl, true));
+                    r.moves.push(self.shift(j, -die, Style::Whirl, true, e.hot));
                 }
             }
             Tile::Ufo => {
@@ -435,8 +437,8 @@ impl Island {
                 }
             }
             Tile::Volcano => {
-                self.eruption = if self.classic { ERUPTION_TURNS } else { 1 };
-                self.fresh = true;
+                self.volcano_rolls_remaining = VOLCANO_ROLLS;
+                self.lit = true;
             }
             Tile::Skull => {
                 self.runners[who].place = Place::Under(1);
@@ -463,7 +465,7 @@ impl Island {
                         if t == Tile::Wall { me.wall = true } else { me.cliff = true }
                         // Sigue con los pasos que le quedaban; como poco, uno.
                         let style = if t == Tile::Wall { Style::Walk } else { Style::Leap };
-                        r.moves.push(self.shift(who, e.left.max(1), style, true));
+                        r.moves.push(self.shift(who, e.left.max(1), style, true, e.hot));
                     }
                 }
             }
@@ -472,15 +474,14 @@ impl Island {
         r
     }
 
-    /// Fin de un turno (clásico) o de una ronda (paralelo). Devuelve si se apaga el volcán.
-    pub fn end_turn(&mut self) -> bool {
-        if self.fresh {
-            self.fresh = false;
-            return false;
-        }
-        let was = self.eruption;
-        self.eruption = was.saturating_sub(1);
-        was > 0 && self.eruption == 0
+    /// Apaga el volcán si se han gastado sus tiradas y no queda ninguna de sus casillas
+    /// por resolver. Devuelve si se acaba de apagar.
+    pub fn cool(&mut self) -> bool {
+        let runners = &self.runners;
+        self.queue.retain(|e| runners[e.who].place == e.at);
+        let out = self.lit && self.volcano_rolls_remaining == 0 && !self.queue.front().is_some_and(|e| e.hot);
+        self.lit &= !out;
+        out
     }
 
     /// Clasificación: quien ha ganado, y luego el más avanzado. A igualdad, manda el
@@ -495,8 +496,8 @@ impl Island {
 /// Título de cada casilla en el cartel.
 pub fn title(t: Tile) -> String {
     match t {
-        Tile::Plus(n) => format!("¡+{n}!"),
-        Tile::Minus => "¡-4!".into(),
+        Tile::Plus(n) => format!("¡Salto de {n}!"),
+        Tile::Minus => "¡4 atrás!".into(),
         Tile::Tornado => "¡Tornado!".into(),
         Tile::Ufo => "¡OVNI!".into(),
         Tile::Volcano => "¡Erupción!".into(),
@@ -509,6 +510,27 @@ pub fn title(t: Tile) -> String {
         Tile::Escape => "¡Salida de emergencia!".into(),
         Tile::Goal => "¡El Guardián!".into(),
         Tile::Start | Tile::Normal => String::new(),
+    }
+}
+
+/// Qué hace una casilla, para quien la toca en el minimapa del móvil.
+pub fn describe(t: Tile) -> String {
+    match t {
+        Tile::Start => "Salida: aquí empieza la aventura".into(),
+        Tile::Normal => "Casilla tranquila: no pasa nada".into(),
+        Tile::Plus(n) => format!("Muelle: avanzas {n} casillas"),
+        Tile::Minus => "Retrocedes 4 casillas. Con el volcán en erupción, encadena".into(),
+        Tile::Tornado => "Tornado: un rival al azar tira y retrocede de 1 a 6".into(),
+        Tile::Ufo => "OVNI: intercambias el sitio con un rival al azar".into(),
+        Tile::Volcano => format!("Volcán: erupción de {VOLCANO_ROLLS} tiradas; casi todo pasa a ser «-4»"),
+        Tile::Skull => "Calavera: caes al Inframundo".into(),
+        Tile::Rocket => "Estatua azul: avanzas de 16 a 18 casillas".into(),
+        Tile::Totem => "Estatua maldita: retrocedes de 16 a 18 casillas".into(),
+        Tile::Dino => "Dinosaurio: el dado decide entre pterodáctilo (+10) y T-Rex (de -4 a -9)".into(),
+        Tile::Wall => "Muralla: hace falta un 4 o más para romperla".into(),
+        Tile::Cliff => "Puente roto: un 3 o más para saltar; si no, al Inframundo".into(),
+        Tile::Escape => format!("Salida de emergencia: vuelves a la casilla {UNDER_EXIT}"),
+        Tile::Goal => "El Guardián: un 6 o más para ganar. Se cansa con cada intento".into(),
     }
 }
 
@@ -543,7 +565,7 @@ pub fn outcome(r: &Report, name: &dyn Fn(usize) -> String) -> String {
     let other = r.other.map(name);
     match (r.tile, other) {
         (Tile::Plus(_), _) => format!("Sales disparado {} hacia delante", plural(r.steps)),
-        (Tile::Minus, _) => "Retrocedes 4 casillas. ¡Cuidado, que encadena!".into(),
+        (Tile::Minus, _) => if r.hot { "Retrocedes 4 casillas. ¡Con el volcán, encadena!".into() } else { "Retrocedes 4 casillas".into() },
         (Tile::Rocket, _) => format!("¡La estatua te lanza {} hacia delante!", plural(r.steps)),
         (Tile::Totem, _) => format!("La estatua te manda {} hacia atrás", plural(r.steps)),
         (Tile::Dino, _) if r.steps > 0 => format!("¡Un pterodáctilo te lleva {} volando!", plural(r.steps)),
@@ -552,7 +574,7 @@ pub fn outcome(r: &Report, name: &dyn Fn(usize) -> String) -> String {
         (Tile::Tornado, None) => "No hay nadie a quien llevarse. ¡Qué suerte tienen!".into(),
         (Tile::Ufo, Some(o)) => format!("Intercambias posición con {o}"),
         (Tile::Ufo, None) => "Los marcianos no encuentran a nadie y se van".into(),
-        (Tile::Volcano, _) => "Casi todas las casillas especiales pasan a ser «-4»".into(),
+        (Tile::Volcano, _) => format!("Durante {VOLCANO_ROLLS} tiradas, casi todas las especiales son «-4» y encadenan"),
         (Tile::Skull, _) => "Caes de cabeza al Inframundo".into(),
         (Tile::Escape, _) => format!("¡Vuelves directo a la isla, a la casilla {UNDER_EXIT}!"),
         (Tile::Wall, _) if r.success => format!("¡Un {}! La muralla salta en pedazos", r.steps),
@@ -586,7 +608,7 @@ mod tests {
     use super::*;
 
     fn world(places: &[Place]) -> Island {
-        let mut w = Island::new(places.len(), true);
+        let mut w = Island::new(places.len());
         for (r, p) in w.runners.iter_mut().zip(places) {
             r.place = *p;
         }
@@ -638,13 +660,16 @@ mod tests {
     }
 
     #[test]
-    fn minus_four_chains_backwards() {
-        let mut w = world(&[Isle(0)]);
-        put(&mut w, 0, 16);
-        let r = settle(&mut w, 1);
-        // 16 → 12 (otra -4) → 8.
-        assert_eq!(r.len(), 2);
-        assert_eq!(w.runners[0].place, Isle(8));
+    fn without_volcano_minus_four_never_chains() {
+        // 16 → 12 y 32 → 28: caen sobre otra «-4» y ahí termina el movimiento.
+        for (at, end) in [(16, 12), (32, 28), (57, 53)] {
+            let mut w = world(&[Isle(0)]);
+            put(&mut w, 0, at);
+            let r = settle(&mut w, 1);
+            assert_eq!(tile(Isle(end)), Tile::Minus);
+            assert_eq!((r.len(), w.runners[0].place), (1, Isle(end)), "desde {at}");
+            assert!(!outcome(&r[0], &|_| String::new()).contains("encadena"));
+        }
     }
 
     #[test]
@@ -656,44 +681,93 @@ mod tests {
         assert_eq!(w.runners[0].place, Isle(24));
     }
 
+    /// Enciende el volcán con el primer jugador, como en la partida.
+    fn ignite(w: &mut Island) {
+        put(w, 0, 31);
+        assert_eq!(settle(w, 1)[0].tile, Tile::Volcano);
+        assert!(!w.cool());
+        assert_eq!((w.volcano_rolls_remaining, w.lit), (3, true), "la tirada que lo enciende no cuenta");
+    }
+
     #[test]
     fn volcano_turns_specials_into_chained_minus_four() {
-        let mut w = world(&[Isle(0), Isle(0)]);
-        put(&mut w, 0, 31);
-        let r = settle(&mut w, 1);
-        assert_eq!((r[0].tile, w.eruption), (Tile::Volcano, 3));
-        assert_eq!(w.runners[0].place, Isle(31));
         for t in [Tile::Plus(4), Tile::Tornado, Tile::Ufo, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Minus] {
             assert_eq!(erupted(t), Tile::Minus);
         }
         for t in [Tile::Wall, Tile::Cliff, Tile::Goal, Tile::Skull, Tile::Volcano, Tile::Escape, Tile::Normal] {
             assert_eq!(erupted(t), t);
         }
+        let mut w = world(&[Isle(0), Isle(0)]);
+        ignite(&mut w);
         // 50 era la estatua azul: ahora 50 → 46 (ya superado, sin efecto).
         put(&mut w, 1, 50);
-        assert!(settle(&mut w, 1).iter().all(|r| r.tile == Tile::Minus));
+        assert!(settle(&mut w, 1).iter().all(|r| r.tile == Tile::Minus && r.hot));
         assert_eq!(w.runners[1].place, Isle(46));
         // 18 → 14 → 10 → 6: todas eran especiales y se encadenan.
         put(&mut w, 1, 18);
         assert_eq!(settle(&mut w, 1).len(), 3);
         assert_eq!(w.runners[1].place, Isle(6));
+        // La cadena no pasa nunca de la salida.
+        put(&mut w, 1, 3);
+        settle(&mut w, 1);
+        assert_eq!(w.runners[1].place, Isle(0));
     }
 
     #[test]
-    fn eruption_lasts_three_turns_or_one_round() {
-        for (classic, turns) in [(true, 3), (false, 1)] {
-            let mut w = Island::new(2, classic);
-            put(&mut w, 0, 56);
-            settle(&mut w, 1);
-            // El turno en que estalla no cuenta.
-            assert!(!w.end_turn());
-            for k in 0..turns {
-                assert_eq!(w.tile(Isle(3)), Tile::Minus, "turno {k}");
-                assert_eq!(w.end_turn(), k + 1 == turns);
-            }
-            assert_eq!(w.tile(Isle(3)), Tile::Plus(4));
-            assert!(!w.end_turn());
+    fn eruption_lasts_exactly_three_rolls_for_everybody() {
+        let mut w = Island::new(4);
+        ignite(&mut w);
+        // Cada tirada es de alguien distinto: la cuenta es de todos, no de cada uno.
+        for (who, left) in [(1, 2), (2, 1), (3, 0)] {
+            assert_eq!(w.tile(Isle(3)), Tile::Minus);
+            // La tercera también se juega con las reglas del volcán, cadena incluida.
+            put(&mut w, who, 16);
+            assert_eq!(w.volcano_rolls_remaining, left);
+            assert!(!w.cool(), "aún hay una casilla suya por resolver");
+            assert_eq!(settle(&mut w, 1).len(), 2, "16 → 12 → 8");
+            assert_eq!(w.runners[who].place, Isle(8));
+            assert_eq!(w.cool(), left == 0);
         }
+        // Apagado: todo vuelve a su sitio y nada encadena.
+        assert!(!w.lit && !w.cool());
+        assert_eq!((w.tile(Isle(3)), w.tile(Isle(5)), w.tile(Isle(50))), (Tile::Plus(4), Tile::Tornado, Tile::Rocket));
+        put(&mut w, 1, 16);
+        assert_eq!(settle(&mut w, 1).len(), 1);
+        assert_eq!(w.runners[1].place, Isle(12));
+    }
+
+    #[test]
+    fn parallel_rolls_spend_the_eruption_one_by_one() {
+        let mut w = Island::new(6);
+        ignite(&mut w);
+        // Cinco tiradas a la vez hacia la casilla 3: tres con volcán y dos sin él.
+        for who in 1..6 {
+            w.play(who, 3);
+        }
+        assert_eq!(w.volcano_rolls_remaining, 0);
+        for who in 1..6 {
+            assert_eq!(w.cool(), who == 4, "se apaga justo antes de la cuarta");
+            let e = w.next(&mut low).unwrap();
+            assert_eq!((e.who, e.tile), (who, if who <= 3 { Tile::Minus } else { Tile::Plus(4) }));
+            w.apply(&e, 1, &mut low);
+            assert_eq!(w.runners[who].place, Isle(if who <= 3 { 0 } else { 7 }));
+        }
+        assert!(!w.lit);
+    }
+
+    #[test]
+    fn a_second_volcano_restarts_the_count() {
+        let mut w = Island::new(2);
+        ignite(&mut w);
+        for _ in 0..2 {
+            w.runners[1].place = Isle(0);
+            w.play(1, 1);
+        }
+        assert_eq!(w.volcano_rolls_remaining, 1);
+        put(&mut w, 1, 56);
+        assert_eq!(settle(&mut w, 1)[0].tile, Tile::Volcano);
+        assert!(!w.cool());
+        assert_eq!(w.volcano_rolls_remaining, 3);
     }
 
     #[test]
@@ -788,12 +862,18 @@ mod tests {
     }
 
     #[test]
-    fn tornado_victims_chain_too() {
+    fn tornado_victims_do_not_chain() {
         let mut w = world(&[Isle(0), Isle(19)]);
         put(&mut w, 0, 5);
-        let r = settle(&mut w, 3);
-        // 19 - 3 = 16 (-4) → 12 (-4) → 8.
-        assert_eq!((r.len(), w.runners[1].place), (3, Isle(8)));
+        // 19 - 3 = 16, una «-4»: sin volcán no pasa nada más.
+        assert_eq!((settle(&mut w, 3).len(), w.runners[1].place), (1, Isle(16)));
+    }
+
+    #[test]
+    fn every_tile_explains_itself() {
+        for p in (0..=GOAL).map(Isle).chain((1..=UNDER_LEN).map(Under)) {
+            assert!(describe(tile(p)).len() > 10);
+        }
     }
 
     #[test]
@@ -893,7 +973,7 @@ mod tests {
         let mut rounds = Vec::new();
         for g in 0..400 {
             let n = 2 + g % 7;
-            let mut w = Island::new(n, n < 5);
+            let mut w = Island::new(n);
             let mut round = 0;
             while w.winner.is_none() {
                 round += 1;
@@ -904,15 +984,13 @@ mod tests {
                     for r in std::iter::once(first).chain(again) {
                         w.play(i, r.total());
                         let mut chain = 0;
-                        while let Some(e) = w.next(&mut random) {
+                        while let Some(e) = { w.cool(); w.next(&mut random) } {
                             w.apply(&e, random(1, 6), &mut random);
                             chain += 1;
                             assert!(chain < 40, "cadena sin fin");
                         }
                     }
-                    if w.classic { w.end_turn(); }
                 }
-                if !w.classic { w.end_turn(); }
             }
             rounds.push(round);
         }

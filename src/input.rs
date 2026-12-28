@@ -2,7 +2,9 @@
 
 use bevy::prelude::*;
 
+use crate::minigames::Run;
 use crate::state::*;
+use crate::ui::nav::Focusable;
 
 /// Navegación por menús (la dan el teclado y el móvil del jugador 1).
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +56,8 @@ fn keyboard(
     mut seats: ResMut<Seats>,
     modal: Res<Modal>,
     typing: Res<Typing>,
+    run: Res<Run>,
+    buttons: Query<&Interaction, With<Focusable>>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
 ) {
@@ -74,13 +78,15 @@ fn keyboard(
             nav.write(n);
         }
     }
-    let playing = screen.get().in_game() && modal.is_none();
+    // Las instrucciones y los resultados de un minijuego se manejan como un menú.
+    let menu = *screen.get() == Screen::Minigame && run.in_menu();
+    let playing = screen.get().in_game() && modal.is_none() && !menu;
     if !playing {
         if keys.just_pressed(KeyCode::Space) {
             nav.write(Nav::Ok);
         }
         // En la sala, pulsar tu tecla te reserva el sitio.
-        if matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) {
+        if menu || matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) {
             for i in 1..MAX_PLAYERS {
                 if keys.just_pressed(KEYS[i].0) {
                     seats.0[i].keyboard = true;
@@ -89,8 +95,10 @@ fn keyboard(
         }
         return;
     }
+    // Pulsar «Pausa» o «Ver isla» con el ratón no es tirar el dado.
+    let busy = buttons.iter().any(|i| *i != Interaction::None);
     for (i, p) in session.players.iter().enumerate() {
-        let click = i == 0 && mouse.just_pressed(MouseButton::Left);
+        let click = i == 0 && !busy && mouse.just_pressed(MouseButton::Left);
         if !p.cpu && (keys.just_pressed(KEYS[i].0) || click) {
             if !seats.0[i].keyboard {
                 seats.0[i].keyboard = true;

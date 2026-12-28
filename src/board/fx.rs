@@ -15,8 +15,10 @@ use crate::geo::*;
 use crate::kit::Kit;
 use crate::ui::scenery::SceneRoot;
 
-/// Segundos por casilla andando.
-pub const STEP: f32 = 0.22;
+/// Segundos por casilla andando: da tiempo a contar uno, dos, tres…
+pub const STEP: f32 = 0.42;
+/// Vuelos largos: estatuas, OVNI y caídas al Inframundo.
+pub const FLIGHT: f32 = 1.8;
 
 /// Cómo está una ficha en un instante de su movimiento.
 #[derive(Clone, Copy, Debug)]
@@ -42,19 +44,31 @@ fn jump(a: Place, b: Place) -> bool {
     matches!((a, b), (Place::Under(_), Place::Isle(_)))
 }
 
-/// Duración de cada paso andando: 0,22 s, y algo menos en las tiradas largas.
-fn pace(k: usize) -> f32 {
-    STEP * (1.0 - 0.03 * k as f32).max(0.6)
-}
-
 fn walk_step(style: Style, from: Place, to: Place, k: usize) -> f32 {
     if jump(from, to) {
-        1.0
+        1.2
     } else if style == Style::Leap && k == 0 {
-        0.75
+        0.95
     } else {
-        pace(k)
+        STEP
     }
+}
+
+/// ¿Va de casilla en casilla, a saltitos?
+pub fn hops(m: &Move) -> bool {
+    matches!(m.style, Style::Walk | Style::Leap)
+}
+
+/// Casillas del camino ya pisadas a los `t` segundos.
+pub fn reached(from: Place, m: &Move, t: f32) -> usize {
+    if !hops(m) {
+        return if t >= duration(from, m) { m.path.len() } else { 0 };
+    }
+    let (mut prev, mut end) = (from, 0.0);
+    m.path.iter().enumerate().take_while(|(k, p)| {
+        end += walk_step(m.style, std::mem::replace(&mut prev, **p), **p, *k);
+        t >= end - 1e-4
+    }).count()
 }
 
 pub fn duration(from: Place, m: &Move) -> f32 {
@@ -65,12 +79,10 @@ pub fn duration(from: Place, m: &Move) -> f32 {
             let mut prev = from;
             m.path.iter().enumerate().map(|(k, p)| walk_step(m.style, std::mem::replace(&mut prev, *p), *p, k)).sum()
         }
-        Style::Launch => 0.55 + 0.075 * n,
-        Style::Drag => 0.35 + 0.08 * n,
-        Style::Flee => 0.4 + 0.14 * n,
-        Style::Whirl => 0.6 + 0.12 * n,
-        Style::Fall => 1.5,
-        Style::Beam | Style::Rise => 1.5,
+        Style::Launch | Style::Drag => (0.7 + 0.075 * n).min(FLIGHT),
+        Style::Flee => 0.5 + 0.15 * n,
+        Style::Whirl => 0.8 + 0.14 * n,
+        Style::Fall | Style::Beam | Style::Rise => FLIGHT,
     }
 }
 
@@ -95,10 +107,12 @@ pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
                     let x = left / d;
                     let big = jump(prev, *p);
                     let far = big || (m.style == Style::Leap && k == 0);
-                    let high = if big { 7.0 } else if far { 2.6 } else { 0.42 };
-                    s.at = between(prev, *p, x) + Vec3::Y * (x * PI).sin() * high;
+                    let high = if big { 7.0 } else if far { 2.6 } else { 0.72 };
+                    // Parábola con un respiro en el suelo entre salto y salto.
+                    let y = if far { x } else { ((x - 0.1) / 0.8).clamp(0.0, 1.0) };
+                    s.at = between(prev, *p, y) + Vec3::Y * 4.0 * y * (1.0 - y) * high;
                     s.dir = between(prev, *p, (x + 0.1).min(1.0)) - between(prev, *p, (x - 0.1).max(0.0));
-                    s.anim = if far { Anim::Jump } else if m.path.len() < 3 { Anim::Walk } else { Anim::Run };
+                    s.anim = if (0.02..0.9).contains(&y) { Anim::Jump } else { Anim::Walk };
                     // Rebote elástico al despegar y al caer.
                     s.scale = 1.0 + 0.07 * (x * TAU).sin();
                     return s;
@@ -285,6 +299,39 @@ fn burst(kit: &mut Kit, at: Vec3, mesh: Handle<Mesh>, c: Color, n: usize, size: 
     }
 }
 
+/// Nubecilla de polvo al pisar una casilla; más grande tras un vuelo.
+pub fn dust(kit: &mut Kit, at: Vec3, big: bool) {
+    let mesh = kit.cached("bola", ball);
+    let m = kit.materials.add(StandardMaterial { base_color: hex(0xf3e6cc), perceptual_roughness: 1.0, reflectance: 0.05, ..default() });
+    let (n, size, speed) = if big { (12, 0.24, 1.9) } else { (6, 0.13, 1.1) };
+    for i in 0..n {
+        let a = (i as f32 + rand::random::<f32>() * 0.6) / n as f32 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        kit.commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(m.clone()),
+            Transform::from_translation(at).with_scale(Vec3::splat(1e-3)),
+            Puff { from: at + out * 0.25 + Vec3::Y * 0.08, velocity: out * speed + Vec3::Y * 0.7, gravity: -1.2, life: 0.55, t: 0.0, size: (size * 0.6, size), eruption: false, around: false, once: true },
+            NotShadowCaster,
+            SceneRoot,
+            DespawnOnExit(crate::state::Screen::Board),
+        ));
+    }
+}
+
+/// Chispas doradas: dobles, muralla rota…
+pub fn sparks(kit: &mut Kit, at: Vec3, n: usize) {
+    let mesh = kit.cached("bola", ball);
+    burst(kit, at, mesh.clone(), hex(0xffd23a), n, 0.085, 4.2);
+    burst(kit, at, mesh, hex(0xfff6c4), n / 2, 0.055, 5.2);
+}
+
+/// Vapor del cráter al apagarse el volcán.
+pub fn steam(kit: &mut Kit, at: Vec3) {
+    let mesh = kit.cached("bola", ball);
+    burst(kit, at, mesh, hex(0xf4f7fb), 30, 1.5, 6.0);
+}
+
 fn ball() -> Geo {
     let mut g = Geo::new();
     g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, Color::WHITE, 14, 9);
@@ -320,8 +367,11 @@ pub fn play(kit: &mut Kit, r: &Report, spot: &dyn Fn(usize) -> (Entity, Place), 
             let stone = kit.cached("cascote", models::chunk);
             burst(kit, gate, stone, Color::WHITE, 34, 1.5, 5.0);
             burst(kit, gate, dust, hex(0xe6dccb), 14, 0.4, 2.4);
+            sparks(kit, gate + Vec3::Y * 0.8, 34);
             walls.iter_mut().for_each(|mut w| w.open = 2.2);
         }
+        Tile::Cliff if r.success => sparks(kit, here, 18),
+        Tile::Minus => burst(kit, here, dust, if r.hot { hex(0xff5a1a) } else { hex(0xff8f7a) }, if r.hot { 18 } else { 10 }, 0.13, 2.8),
         Tile::Goal if r.success => burst(kit, here + Vec3::Y, dust, hex(0xffd23a), 40, 0.14, 6.0),
         _ => {}
     }
@@ -336,15 +386,15 @@ mod tests {
         Move { who: 0, path, style }
     }
 
+    /// Cada casilla dura lo mismo, para poder contarlas, y los vuelos no se eternizan.
     #[test]
-    fn walking_is_quick_and_speeds_up() {
+    fn steps_can_be_counted_out_loud() {
         let m = go(Style::Walk, (1..=6).map(Isle).collect());
-        let t = duration(Isle(0), &m);
-        assert!((1.0..=6.0 * STEP).contains(&t), "{t}");
-        let long = go(Style::Walk, (1..=18).map(Isle).collect());
-        assert!(duration(Isle(0), &long) < 18.0 * STEP * 0.8);
-        // El salto de 18 casillas de una estatua, en un par de segundos.
-        assert!(duration(Isle(26), &go(Style::Launch, (27..=44).map(Isle).collect())) < 2.2);
+        assert!((duration(Isle(0), &m) - 6.0 * STEP).abs() < 1e-3);
+        let steps: Vec<_> = (0..=12).map(|k| reached(Isle(0), &m, k as f32 * STEP / 2.0)).collect();
+        assert_eq!(steps, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6]);
+        assert_eq!(duration(Isle(26), &go(Style::Launch, (27..=44).map(Isle).collect())), FLIGHT);
+        assert_eq!(duration(Isle(41), &go(Style::Drag, (23..41).rev().map(Isle).collect())), FLIGHT);
     }
 
     #[test]
@@ -360,7 +410,7 @@ mod tests {
             (Under(9), go(Style::Walk, vec![Under(10), Isle(38), Isle(39)])),
         ] {
             let end = duration(from, &m);
-            assert!(end < 2.6, "{:?} dura {end}", m.style);
+            assert!((0.4..2.9).contains(&end), "{:?} dura {end}", m.style);
             assert!(sample(from, &m, 0.0).at.distance(point(from)) < 0.1, "{:?}", m.style);
             let last = sample(from, &m, end + 0.01);
             assert!(last.at.distance(point(*m.path.last().unwrap())) < 0.1, "{:?}", m.style);

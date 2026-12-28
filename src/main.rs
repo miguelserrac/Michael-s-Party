@@ -7,6 +7,7 @@
 // largos; y aquí el índice de jugador recorre varias listas a la vez.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
+mod audio;
 mod avatar;
 mod board;
 mod booth;
@@ -95,6 +96,7 @@ fn build(app: &mut App, data: Option<PathBuf>) {
             board::BoardPlugin,
             podium::plugin,
             sky::plugin,
+            audio::plugin,
         ))
         .add_systems(Update, fullscreen);
 }
