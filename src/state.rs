@@ -276,10 +276,15 @@ impl Lobby {
         seats.humans().max(self.game.min_players())
     }
 
+    /// Cuántos jugarían ahora mismo a otro juego.
+    pub fn total_for(&self, game: Game, seats: &Seats) -> usize {
+        self.players.clamp(seats.humans().max(game.min_players()), MAX_PLAYERS)
+    }
+
     /// Ajusta el total a la gente que hay y, si no caben donde están, los junta. Sin
     /// cambios no toca nada, para no redibujar.
     pub fn fit(lobby: &mut Mut<Lobby>, seats: &mut Mut<Seats>) {
-        let n = lobby.players.clamp(lobby.least(seats), MAX_PLAYERS);
+        let n = lobby.total_for(lobby.game, seats);
         if n != lobby.players {
             lobby.players = n;
         }

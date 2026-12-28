@@ -119,8 +119,16 @@ fn detail(p: &mut Ui, g: Game, d: &mut Data) {
                 stroked(p, players, Stroke::light(25.0, PLUM));
             });
         });
-        let (text, color) = if playable { ("Aceptar", SKY) } else { ("Próximamente", GREY) };
-        btn(text, color, UiAction::AcceptGame(g), at(560.0, 507.0, 240.0, 62.0)).size(27.0).round().spawn(p);
+        if let Game::Minigame(_) = g {
+            // Dos toques desde el catálogo: la tarjeta y este botón.
+            let total = d.lobby.total_for(g, &d.seats);
+            p.spawn(centered(at(150.0, 498.0, 170.0, 80.0))).with_children(|p| paragraph(p, d.seats.summary(total), 20.0, PLUM, 170.0));
+            btn("Elegir jugadores", SKY, UiAction::AcceptGame(g), at(330.0, 507.0, 220.0, 62.0)).size(22.0).round().spawn(p);
+            btn("¡Jugar ya!", PINK, UiAction::Quick(g), at(566.0, 507.0, 236.0, 62.0)).size(29.0).round().spawn(p);
+        } else {
+            let (text, color) = if playable { ("Aceptar", SKY) } else { ("Próximamente", GREY) };
+            btn(text, color, UiAction::AcceptGame(g), at(560.0, 507.0, 240.0, 62.0)).size(27.0).round().spawn(p);
+        }
     });
     back_button(p, 88.0, 556.0, UiAction::CloseOverlay);
 }

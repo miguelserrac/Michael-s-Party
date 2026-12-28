@@ -36,6 +36,8 @@ pub enum UiAction {
     Open(Overlay),
     CloseOverlay,
     AcceptGame(Game),
+    /// Empezar ya, con la gente que hay y los últimos ajustes.
+    Quick(Game),
     SetPlayers(usize),
     SeatAvatar(usize, String),
     EditFor(usize),
@@ -323,6 +325,10 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             UiAction::Open(o) => f.modal.0 = Some(o),
             UiAction::CloseOverlay => f.close(),
             UiAction::AcceptGame(g) => accept(&mut f, g),
+            UiAction::Quick(g) => {
+                f.lobby.game = g;
+                start(&mut f);
+            }
             UiAction::SetPlayers(n) => {
                 // Nunca menos que la gente que hay: `fit` sube el total si hace falta.
                 f.lobby.players = n;
@@ -490,6 +496,13 @@ mod tests {
         go(UiAction::Default, Screen::MainMenu); // solo enfoca
         go(UiAction::AcceptGame(Game::Mode(Mode::Bingo)), Screen::MainMenu); // próximamente
         go(UiAction::Back, Screen::MainMenu); // cierra el aviso
+        // Un minijuego, en dos toques.
+        go(UiAction::Goto(Screen::MinigameSelect), Screen::MinigameSelect);
+        let barrels = Game::Minigame(MinigameId::Barrels);
+        go(UiAction::Open(Overlay::Detail(barrels)), Screen::MinigameSelect);
+        go(UiAction::Quick(barrels), Screen::Minigame);
+        go(UiAction::ExitToMenu, Screen::MinigameSelect);
+        go(UiAction::Goto(Screen::MainMenu), Screen::MainMenu);
         go(UiAction::Open(Overlay::Detail(island)), Screen::MainMenu);
         go(UiAction::Default, Screen::Players);
         go(UiAction::SetPlayers(3), Screen::Avatars);

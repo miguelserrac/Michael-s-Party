@@ -77,8 +77,14 @@ impl Menu<'_> {
                     Game::Mode(m) => (m.info().text, m.info().playable),
                     Game::Minigame(m) => (m.info().text, true),
                 };
-                let accept = Button::new("accept", "Aceptar", UiAction::AcceptGame(g)).style("grande").soon(!playable);
-                (g.title().into(), text.into(), vec![group("", vec![accept, close("Volver")])])
+                let accept = Button::new("accept", "Aceptar", UiAction::AcceptGame(g)).soon(!playable);
+                if let Game::Minigame(_) = g {
+                    let quick = Button::new("quick", "¡Jugar ya!", UiAction::Quick(g)).style("grande");
+                    let who = self.seats.summary(self.lobby.total_for(g, self.seats));
+                    let accept = Button { label: "Elegir jugadores".into(), ..accept }.style("azul");
+                    return (g.title().into(), text.into(), vec![group(who, vec![quick, accept, close("Volver")])]);
+                }
+                (g.title().into(), text.into(), vec![group("", vec![accept.style("grande"), close("Volver")])])
             }
             Overlay::Qr => (
                 "Conectar mandos".into(),
@@ -248,6 +254,7 @@ mod tests {
         assert!(menu.iter().any(|b| b.1) && menu.contains(&("mode:Island".into(), false)));
         has(&ids(Screen::MinigameSelect, None, &island), &["filter:All", "filter:Sensors", "filter:Luck", "game:Barrels", "game:MentalCount", "game:SeismicRing", "game:SimonSays", "game:ForbiddenNumber", "back"]);
         has(&ids(Screen::MainMenu, Some(Overlay::Detail(Game::Mode(Mode::Island))), &island), &["accept", "close"]);
+        has(&ids(Screen::MinigameSelect, Some(Overlay::Detail(Game::Minigame(MinigameId::Barrels))), &island), &["quick", "accept", "close"]);
         for s in [Screen::Players, Screen::Avatars, Screen::Config] {
             has(&ids(s, None, &island), &["players:1", "players:8", "qr", "level:Easy", "level:Medium", "level:Hard", "move:Classic", "move:Parallel", "avatar", "start", "back"]);
         }
