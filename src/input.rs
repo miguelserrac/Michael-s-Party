@@ -116,7 +116,7 @@ pub fn keyboard(
     buttons: Query<&Interaction, Or<(With<Focusable>, With<crate::ask::AskOption>)>>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
-    mut pick: MessageWriter<Pick>,
+    (mut pick, mut last_cursor): (MessageWriter<Pick>, Local<Option<Vec2>>),
 ) {
     if typing.0 {
         return;
@@ -161,6 +161,7 @@ pub fn keyboard(
         Some((p - w.size() / 2.0) / (w.height() / 2.0) * Vec2::new(1.0, -1.0))
     });
     let mut claims = vec![];
+    let moved = cursor;
     for (i, p) in session.players.iter().enumerate() {
         if p.cpu {
             continue;
@@ -210,9 +211,30 @@ pub fn keyboard(
                 }
                 None
             }
+            Pad::Dash { .. } => {
+                if !seats.0[i].online() {
+                    motion.hold[i] = keys.pressed(KEYS[i].0) || (i == 0 && !busy && mouse.pressed(MouseButton::Left));
+                }
+                None
+            }
+            // El ratón señala el mismo punto de la pantalla; las flechas, poco a poco.
+            Pad::Aim { .. } => {
+                let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
+                let step = Vec2::new(held(1) - held(0), held(2) - held(3));
+                if step != Vec2::ZERO {
+                    claims.push(i);
+                    motion.aim[i] = (motion.aim[i] + step * 1.4 * time.delta_secs()).clamp(-Vec2::ONE, Vec2::ONE);
+                } else if i == 0 && !seats.0[0].online() && *last_cursor != cursor && let Some(c) = cursor {
+                    motion.aim[0] = (c / Vec2::new(16.0 / 9.0, 1.0)).clamp(-Vec2::ONE, Vec2::ONE);
+                }
+                None
+            }
+            Pad::Grid { .. } => digit,
+            // De 5 en 5: la tecla 1 puja 5 y la 9, 45. Con tu tecla te plantas en 0.
+            Pad::Bid { .. } => digit.map(|d| (d + 1) * 5).or(action.then_some(0)),
             Pad::Dirs { .. } => [2, 3, 0, 1].iter().position(|k| hit(*k)).map(|k| k as u8).or(digit),
-            Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Flick { .. } => {
-                let flat = matches!(pad, Pad::Tilt { flat: true } | Pad::Flick { .. });
+            Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Flick { .. } | Pad::Steer { .. } | Pad::Upright => {
+                let flat = matches!(pad, Pad::Tilt { flat: true } | Pad::Flick { .. } | Pad::Steer { flat: true, .. });
                 let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
                 let mut want = Vec2::new(held(1) - held(0), held(2) - held(3));
                 if i == 0 && mouse.pressed(MouseButton::Left) && !busy && let Some(c) = cursor {
@@ -220,6 +242,13 @@ pub fn keyboard(
                 }
                 if flat {
                     want.y = 0.0;
+                }
+                if *pad == Pad::Upright {
+                    want.x = 0.0;
+                }
+                // La L del jugador 2 ya es su derecha: el propulsor es la flecha de arriba.
+                if pad.holds() && !seats.0[i].online() {
+                    motion.hold[i] = held(2) > 0.0 || (i != 1 && keys.pressed(KEYS[i].0));
                 }
                 // Con el móvil en la mano mandan sus sensores, salvo que se toquen las teclas.
                 if want != Vec2::ZERO || !seats.0[i].online() {
@@ -245,12 +274,13 @@ pub fn keyboard(
             pick.write(Pick(i, k));
         }
         // Con la palanca, el ratón sirve para moverse, no para empujar.
-        let click = click && !matches!(pad, Pad::Joystick { .. });
+        let click = click && !matches!(pad, Pad::Joystick { .. } | Pad::Steer { .. });
         if action || (i == 0 && click) {
             claims.push(i);
             press.write(Press(i));
         }
     }
+    *last_cursor = moved;
     for i in claims {
         if !seats.0[i].keyboard && !seats.0[i].online() {
             seats.0[i].keyboard = true;

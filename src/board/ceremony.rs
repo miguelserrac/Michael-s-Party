@@ -49,7 +49,7 @@ fn enter(
 
     let title = lobby.game.title();
     if let Some(f) = finale {
-        let rows: Vec<Row> = order.iter().map(|&i| Row { player: i, place: f.places[i], detail: f.details[i].clone(), extra: String::new() }).collect();
+        let rows: Vec<Row> = order.iter().map(|&i| Row { player: i, place: f.places[i], rank: None, detail: f.details[i].clone(), extra: String::new() }).collect();
         return results(&mut kit, title, &rows, &session, &mut photos);
     }
     let winner = order[0];
@@ -65,6 +65,7 @@ fn enter(
         .map(|(k, &i)| Row {
             player: i,
             place: k + 1,
+            rank: None,
             detail: if k == 0 { format!("¡Guardián vencido en {} rondas!", board.round) } else { whereabouts(&board, i) },
             extra: if k == 0 && record { "¡Récord!".into() } else { String::new() },
         })

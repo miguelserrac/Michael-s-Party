@@ -119,6 +119,21 @@ impl Table<'_, '_> {
         self.views.0[i] = Some(play_view(self.run.id, text, enabled));
     }
 
+    /// Fin de un cooperativo: los dos comparten rango.
+    pub fn finish_coop(&mut self, rank: Rank, detail: impl Into<String>) {
+        let n = self.n();
+        self.run.finish_coop(rank, n, detail.into());
+    }
+
+    /// Marca de la pareja, con los dos nombres.
+    pub fn record_pair(&mut self, value: f32) {
+        if self.session.players.iter().any(|p| !p.cpu) {
+            let id = self.run.id;
+            let names: Vec<&str> = (0..self.n()).map(|i| self.session.name(i)).collect();
+            self.records.mark(id, &names.join(" y "), value);
+        }
+    }
+
     pub fn record(&mut self, i: usize, value: f32) {
         let id = self.run.id;
         record(&mut self.records, &self.session, i, id, value);
@@ -384,7 +399,9 @@ fn pc_pad(
         }
     };
     // Los latidos y los huecos de la caseta cambian sin parar, pero aquí no se dibujan.
-    let now = now.filter(|(p, _)| matches!(p, Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. } | Pad::Secret { .. } | Pad::Dirs { .. } | Pad::Flick { balance: true, .. }));
+    let now = now.filter(|(p, _)| matches!(p, Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. } | Pad::Secret { .. } | Pad::Dirs { .. } | Pad::Flick { balance: true, .. } | Pad::Upright | Pad::Steer { .. } | Pad::Grid { .. } | Pad::Bid { .. }))
+        // El depósito tampoco: cada juego lo enseña a su manera.
+        .map(|(p, on)| (if let Pad::Steer { hold, flat, .. } = p { Pad::Steer { action: None, ready: true, hold, flat, gauge: None } } else { p }, on));
     if *drawn == now && (now.is_none() || !old.is_empty()) {
         return;
     }
@@ -444,7 +461,42 @@ fn pc_pad(
                     key(p, k, 102.0, t, VIOLET, alone && *picked == Some(k as u8), enabled);
                 }
             }),
-            Pad::Tilt { .. } | Pad::Flick { .. } => {
+            Pad::Bid { max, money, picked } => frame(p, 636.0, 84.0, &mut |p| {
+                for k in 0..=max / 5 {
+                    let v = k * 5;
+                    key(p, v as usize, 48.0, &v.to_string(), hex(0xf0a000), alone && *picked == Some(v), enabled && pad.accepts(v) && v <= *money);
+                }
+            }),
+            Pad::Grid { cols, cells, .. } => {
+                // Con más gente delante no se enseña dónde va cada cosa.
+                let (cols, rows) = (*cols as usize, cells.len().div_ceil((*cols).max(1) as usize));
+                let s = (420.0 / rows as f32).min(58.0);
+                p.spawn((
+                    Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(20.0)), ..at(1244.0 - cols as f32 * s, 78.0, cols as f32 * s + 20.0, rows as f32 * s + 20.0) },
+                    BackgroundColor(alpha(Color::WHITE, 0.86)),
+                    BorderColor::all(PLAYER_COLORS[0]),
+                    soft_shadow(0.3),
+                ))
+                .with_children(|p| {
+                    for (k, c) in cells.iter().enumerate() {
+                        let color = c.color.filter(|_| alone || c.off).and_then(|c| Srgba::hex(c).ok()).map_or(hex(0x7fc4ff), Color::Srgba);
+                        p.spawn((
+                            Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(10.0)), ..centered(at(7.0 + (k % cols) as f32 * s, 7.0 + (k / cols) as f32 * s, s - 5.0, s - 5.0)) },
+                            BackgroundColor(if enabled && !c.off { color } else { mix(color, GREY, 0.6) }),
+                            BorderColor::all(if c.lit && alone { hex(0xfff27a) } else { alpha(Color::WHITE, 0.7) }),
+                            Outline::new(px(4.0), px(1.0), Color::NONE),
+                            Focusable::mouse(UiAction::Pad(k as u8)),
+                            Interaction::None,
+                        ))
+                        .with_children(|p| {
+                            if alone && !c.label.is_empty() {
+                                stroked(p, &c.label, Stroke::light(18.0, INK));
+                            }
+                        });
+                    }
+                });
+            }
+            Pad::Tilt { .. } | Pad::Flick { .. } | Pad::Upright | Pad::Steer { .. } => {
                 p.spawn((
                     Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::MAX, ..centered(at(1148.0, 78.0, 116.0, 116.0)) },
                     BackgroundColor(alpha(hex(0xc9f7d8), 0.9)),

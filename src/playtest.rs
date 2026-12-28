@@ -109,14 +109,14 @@ fn every_menu_screen_draws() {
         assert!(g.count::<Text>() > 0, "{s:?} está vacía");
     }
     let details = Mode::all().map(|m| Overlay::Detail(Game::Mode(m)));
-    for o in details.chain([Overlay::Qr, Overlay::PickAvatar(1), Overlay::Pause, Overlay::Soon, Overlay::Music, Overlay::MusicPrompt]) {
+    for o in details.chain([Overlay::Qr, Overlay::PickAvatar(1), Overlay::Pause, Overlay::Soon, Overlay::Music, Overlay::MusicPrompt, Overlay::NeedTwo]) {
         g.act(UiAction::Open(o));
         assert!(g.count::<crate::ui::nav::ModalRoot>() == 1, "{o:?}");
         g.act(UiAction::CloseOverlay);
     }
 }
 
-/// Los 44, repartidos en ocho pruebas que corren a la vez.
+/// Los 62, repartidos en ocho pruebas que corren a la vez.
 const PARTS: usize = 8;
 
 macro_rules! podiums {
@@ -137,7 +137,7 @@ fn to_the_podium(part: usize) {
     let wanted = |id: &MinigameId| only.as_ref().is_none_or(|o| o.split(',').any(|s| s == id.slug()));
     let mine: Vec<MinigameId> = MinigameId::ALL.into_iter().filter(wanted).skip(part).step_by(PARTS).collect();
     for id in mine.clone() {
-        for people in [id.min_players(), 8] {
+        for people in [id.min_players(), id.max_players()] {
             g.act(UiAction::AcceptGame(Game::Minigame(id)));
             g.act(UiAction::SetPlayers(people));
             g.act(UiAction::Start);
@@ -162,7 +162,9 @@ fn to_the_podium(part: usize) {
             g.run(0.3);
             let run = g.app.world().resource::<Run>();
             assert_eq!(run.outcomes.len(), people);
-            assert!(run.outcomes.iter().any(|o| o.place == 1));
+            // Un cooperativo se puede fallar entre los dos, pero siempre deja su rango.
+            let coop = id.family() == crate::catalog::Filter::Coop;
+            assert!(run.coop.is_some() == coop && (coop || run.outcomes.iter().any(|o| o.place == 1)));
             g.run(1.2);
             g.act(UiAction::ExitToMenu);
             assert_eq!(g.screen(), Screen::MinigameSelect);
@@ -275,7 +277,8 @@ macro_rules! parties {
 
 parties!(
     world_tour_for_two WorldTour 2, world_tour_for_eight WorldTour 8, color_trio_for_two ColorTrio 2, color_trio_for_eight ColorTrio 8,
-    lucky_wheel_for_two LuckyWheel 2, lucky_wheel_for_eight LuckyWheel 8, bingo_for_two Bingo 2, bingo_for_eight Bingo 8
+    lucky_wheel_for_two LuckyWheel 2, lucky_wheel_for_eight LuckyWheel 8, bingo_for_two Bingo 2, bingo_for_eight Bingo 8,
+    friendship_test Friendship 2, balance_boat BalanceBoat 2, matching_pairs Pairs 2
 );
 
 /// Los demás modos, enteros: todos los llevan a su ceremonia, con revancha, pausa y salida.
@@ -283,6 +286,13 @@ fn party(mode: Mode, people: usize) {
     use crate::modes::Party;
     let mut g = Playtest::new().coarse(12.0);
     g.act(UiAction::AcceptGame(Game::Mode(mode)));
+    if mode == Mode::Friendship {
+        // Se hace entre dos personas: la segunda, con su tecla.
+        g.act(UiAction::Start);
+        assert_ne!(g.screen(), Screen::Party);
+        g.act(UiAction::CloseOverlay);
+        g.app.world_mut().resource_mut::<Seats>().0[1].keyboard = true;
+    }
     g.act(UiAction::SetPlayers(people));
     g.act(UiAction::Start);
     assert_eq!(g.screen(), Screen::Party);

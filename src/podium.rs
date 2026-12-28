@@ -145,6 +145,8 @@ pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], wi
 pub struct Row {
     pub player: usize,
     pub place: usize,
+    /// En los cooperativos no hay puesto: hay rango.
+    pub rank: Option<crate::minigames::Rank>,
     pub detail: String,
     /// Premio para el tablero.
     pub extra: String,
@@ -167,7 +169,7 @@ pub fn table(p: &mut Ui, title: &str, rows: &[Row], session: &Session, photos: &
             ))
             .with_children(|p| {
                 p.spawn(Node { width: px(54.0), justify_content: JustifyContent::Center, ..default() })
-                    .with_children(|p| stroked(p, &format!("{}º", r.place), Stroke { size: h * 0.48, fill: if r.place == 1 { hex(0xf0a000) } else { GREY }, outline: Color::WHITE, width: 0.0, shadow: None }));
+                    .with_children(|p| stroked(p, &r.rank.map_or(format!("{}º", r.place), |k| k.label().into()), Stroke { size: h * 0.48, fill: if let Some(k) = r.rank { k.color() } else if r.place == 1 { hex(0xf0a000) } else { GREY }, outline: Color::WHITE, width: 0.0, shadow: None }));
                 portrait(p, h - 14.0, c, face);
                 p.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|p| {
                     label(p, session.name(r.player), 24.0, darken(c, 0.12));

@@ -40,7 +40,7 @@ impl Mode {
 
     pub fn info(self) -> ModeInfo {
         let m = |title, minutes, players, range, text| ModeInfo {
-            title, minutes, players, range, text, playable: Self::PARTY.contains(&self),
+            title, minutes, players, range, text, playable: !Self::HOME.contains(&self),
         };
         const PARTY: (&str, (usize, usize)) = ("De 1 a 8 jugadores", (1, 8));
         const RIVALS: (&str, (usize, usize)) = ("De 2 a 8 jugadores", (2, 8));
@@ -59,7 +59,7 @@ impl Mode {
                 "Un bingo muy particular: en lugar de números, ¡salen las caras de vuestros avatares!"),
             Mode::Friendship => m("Test de la amistad", "5", "2 jugadores", (2, 2),
                 "Responded a la vez y sin mirar. ¿De verdad os conocéis tan bien como creéis?"),
-            Mode::BalanceBoat => m("Barco balancín", "10", PAIR.0, PAIR.1,
+            Mode::BalanceBoat => m("Barco balancín", "5-15", PAIR.0, PAIR.1,
                 "Colocad a toda la tripulación en equilibrio sobre el mástil sin que nadie acabe en el agua."),
             Mode::Pairs => m("Emparejados", "15", PAIR.0, PAIR.1,
                 "Pon a prueba tu memoria y reúne parejas de avatares del mismo color."),
@@ -90,10 +90,12 @@ pub enum Filter {
     Teams,
     /// Dos se baten y los demás animan.
     Duels,
+    /// Dos en el mismo bando: se llevan un rango de A a D.
+    Coop,
 }
 
 impl Filter {
-    pub const ALL: [Filter; 5] = [Filter::All, Filter::Everyone, Filter::OneVsAll, Filter::Teams, Filter::Duels];
+    pub const ALL: [Filter; 6] = [Filter::All, Filter::Everyone, Filter::OneVsAll, Filter::Teams, Filter::Duels, Filter::Coop];
 
     pub fn label(self) -> String {
         let name = match self {
@@ -102,6 +104,7 @@ impl Filter {
             Filter::OneVsAll => "1 contra Todos",
             Filter::Teams => "Por Equipos",
             Filter::Duels => "Duelos 1v1",
+            Filter::Coop => "Cooperativos",
         };
         format!("{name} ({})", self.games().count())
     }
@@ -132,16 +135,16 @@ mod tests {
 
     #[test]
     fn catalog_is_complete() {
-        assert_eq!(MinigameId::ALL.len(), 44);
+        assert_eq!(MinigameId::ALL.len(), 62);
         let labels = Filter::ALL.map(|f| f.label());
-        assert_eq!(labels, ["Todos (44)", "Todos contra todos (27)", "1 contra Todos (6)", "Por Equipos (6)", "Duelos 1v1 (5)"]);
+        assert_eq!(labels, ["Todos (62)", "Todos contra todos (33)", "1 contra Todos (8)", "Por Equipos (6)", "Duelos 1v1 (7)", "Cooperativos (8)"]);
         // Las demás pestañas se reparten todos, sin repetir ninguno.
         let split: Vec<_> = Filter::ALL[1..].iter().flat_map(|f| f.games()).collect();
-        assert_eq!(split.len(), 44);
+        assert_eq!(split.len(), 62);
         assert!(MinigameId::ALL.iter().all(|m| split.contains(m)));
         // Nada figura a la vez como listo y como pendiente.
         assert!(MinigameId::ALL.iter().all(|m| SOON.iter().all(|s| s.0 != m.info().title)));
         assert_eq!(Mode::all().count(), 13);
-        assert_eq!(Mode::all().filter(|m| m.info().playable).count(), 5);
+        assert_eq!(Mode::all().filter(|m| m.info().playable).count(), 8);
     }
 }

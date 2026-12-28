@@ -20,7 +20,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::Volume;
 use crate::board::Board;
-use crate::catalog::Mode;
 use crate::deck::{FADE, Remote, Track};
 use crate::input::Typing;
 use crate::minigames::{MinigameId, Phase, Run};
@@ -150,12 +149,18 @@ pub enum Tune {
     /// Premios de la rueda, del más modesto al más gordo.
     Prize(u8),
     Bingo,
-    #[allow(dead_code)]
+    /// Test de la amistad: presentación, preguntas y nota (de 0 a 100).
     Friendship,
-    #[allow(dead_code)]
-    BalanceBoat,
-    #[allow(dead_code)]
+    FriendshipQuiz,
+    FriendshipResult(u8),
+    /// Barco balancín: 0 a 2, los niveles; 3, la contrarreloj.
+    Boat(u8),
+    BoatWon,
+    BoatSunk,
     Pairs,
+    /// Solo quedan tres parejas.
+    PairsLast,
+    PairsResult,
     #[allow(dead_code)]
     HomeParty,
 }
@@ -190,9 +195,20 @@ impl Cue {
                 Tune::Prize(1) => songs![n(79), n(78), n(13)],
                 Tune::Prize(_) => songs![n(80), n(79), n(13)],
                 Tune::Bingo => songs![n(16)],
-                Tune::Friendship => songs![n(17), n(18), n(19), n(81), n(82), n(83), n(98)],
-                Tune::BalanceBoat => songs![n(20), n(21), n(22), n(84), n(85), n(87)],
-                Tune::Pairs => songs![n(23), n(24), n(25), n(86), n(91)],
+                Tune::Friendship => songs![n(17), n(18)],
+                Tune::FriendshipQuiz => songs![n(18), n(17)],
+                Tune::FriendshipResult(90..) => songs![n(83), n(98), n(19)],
+                Tune::FriendshipResult(60..) => songs![n(82), n(19)],
+                Tune::FriendshipResult(_) => songs![n(81), n(19)],
+                Tune::Boat(0) => songs![n(20), n(21)],
+                Tune::Boat(1) => songs![n(21), n(20)],
+                Tune::Boat(2) => songs![n(22), n(21)],
+                Tune::Boat(_) => songs![n(87), n(22)],
+                Tune::BoatWon => songs![n(84), n(73)],
+                Tune::BoatSunk => songs![n(85), n(74)],
+                Tune::Pairs => songs![n(23), n(24)],
+                Tune::PairsLast => songs![n(24), n(23)],
+                Tune::PairsResult => songs![n(86), n(91), n(25)],
                 Tune::HomeParty => songs![n(26), n(27), n(28), n(29), n(30), n(90)],
             },
         }
@@ -200,7 +216,7 @@ impl Cue {
 
     /// Los temas de fondo se repiten; las fanfarrias suenan una vez.
     pub fn looped(number: u16) -> bool {
-        !matches!(number, 8 | 72..=80)
+        !matches!(number, 8 | 72..=86 | 91 | 98)
     }
 
     /// Segundo al que vuelve un tema al repetirse.
@@ -256,6 +272,24 @@ fn minigame_songs(id: MinigameId) -> &'static [Song] {
         WildWestDuel | PoseMaster => songs![n(35), n(55), n(110)],
         LogDuel | SuperKeeper => songs![n(55), n(35), n(110)],
         VaultRush | ColossalTug => songs![n(110), n(35), n(55)],
+        MoonLanding => songs![n(39), n(67)],
+        RedLightGreenLight => songs![n(112), n(36)],
+        PearlPlunder => songs![n(50), n(51)],
+        BlindAuction => songs![n(110), n(36)],
+        MeteorDodge => songs![n(116), n(39)],
+        TurfPaint => songs![RAM, n(49)],
+        GiantBowling => songs![n(69), n(55)],
+        BridgeTraps => songs![n(36), n(71)],
+        LightningPong => songs![n(44), n(45)],
+        MiniBattleship => songs![n(35), n(55)],
+        CoopRiverBoat => songs![n(51), n(56)],
+        CoopTripleShots => songs![n(49), n(69)],
+        CoopCoasterPop => songs![n(68), n(121)],
+        CoopTwoLevelTemple => songs![n(71), n(69)],
+        CoopColorFactory => songs![n(117), n(50)],
+        CoopFlashlight => songs![n(40), n(52)],
+        CoopTiltMaze => songs![n(67), n(38)],
+        CoopSyncPress => songs![n(45), n(44)],
     }
 }
 
@@ -268,9 +302,8 @@ fn cue(screen: Screen, run: &Run, board: &Board, party: &Party, session: &Sessio
         Screen::Records => Cue::Records,
         Screen::MinigameSelect => Cue::MinigameSelect,
         Screen::Board => board.cue(),
-        // La rueda tiene música propia para sus resultados.
-        Screen::Ceremony if party.finale.is_some() && party.mode == Mode::LuckyWheel => Cue::Mode(Tune::WheelResults),
-        Screen::Ceremony => Cue::IslandWinner,
+        // Algunos modos tienen música propia para sus resultados.
+        Screen::Ceremony => party.finale_tune.filter(|_| party.finale.is_some()).map_or(Cue::IslandWinner, Cue::Mode),
         Screen::Party => Cue::Mode(party.tune),
         Screen::Minigame => match run.phase {
             Phase::Instructions => Cue::Rules,

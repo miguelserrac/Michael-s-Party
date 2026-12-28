@@ -51,6 +51,7 @@ pub fn draw(commands: &mut Commands, o: Overlay, in_game: bool, qr: Option<Handl
             Overlay::PickAvatar(i) => pick_avatar(p, i, d),
             Overlay::Pause => pause(p, in_game),
             Overlay::Soon => soon(p, d),
+            Overlay::NeedTwo => need_two(p),
             Overlay::Music => music(p, d),
             Overlay::MusicPrompt => music_prompt(p, d),
         }
@@ -242,6 +243,16 @@ fn pause(p: &mut Ui, in_game: bool) {
         if in_game {
             btn("Salir al menú principal", PINK, UiAction::Goto(Screen::MainMenu), at(46.0, 390.0, 382.0, 76.0)).size(28.0).round().spawn(p);
         }
+    });
+}
+
+/// El Test de la amistad pide dos personas de verdad.
+fn need_two(p: &mut Ui) {
+    window(p, 330.0, 170.0, 620.0, 360.0, |p| {
+        p.spawn(centered(at(0.0, 26.0, 614.0, 70.0))).with_children(|p| stroked(p, "¡Falta tu pareja!", Stroke::title(44.0, PINK)));
+        p.spawn(at(60.0, 112.0, 500.0, 120.0)).with_children(|p| paragraph(p, "Este test se hace entre dos personas. Que alguien más escanee el QR con su móvil, o que pulse la L para jugar desde el PC.", 25.0, INK, 500.0));
+        btn("Mostrar QR", SKY, UiAction::Open(Overlay::Qr), at(60.0, 252.0, 240.0, 72.0)).size(27.0).round().spawn(p);
+        btn("¡Vale!", PINK, UiAction::CloseOverlay, at(320.0, 252.0, 240.0, 72.0)).size(27.0).round().spawn(p);
     });
 }
 

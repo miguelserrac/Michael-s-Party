@@ -79,6 +79,14 @@ pub struct Records {
     pub ring_seconds: Option<Best>,
     /// Mejor marca de los demás minijuegos, por su identificador (`MinigameId::slug`).
     pub marks: BTreeMap<String, Best>,
+    /// Test de la amistad: mejor nota, de 0 a 100, con los nombres de la pareja.
+    pub friendship: Option<Best>,
+    /// Barco balancín: se ha superado Experto y está abierta la contrarreloj.
+    pub boat_expert: bool,
+    /// Y su mejor tiempo, en segundos.
+    pub boat_time: Option<Best>,
+    /// Emparejados: más puntos en una partida.
+    pub pairs: Option<Best>,
 }
 
 impl Records {

@@ -255,7 +255,7 @@ fn receive(
                 }
             }
             ClientMsg::Aim { x, y, tap } => {
-                let aiming = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Arena { .. }, enabled: true, .. }, ..)));
+                let aiming = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad, enabled: true, .. }, ..)) if pad.aims());
                 if aiming && x.is_finite() && y.is_finite() {
                     motion.aim[i] = Vec2::new(x, y).clamp(-Vec2::ONE, Vec2::ONE);
                     if tap {
@@ -265,7 +265,7 @@ fn receive(
             }
             // Soltar vale siempre: nadie se queda corriendo solo.
             ClientMsg::Hold { on } => {
-                motion.hold[i] = on && matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Hold { .. }, enabled: true, .. }, ..)));
+                motion.hold[i] = on && matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad, enabled: true, .. }, ..)) if pad.holds());
             }
         }
     }
@@ -313,7 +313,7 @@ fn menu_views(
     library: Res<AvatarLibrary>,
     prefs: Res<UiPrefs>,
     settings: Res<Settings>,
-    music: Option<Res<Music>>,
+    (music, records): (Option<Res<Music>>, Option<Res<crate::storage::Records>>),
     net: Res<NetInfo>,
     session: Res<Session>,
     modal: Res<Modal>,
@@ -321,7 +321,7 @@ fn menu_views(
 ) {
     let host = host(&seats);
     let boss = host.map_or(String::new(), |h| seats.0[h].spec.name.clone());
-    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, settings: &settings, music: music.as_ref().map_or(String::new(), |m| m.status()), secure: net.secure() }.view();
+    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, settings: &settings, trial: records.as_ref().is_some_and(|r| r.boat_expert), music: music.as_ref().map_or(String::new(), |m| m.status()), secure: net.secure() }.view();
     let wait = |title: &str, text: String, edit: bool| PhoneView::Wait { title: title.into(), text, edit };
     for i in 0..MAX_PLAYERS {
         if !seats.0[i].online() {
@@ -596,10 +596,15 @@ mod tests {
         let acts: Vec<_> = app.world_mut().resource_mut::<Messages<Activate>>().drain().map(|a| a.0).collect();
         assert_eq!(acts, [UiAction::Goto(Screen::MainMenu)]);
         // Lo que está por llegar se ve, pero no se puede pulsar.
-        app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::MainMenu);
+        let visit = |app: &mut App, screen| {
+            app.world_mut().resource_mut::<NextState<Screen>>().set(screen);
+            app.update();
+            app.update();
+        };
+        visit(&mut app, Screen::HomeParty);
+        msg(&tx, 1, ClientMsg::Action { id: "mode:OddPets".into() });
         app.update();
-        app.update();
-        msg(&tx, 1, ClientMsg::Action { id: "mode:Friendship".into() });
+        visit(&mut app, Screen::MainMenu);
         msg(&tx, 1, ClientMsg::Action { id: "mode:Island".into() });
         app.update();
         let acts: Vec<_> = app.world_mut().resource_mut::<Messages<Activate>>().drain().map(|a| a.0).collect();

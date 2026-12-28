@@ -355,6 +355,52 @@ pub enum Pad {
     /// `GyroFlickUp`: levantar el móvil de golpe, o tocar la zona grande. Con `balance`, además
     /// hay que mantener el equilibrio a los lados.
     Flick { label: String, balance: bool },
+    /// `SteerPad`: se conduce inclinando el móvil (o con la palanca táctil, que entra sola) y un
+    /// botón grande. `hold`: el botón se mantiene, además de pulsarse. `flat`: solo a los lados.
+    /// `gauge`: depósito que se gasta, de 0 a 100.
+    Steer { action: Option<String>, ready: bool, hold: bool, flat: bool, gauge: Option<u8> },
+    /// `TiltPad` de un solo eje: arriba y abajo.
+    Upright,
+    /// `PointerPad`: el móvil señala un punto de la tele, moviéndolo o arrastrando el dedo. Con
+    /// `action`, un botón (o un toque) dispara.
+    Aim { action: Option<String> },
+    /// `GridPad`: cuadrícula de casillas que se tocan.
+    Grid { cols: u8, cells: Vec<Square>, hint: String },
+    /// `BidPad`: puja secreta de 0 a `max`, sin pasar de `money`. Manda la cantidad como tecla.
+    Bid { max: u8, money: u8, picked: Option<u8> },
+    /// `DashPad`: agitar para correr, o mantener el botón. Con `stop` se pone en rojo: ¡quieto!
+    Dash { label: String, stop: bool },
+}
+
+/// Casilla de `Pad::Grid`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Square {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<&'static str>,
+    /// No se puede tocar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+    /// Resaltada: elegida o a punto.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lit: bool,
+}
+
+impl Square {
+    pub fn new(label: impl Into<String>, color: &'static str) -> Self {
+        Self { label: label.into(), color: Some(color), ..Self::default() }
+    }
+
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
+        self
+    }
+
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
+        self
+    }
 }
 
 /// Latido que el móvil dibuja a la vez que la tele: cada vez que cambia `beat`, late.
@@ -392,7 +438,28 @@ impl Pad {
             Pad::Sides => key < 2,
             Pad::Secret { options, .. } => options.get(key as usize).is_some_and(|o| !o.off),
             Pad::Targets { holes, .. } => (key as usize) < holes.len(),
+            Pad::Grid { cells, .. } => cells.get(key as usize).is_some_and(|c| !c.off),
+            Pad::Bid { max, money, picked } => picked.is_none() && key <= *max.min(money),
             Pad::Mash { .. } | Pad::Shake { .. } | Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Arena { .. } | Pad::Hold { .. } | Pad::Flick { .. } => false,
+            Pad::Steer { .. } | Pad::Upright | Pad::Aim { .. } | Pad::Dash { .. } => false,
+        }
+    }
+
+    /// ¿Lleva un botón de los que se mantienen?
+    pub fn holds(&self) -> bool {
+        matches!(self, Pad::Hold { .. } | Pad::Steer { hold: true, .. } | Pad::Dash { .. })
+    }
+
+    /// ¿Señala un punto?
+    pub fn aims(&self) -> bool {
+        matches!(self, Pad::Arena { .. } | Pad::Aim { .. })
+    }
+
+    /// El mismo mando sin lo que cambia a cada instante: el nivel de un depósito.
+    fn still(&self) -> Pad {
+        match self {
+            Pad::Steer { action, ready, hold, flat, gauge: Some(g) } => Pad::Steer { action: action.clone(), ready: *ready, hold: *hold, flat: *flat, gauge: Some(u8::from(*g > 0)) },
+            p => p.clone(),
         }
     }
 }
@@ -544,7 +611,7 @@ impl PhoneView {
         use PhoneView::{Pad, Play};
         match (self, old) {
             (Play { title: a, button: b, enabled: c, double: d, .. }, Play { title, button, enabled, double, .. }) => (a, b, c, d) == (title, button, enabled, double),
-            (Pad { title: a, enabled: b, pad: c, .. }, Pad { title, enabled, pad, .. }) => (a, b, c) == (title, enabled, pad),
+            (Pad { title: a, enabled: b, pad: c, .. }, Pad { title, enabled, pad, .. }) => (a, b) == (title, enabled) && (c == pad || c.still() == pad.still()),
             _ => false,
         }
     }
@@ -637,6 +704,16 @@ mod tests {
         assert!(v(Pad::Arena { round: true, hint: "".into(), marks: vec![[0.5, -1.0]] }).contains(r#""kind":"arena","round":true,"hint":"","marks":[[0.5,-1.0]]"#));
         assert!(v(Pad::Flick { label: "".into(), balance: true }).contains(r#""kind":"flick","label":"","balance":true"#));
         assert!(v(Pad::Hold { label: "¡CORRE!".into() }).contains(r#""kind":"hold""#));
+        let steer = |g| Pad::Steer { action: Some("¡SALTA!".into()), ready: true, hold: true, flat: false, gauge: Some(g) };
+        assert!(v(steer(80)).contains(r#""kind":"steer","action":"¡SALTA!","ready":true,"hold":true,"flat":false,"gauge":80"#));
+        assert!(steer(1).holds() && steer(80).still() == steer(20).still() && steer(80).still() != steer(0).still());
+        assert!(v(Pad::Upright).contains(r#""kind":"upright""#));
+        let grid = Pad::Grid { cols: 2, cells: vec![Square::new("A", "#fff").lit(true), Square::default().off(true)], hint: "".into() };
+        assert_eq!([0, 1, 2].map(|k| grid.accepts(k)), [true, false, false]);
+        assert!(v(grid).contains(r##""cells":[{"label":"A","color":"#fff","lit":true},{"off":true}]"##));
+        let bid = |money, picked| Pad::Bid { max: 50, money, picked };
+        assert!(bid(100, None).accepts(50) && !bid(100, None).accepts(51) && !bid(30, None).accepts(31) && !bid(100, Some(3)).accepts(3));
+        assert!(Pad::Aim { action: None }.aims() && Pad::Dash { label: "".into(), stop: true }.holds());
     }
 
     #[test]
