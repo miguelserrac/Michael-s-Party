@@ -310,6 +310,8 @@ fn volcano_lasts_three_rolls_on_the_real_board() {
 #[ignore = "es para probar los móviles a mano"]
 fn serve_phones() {
     let seconds: f32 = std::env::var("SERVE").ok().and_then(|s| s.parse().ok()).unwrap_or(60.0);
+    // El registro es de todo el proceso: así se ve por qué se abre y se cierra cada conexión.
+    App::new().add_plugins(bevy::log::LogPlugin::default());
     let mut g = Playtest::new();
     g.app.insert_resource(TimeUpdateStrategy::Automatic);
     println!("{:?}", g.app.world().resource::<crate::network::NetInfo>().url());

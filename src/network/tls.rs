@@ -73,8 +73,13 @@ impl Listener {
                 let (acceptor, tx) = (acceptor.clone(), tx.clone());
                 tokio::spawn(async move {
                     let _slot = slot;
-                    if let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE, acceptor.accept(stream)).await {
-                        let _ = tx.send((tls, from)).await;
+                    super::server::tune(&stream);
+                    match tokio::time::timeout(HANDSHAKE, acceptor.accept(stream)).await {
+                        Ok(Ok(tls)) => drop(tx.send((tls, from)).await),
+                        // Lo normal si el móvil aún no ha aceptado el certificado de esta
+                        // partida; si se repite, es que el navegador lo está bloqueando.
+                        Ok(Err(e)) => bevy::log::info!("HTTPS: el móvil no ha completado el saludo cifrado: {e}"),
+                        Err(_) => bevy::log::info!("HTTPS: saludo cifrado sin terminar en {} s", HANDSHAKE.as_secs()),
                     }
                 });
             }

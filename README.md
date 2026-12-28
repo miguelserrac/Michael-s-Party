@@ -46,6 +46,13 @@ Si se corta la conexión, se bloquea el móvil o recargas la página, vuelve sol
 - Si el ordenador tiene varias redes (cable, Wi-Fi, VPN), cambia la dirección desde la pantalla del QR.
 - El juego usa los puertos `7878` (HTTP) y `7443` (HTTPS); si están ocupados, prueba con los siguientes. La pantalla del QR muestra siempre el bueno.
 
+**¿Se corta a media partida?**
+
+- Junto al nombre verás el estado: verde (*Conectado*), amarillo (*Reconectando…*) o rojo (*Sin conexión*). El móvil reintenta solo y tu sitio se guarda; si tocas el estado, reconecta en el acto. No hace falta cerrar el navegador.
+- En el Modo Sensores, si cierras y abres el juego hay que volver a aceptar el certificado: toca **Recargar la página**.
+- Con el Modo Sensores (HTTPS), el móvil mantiene la pantalla encendida. Con el normal, el navegador no lo permite: si se te apaga, sube el tiempo de espera en los ajustes del móvil.
+- Si aun así se repite, `michaels-party.log` dice cuándo y por qué se cerró cada conexión.
+
 ### Jugar moviendo el móvil (opcional)
 
 Inclinar y agitar el móvil funciona en algunos minijuegos, pero los navegadores solo dan los sensores a páginas HTTPS. Hay dos formas de activarlos:

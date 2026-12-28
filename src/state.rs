@@ -87,8 +87,11 @@ pub struct Modal(pub Option<Overlay>);
 pub struct Phone {
     /// Secreto que guarda el navegador para recuperar su asiento al reconectar.
     pub token: String,
-    /// `None` mientras está desconectado.
+    /// `conn_id` de su conexión activa; `None` mientras está desconectado.
     pub conn: Option<u64>,
+    /// Cuándo se cortó, mientras dura el margen para volver. Hasta que se agota sigue contando
+    /// como conectado: un microcorte no le quita el sitio ni mete a la CPU.
+    pub lost_at: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -102,7 +105,7 @@ pub struct Seat {
 
 impl Seat {
     pub fn online(&self) -> bool {
-        self.phone.as_ref().is_some_and(|p| p.conn.is_some())
+        self.phone.as_ref().is_some_and(|p| p.conn.is_some() || p.lost_at.is_some())
     }
 }
 
@@ -192,11 +195,45 @@ impl Seats {
             .position(|x| x.phone.as_ref().is_some_and(|p| p.token == token))
             .or_else(|| s.iter().position(|x| x.phone.is_none()))
             .or_else(|| s.iter().position(|x| !x.online()))?;
-        s[i].phone = Some(Phone { token: token.into(), conn: Some(conn) });
-        s[i].ready = false;
+        // Quien vuelve de un microcorte sigue tan listo como estaba.
+        let blip = s[i].online() && s[i].phone.as_ref().is_some_and(|p| p.token == token);
+        s[i].phone = Some(Phone { token: token.into(), conn: Some(conn), lost_at: None });
+        s[i].ready &= blip;
         Some(i)
     }
 
+    /// `conn_id` de la conexión activa de ese `player_token`, si la tiene.
+    pub fn conn_of(&self, token: &str) -> Option<u64> {
+        self.0.iter().filter_map(|s| s.phone.as_ref()).find(|p| p.token == token)?.conn
+    }
+
+    /// Se ha cortado una conexión: su asiento queda guardado hasta `release`. Si esa conexión
+    /// ya no es la activa de ningún asiento, no toca nada.
+    pub fn hold(&mut self, conn: u64, now: f32) -> Option<usize> {
+        let i = self.by_conn(conn)?;
+        if let Some(p) = &mut self.0[i].phone {
+            (p.conn, p.lost_at) = (None, Some(now));
+        }
+        Some(i)
+    }
+
+    /// Da por desconectados a quienes llevan más de `grace` segundos sin volver.
+    pub fn release(&mut self, now: f32, grace: f32) -> Vec<usize> {
+        let mut gone = Vec::new();
+        for (i, seat) in self.0.iter_mut().enumerate() {
+            if let Some(p) = &mut seat.phone
+                && p.lost_at.is_some_and(|t| now - t > grace)
+            {
+                p.lost_at = None;
+                seat.ready = false;
+                gone.push(i);
+            }
+        }
+        gone
+    }
+
+    /// Desconecta en el acto, sin margen.
+    #[cfg(test)]
     pub fn leave(&mut self, conn: u64) -> Option<usize> {
         let i = self.by_conn(conn)?;
         let seat = &mut self.0[i];
@@ -390,6 +427,25 @@ mod tests {
         s.join(2, "a"); // reconecta antes de que llegue la baja de la conexión vieja
         assert_eq!(s.leave(1), None);
         assert!(s.0[0].online());
+    }
+
+    #[test]
+    fn a_short_cut_keeps_the_seat_until_the_grace_runs_out() {
+        let mut s = seats();
+        s.join(1, "a");
+        s.join(2, "b");
+        s.0[1].ready = true;
+        assert_eq!(s.hold(2, 10.0), Some(1));
+        assert_eq!((s.0[1].online(), s.by_conn(2), s.conn_of("b")), (true, None, None));
+        assert!(s.release(14.0, 5.0).is_empty());
+        // Vuelve a tiempo: mismo sitio, y seguía listo.
+        assert_eq!(s.join(3, "b"), Some(1));
+        assert!(s.0[1].ready && s.release(99.0, 5.0).is_empty());
+        // Y si no vuelve, su sitio queda libre para otro.
+        s.hold(3, 100.0);
+        assert_eq!(s.release(105.1, 5.0), [1]);
+        assert!(!s.0[1].online() && !s.0[1].ready);
+        assert_eq!(s.join(4, "b"), Some(1));
     }
 
     /// Reparto de una partida de `total` con esos móviles: (personas, CPU).

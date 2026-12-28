@@ -1,6 +1,7 @@
 //! Móviles como mandos: servidor web local, protocolo y sincronización con el juego.
 
 mod menu;
+mod outbox;
 pub mod protocol;
 mod server;
 mod tls;

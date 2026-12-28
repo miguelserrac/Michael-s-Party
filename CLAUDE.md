@@ -41,7 +41,7 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `booth.rs` | `Photos`: retratos de avatares y miniaturas de las tarjetas, renderizados a textura |
 | `podium.rs` | Podio, confeti y tabla de resultados, comunes a minijuegos y tablero |
 | `avatar/` | `spec` (rasgos y validación), `build` (modelo 3D de 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
-| `network/` | `server` (axum + tokio en su propio hilo, por HTTP y HTTPS), `tls` (certificado autofirmado en memoria), `protocol` (mensajes), `menu` (botones de cada pantalla para el móvil 1), `sync` (asientos, vistas, acciones, reacciones y vibración), `web/index.html` (mando) |
+| `network/` | `server` (axum + tokio en su propio hilo, por HTTP y HTTPS), `tls` (certificado autofirmado en memoria), `protocol` (mensajes), `outbox` (buzón de salida de cada móvil), `menu` (botones de cada pantalla para el móvil 1), `sync` (asientos, vistas, acciones, reacciones y vibración), `web/index.html` (mando) |
 | `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
 | `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve y camino), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
@@ -97,11 +97,20 @@ Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran
 
 HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con la misma web y el mismo protocolo: `GET /` sirve la página y `GET /ws` abre el WebSocket (`wss` por HTTPS). El certificado se genera en memoria al arrancar. En la ventana del QR se elige entre **Modo Estándar (HTTP)** y **Modo Sensores (HTTPS)**; un móvil que ya está dentro pasa de una a otra con «Activar sensores» sin perder el sitio (`https://…/#t=<token>`). Mensajes JSON con el campo `t`. Fuente: `network/protocol.rs`.
 
+### Conexión
+
+- Cada WebSocket tiene un `conn_id` que solo crece. Al volver con el mismo `player_token`, el nuevo sustituye al anterior, que se cierra con el código 4000. Lo que diga o haga después una conexión sustituida no toca al jugador. Una pestaña que no se ve (`hidden`) recupera su sitio si está libre, pero no se lo quita a otra.
+- **Margen al cortarse** (`Seats::hold`): el asiento sigue contando como conectado 10 s en partida y 4 s fuera. Después entra la CPU, y el sitio queda guardado para su `player_token`.
+- **Latido**: el servidor manda un `Ping` cada 5 s y cierra a los 15 s sin recibir nada. La web manda el suyo cada 3 s y renueva la conexión a los 8 s sin noticias. El eco lo da el hilo del servidor (`protocol::pong`), **nunca Bevy**: mientras carga una pantalla, el juego no contesta.
+- **Buzón** (`Outbox`): guarda solo lo último de cada tipo de mensaje. Un móvil lento no acumula cola ni se desconecta. Los textos de los mandos y las fichas salen como mucho 12 veces por segundo (`FLOW_GAP`); lo demás, en el acto.
+- La web tiene **un solo** WebSocket: todo pasa por `conecta()`, que antes suelta el anterior con `desenchufa()`. No crees otro por tu cuenta. Reintenta siempre, salvo que el mando esté en otra pestaña del mismo móvil.
+- Cada apertura, sustitución y cierre queda en `michaels-party.log` con su `conn_id`, su motivo y si era HTTP o HTTPS.
+
 ### Del móvil al PC
 
 | `t` | Campos | Uso |
 | --- | --- | --- |
-| `hello` | `token` | Primer mensaje. Vacío la primera vez; el móvil lo guarda como `player_token` en `localStorage` y con él recupera asiento y avatar |
+| `hello` | `token` `hidden` | Primer mensaje. Token vacío la primera vez; el móvil lo guarda como `player_token` en `localStorage` y con él recupera asiento y avatar |
 | `avatar` | `avatar` | Guarda el avatar editado y lo usa |
 | `choose` | `id` | Usa un avatar de la biblioteca |
 | `nav` | `dir`: `up` `down` `left` `right` `ok` `back` | Cruceta; solo se atiende al anfitrión |
@@ -109,10 +118,10 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 | `press` | — | Botón de acción |
 | `shake` | `power` (m/s²) | Equivale a `press` al tirar el dado |
 | `pick` | `key` (desde 0) | Tecla del mando actual: color, lado, hueco o elección secreta |
-| `sensors` | `tilt_x` `tilt_y` (−1 a 1) `shake_intensity` (m/s²) `shake_pulse` | Movimiento ya suavizado, a 25 Hz, solo en los mandos de movimiento. Llega igual de los sensores que del control táctil. En `shake`, `shake_pulse` vale por un `press` |
+| `sensors` | `tilt_x` `tilt_y` (−1 a 1) `shake_intensity` (m/s²) `shake_pulse` | Movimiento ya suavizado, a 25 Hz como mucho, solo en los mandos de movimiento. Llega igual de los sensores que del control táctil. En `shake`, `shake_pulse` vale por un `press` |
 | `action` | `id` | Pulsa un botón de los que ofrece la vista actual; cualquier otro se ignora |
 | `emote` | `id` (0–3: 😂 😱 👏 🔥) | Reacción sobre el avatar, solo en la isla y una cada 2 s |
-| `ping` | `ts` | Latido cada 2 s |
+| — | `type`: `"ping"`, `t` | Latido cada 3 s. Es el único que va con `type` |
 
 ### Del PC al móvil
 
@@ -124,7 +133,7 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 | `board_map` | `isle` `under` `exit` `kinds` | Trazado del minimapa y qué es cada tipo de casilla |
 | `board_state` | `round` `tiles` `under` `players` `turn` `volcano` | Situación de la partida, con las casillas como estén ahora mismo |
 | `buzz` | `pattern` (ms) | Vibración |
-| `pong` | `ts` | Respuesta al latido |
+| — | `type`: `"pong"`, `t` | Respuesta al latido, con su misma `t` |
 | `full` | — | Ya hay 8 móviles |
 
 `view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`) o `result` (`place`, `buttons`). Cada botón lleva `id`, `label`, `style`, `on`, `off` (ahora no se puede) y `soon` («Próximamente»). La vista se deduce del estado del juego y solo se envía cuando cambia. Todo lo que llega de un móvil se valida: nombres limpios, rasgos dentro de rango y mensajes de tamaño limitado.

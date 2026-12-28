@@ -14,6 +14,10 @@ pub enum ClientMsg {
     Hello {
         #[serde(default)]
         token: String,
+        /// La página no está a la vista: recupera su sitio si está libre, pero no se lo quita
+        /// a otra pestaña del mismo móvil.
+        #[serde(default)]
+        hidden: bool,
     },
     /// Guardar el avatar editado en el móvil y usarlo.
     Avatar { avatar: AvatarSpec },
@@ -49,7 +53,6 @@ pub enum ClientMsg {
         #[serde(default)]
         shake_pulse: bool,
     },
-    Ping { ts: f64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -93,7 +96,6 @@ pub enum ServerMsg {
     BoardState(BoardState),
     /// Vibración, en milisegundos: vibra, para, vibra…
     Buzz { pattern: &'static [u16] },
-    Pong { ts: f64 },
     /// No quedan asientos.
     Full,
 }
@@ -101,6 +103,25 @@ pub enum ServerMsg {
 impl ServerMsg {
     pub fn json(&self) -> String {
         serde_json::to_string(self).expect("los mensajes propios siempre son serializables")
+    }
+}
+
+/// Respuesta a un latido `{"type":"ping","t":…}`, o `None` si el mensaje es otra cosa. La da el
+/// servidor en su propio hilo, sin pasar por el juego: aunque la partida esté cargando, el
+/// móvil sabe que el PC sigue ahí. También entiende el latido de la web anterior, por si
+/// queda alguna pestaña abierta de entonces.
+pub fn pong(text: &str) -> Option<String> {
+    use serde_json::{Value, json};
+    if text.len() > 96 || !text.contains("\"ping\"") {
+        return None;
+    }
+    let v: Value = serde_json::from_str(text).ok()?;
+    if v["type"] == "ping" {
+        Some(json!({ "type": "pong", "t": v["t"] }).to_string())
+    } else if v["t"] == "ping" {
+        Some(json!({ "t": "pong", "ts": v["ts"] }).to_string())
+    } else {
+        None
     }
 }
 
@@ -235,6 +256,13 @@ pub struct BoardState {
     /// Tiradas que le quedan al volcán, si está en erupción.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volcano: Option<u8>,
+}
+
+impl BoardState {
+    /// ¿Solo se han movido las fichas?
+    pub fn only_moved(&self, old: &BoardState) -> bool {
+        (self.round, &self.tiles, &self.under, &self.turn, self.volcano) == (old.round, &old.tiles, &old.under, &old.turn, old.volcano)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -381,6 +409,17 @@ impl PhoneView {
             _ => vec![],
         }
     }
+
+    /// ¿Solo ha cambiado el texto de un mando? Un marcador que corre puede esperar un instante;
+    /// lo demás (otra pantalla, encender un botón, un color que se ilumina) sale en el acto.
+    pub fn only_text_changed(&self, old: &PhoneView) -> bool {
+        use PhoneView::{Pad, Play};
+        match (self, old) {
+            (Play { title: a, button: b, enabled: c, double: d, .. }, Play { title, button, enabled, double, .. }) => (a, b, c, d) == (title, button, enabled, double),
+            (Pad { title: a, enabled: b, pad: c, .. }, Pad { title, enabled, pad, .. }) => (a, b, c) == (title, enabled, pad),
+            _ => false,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -393,7 +432,8 @@ mod tests {
 
     #[test]
     fn client_messages_parse() {
-        assert_eq!(parse(r#"{"t":"hello"}"#), ClientMsg::Hello { token: "".into() });
+        assert_eq!(parse(r#"{"t":"hello"}"#), ClientMsg::Hello { token: "".into(), hidden: false });
+        assert_eq!(parse(r#"{"t":"hello","token":"a","hidden":true}"#), ClientMsg::Hello { token: "a".into(), hidden: true });
         assert_eq!(parse(r#"{"t":"press"}"#), ClientMsg::Press);
         assert_eq!(parse(r#"{"t":"nav","dir":"left"}"#), ClientMsg::Nav { dir: NavDir::Left });
         assert_eq!(parse(r#"{"t":"pick","key":3}"#), ClientMsg::Pick { key: 3 });
@@ -412,6 +452,15 @@ mod tests {
     fn bad_messages_are_errors_not_panics() {
         for s in ["", "{}", "[]", r#"{"t":"rm"}"#, r#"{"t":"nav","dir":"x"}"#, r#"{"t":"pick","key":-1}"#, r#"{"t":"pick","key":300}"#, r#"{"t":"avatar","avatar":{"skin":999}}"#] {
             assert!(serde_json::from_str::<ClientMsg>(s).is_err(), "{s}");
+        }
+    }
+
+    #[test]
+    fn pings_are_echoed_and_nothing_else_is() {
+        assert_eq!(pong(r#"{ "type": "ping", "t": 1766900000123 }"#).unwrap(), r#"{"t":1766900000123,"type":"pong"}"#);
+        assert_eq!(pong(r#"{"t":"ping","ts":81.5}"#).unwrap(), r#"{"t":"pong","ts":81.5}"#, "la web anterior");
+        for s in ["", "[]", "\"ping\"", r#"{"t":"press"}"#, r#"{"type":"pong","t":1}"#, r#"{"t":"action","id":"ping"}"#] {
+            assert_eq!(pong(s), None, "{s}");
         }
     }
 
