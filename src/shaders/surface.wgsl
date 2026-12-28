@@ -12,7 +12,7 @@ struct Surface {
     // x: tipo (0 objetos, 1 terreno, 2 agua, 3 cascada, 4 lava que fluye).
     kind: vec4<f32>,
     // Por capa: rugosidad, reflectancia, relieve, luz propia.
-    finish: array<vec4<f32>, 16>,
+    finish: array<vec4<f32>, 32>,
 }
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> surface: Surface;
@@ -26,6 +26,7 @@ const HAIR: i32 = 9;
 const BASALT: i32 = 10;
 const LAVA: i32 = 11;
 const WATER: i32 = 13;
+const LAMP: i32 = 25;
 
 fn tap(layer: i32, uv: vec2<f32>) -> vec4<f32> {
     return textureSample(atlas, atlas_sampler, uv, layer);
@@ -72,7 +73,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             finish = surface.finish[layer];
             albedo = vec4(albedo.rgb * c.rgb, albedo.a);
             height = c.a * 0.035 * finish.z;
-            glow = c.rgb * c.rgb * finish.w;
+            // Las luces brillan con el color de su vértice; la lava, con el de su textura.
+            glow = select(c.rgb * c.rgb, albedo.rgb, layer == LAMP) * finish.w;
         }
 #endif
     } else if kind == 1 {

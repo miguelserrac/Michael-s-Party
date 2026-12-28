@@ -12,6 +12,10 @@ const SHADER: Handle<Shader> = uuid_handle!("8f0c2f61-52b7-4a0e-9d0e-6b1f6a7c2d1
 
 pub type Surface = ExtendedMaterial<StandardMaterial, SurfaceExt>;
 
+/// Capas que caben en el sombreador: el mismo número que en `surface.wgsl`.
+const SLOTS: usize = 32;
+const _: () = assert!(Tex::LAYERS.len() <= SLOTS);
+
 /// Qué dibuja el sombreador.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -29,7 +33,7 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug, ShaderType)]
 pub struct Params {
     kind: Vec4,
-    finish: [Vec4; 16],
+    finish: [Vec4; SLOTS],
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
@@ -52,7 +56,7 @@ pub struct Maker(pub Handle<Image>);
 
 impl Maker {
     pub fn surface(&self, kind: Kind, base: StandardMaterial) -> Surface {
-        let mut finish = [Vec4::ZERO; 16];
+        let mut finish = [Vec4::ZERO; SLOTS];
         for (slot, t) in finish.iter_mut().zip(Tex::LAYERS) {
             let f = t.finish();
             *slot = Vec4::new(f.roughness, f.reflectance, f.bump, f.glow);

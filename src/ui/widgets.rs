@@ -401,6 +401,23 @@ pub fn phone(p: &mut Ui, w: f32, player: usize, on: bool) {
     });
 }
 
+/// Robotito: marca los sitios que juega la CPU. La fuente incluida no trae emojis.
+pub fn robot(p: &mut Ui, s: f32, color: Color) {
+    p.spawn(Node { width: px(s), height: px(s), flex_shrink: 0.0, ..default() }).with_children(|p| {
+        let part = |p: &mut Ui, r: [f32; 4], round: f32, c: Color| {
+            let [x, y, w, h] = r.map(|v| v * s);
+            p.spawn((Node { border_radius: BorderRadius::all(px(round * s)), ..at(x, y, w, h) }, BackgroundColor(c)));
+        };
+        part(p, [0.46, 0.0, 0.08, 0.24], 0.04, color);
+        part(p, [0.4, 0.0, 0.2, 0.18], 0.1, hex(0xff5f8a));
+        part(p, [0.0, 0.46, 1.0, 0.26], 0.08, darken(color, 0.25));
+        part(p, [0.09, 0.22, 0.82, 0.74], 0.2, color);
+        part(p, [0.24, 0.4, 0.18, 0.22], 0.1, Color::WHITE);
+        part(p, [0.58, 0.4, 0.18, 0.22], 0.1, Color::WHITE);
+        part(p, [0.3, 0.74, 0.4, 0.08], 0.04, Color::WHITE);
+    });
+}
+
 /// Aro con aspa o visto bueno para indicar "listo".
 pub fn check(p: &mut Ui, x: f32, y: f32, s: f32) {
     p.spawn((

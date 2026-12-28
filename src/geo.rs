@@ -313,9 +313,26 @@ impl Geo {
     }
 
     pub fn rounded_box_q(&mut self, c: Vec3, q: Quat, half: Vec3, radius: f32, color: Color) -> &mut Self {
+        self.box_res::<4>(c, q, half, radius, color)
+    }
+
+    /// Caja de pocos polígonos con el canto matado: para decorados con muchas piezas.
+    pub fn block(&mut self, c: Vec3, half: Vec3, color: Color) -> &mut Self {
+        self.block_q(c, Quat::IDENTITY, half, color)
+    }
+
+    pub fn block_q(&mut self, c: Vec3, q: Quat, half: Vec3, color: Color) -> &mut Self {
+        self.box_res::<1>(c, q, half, (half.min_element() * 0.3).min(0.05), color)
+    }
+
+    /// Disco plano mirando hacia arriba.
+    pub fn disc(&mut self, c: Vec3, r: f32, color: Color) -> &mut Self {
+        self.lathe(c, &[(r, 0.0), (0.0, 0.0)], 40, color)
+    }
+
+    fn box_res<const M: usize>(&mut self, c: Vec3, q: Quat, half: Vec3, radius: f32, color: Color) -> &mut Self {
         let r = radius.min(half.min_element()).max(1e-3);
         let inner = half - Vec3::splat(r);
-        const M: usize = 4;
         let coords = |h: f32| -> Vec<f32> {
             let mut v: Vec<f32> = (0..=M)
                 .map(|k| -h + r * (1.0 - (PI / 4.0 * (1.0 - k as f32 / M as f32)).tan()))
@@ -514,6 +531,7 @@ mod tests {
         check("esfera", |g| { g.sphere(Vec3::ONE, 0.5, w); });
         check("cápsula", |g| { g.capsule(Vec3::ZERO, Vec3::new(0.3, 1.0, 0.2), 0.2, 0.1, w); });
         check("cilindro", |g| { g.cylinder(Vec3::ZERO, 1.0, 0.4, 0.1, w); });
+        check("bloque", |g| { g.block(Vec3::ZERO, Vec3::new(1.0, 2.0, 0.5), w); });
         check("caja", |g| { g.rounded_box(Vec3::ZERO, Vec3::new(1.0, 2.0, 0.5), 0.2, w); });
         check("prisma", |g| { g.prism(&[Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y], 0.5, Transform::IDENTITY, w); });
     }

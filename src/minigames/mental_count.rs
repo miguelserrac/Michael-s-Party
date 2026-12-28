@@ -228,7 +228,7 @@ fn play(
                 s.outcomes = outcomes(s.target, &s.times);
                 for i in 0..n {
                     if let Some(t) = s.times[i] {
-                        record(&mut records, &session, i, |r| &mut r.mental_error, (t - s.target).abs(), true);
+                        record(&mut records, &session, i, MinigameId::MentalCount, (t - s.target).abs());
                     }
                 }
                 actors.iter_mut().for_each(|(_, mut a)| a.play(Anim::Idle));

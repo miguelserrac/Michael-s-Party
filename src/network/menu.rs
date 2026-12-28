@@ -4,8 +4,7 @@
 use super::protocol::{Button, Group, PhoneView};
 use crate::audio::Volume;
 use crate::avatar::AvatarLibrary;
-use crate::catalog::Mode;
-use crate::minigames::MinigameId;
+use crate::catalog::{Filter, Mode};
 use crate::state::*;
 use crate::ui::{UiAction, UiPrefs, suggestion};
 
@@ -18,6 +17,8 @@ pub struct Menu<'a> {
     pub library: &'a AvatarLibrary,
     pub prefs: &'a UiPrefs,
     pub volume: Volume,
+    /// El QR de la tele es el de los sensores.
+    pub secure: bool,
 }
 
 fn group(title: impl Into<String>, buttons: Vec<Button>) -> Group {
@@ -79,13 +80,25 @@ impl Menu<'_> {
                 let accept = Button::new("accept", "Aceptar", UiAction::AcceptGame(g)).style("grande").soon(!playable);
                 (g.title().into(), text.into(), vec![group("", vec![accept, close("Volver")])])
             }
-            Overlay::Qr => ("Conectar mandos".into(), "El código QR está en la tele. Que lo escanee quien falte.".into(), vec![group("", vec![close("Ocultar QR")])]),
+            Overlay::Qr => (
+                "Conectar mandos".into(),
+                "El código QR está en la tele. Con el de sensores (HTTPS) hay que aceptar un aviso de certificado, y a cambio se juega inclinando y agitando el móvil.".into(),
+                vec![
+                    group(
+                        "Conexión",
+                        [(false, "Estándar (HTTP)"), (true, "Sensores (HTTPS)")]
+                            .into_iter()
+                            .map(|(on, t)| Button::new(format!("secure:{on}"), t, UiAction::SetSecure(on)).style("azul").on(self.secure == on))
+                            .collect(),
+                    ),
+                    group("", vec![close("Ocultar QR")]),
+                ],
+            ),
             Overlay::PickAvatar(seat) => {
                 let current = &self.seats.0[seat].spec.id;
-                let tabs = (0..self.lobby.total())
+                let tabs = (0..self.lobby.players)
                     .map(|i| {
-                        let label = if i < self.lobby.players { format!("J{}", i + 1) } else { format!("CPU {}", i + 1) };
-                        Button::new(format!("seat:{i}"), label, UiAction::Open(Overlay::PickAvatar(i))).style("azul").on(i == seat)
+                        Button::new(format!("seat:{i}"), self.seats.label(i), UiAction::Open(Overlay::PickAvatar(i))).style("azul").on(i == seat)
                     })
                     .collect();
                 let faces = self.library.avatars.iter().map(|a| Button::new(format!("face:{}", a.id), a.name.clone(), UiAction::SeatAvatar(seat, a.id.clone())).on(a.id == *current)).collect();
@@ -148,11 +161,14 @@ impl Menu<'_> {
             ),
             Screen::HomeParty => ("Fiesta en casa".into(), "Juegos con los móviles por la habitación.".into(), vec![group("", modes(&Mode::HOME)), group("", vec![back()])]),
             Screen::MinigameSelect => {
-                let ready = MinigameId::ALL.iter().map(|m| Button::new(format!("game:{m:?}"), m.info().title, UiAction::Open(Overlay::Detail(Game::Minigame(*m)))).style("oro")).collect();
-                ("Minijuegos".into(), "Los que ya se pueden jugar.".into(), vec![group("", ready), group("", vec![back()])])
+                // Dos toques: el minijuego y «Aceptar».
+                let filter = self.prefs.filter;
+                let tabs = Filter::ALL.map(|f| Button::new(format!("filter:{f:?}"), f.label(), UiAction::PickFilter(f)).style("azul").on(f == filter));
+                let ready = filter.games().map(|m| Button::new(format!("game:{m:?}"), m.info().title, UiAction::Open(Overlay::Detail(Game::Minigame(m)))).style("oro")).collect();
+                ("Minijuegos".into(), "Toca uno para jugarlo.".into(), vec![group("Categorías", tabs.into()), group(filter.label(), ready), group("", vec![back()])])
             }
             Screen::Tips => {
-                let (game, why) = suggestion(self.lobby.players.max(self.seats.span()), self.prefs.time);
+                let (game, why) = suggestion(self.seats.humans(), self.prefs.time);
                 let times = ["5 minutos", "Un rato", "Toda la tarde"].into_iter().zip(0..).map(|(t, i)| Button::new(format!("time:{i}"), t, UiAction::PickTime(i)).style("azul").on(self.prefs.time == i)).collect();
                 (
                     format!("Te recomiendo: {}", game.title()),
@@ -175,27 +191,25 @@ impl Menu<'_> {
     /// Las tres pantallas de la sala caben en una sola del móvil.
     fn lobby(&self) -> (String, String, Vec<Group>) {
         let l = self.lobby;
-        let players = (1..=MAX_PLAYERS).map(|n| Button::new(format!("players:{n}"), n.to_string(), UiAction::SetPlayers(n)).style("azul").on(n == l.players)).collect();
+        // Por debajo de la gente que hay no se puede elegir: esos números van apagados.
+        let least = l.least(self.seats);
+        let players = (1..=MAX_PLAYERS).map(|n| Button::new(format!("players:{n}"), n.to_string(), UiAction::SetPlayers(n)).style("azul").on(n == l.players).off(n < least)).collect();
         let levels = Difficulty::ALL.into_iter().map(|d| Button::new(format!("level:{d:?}"), d.label(), UiAction::SetDifficulty(d)).style("azul").on(d == l.difficulty)).collect();
         let mut groups = vec![
             group("", vec![Button::new("start", "¡Empezar partida!", UiAction::Start).style("grande")]),
-            group("Jugadores", players),
+            group("Jugadores en total", players),
             group("Nivel de los rivales", levels),
         ];
         if l.game == Game::Mode(Mode::Island) {
             let ways = [(Movement::Classic, "Por turnos"), (Movement::Parallel, "Paralelo")];
             groups.push(group("Movimiento", ways.into_iter().map(|(m, t)| Button::new(format!("move:{m:?}"), t, UiAction::SetMovement(m)).style("azul").on(l.movement() == m)).collect()));
         }
-        if (2..MIN_FILLED).contains(&l.players) {
-            let fill = [(true, "Rellenar con CPU"), (false, "Solo nosotros")];
-            groups.push(group("Sitios libres", fill.into_iter().map(|(b, t)| Button::new(format!("cpu:{b}"), t, UiAction::SetCpu(b)).style("azul").on(l.fill_cpu == b)).collect()));
-        }
         groups.push(group("", vec![Button::avatar("Cambiar avatar"), self.qr(), back()]));
         let ready = self.seats.0.iter().filter(|s| s.online() && s.ready).count();
-        let text = match (self.seats.online(), ready) {
-            (0 | 1, _) => "Sin móvil, los sitios libres los juega la CPU.".into(),
-            (n, r) => format!("{n} móviles conectados · {r} listos"),
-        };
+        let mut text = self.seats.summary(l.players);
+        if self.seats.online() > 1 {
+            text += &format!(" · {ready} listos");
+        }
         (l.game.title().into(), text, groups)
     }
 }
@@ -203,11 +217,12 @@ impl Menu<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::minigames::MinigameId;
 
     fn ids(screen: Screen, overlay: Option<Overlay>, lobby: &Lobby) -> Vec<(String, bool)> {
         let library = AvatarLibrary::default();
         let seats = Seats::new(&library);
-        let m = Menu { screen, overlay, lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), volume: Volume::High };
+        let m = Menu { screen, overlay, lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), volume: Volume::High, secure: false };
         let v = m.view();
         let list: Vec<_> = v.buttons().iter().map(|b| (b.id.clone(), b.soon)).collect();
         let mut unique = list.clone();
@@ -231,10 +246,10 @@ mod tests {
         has(&menu, &["mode:Island", "minigames", "tips", "records", "studio", "home"]);
         // Lo que aún no existe va marcado; lo que se puede jugar, no.
         assert!(menu.iter().any(|b| b.1) && menu.contains(&("mode:Island".into(), false)));
-        has(&ids(Screen::MinigameSelect, None, &island), &["game:Barrels", "game:MentalCount", "game:SeismicRing", "back"]);
+        has(&ids(Screen::MinigameSelect, None, &island), &["filter:All", "filter:Sensors", "filter:Luck", "game:Barrels", "game:MentalCount", "game:SeismicRing", "game:SimonSays", "game:ForbiddenNumber", "back"]);
         has(&ids(Screen::MainMenu, Some(Overlay::Detail(Game::Mode(Mode::Island))), &island), &["accept", "close"]);
         for s in [Screen::Players, Screen::Avatars, Screen::Config] {
-            has(&ids(s, None, &island), &["players:1", "players:8", "qr", "level:Easy", "level:Medium", "level:Hard", "move:Classic", "move:Parallel", "cpu:true", "avatar", "start", "back"]);
+            has(&ids(s, None, &island), &["players:1", "players:8", "qr", "level:Easy", "level:Medium", "level:Hard", "move:Classic", "move:Parallel", "avatar", "start", "back"]);
         }
         has(&ids(Screen::Board, Some(Overlay::Pause), &island), &["resume", "qr", "volume", "quit"]);
         for s in [Screen::HomeParty, Screen::Tips, Screen::Records, Screen::Studio] {
@@ -244,5 +259,20 @@ mod tests {
         let single = Lobby { game: Game::Minigame(MinigameId::Barrels), ..Default::default() };
         assert!(!ids(Screen::Config, None, &single).iter().any(|b| b.0.starts_with("move:")));
         ids(Screen::Avatars, Some(Overlay::PickAvatar(1)), &island);
+        has(&ids(Screen::Players, Some(Overlay::Qr), &island), &["secure:false", "secure:true", "close"]);
+    }
+
+    /// Con tres móviles no se puede elegir una partida de dos, y el resumen lo cuenta.
+    #[test]
+    fn totals_below_the_phones_are_switched_off() {
+        let library = AvatarLibrary::default();
+        let mut seats = Seats::new(&library);
+        (0..3).for_each(|i| { seats.join(i, &format!("t{i}")); });
+        let lobby = Lobby { players: 5, ..Default::default() };
+        let v = Menu { screen: Screen::Players, overlay: None, lobby: &lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), volume: Volume::High, secure: false }.view();
+        let off = |n: usize| v.buttons().iter().find(|b| b.id == format!("players:{n}")).unwrap().off;
+        assert_eq!([1, 2, 3, 8].map(off), [true, true, false, false]);
+        let PhoneView::Menu { text, .. } = v else { panic!() };
+        assert!(text.starts_with("3 móviles + 2 CPU = 5 jugadores"), "{text}");
     }
 }

@@ -277,7 +277,7 @@ pub fn pedestal_spots(n: usize) -> Vec<Vec3> {
     let front = n.div_ceil(2);
     let back = n - front;
     let shift = if front == back { 0.55 } else { 0.0 };
-    row(front, 2.2, 0.0, 1.0, -shift).chain(row(back, 2.2, 1.05, -1.7, shift)).collect()
+    row(front, 2.1, 0.0, 1.0, -shift).chain(row(back, 2.4, 1.05, -1.7, shift)).collect()
 }
 
 /// Qué actores hacen falta; si cambia, se rehace el reparto.
@@ -286,7 +286,7 @@ enum Want {
     #[default]
     Nothing,
     Title,
-    Podiums(Vec<AvatarSpec>),
+    Podiums(Vec<(AvatarSpec, bool)>),
     Michael,
     Studio(Box<AvatarSpec>),
 }
@@ -305,7 +305,7 @@ fn menu_cast(
     let want = match screen.get() {
         Screen::Title => Want::Title,
         Screen::Avatars | Screen::Config => {
-            Want::Podiums(seats.0[..lobby.total()].iter().map(|s| s.spec.clone()).collect())
+            Want::Podiums((0..lobby.players).map(|i| (seats.0[i].spec.clone(), seats.human(i))).collect())
         }
         Screen::Tips => Want::Michael,
         Screen::Studio => Want::Studio(Box::new(studio.draft.clone())),
@@ -322,7 +322,7 @@ fn menu_cast(
     }
     rig.speed = 3.0;
     match &want {
-        Want::Podiums(p) if p.len() > 5 => rig.aim(Vec3::new(0.0, 3.9, 13.4), Vec3::new(0.0, 0.92, 0.0), 0.5),
+        Want::Podiums(p) if p.len() > 5 => rig.aim(Vec3::new(0.0, 4.6, 16.6), Vec3::new(0.0, 1.45, 0.0), 0.5),
         Want::Podiums(_) => rig.aim(Vec3::new(0.0, 2.1, 10.4), Vec3::new(0.0, 1.12, 0.0), 0.5),
         Want::Studio(_) => rig.aim(Vec3::new(0.0, 1.5, 8.6), Vec3::new(0.0, 0.88, 0.0), 0.44),
         Want::Michael => rig.aim(Vec3::new(0.0, 1.6, 8.0), Vec3::new(0.0, 1.35, 0.0), 0.44),
@@ -339,16 +339,16 @@ fn menu_cast(
         Want::Podiums(specs) => {
             let spots = pedestal_spots(specs.len());
             let prev = if let Want::Podiums(p) = before { p } else { Vec::new() };
-            for (i, spec) in specs.iter().enumerate() {
+            for (i, (spec, human)) in specs.iter().enumerate() {
                 // Solo cae quien estrena aspecto; al entrar, caen todos escalonados.
                 let drop = if prev.is_empty() {
                     2.5 + i as f32 * 0.55
-                } else if prev.get(i) != Some(spec) || jumping.contains(&i) {
+                } else if prev.get(i).map(|p| &p.0) != Some(spec) || jumping.contains(&i) {
                     2.6
                 } else {
                     0.0
                 };
-                let color = if i < lobby.players { PLAYER_COLORS[i] } else { hex(0xc3c5ce) };
+                let color = if *human { PLAYER_COLORS[i] } else { hex(0xc3c5ce) };
                 pedestal_actor(&mut kit, spots[i], i, spec, color, drop);
             }
         }

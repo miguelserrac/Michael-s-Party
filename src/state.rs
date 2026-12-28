@@ -8,8 +8,6 @@ use crate::geo::hex;
 use crate::minigames::MinigameId;
 
 pub const MAX_PLAYERS: usize = 8;
-/// Con menos participantes que estos, los huecos se rellenan con CPU.
-pub const MIN_FILLED: usize = 4;
 
 pub const PLAYER_COLORS: [Color; MAX_PLAYERS] = [
     hex(0x2f9bff), hex(0xf5464f), hex(0x2fbf62), hex(0xffb800),
@@ -58,6 +56,14 @@ impl Game {
         match self {
             Game::Mode(m) => m.info().title,
             Game::Minigame(m) => m.info().title,
+        }
+    }
+
+    /// Participantes que hacen falta, CPU incluidas. En la isla no se compite en solitario.
+    pub fn min_players(self) -> usize {
+        match self {
+            Game::Mode(_) => 2,
+            Game::Minigame(m) => m.min_players(),
         }
     }
 }
@@ -118,9 +124,57 @@ impl Seats {
         self.0.iter().filter(|s| s.online()).count()
     }
 
-    /// Asientos necesarios para que quepan todos los móviles conectados.
+    /// ¿Se sienta aquí una persona? Cuenta quien tiene el móvil conectado, quien ha pulsado
+    /// su tecla y, si nadie ha cogido el sitio 1 con un móvil, quien está ante el PC.
+    pub fn human(&self, i: usize) -> bool {
+        let claimed = |s: &Seat| s.online() || s.keyboard;
+        claimed(&self.0[i]) || (i == 0 && (self.0[0].phone.is_none() || !self.0.iter().any(claimed)))
+    }
+
+    /// Personas que van a jugar: siempre hay al menos una.
+    pub fn humans(&self) -> usize {
+        (0..MAX_PLAYERS).filter(|i| self.human(*i)).count()
+    }
+
+    /// Asientos necesarios para que quepan todas las personas donde están sentadas.
     pub fn span(&self) -> usize {
-        self.0.iter().rposition(Seat::online).map_or(0, |i| i + 1)
+        (0..MAX_PLAYERS).rfind(|i| self.human(*i)).map_or(1, |i| i + 1)
+    }
+
+    /// Junta a las personas en los primeros asientos, sin cambiar su orden.
+    pub fn compact(&mut self) {
+        let human: Vec<bool> = (0..MAX_PLAYERS).map(|i| self.human(i)).collect();
+        let mut order: Vec<usize> = (0..MAX_PLAYERS).collect();
+        order.sort_by_key(|i| !human[*i]);
+        self.0 = std::array::from_fn(|k| self.0[order[k]].clone());
+    }
+
+    /// Resumen de la mesa: «2 móviles + 1 CPU = 3 jugadores».
+    pub fn summary(&self, total: usize) -> String {
+        let phones = self.online();
+        let keys = self.humans() - phones;
+        let mut parts = Vec::new();
+        if phones > 0 {
+            parts.push(format!("{phones} {}", if phones == 1 { "móvil" } else { "móviles" }));
+        }
+        if keys > 0 {
+            parts.push(format!("{keys} en el PC"));
+        }
+        let cpu = total.saturating_sub(phones + keys);
+        if cpu > 0 {
+            parts.push(format!("{cpu} CPU"));
+        }
+        format!("{} = {total} {}", parts.join(" + "), if total == 1 { "jugador" } else { "jugadores" })
+    }
+
+    /// Número de cada CPU entre las de su partida, empezando por 1. `None` si es una persona.
+    pub fn cpu_number(&self, i: usize) -> Option<usize> {
+        (!self.human(i)).then(|| (0..=i).filter(|k| !self.human(*k)).count())
+    }
+
+    /// Cómo se llama a un asiento: «J1» o «CPU 2».
+    pub fn label(&self, i: usize) -> String {
+        self.cpu_number(i).map_or(format!("J{}", i + 1), |n| format!("CPU {n}"))
     }
 
     pub fn by_conn(&self, conn: u64) -> Option<usize> {
@@ -198,9 +252,8 @@ impl Movement {
 #[derive(Resource, Clone, Debug)]
 pub struct Lobby {
     pub game: Game,
-    /// Personas que juegan (los primeros asientos).
+    /// Participantes en total. Los que no sean personas son CPU, ni una más ni una menos.
     pub players: usize,
-    pub fill_cpu: bool,
     pub difficulty: Difficulty,
     /// `None` = usar el recomendado para ese número de jugadores.
     pub movement: Option<Movement>,
@@ -210,8 +263,7 @@ impl Default for Lobby {
     fn default() -> Self {
         Self {
             game: Game::Mode(Mode::Island),
-            players: 1,
-            fill_cpu: true,
+            players: 4,
             difficulty: Difficulty::Medium,
             movement: None,
         }
@@ -219,13 +271,32 @@ impl Default for Lobby {
 }
 
 impl Lobby {
-    /// Participantes totales, CPU incluidas. Nadie juega solo.
-    pub fn total(&self) -> usize {
-        if self.fill_cpu || self.players < 2 { self.players.max(MIN_FILLED) } else { self.players }
+    /// El total más pequeño que se puede elegir: caben todas las personas y el juego.
+    pub fn least(&self, seats: &Seats) -> usize {
+        seats.humans().max(self.game.min_players())
+    }
+
+    /// Ajusta el total a la gente que hay y, si no caben donde están, los junta. Sin
+    /// cambios no toca nada, para no redibujar.
+    pub fn fit(lobby: &mut Mut<Lobby>, seats: &mut Mut<Seats>) {
+        let n = lobby.players.clamp(lobby.least(seats), MAX_PLAYERS);
+        if n != lobby.players {
+            lobby.players = n;
+        }
+        if seats.span() > n {
+            seats.compact();
+        }
     }
 
     pub fn movement(&self) -> Movement {
-        self.movement.unwrap_or(Movement::recommended(self.total()))
+        self.movement.unwrap_or(Movement::recommended(self.players))
+    }
+}
+
+/// La sala siempre cuadra: si se conecta otro móvil, hay sitio para él.
+pub fn fit_lobby(screen: Res<State<Screen>>, mut lobby: ResMut<Lobby>, mut seats: ResMut<Seats>) {
+    if !screen.get().in_game() {
+        Lobby::fit(&mut lobby.reborrow(), &mut seats.reborrow());
     }
 }
 
@@ -244,8 +315,8 @@ pub struct Session {
 impl Session {
     pub fn start(lobby: &Lobby, seats: &Seats) -> Self {
         Self {
-            players: (0..lobby.total())
-                .map(|i| Player { spec: seats.0[i].spec.clone(), cpu: i >= lobby.players })
+            players: (0..lobby.players)
+                .map(|i| Player { spec: seats.0[i].spec.clone(), cpu: !seats.human(i) })
                 .collect(),
         }
     }
@@ -316,52 +387,102 @@ mod tests {
         assert!(s.0[0].online());
     }
 
+    /// Reparto de una partida de `total` con esos móviles: (personas, CPU).
+    fn table(phones: u64, total: usize) -> (usize, usize) {
+        let mut world = World::new();
+        let mut s = seats();
+        for i in 0..phones {
+            s.join(i, &format!("t{i}"));
+        }
+        world.insert_resource(s);
+        world.insert_resource(Lobby { players: total, ..default() });
+        world.resource_scope(|w, mut l: Mut<Lobby>| Lobby::fit(&mut l, &mut w.resource_mut::<Seats>()));
+        let ses = Session::start(world.resource::<Lobby>(), world.resource::<Seats>());
+        let cpu = ses.players.iter().filter(|p| p.cpu).count();
+        // Todas las personas juegan de verdad, y las CPU llevan nombre y aspecto propios.
+        let s = world.resource::<Seats>();
+        assert!((0..ses.len()).all(|i| ses.automatic(s, i) == ses.players[i].cpu));
+        let names: std::collections::HashSet<_> = ses.players.iter().map(|p| &p.spec.name).collect();
+        assert_eq!(names.len(), ses.len());
+        (ses.len() - cpu, cpu)
+    }
+
     #[test]
-    fn lobby_totals_and_recommendation() {
+    fn cpu_fills_exactly_what_is_missing() {
+        assert_eq!(table(2, 3), (2, 1));
+        assert_eq!(table(2, 2), (2, 0), "sin CPU de más");
+        assert_eq!(table(1, 4), (1, 3));
+        assert_eq!(table(0, 4), (1, 3), "solo el PC");
+        assert_eq!(table(3, 6), (3, 3));
+        assert_eq!(table(8, 8), (8, 0));
+        // Con más móviles que sitios, el total sube hasta que caben todos.
+        assert_eq!(table(5, 2), (5, 0));
+        for phones in 0..=8 {
+            for n in 2..=8 {
+                let people = (phones as usize).max(1);
+                assert_eq!(table(phones, n), (people, n.max(people) - people), "{phones} móviles y {n} jugadores");
+            }
+        }
+    }
+
+    #[test]
+    fn the_summary_says_who_plays() {
+        let mut s = seats();
+        assert_eq!(s.summary(4), "1 en el PC + 3 CPU = 4 jugadores");
+        s.join(1, "a");
+        s.join(2, "b");
+        assert_eq!(s.summary(3), "2 móviles + 1 CPU = 3 jugadores");
+        assert_eq!(s.summary(2), "2 móviles = 2 jugadores");
+        assert_eq!([0, 1, 2, 3].map(|i| s.label(i)), ["J1", "J2", "CPU 1", "CPU 2"]);
+        s.0[2].keyboard = true;
+        assert_eq!(s.summary(4), "2 móviles + 1 en el PC + 1 CPU = 4 jugadores");
+    }
+
+    /// Si se va alguien de en medio, los demás se corren solo cuando no queda otra.
+    #[test]
+    fn people_move_up_when_the_table_shrinks() {
+        let mut world = World::new();
+        let mut s = seats();
+        for (c, t) in [(1, "a"), (2, "b"), (3, "c")] {
+            s.join(c, t);
+        }
+        s.leave(1);
+        world.insert_resource(s);
+        world.insert_resource(Lobby { players: 3, ..default() });
+        let mut fit = |n: usize| {
+            world.resource_mut::<Lobby>().players = n;
+            world.resource_scope(|w, mut l: Mut<Lobby>| Lobby::fit(&mut l, &mut w.resource_mut::<Seats>()));
+            let s = world.resource::<Seats>();
+            (s.by_conn(2), s.by_conn(3), world.resource::<Lobby>().players)
+        };
+        assert_eq!(fit(3), (Some(1), Some(2), 3));
+        assert_eq!(fit(2), (Some(0), Some(1), 2));
+    }
+
+    #[test]
+    fn movement_is_recommended_by_the_total() {
         let mut l = Lobby::default();
-        assert_eq!(l.total(), 4);
-        l.fill_cpu = false;
-        assert_eq!(l.total(), 4, "una persona sola siempre tiene rivales");
-        l.players = 2;
-        assert_eq!(l.total(), 2);
-        l.fill_cpu = true;
-        assert_eq!((l.total(), l.movement()), (4, Movement::Classic));
+        assert_eq!((l.players, l.movement()), (4, Movement::Classic));
         l.players = 6;
-        assert_eq!((l.total(), l.movement()), (6, Movement::Parallel));
+        assert_eq!(l.movement(), Movement::Parallel);
         l.movement = Some(Movement::Classic);
         assert_eq!(l.movement(), Movement::Classic);
     }
 
-    /// Nadie se queda parado: sin móvil ni tecla, el sitio lo juega la CPU.
+    /// Quien pierde el móvil a media partida no deja a nadie esperando.
     #[test]
-    fn empty_seats_are_automatic_until_someone_claims_them() {
+    fn the_cpu_covers_for_lost_phones() {
         let mut s = seats();
-        let ses = Session::start(&Lobby { players: 4, ..default() }, &s);
-        assert!(ses.players.iter().all(|p| !p.cpu));
-        assert_eq!([0, 1, 2, 3].map(|i| ses.automatic(&s, i)), [false, true, true, true]);
-        s.0[2].keyboard = true;
         s.join(7, "a");
         s.join(8, "b");
-        assert_eq!([0, 1, 2, 3].map(|i| ses.automatic(&s, i)), [false, false, false, true]);
+        let ses = Session::start(&Lobby { players: 3, ..default() }, &s);
+        assert_eq!([0, 1, 2].map(|i| ses.automatic(&s, i)), [false, false, true]);
+        s.leave(8);
+        assert!(ses.automatic(&s, 1));
         // El jugador 1 pierde el móvil: juega la CPU hasta que pulse Espacio.
         s.leave(7);
         assert!(ses.automatic(&s, 0));
         s.0[0].keyboard = true;
         assert!(!ses.automatic(&s, 0));
-    }
-
-    #[test]
-    fn session_marks_cpu_and_disconnected_as_automatic() {
-        let mut s = seats();
-        s.join(1, "a");
-        s.join(2, "b");
-        let l = Lobby { players: 3, ..default() };
-        let ses = Session::start(&l, &s);
-        assert_eq!(ses.len(), 4);
-        assert!(!ses.automatic(&s, 0) && !ses.automatic(&s, 1));
-        assert!(ses.automatic(&s, 2), "sin móvil ni teclado juega la CPU");
-        assert!(ses.automatic(&s, 3));
-        s.leave(2);
-        assert!(ses.automatic(&s, 1));
     }
 }

@@ -31,6 +31,26 @@ pub enum Tex {
     Lava,
     Masonry,
     Water,
+    Snow,
+    /// Hielo azulado con grietas blancas.
+    Ice,
+    /// Ladrillo visto, ya con su color.
+    Brick,
+    /// Metal cepillado, sin brillos.
+    Metal,
+    /// Lona de feria a rayas rojas y crema.
+    Stripes,
+    /// Azulejo con su lechada.
+    Tiles,
+    Cobble,
+    Parquet,
+    /// Mantel a cuadros rojos.
+    Gingham,
+    Concrete,
+    /// Terciopelo con pliegues, para telones y alfombras.
+    Velvet,
+    /// Luz propia del color del vértice: bombillas, ventanas, neones.
+    Lamp,
     /// Sin capa: el color sale de la textura propia del material (caras, casillas).
     Own,
 }
@@ -49,9 +69,11 @@ pub struct Finish {
 }
 
 impl Tex {
-    pub const LAYERS: [Tex; 14] = [
+    pub const LAYERS: [Tex; 26] = [
         Tex::Plain, Tex::Grass, Tex::Rock, Tex::Sand, Tex::Wood, Tex::Bark, Tex::Leaf,
         Tex::Skin, Tex::Cloth, Tex::Hair, Tex::Basalt, Tex::Lava, Tex::Masonry, Tex::Water,
+        Tex::Snow, Tex::Ice, Tex::Brick, Tex::Metal, Tex::Stripes, Tex::Tiles, Tex::Cobble, Tex::Parquet, Tex::Gingham,
+        Tex::Concrete, Tex::Velvet, Tex::Lamp,
     ];
 
     pub fn layer(self) -> f32 {
@@ -75,6 +97,18 @@ impl Tex {
             Tex::Lava => f(0.85, 0.10, 0.2, 2.6, 0.22),
             Tex::Masonry => f(0.92, 0.12, 0.8, 0.0, 0.55),
             Tex::Water => f(0.16, 0.45, 0.3, 0.0, 0.2),
+            Tex::Snow => f(0.95, 0.12, 0.7, 0.0, 0.25),
+            Tex::Ice => f(0.74, 0.20, 0.4, 0.0, 0.18),
+            Tex::Brick => f(0.93, 0.10, 0.8, 0.0, 0.5),
+            Tex::Metal => f(0.74, 0.20, 0.12, 0.0, 0.7),
+            Tex::Stripes => f(0.94, 0.08, 0.1, 0.0, 0.42),
+            Tex::Tiles => f(0.78, 0.18, 0.5, 0.0, 0.55),
+            Tex::Cobble => f(0.94, 0.10, 1.0, 0.0, 0.28),
+            Tex::Parquet => f(0.84, 0.15, 0.3, 0.0, 0.36),
+            Tex::Gingham => f(0.94, 0.08, 0.08, 0.0, 1.1),
+            Tex::Concrete => f(0.95, 0.10, 0.6, 0.0, 0.2),
+            Tex::Velvet => f(0.96, 0.06, 0.5, 0.0, 0.6),
+            Tex::Lamp => f(0.90, 0.05, 0.0, 1.35, 0.5),
         }
     }
 }
@@ -286,6 +320,109 @@ fn texel(t: Tex, uv: Vec2) -> (Vec3, f32) {
             let line = 1.0 - step(0.0, 0.28, d2 - d1);
             (Vec3::splat(line), 0.6 * d1 + 0.4 * fbm(uv, 5, 3, 133))
         }
+        Tex::Snow => {
+            let drift = fbm(warp(0.16, 140), 4, 4, 141);
+            let grain = noise(uv, 170, 170, 142);
+            let c = rgb(0xc9def2).lerp(rgb(0xffffff), step(0.22, 0.7, drift) * 0.8 + 0.2 * grain);
+            // Algún cristalito suelto.
+            (c + Vec3::splat(0.06) * step(0.93, 0.98, noise(uv, 110, 110, 143)), 0.8 * drift + 0.2 * grain)
+        }
+        Tex::Ice => {
+            let (d1, d2, id) = cells(warp(0.14, 150), 5, 151);
+            let crack = step(0.035, 0.0, d2 - d1);
+            let depth = fbm(warp(0.2, 152), 5, 4, 153);
+            let vein = step(0.02, 0.0, (fbm(warp(0.1, 154), 5, 3, 155) - 0.5).abs());
+            let c = rgb(0x7cc3e6).lerp(rgb(0xd8f3ff), 0.75 * depth + 0.25 * id);
+            (c.lerp(Vec3::ONE, 0.75 * crack + 0.45 * vein), 0.6 - 0.35 * crack - 0.15 * vein + 0.3 * depth)
+        }
+        Tex::Brick => {
+            let (cols, rows) = (4.0, 10.0);
+            let r = (uv.y * rows).floor();
+            let x = uv.x * cols + if r as i32 % 2 == 0 { 0.0 } else { 0.5 };
+            let k = x.floor().rem_euclid(cols);
+            let f = Vec2::new(x - x.floor(), uv.y * rows - r);
+            let e = (f.x.min(1.0 - f.x) / cols).min(f.y.min(1.0 - f.y) / rows);
+            let face = step(0.004, 0.012, e + 0.004 * (noise(uv, 60, 60, 160) - 0.5));
+            let (tone, n) = (hash(k as i32, r as i32, 161), fbm(uv, 24, 4, 162));
+            let clay = rgb(0x9c4632).lerp(rgb(0xd98660), 0.65 * tone + 0.35 * n) * (0.82 + 0.3 * n);
+            (rgb(0xcfc3b2).lerp(clay, face), (0.45 + 0.4 * n) * face)
+        }
+        Tex::Metal => {
+            let brush = noise(uv, 5, 230, 171);
+            let long = noise(uv, 2, 90, 172);
+            let v = 0.8 + 0.12 * brush + 0.08 * long;
+            (Vec3::new(v * 0.985, v, v * 1.015), 0.6 * brush + 0.4 * long)
+        }
+        Tex::Stripes => {
+            let s = (uv.x * 4.0).fract();
+            let red = step(0.0, 0.02, s) * step(0.5, 0.48, s);
+            let weave = 0.93 + 0.07 * noise(uv, 150, 150, 181);
+            (rgb(0xfff4df).lerp(rgb(0xe0393c), red) * weave, 0.5 + 0.5 * (weave - 0.93) / 0.07)
+        }
+        Tex::Tiles => {
+            let n = 5.0;
+            let (p, k) = (uv * n, (uv * n).floor());
+            let f = p - k;
+            let e = f.x.min(1.0 - f.x).min(f.y.min(1.0 - f.y));
+            let face = step(0.02, 0.06, e);
+            let tone = hash(k.x as i32, k.y as i32, 191);
+            let glaze = fbm(uv, 9, 3, 192);
+            let v = 0.86 + 0.09 * tone + 0.06 * glaze;
+            // Uno de cada cuantos lleva una flor pintada.
+            let q = f - Vec2::splat(0.5);
+            let petal = q.length() - 0.2 - 0.07 * (q.to_angle() * 4.0).cos();
+            let flower = if tone > 0.72 { step(0.025, 0.0, petal) * step(0.05, 0.08, q.length()) } else { 0.0 };
+            let c = Vec3::new(v, v * 0.995, v * 0.98).lerp(rgb(0x4f8fc8), 0.75 * flower);
+            (rgb(0xb9b2a6).lerp(c, face), 0.8 * face + 0.1 * glaze)
+        }
+        Tex::Cobble => {
+            let (d1, d2, id) = cells(warp(0.03, 200), 8, 201);
+            let stone = step(0.03, 0.22, d2 - d1);
+            let n = fbm(uv, 20, 4, 202);
+            let c = rgb(0x8f8577).lerp(rgb(0xd6c8b0), 0.6 * id + 0.4 * n) * (0.86 + 0.24 * n);
+            (rgb(0x6b6250).lerp(c, stone), stone * (0.9 - 0.5 * d1) + 0.1 * n)
+        }
+        Tex::Parquet => {
+            // Damero de grupos de tablillas, unas a lo largo y otras a lo ancho.
+            let n = 6.0;
+            let k = (uv * n).floor();
+            let mut f = uv * n - k;
+            if (k.x + k.y) as i32 % 2 == 0 {
+                f = f.yx();
+            }
+            let s = (f.x * 4.0).floor();
+            let e = (f.x * 4.0 - s).min(1.0 - f.x * 4.0 + s) / 4.0;
+            let gap = step(0.0, 0.03, e.min(f.y).min(1.0 - f.y));
+            let tone = hash(k.x as i32 * 7 + s as i32, k.y as i32, 211);
+            let g = noise(if (k.x + k.y) as i32 % 2 == 0 { uv.yx() } else { uv }, 150, 9, 212);
+            let v = (0.76 + 0.2 * tone + 0.1 * (g - 0.5)) * (0.55 + 0.45 * gap);
+            (Vec3::new(v, v * 0.985, v * 0.955) * 1.05, (0.6 + 0.3 * g) * gap)
+        }
+        Tex::Gingham => {
+            let on = |x: f32| (x * 6.0).fract() < 0.5;
+            let c = match (on(uv.x), on(uv.y)) {
+                (true, true) => rgb(0xd93a3f),
+                (false, false) => rgb(0xfffaf2),
+                _ => rgb(0xf0999a),
+            };
+            let weave = noise(uv, 180, 180, 221);
+            (c * (0.93 + 0.07 * weave), weave)
+        }
+        Tex::Concrete => {
+            let n = fbm(uv, 6, 5, 231);
+            let pit = step(0.86, 0.93, noise(uv, 60, 60, 232));
+            let p = uv * 2.0;
+            let f = p - p.floor();
+            let seam = step(0.0, 0.012, f.x.min(1.0 - f.x).min(f.y.min(1.0 - f.y)));
+            let v = (0.74 + 0.26 * n - 0.14 * pit) * (0.62 + 0.38 * seam);
+            (Vec3::new(v, v * 0.995, v * 0.975), (0.6 * n + 0.3 - 0.3 * pit) * seam)
+        }
+        Tex::Velvet => {
+            let fold = 0.5 + 0.5 * ((uv.x + 0.012 * (uv.y * TAU).sin()) * TAU * 5.0).sin();
+            let pile = noise(uv, 160, 160, 241);
+            (Vec3::splat(0.6 + 0.34 * fold + 0.08 * pile), 0.85 * fold + 0.15 * pile)
+        }
+        Tex::Lamp => (Vec3::splat(0.97 + 0.03 * noise(uv, 8, 8, 251)), 0.5),
     }
 }
 
@@ -581,7 +718,7 @@ mod tests {
     /// Al repetirse no se debe notar la junta.
     #[test]
     fn layers_tile_seamlessly() {
-        for t in [Tex::Grass, Tex::Rock, Tex::Sand, Tex::Bark, Tex::Leaf, Tex::Basalt, Tex::Lava, Tex::Water] {
+        for t in [Tex::Grass, Tex::Rock, Tex::Sand, Tex::Bark, Tex::Leaf, Tex::Basalt, Tex::Lava, Tex::Water, Tex::Snow, Tex::Ice, Tex::Metal, Tex::Cobble, Tex::Velvet] {
             let mut jump = 0.0;
             for i in 0..64 {
                 let k = i as f32 / 64.0;

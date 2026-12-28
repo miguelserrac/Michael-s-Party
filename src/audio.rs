@@ -49,18 +49,44 @@ pub enum Sfx {
     Crumble,
     Splash,
     Fanfare,
+    /// Cuchillo contra la tabla.
+    Chop,
+    /// Latido.
+    Heart,
+    /// Obturador de cámara.
+    Shutter,
+    /// Bombazo de aire.
+    Puff,
+    /// Globo que revienta.
+    Burst,
+    /// Corchazo en una tablilla.
+    Shot,
+    /// Las cuatro notas de Simón.
+    Note(u8),
+    /// Tren que cruza la estación.
+    Train,
+    Rocket,
+    /// Calambrazo.
+    Zap,
+    /// Timbre de bicicleta.
+    Bell,
+    Wind,
+    /// Frenazo sobre el hielo.
+    Skid,
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 16] = [
+    pub const ALL: [Sfx; 32] = [
         Sfx::Pop, Sfx::Dice, Sfx::Land, Sfx::Hop, Sfx::Good, Sfx::Bad, Sfx::Volcano, Sfx::Ufo, Sfx::Tick, Sfx::Go, Sfx::Bonk, Sfx::Quake,
-        Sfx::Whoosh, Sfx::Crumble, Sfx::Splash, Sfx::Fanfare,
+        Sfx::Whoosh, Sfx::Crumble, Sfx::Splash, Sfx::Fanfare, Sfx::Chop, Sfx::Heart, Sfx::Shutter, Sfx::Puff, Sfx::Burst, Sfx::Shot,
+        Sfx::Note(0), Sfx::Note(1), Sfx::Note(2), Sfx::Note(3), Sfx::Train, Sfx::Rocket, Sfx::Zap, Sfx::Bell, Sfx::Wind, Sfx::Skid,
     ];
 
     /// Volumen propio: lo que se repite mucho suena más flojo.
     fn level(self) -> f32 {
         match self {
-            Sfx::Hop => 0.32,
+            Sfx::Hop | Sfx::Puff => 0.32,
+            Sfx::Chop | Sfx::Heart | Sfx::Wind | Sfx::Bell => 0.42,
             Sfx::Pop | Sfx::Dice | Sfx::Land => 0.45,
             Sfx::Quake | Sfx::Tick | Sfx::Whoosh | Sfx::Bad => 0.55,
             _ => 0.7,
@@ -157,6 +183,71 @@ impl Sfx {
                 }
                 w
             }
+            Sfx::Chop => {
+                let mut w = tone(0.12, |t| 330.0 - 900.0 * t, |t| decay(t, 0.022), triangle);
+                w.add(0.0, &noise(0.08, |_| 4_200.0, |t| decay(t, 0.012), 61), 0.8);
+                w
+            }
+            Sfx::Heart => {
+                let mut w = Wave::silence(0.4);
+                for (at, f) in [(0.0, 62.0), (0.15, 52.0)] {
+                    w.add(at, &tone(0.2, move |t| f + 60.0 * (-26.0 * t).exp(), |t| decay(t, 0.055), sine), 0.9);
+                }
+                w
+            }
+            Sfx::Shutter => {
+                let mut w = Wave::silence(0.3);
+                for (at, cut, k) in [(0.0, 5_200.0, 71), (0.085, 3_100.0, 72)] {
+                    w.add(at, &noise(0.07, move |_| cut, |t| decay(t, 0.011), k), 0.9);
+                }
+                w.add(0.1, &tone(0.18, |t| 2_600.0 + 900.0 * t, |t| decay(t, 0.05), sine), 0.12);
+                w
+            }
+            Sfx::Puff => noise(0.16, |t| 1_700.0 - 6_000.0 * t, |t| swell(t, 0.16), 81),
+            Sfx::Burst => {
+                let mut w = noise(0.35, |t| 7_000.0 * (-9.0 * t).exp() + 400.0, |t| decay(t, 0.05), 91);
+                w.add(0.0, &tone(0.2, |t| 260.0 - 700.0 * t, |t| decay(t, 0.04), sine), 0.9);
+                w
+            }
+            Sfx::Shot => {
+                let mut w = tone(0.1, |t| 700.0 - 3_800.0 * t, |t| decay(t, 0.022), sine);
+                w.add(0.03, &tone(0.2, |_| 410.0, |t| decay(t, 0.035), triangle), 0.7);
+                w.add(0.03, &noise(0.06, |_| 2_600.0, |t| decay(t, 0.01), 95), 0.6);
+                w
+            }
+            Sfx::Note(k) => {
+                let f = [329.6, 440.0, 554.4, 659.3][k as usize % 4];
+                let mut w = tone(0.38, move |_| f, |t| (t * 90.0).min(1.0) * decay(t, 0.16), triangle);
+                w.add(0.0, &tone(0.38, move |_| f * 2.0, |t| (t * 90.0).min(1.0) * decay(t, 0.09), sine), 0.3);
+                w
+            }
+            Sfx::Train => {
+                // Silbato y traqueteo.
+                let mut w = noise(2.4, |t| 380.0 + 120.0 * (t * 40.0).sin(), |t| swell(t, 2.4) * (0.55 + 0.45 * (t * 34.0).sin().max(0.0)), 101);
+                for f in [523.0, 622.0, 740.0] {
+                    w.add(0.05, &tone(0.75, move |t| f * (1.0 + 0.01 * (t * 30.0).sin()), |t| swell(t, 0.75), triangle), 0.3);
+                }
+                w
+            }
+            Sfx::Rocket => {
+                let mut w = noise(2.4, |t| 260.0 + 700.0 * (t / 2.4), |t| (t * 4.0).min(1.0) * decay((t - 0.9).max(0.0), 0.5), 111);
+                w.add(0.0, &tone(2.2, |t| 52.0 + 16.0 * t, |t| (t * 5.0).min(1.0) * decay((t - 0.8).max(0.0), 0.45), sine), 0.7);
+                w
+            }
+            Sfx::Zap => {
+                let mut w = tone(0.5, |t| 95.0 + 70.0 * ((t * 47.0).sin() * (t * 113.0).sin()), |t| swell(t, 0.5) * (0.4 + 0.6 * (t * 170.0).sin().abs()), saw).low_pass(|_| 3_200.0);
+                w.add(0.0, &noise(0.5, |_| 6_000.0, |t| swell(t, 0.5) * (t * 130.0).sin().max(0.0), 121), 0.5);
+                w
+            }
+            Sfx::Bell => {
+                let mut w = Wave::silence(0.7);
+                for k in 0..4 {
+                    w.add(0.08 * k as f32, &bell(0.4, 2_093.0), 0.5);
+                }
+                w
+            }
+            Sfx::Wind => noise(1.9, |t| 500.0 + 900.0 * (t / 1.9 * PI).sin().max(0.0) + 160.0 * (t * 9.0).sin(), |t| swell(t, 1.9), 131),
+            Sfx::Skid => noise(1.1, |t| 3_800.0 - 2_600.0 * t, |t| (t * 20.0).min(1.0) * ((1.1 - t) * 1.4).clamp(0.0, 1.0), 141),
         }
     }
 

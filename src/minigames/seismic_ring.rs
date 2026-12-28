@@ -417,7 +417,7 @@ fn play(
                 let t = tag(&mut kit.commands, WorldLabel::point(at + Vec3::Y * 1.8), "¡Fuera!", 34.0, accent(i), Color::WHITE);
                 kit.commands.entity(t).insert((Ttl(0.9), SceneRoot, DespawnOnExit(Screen::Minigame)));
                 if let Some(t) = ring.sim.fighters[i].out_at {
-                    record(&mut records, &session, i, |r| &mut r.ring_seconds, t, false);
+                    record(&mut records, &session, i, MinigameId::SeismicRing, t);
                 }
             }
         }
@@ -451,7 +451,7 @@ fn play(
             shout(&mut kit.commands, "¡Se acabó!", PINK, 1.6);
             for (i, f) in ring.sim.fighters.iter().enumerate() {
                 if f.out_at.is_none() {
-                    record(&mut records, &session, i, |r| &mut r.ring_seconds, ring.sim.t, false);
+                    record(&mut records, &session, i, MinigameId::SeismicRing, ring.sim.t);
                 }
             }
             waves.iter().for_each(|w| kit.commands.entity(w.0).despawn());

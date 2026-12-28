@@ -35,6 +35,30 @@ pub enum Anim {
     HoldHands,
     /// Señala hacia un lado, como un presentador.
     Present,
+    /// Cuchillo arriba y abajo.
+    Chop,
+    /// Mece algo que tiene delante.
+    Rock,
+    /// Lleva una torre de cosas en brazos.
+    Carry,
+    /// Trepa mano sobre mano.
+    Climb,
+    /// Resbala agarrado.
+    Slip,
+    /// Bombea a dos manos.
+    Pump,
+    /// Sentado, con las manos al frente.
+    Sit,
+    /// Calambrazo.
+    Shock,
+    /// Colgado de las manos.
+    Hang,
+    /// Apunta con los brazos al frente.
+    Aim,
+    /// Mira a otro sitio, sin hacer caso.
+    Distracted,
+    /// Las cuatro poses de Simón: una por color.
+    Strike(u8),
 }
 
 #[derive(Component)]
@@ -64,11 +88,13 @@ pub struct AvatarAnim {
     pub speed: f32,
     clock: f32,
     pose: Option<Pose>,
+    /// Ojos abiertos o cerrados a la fuerza; sin nada, parpadea solo.
+    pub eyes: Option<bool>,
 }
 
 impl Default for AvatarAnim {
     fn default() -> Self {
-        Self { anim: Anim::Idle, t: 0.0, speed: 1.0, clock: 0.0, pose: None }
+        Self { anim: Anim::Idle, t: 0.0, speed: 1.0, clock: 0.0, pose: None, eyes: None }
     }
 }
 
@@ -231,6 +257,99 @@ fn pose(anim: Anim, t: f32) -> Pose {
             p.head = v(0.05 * s(0.5), 0.15, 0.08 * s(0.3));
             p.squash = 1.0 + 0.007 * s(0.5);
         }
+        Anim::Chop => {
+            let k = s(2.6);
+            p.arms = [v(1.15 + 0.55 * k, 0.0, 0.75 - 0.35 * k), v(0.85, -0.12, 0.95)];
+            p.torso = v(0.16 - 0.05 * k, -0.06, 0.0);
+            p.head = v(0.28, 0.0, 0.03 * s(1.3));
+        }
+        Anim::Rock => {
+            let k = s(0.8);
+            p.arms = [v(0.95 + 0.12 * k, 0.05, 0.5), v(0.95 + 0.12 * k, 0.05, 0.5)];
+            p.torso = v(0.2, 0.0, 0.1 * k);
+            p.head = v(0.3, 0.0, 0.12 * k);
+        }
+        Anim::Carry => {
+            p.arms = [v(0.62, 0.06, 1.05); 2];
+            p.torso.x = -0.09;
+            p.head = v(-0.32, 0.05 * s(0.7), 0.0);
+            p.legs = [v(0.14 + 0.05 * s(1.1), 0.08, 0.26), v(-0.06 - 0.05 * s(1.1), 0.08, 0.2)];
+            p.squash = 0.985 + 0.008 * s(1.7);
+        }
+        Anim::Climb => {
+            let k = s(1.5);
+            p.arms = [v(2.35 + 0.4 * k, 0.1, 0.55 - 0.4 * k), v(2.35 - 0.4 * k, 0.1, 0.55 + 0.4 * k)];
+            p.legs = [v(0.9 - 0.45 * k, 0.28, 1.5 - 0.5 * k), v(0.9 + 0.45 * k, 0.28, 1.5 + 0.5 * k)];
+            p.head = v(-0.45, 0.1 * k, 0.0);
+            p.torso.z = 0.07 * k;
+        }
+        Anim::Slip => {
+            p.arms = [v(2.5, 0.25, 0.2 + 0.2 * s(5.0)), v(2.3, 0.25, 0.2 - 0.2 * s(5.0))];
+            p.legs = [v(0.5 * s(4.0), 0.5, 0.5), v(-0.5 * s(4.0), 0.5, 0.5)];
+            p.head = v(0.35, 0.3 * s(4.0), 0.0);
+        }
+        Anim::Pump => {
+            // De brazos altos a doblarse sobre la bomba.
+            let k = 0.5 + 0.5 * s(2.4);
+            p.arms = [v(0.55 + 0.75 * k, -0.06, 0.35 + 0.75 * k); 2];
+            p.torso.x = 0.5 - 0.38 * k;
+            p.head.x = -0.2 + 0.15 * k;
+            p.legs = [v(0.12, 0.13, 0.25 * (1.0 - k)); 2];
+            p.squash = 0.95 + 0.05 * k;
+        }
+        Anim::Sit => {
+            p.legs = [v(1.45, 0.14, 1.15); 2];
+            p.arms = [v(0.85, 0.05, 0.5); 2];
+            p.torso.x = -0.05 + 0.02 * s(0.6);
+        }
+        Anim::Shock => {
+            p.arms = [v(0.2 + 0.25 * s(9.0), 1.5 + 0.25 * s(11.0), 0.4), v(0.2 - 0.25 * s(9.0), 1.5 - 0.25 * s(11.0), 0.4)];
+            p.legs = [v(0.2 * s(10.0), 0.4, 0.3), v(-0.2 * s(10.0), 0.4, 0.3)];
+            p.head = v(-0.2, 0.3 * s(12.0), 0.15 * s(9.0));
+            p.offset.y = 0.12 + 0.05 * s(13.0);
+            p.squash = 1.04 + 0.04 * s(14.0);
+        }
+        Anim::Hang => {
+            p.arms = [v(0.1, 2.75, 0.15); 2];
+            p.legs = [v(0.22 * s(0.9), 0.06, 0.35), v(-0.22 * s(0.9), 0.06, 0.25)];
+            p.head = v(0.1, 0.15 * s(0.4), 0.0);
+        }
+        Anim::Aim => {
+            p.arms = [v(1.45, -0.1, 0.1), v(1.35, -0.3, 0.45)];
+            p.torso.y = -0.12;
+            p.head = v(0.03, 0.1, 0.06 + 0.02 * s(0.5));
+            p.legs = [v(0.12, 0.1, 0.1), v(-0.16, 0.1, 0.1)];
+        }
+        Anim::Distracted => {
+            p.head = v(-0.12 + 0.1 * s(0.3), 1.1, 0.12 * s(0.4));
+            p.torso = v(0.0, 0.45, 0.04);
+            p.arms = [v(0.1, 0.13, 0.3), v(0.5, 0.1, 1.9)];
+        }
+        Anim::Strike(k) => {
+            let b = 0.05 * s(1.6);
+            match k {
+                // Rojo: los dos brazos en alto.
+                0 => p.arms = [v(0.1, 2.7 + b, 0.1); 2],
+                // Azul: brazo a la derecha y cuerpo ladeado.
+                1 => {
+                    p.arms = [v(0.0, 1.55 + b, 0.0), v(0.3, 0.45, 1.7)];
+                    p.torso.z = -0.22;
+                    p.legs = [v(0.0, 0.32, 0.0), v(0.1, 0.05, 0.3)];
+                }
+                // Verde: lo mismo hacia el otro lado.
+                2 => {
+                    p.arms = [v(0.3, 0.45, 1.7), v(0.0, 1.55 + b, 0.0)];
+                    p.torso.z = 0.22;
+                    p.legs = [v(0.1, 0.05, 0.3), v(0.0, 0.32, 0.0)];
+                }
+                // Amarillo: en cuclillas y con los brazos abiertos.
+                _ => {
+                    p.arms = [v(0.2, 1.5 + b, 0.7); 2];
+                    p.legs = [v(0.9, 0.42, 1.5); 2];
+                    p.squash = 0.88;
+                }
+            }
+        }
     }
     p
 }
@@ -252,7 +371,8 @@ pub fn animate_avatars(
         a.clock += dt;
         let target = pose(a.anim, a.t);
         let rate = match a.anim {
-            Anim::Squashed | Anim::Tumble => 40.0,
+            Anim::Squashed | Anim::Tumble | Anim::Shock => 40.0,
+            Anim::Chop | Anim::Pump | Anim::Strike(_) => 24.0,
             Anim::Slam | Anim::Jump => 26.0,
             _ => 13.0,
         };
@@ -262,7 +382,7 @@ pub fn animate_avatars(
         };
         a.pose = Some(now);
         // Cada avatar parpadea a su ritmo.
-        let open = eyes_open(a.clock + (e.index_u32() % 17) as f32 * 0.41);
+        let open = a.eyes.unwrap_or_else(|| eyes_open(a.clock + (e.index_u32() % 17) as f32 * 0.41));
         let euler = |v: Vec3| Quat::from_euler(EulerRot::YXZ, v.y, v.x, v.z);
         let limb = |v: Vec3, side: f32| Quat::from_rotation_z(side * v.y) * Quat::from_rotation_x(-v.x);
 
@@ -307,7 +427,7 @@ mod tests {
     #[test]
     fn poses_stay_finite() {
         use Anim::*;
-        for a in [Idle, Walk, Run, Jump, Slam, Wave, Cheer, Party, Sad, Tumble, Squashed, LookUp, Think, HoldHands, Present] {
+        for a in [Idle, Walk, Run, Jump, Slam, Wave, Cheer, Party, Sad, Tumble, Squashed, LookUp, Think, HoldHands, Present, Chop, Rock, Carry, Climb, Slip, Pump, Sit, Shock, Hang, Aim, Distracted, Strike(0), Strike(1), Strike(2), Strike(3)] {
             for i in 0..200 {
                 let p = pose(a, i as f32 * 0.07);
                 assert!(p.squash > 0.1 && p.squash < 1.3, "{a:?}");

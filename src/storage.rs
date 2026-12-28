@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::audio::Volume;
 use crate::avatar::AvatarLibrary;
+use crate::minigames::MinigameId;
 
 /// Carpeta de datos: la del ejecutable, o la actual si no se puede escribir en ella.
 pub fn data_dir() -> PathBuf {
@@ -72,6 +73,36 @@ pub struct Records {
     pub mental_error: Option<Best>,
     /// Segundos en pie (más es mejor).
     pub ring_seconds: Option<Best>,
+    /// Mejor marca de los demás minijuegos, por su identificador (`MinigameId::slug`).
+    pub marks: BTreeMap<String, Best>,
+}
+
+impl Records {
+    /// Mejor marca de un minijuego.
+    pub fn best(&self, id: MinigameId) -> Option<&Best> {
+        match id {
+            MinigameId::Barrels => self.barrels_cm.as_ref(),
+            MinigameId::MentalCount => self.mental_error.as_ref(),
+            MinigameId::SeismicRing => self.ring_seconds.as_ref(),
+            _ => self.marks.get(id.slug()),
+        }
+    }
+
+    /// Apunta una marca si mejora la que había.
+    pub fn mark(&mut self, id: MinigameId, name: &str, value: f32) -> bool {
+        let lower = id.mark().lower;
+        match id {
+            MinigameId::Barrels => improve(&mut self.barrels_cm, name, value, lower),
+            MinigameId::MentalCount => improve(&mut self.mental_error, name, value, lower),
+            MinigameId::SeismicRing => improve(&mut self.ring_seconds, name, value, lower),
+            _ => {
+                let mut slot = self.marks.remove(id.slug());
+                let new = improve(&mut slot, name, value, lower);
+                self.marks.extend(slot.map(|b| (id.slug().to_string(), b)));
+                new
+            }
+        }
+    }
 }
 
 /// Actualiza una marca y dice si es un récord nuevo.

@@ -266,8 +266,10 @@ impl AvatarLibrary {
         self.avatars
             .iter()
             .find(|a| !used.contains(&a.id))
-            .or(self.avatars.first())
             .cloned()
+            // Con la biblioteca agotada se tira de los de fábrica: nadie va repetido.
+            .or_else(|| presets().into_iter().find(|a| !used.contains(&a.id)))
+            .or(self.avatars.first().cloned())
             .unwrap_or_default()
     }
 }

@@ -8,12 +8,12 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::protocol::*;
 use super::server::NetEvent;
-use super::Inbox;
+use super::{Inbox, NetInfo};
 use super::protocol::Button;
 use super::menu::{Menu, screen_name};
 use crate::audio::Volume;
 use crate::avatar::{AvatarLibrary, AvatarSpec};
-use crate::input::{Nav, Press};
+use crate::input::{Motion, Nav, Pick, Press};
 use crate::state::*;
 use crate::ui::{Activate, UiAction, UiPrefs};
 
@@ -25,6 +25,8 @@ struct Conn {
     /// Lo último que se le ha mandado, para no repetir.
     view: Option<(PhoneView, Vec<Button>, bool)>,
     board: Option<BoardState>,
+    /// Asiento que se le ha dicho que tiene. Al juntar la mesa puede cambiar.
+    seat: Option<usize>,
 }
 
 impl Conn {
@@ -56,15 +58,6 @@ pub struct Buzz(pub usize, pub Haptic);
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct Emote(pub usize, pub usize);
 
-/// Últimos datos de los sensores de cada móvil, listos para minijuegos de movimiento.
-#[derive(Resource, Default)]
-#[allow(dead_code)] // se alimenta desde la v1.0; lo leerán los minijuegos de movimiento
-pub struct MotionState {
-    pub accel: [Vec3; MAX_PLAYERS],
-    /// alpha, beta, gamma en grados.
-    pub orientation: [Vec3; MAX_PLAYERS],
-}
-
 /// Un asiento ha estrenado avatar: el pedestal lo celebra con un saltito.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct AvatarChanged(pub usize);
@@ -72,12 +65,11 @@ pub struct AvatarChanged(pub usize);
 pub fn plugin(app: &mut App) {
     app.init_resource::<Conns>()
         .init_resource::<PhoneViews>()
-        .init_resource::<MotionState>()
         .init_resource::<BoardFeed>()
         .add_message::<AvatarChanged>()
         .add_message::<Buzz>()
         .add_message::<Emote>()
-        .add_systems(PreUpdate, receive)
+        .add_systems(PreUpdate, (receive, fit_lobby, welcome).chain().before(crate::input::keyboard))
         .add_systems(PostUpdate, (menu_views, send_views, send_board, send_buzz, send_library).chain());
 }
 
@@ -100,8 +92,7 @@ fn receive(
     mut conns: ResMut<Conns>,
     mut seats: ResMut<Seats>,
     mut library: ResMut<AvatarLibrary>,
-    mut lobby: ResMut<Lobby>,
-    mut motion: ResMut<MotionState>,
+    mut motion: ResMut<Motion>,
     screen: Res<State<Screen>>,
     session: Res<Session>,
     modal: Res<Modal>,
@@ -109,6 +100,7 @@ fn receive(
     mut quiet: Local<[f32; MAX_PLAYERS]>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
+    mut pick: MessageWriter<Pick>,
     mut actions: MessageWriter<Activate>,
     mut emotes: MessageWriter<Emote>,
     mut changed: MessageWriter<AvatarChanged>,
@@ -117,13 +109,15 @@ fn receive(
     while let Ok(event) = inbox.0.try_recv() {
         let (conn, msg) = match event {
             NetEvent::Open { conn, out } => {
-                conns.0.insert(conn, Conn { out, view: None, board: None });
+                conns.0.insert(conn, Conn { out, view: None, board: None, seat: None });
                 continue;
             }
             NetEvent::Closed { conn } => {
                 conns.0.remove(&conn);
                 if let Some(i) = seats.bypass_change_detection().leave(conn) {
                     info!("Jugador {} desconectado", i + 1);
+                    // Sin móvil no se inclina nada.
+                    motion.tilt[i] = Vec2::ZERO;
                     seats.set_changed();
                 }
                 continue;
@@ -157,12 +151,7 @@ fn receive(
                 seats.0[i].spec = a.clone();
             }
             info!("Jugador {} {}", i + 1, if back { "ha vuelto" } else { "conectado" });
-            if !screen.get().in_game() {
-                lobby.players = lobby.players.max(seats.span());
-            }
             changed.write(AvatarChanged(i));
-            send(&conns, ServerMsg::Welcome { seat: i, color: PLAYER_HEX[i], token, fields: field_infos(), look: look_info() });
-            send(&conns, avatars_msg(&seats.0[i].spec, &library));
             continue;
         }
         let Some(i) = seats.by_conn(conn) else { continue };
@@ -225,11 +214,40 @@ fn receive(
                     press.write(Press(i));
                 }
             }
-            ClientMsg::Motion { x, y, z } => motion.accel[i] = Vec3::new(x, y, z),
-            ClientMsg::Orientation { alpha, beta, gamma } => {
-                motion.orientation[i] = Vec3::new(alpha, beta, gamma)
+            ClientMsg::Pick { key } => {
+                // Solo cuentan las teclas del mando que tiene ahora en la mano.
+                if let Some((PhoneView::Pad { pad, enabled: true, .. }, ..)) = conns.0.get(&conn).and_then(|c| c.view.as_ref())
+                    && pad.accepts(key)
+                {
+                    pick.write(Pick(i, key));
+                }
+            }
+            ClientMsg::Sensors { tilt_x, tilt_y, shake_intensity, shake_pulse } => {
+                let clean = |v: f32| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
+                motion.tilt[i] = Vec2::new(clean(tilt_x), clean(tilt_y));
+                motion.shake[i] = if shake_intensity.is_finite() { shake_intensity.clamp(0.0, 80.0) } else { 0.0 };
+                // Una sacudida vale lo mismo que un toque, donde se pide agitar.
+                let shaking = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Shake { .. }, enabled: true, .. }, ..)));
+                if shake_pulse && shaking {
+                    press.write(Press(i));
+                }
             }
             ClientMsg::Ping { ts } => send(&conns, ServerMsg::Pong { ts }),
+        }
+    }
+}
+
+/// Da a cada móvil su asiento al llegar y cada vez que cambia de sitio.
+fn welcome(net: Res<NetInfo>, seats: Res<Seats>, library: Res<AvatarLibrary>, mut conns: ResMut<Conns>) {
+    for (i, seat) in seats.0.iter().enumerate() {
+        let Some(phone) = &seat.phone else { continue };
+        let Some(c) = phone.conn.and_then(|id| conns.bypass_change_detection().0.get_mut(&id)) else { continue };
+        if c.seat != Some(i) {
+            c.seat = Some(i);
+            // Con otro número cambian el color y puede que el papel: se le manda todo.
+            c.view = None;
+            c.send(ServerMsg::Welcome { seat: i, color: PLAYER_HEX[i], token: phone.token.clone(), fields: field_infos(), look: look_info(), secure: net.secure_port });
+            c.send(avatars_msg(&seat.spec, &library));
         }
     }
 }
@@ -245,13 +263,14 @@ fn menu_views(
     library: Res<AvatarLibrary>,
     prefs: Res<UiPrefs>,
     volume: Res<Volume>,
+    net: Res<NetInfo>,
     session: Res<Session>,
     modal: Res<Modal>,
     mut views: ResMut<PhoneViews>,
 ) {
     let host = host(&seats);
     let boss = host.map_or(String::new(), |h| seats.0[h].spec.name.clone());
-    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, volume: *volume }.view();
+    let menu = || Menu { screen: *screen.get(), overlay: modal.0, lobby: &lobby, seats: &seats, library: &library, prefs: &prefs, volume: *volume, secure: net.secure() }.view();
     let wait = |title: &str, text: String, edit: bool| PhoneView::Wait { title: title.into(), text, edit };
     for i in 0..MAX_PLAYERS {
         if !seats.0[i].online() {
@@ -271,7 +290,7 @@ fn menu_views(
             _ if is_host => menu(),
             Screen::Players | Screen::Avatars | Screen::Config => PhoneView::Lobby {
                 title: lobby.game.title().into(),
-                text: format!("{boss} está preparando la partida."),
+                text: format!("{boss} está preparando la partida. {}", seats.summary(lobby.players)),
                 ready: seats.0[i].ready,
             },
             s => wait("¡Estás dentro!", format!("{boss} está en {}.", screen_name(*s)), true),
@@ -365,6 +384,9 @@ mod tests {
             .add_message::<Activate>()
             .add_message::<Nav>()
             .add_message::<Press>()
+            .add_message::<Pick>()
+            .init_resource::<Motion>()
+            .init_resource::<NetInfo>()
             .insert_resource(Inbox(rx));
         plugin(&mut app);
         (app, tx)
@@ -396,7 +418,7 @@ mod tests {
         assert_eq!(a[1]["library"].as_array().unwrap().len(), 8);
         let view = |v: &[serde_json::Value]| v.iter().rev().find(|m| m["t"] == "view").unwrap()["view"]["screen"].clone();
         assert_eq!((view(&a), view(&b)), ("menu".into(), "wait".into()));
-        assert_eq!(app.world().resource::<Lobby>().players, 2);
+        assert_eq!(app.world().resource::<Lobby>().players, 4);
     }
 
     #[test]
@@ -445,7 +467,7 @@ mod tests {
 
     fn enter(app: &mut App, s: Screen, players: usize) {
         let mut lobby = app.world_mut().resource_mut::<Lobby>();
-        (lobby.players, lobby.fill_cpu) = (players, false);
+        lobby.players = players;
         let session = Session::start(app.world().resource::<Lobby>(), app.world().resource::<Seats>());
         app.insert_resource(session);
         app.world_mut().resource_mut::<NextState<Screen>>().set(s);
@@ -623,5 +645,87 @@ mod tests {
         let mut extra = connect(&tx, 8, "");
         app.update();
         assert_eq!(drain(&mut extra)[0]["t"], "full");
+    }
+
+    /// El total sube solo si no cabe la gente, y nunca hay más CPU de la cuenta.
+    #[test]
+    fn a_new_phone_always_fits_in_the_lobby() {
+        let (mut app, tx) = app();
+        app.world_mut().resource_mut::<Lobby>().players = 2;
+        let _keep: Vec<_> = (0..3).map(|i| connect(&tx, i, "")).collect();
+        app.update();
+        assert_eq!(app.world().resource::<Lobby>().players, 3);
+        let session = Session::start(app.world().resource::<Lobby>(), app.world().resource::<Seats>());
+        assert!(session.players.iter().all(|p| !p.cpu));
+    }
+
+    /// Al irse alguien y encoger la mesa, quien cambia de sitio recibe su número nuevo.
+    #[test]
+    fn moving_seats_tells_the_phone() {
+        let (mut app, tx) = app();
+        let mut phones: Vec<_> = (0..3).map(|i| connect(&tx, i, "")).collect();
+        app.update();
+        drain(&mut phones[2]);
+        tx.send(NetEvent::Closed { conn: 0 }).unwrap();
+        app.world_mut().resource_mut::<Lobby>().players = 2;
+        app.update();
+        let got = drain(&mut phones[2]);
+        let hello = got.iter().find(|m| m["t"] == "welcome").expect("sin aviso");
+        assert_eq!((hello["seat"].as_u64(), hello["color"].as_str()), (Some(1), Some(PLAYER_HEX[1])));
+    }
+
+    fn pad(app: &mut App, i: usize, enabled: bool, pad: Pad) {
+        app.world_mut().resource_mut::<PhoneViews>().0[i] = Some(PhoneView::Pad { title: "".into(), text: "".into(), enabled, pad });
+        app.update();
+    }
+
+    /// Sensores y mando táctil acaban en lo mismo, y todo lo que llega se limpia.
+    #[test]
+    fn sensors_and_touch_fallback_reach_the_game() {
+        let (mut app, tx) = app();
+        let _keep = [connect(&tx, 1, ""), connect(&tx, 2, "")];
+        app.update();
+        enter(&mut app, Screen::Minigame, 2);
+        let sensors = |tilt_x, tilt_y, shake_pulse| ClientMsg::Sensors { tilt_x, tilt_y, shake_intensity: 15.0, shake_pulse };
+        for i in 0..2 {
+            pad(&mut app, i, true, Pad::Tilt { flat: false });
+        }
+        msg(&tx, 1, sensors(0.4, -0.2, true));
+        msg(&tx, 2, sensors(f32::NAN, 9.0, false));
+        app.update();
+        assert_eq!(app.world().resource::<Motion>().tilt[..2], [Vec2::new(0.4, -0.2), Vec2::new(0.0, 1.0)]);
+        assert!(app.world().resource::<Messages<Press>>().is_empty(), "inclinando, las sacudidas no pulsan nada");
+        // Donde se agita, una sacudida de los sensores vale lo mismo que un toque.
+        for i in 0..2 {
+            pad(&mut app, i, true, Pad::Shake { rhythm: None });
+        }
+        msg(&tx, 1, sensors(0.0, 0.0, true));
+        msg(&tx, 2, ClientMsg::Press);
+        app.update();
+        let got: Vec<_> = app.world_mut().resource_mut::<Messages<Press>>().drain().collect();
+        assert_eq!(got, [Press(0), Press(1)]);
+        // Quien pierde la conexión deja de inclinar.
+        tx.send(NetEvent::Closed { conn: 2 }).unwrap();
+        app.update();
+        assert_eq!(app.world().resource::<Motion>().tilt[1], Vec2::ZERO);
+    }
+
+    #[test]
+    fn picks_only_count_on_the_pad_in_hand() {
+        let (mut app, tx) = app();
+        let _a = connect(&tx, 1, "");
+        app.update();
+        enter(&mut app, Screen::Minigame, 1);
+        let pick = |app: &mut App, key| {
+            msg(&tx, 1, ClientMsg::Pick { key });
+            app.update();
+            app.world_mut().resource_mut::<Messages<Pick>>().drain().collect::<Vec<_>>()
+        };
+        assert!(pick(&mut app, 0).is_empty(), "sin mando no hay teclas");
+        pad(&mut app, 0, false, Pad::Colors { lit: None });
+        assert!(pick(&mut app, 0).is_empty(), "apagado no cuenta");
+        pad(&mut app, 0, true, Pad::Colors { lit: Some(1) });
+        assert_eq!(pick(&mut app, 3), [Pick(0, 3)]);
+        assert!(pick(&mut app, 4).is_empty());
     }
 }

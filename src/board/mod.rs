@@ -129,8 +129,12 @@ pub struct Board {
     moves: Vec<Move>,
     /// A quién enfoca la cámara.
     focus: Vec<usize>,
-    last: Option<MinigameId>,
+    /// Los últimos minijuegos de esta partida, para no repetirlos.
+    recent: VecDeque<MinigameId>,
 }
+
+/// Rondas que tarda en poder volver a salir un minijuego.
+const MEMORY: usize = 13;
 
 impl Board {
     pub fn new(n: usize) -> Self {
@@ -174,10 +178,17 @@ impl Board {
         self.enter(Phase::Roll);
     }
 
+    /// Uno al azar entre los que hace más que no salen y, si puede ser, de otra categoría.
     fn next_minigame(&mut self) -> MinigameId {
-        let options: Vec<_> = MinigameId::ALL.into_iter().filter(|m| Some(*m) != self.last).collect();
+        let fresh: Vec<_> = MinigameId::ALL.into_iter().filter(|m| !self.recent.contains(m)).collect();
+        let last = self.recent.back().map(|m| m.family());
+        let varied: Vec<_> = fresh.iter().copied().filter(|m| Some(m.family()) != last).collect();
+        let options = if varied.is_empty() { fresh } else { varied };
         let id = options[rand::random_range(0..options.len())];
-        self.last = Some(id);
+        self.recent.push_back(id);
+        if self.recent.len() > MEMORY {
+            self.recent.pop_front();
+        }
         id
     }
 
@@ -1060,10 +1071,10 @@ mod tests {
     }
 
     #[test]
-    fn minigames_do_not_repeat_back_to_back() {
+    fn recent_minigames_do_not_come_back() {
         let mut b = Board::new(2);
-        let v: Vec<_> = (0..60).map(|_| b.next_minigame()).collect();
-        assert!(v.windows(2).all(|w| w[0] != w[1]));
+        let v: Vec<_> = (0..300).map(|_| b.next_minigame()).collect();
+        assert!(v.windows(MEMORY + 1).all(|w| !w[..MEMORY].contains(&w[MEMORY])));
         assert!(MinigameId::ALL.iter().all(|m| v.contains(m)));
     }
 

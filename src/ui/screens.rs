@@ -9,11 +9,12 @@ use super::widgets::*;
 use super::world::WorldLabel;
 use super::{Data, UiAction, suggestion};
 use crate::avatar::Field;
-use crate::catalog::{Category, MINIGAMES, Mode};
+use crate::catalog::{Filter, Mode};
 use crate::geo::*;
 use crate::input::KEYS;
 use crate::state::*;
-use crate::storage::{Best, top};
+use crate::storage::top;
+use crate::minigames::MinigameId;
 
 pub fn draw(p: &mut Ui, screen: Screen, d: &mut Data) {
     match screen {
@@ -200,42 +201,64 @@ fn banner(p: &mut Ui, text: &str, color: Color) {
 
 fn minigame_select(p: &mut Ui, d: &mut Data) {
     banner(p, "Minijuegos", hex(0xf09a00));
-    for (i, c) in Category::ALL.into_iter().enumerate() {
-        let on = d.prefs.category == c;
-        btn(c.label(), if on { PINK } else { GOLD }, UiAction::PickCategory(c), at(60.0, 104.0 + i as f32 * 84.0, 268.0, 72.0))
-            .size(24.0)
+    let filter = d.prefs.filter;
+    for (i, c) in Filter::ALL.into_iter().enumerate() {
+        let on = filter == c;
+        btn(c.label(), if on { PINK } else { GOLD }, UiAction::PickFilter(c), at(40.0, 104.0 + i as f32 * 84.0, 208.0, 72.0))
+            .size(25.0)
             .round()
             .selected(on)
             .spawn(p);
     }
-    let category = d.prefs.category;
-    block(p, [352.0, 98.0, 870.0, 572.0], GOLD, 50.0, 0.0, |p| {
-        p.spawn(centered(at(0.0, 0.0, 862.0, 50.0)))
-            .with_children(|p| stroked(p, category.label(), Stroke::light(29.0, hex(0x9a5a00))));
-        let (ready, soon): (Vec<_>, Vec<_>) = MINIGAMES.iter().filter(|m| m.category == category).partition(|m| m.id.is_some());
-        for (i, id) in ready.iter().filter_map(|m| m.id).enumerate() {
-            let image = d.photos.minigame(id);
-            let r = [18.0 + i as f32 * 280.0, 64.0, 264.0, 210.0];
-            card(p, r, id.info().title, AMBER, image, None, false, UiAction::Open(Overlay::Detail(Game::Minigame(id))));
+    let games: Vec<_> = filter.games().collect();
+    let soon: Vec<_> = filter.soon().collect();
+    block(p, [268.0, 92.0, 972.0, 604.0], GOLD, 44.0, 0.0, |p| {
+        p.spawn(centered(at(0.0, 0.0, 964.0, 44.0)))
+            .with_children(|p| stroked(p, &filter.label(), Stroke::light(27.0, hex(0x9a5a00))));
+        // Con todos a la vez, cinco por fila; por categorías, más grandes.
+        let cols = if games.len() > 9 { 5 } else { 3 };
+        let (w, h) = if cols == 5 { (180.0, 128.0) } else { (302.0, 162.0) };
+        for (i, id) in games.iter().enumerate() {
+            let image = d.photos.minigame(*id);
+            let r = [12.0 + (i % cols) as f32 * (w + 10.0), 54.0 + (i / cols) as f32 * (h + 8.0), w, h];
+            card(p, r, id.info().title, AMBER, image, None, false, UiAction::Open(Overlay::Detail(Game::Minigame(*id))));
         }
-        let top = if ready.is_empty() { 66.0 } else { 290.0 };
-        p.spawn(at(24.0, top, 800.0, 30.0)).with_children(|p| label(p, "En el horno:", 22.0, hex(0x9a5a00)));
-        for (i, m) in soon.iter().enumerate() {
-            let (cx, cy) = ((i % 3) as f32, (i / 3) as f32);
+        if cols == 5 {
+            // El hueco que queda en la rejilla cuenta lo que viene.
+            let i = games.len();
             p.spawn((
-                Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(14.0)), ..centered(at(18.0 + cx * 280.0, top + 36.0 + cy * 56.0, 264.0, 48.0)) },
+                Node { flex_direction: FlexDirection::Column, border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(12.0 + (i % cols) as f32 * (w + 10.0), 54.0 + (i / cols) as f32 * (h + 8.0), w, h)) },
+                BackgroundColor(alpha(Color::WHITE, 0.5)),
+                BorderColor::all(alpha(Color::WHITE, 0.9)),
+            ))
+            .with_children(|p| {
+                label(p, format!("+{}", soon.len()), 40.0, hex(0x9a5a00));
+                label(p, "Próximamente", 20.0, hex(0x9a5a00));
+            });
+            return;
+        }
+        let y = 54.0 + games.len().div_ceil(cols) as f32 * (h + 8.0) + 2.0;
+        let small = (586.0 - y) / soon.len().div_ceil(4) as f32;
+        for (i, title) in soon.iter().enumerate() {
+            p.spawn((
+                Node { border: UiRect::all(px(2.0)), border_radius: BorderRadius::all(px(12.0)), flex_direction: FlexDirection::Column, ..centered(at(12.0 + (i % 4) as f32 * 236.0, y + (i / 4) as f32 * small.min(50.0), 228.0, small.min(50.0) - 6.0)) },
                 BackgroundColor(alpha(Color::WHITE, 0.62)),
                 BorderColor::all(alpha(Color::WHITE, 0.9)),
             ))
-            .with_children(|p| label(p, m.title, 20.0, hex(0x9c8560)));
+            .with_children(|p| {
+                label(p, *title, 16.0, hex(0x9c8560));
+                if small > 40.0 {
+                    label(p, "Próximamente", 12.0, hex(0xb39c74));
+                }
+            });
         }
     });
-    back_button(p, 128.0, 546.0, UiAction::Back);
+    back_button(p, 90.0, 546.0, UiAction::Back);
 }
 
 fn tips(p: &mut Ui, d: &mut Data) {
     banner(p, "Sugerencias", VIOLET);
-    let n = d.lobby.players.max(d.seats.span());
+    let n = d.seats.humans();
     let (game, why) = suggestion(n, d.prefs.time);
     window(p, 500.0, 104.0, 690.0, 540.0, |p| {
         p.spawn(at(34.0, 22.0, 620.0, 66.0)).with_children(|p| {
@@ -269,12 +292,8 @@ fn tips(p: &mut Ui, d: &mut Data) {
 fn records(p: &mut Ui, d: &mut Data) {
     banner(p, "Récords", SKY);
     let r = &d.records;
-    let best = |b: &Option<Best>, unit: &str, decimals: usize| match b {
-        Some(b) => (format!("{:.*} {unit}", decimals, b.value).replace('.', ","), b.name.clone()),
-        None => ("—".into(), "Sin marca todavía".into()),
-    };
-    block(p, [190.0, 104.0, 440.0, 540.0], CORAL, 54.0, 0.0, |p| {
-        p.spawn(centered(at(0.0, 0.0, 432.0, 54.0))).with_children(|p| stroked(p, "Partidas ganadas", Stroke::light(28.0, darken(CORAL, 0.45))));
+    block(p, [170.0, 104.0, 390.0, 540.0], CORAL, 54.0, 0.0, |p| {
+        p.spawn(centered(at(0.0, 0.0, 382.0, 54.0))).with_children(|p| stroked(p, "Partidas ganadas", Stroke::light(28.0, darken(CORAL, 0.45))));
         for (k, (title, wins, played)) in [
             ("Isla Aventura", &r.island_wins, r.island_games),
             ("Minijuegos", &r.minigame_wins, r.minigames_played),
@@ -283,7 +302,7 @@ fn records(p: &mut Ui, d: &mut Data) {
         .enumerate()
         {
             let y = 66.0 + k as f32 * 232.0;
-            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..at(24.0, y, 384.0, 34.0) }).with_children(|p| {
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..at(20.0, y, 340.0, 34.0) }).with_children(|p| {
                 label(p, title, 25.0, hex(0xb23a4a));
                 label(p, format!("{played} {}", if played == 1 { "jugada" } else { "jugadas" }), 20.0, hex(0xa2485a));
             });
@@ -293,7 +312,7 @@ fn records(p: &mut Ui, d: &mut Data) {
             }
             for (i, (name, n)) in rows.into_iter().enumerate() {
                 p.spawn((
-                    Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(16.0)), border_radius: BorderRadius::all(px(12.0)), ..at(20.0, y + 40.0 + i as f32 * 45.0, 392.0, 40.0) },
+                    Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(16.0)), border_radius: BorderRadius::all(px(12.0)), ..at(16.0, y + 40.0 + i as f32 * 45.0, 350.0, 40.0) },
                     BackgroundColor(alpha(Color::WHITE, 0.82)),
                 ))
                 .with_children(|p| {
@@ -303,35 +322,38 @@ fn records(p: &mut Ui, d: &mut Data) {
             }
         }
     });
-    block(p, [654.0, 104.0, 440.0, 540.0], SKY, 54.0, 0.05, |p| {
-        p.spawn(centered(at(0.0, 0.0, 432.0, 54.0))).with_children(|p| stroked(p, "Mejores marcas", Stroke::light(28.0, darken(SKY, 0.5))));
+    block(p, [580.0, 104.0, 660.0, 566.0], SKY, 54.0, 0.05, |p| {
+        p.spawn(centered(at(0.0, 0.0, 652.0, 54.0))).with_children(|p| stroked(p, "Mejores marcas", Stroke::light(28.0, darken(SKY, 0.5))));
         let rounds = match &r.island_rounds {
             Some(b) => (format!("{} rondas", b.value as u32), b.name.clone()),
-            None => best(&None, "", 0),
+            None => ("—".into(), String::new()),
         };
-        for (i, (title, (value, who))) in [
-            ("Isla Aventura · cima más rápida", rounds),
-            ("Barriles · parada más justa", best(&r.barrels_cm, "cm", 1)),
-            ("Cuenta mental · menor error", best(&r.mental_error, "s", 3)),
-            ("Ring sísmico · más tiempo en pie", best(&r.ring_seconds, "s", 1)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let mut marks = vec![("Isla Aventura", rounds)];
+        marks.extend(MinigameId::ALL.map(|id| {
+            let m = id.mark();
+            (id.info().title, match r.best(id) {
+                Some(b) => (m.format(b.value), b.name.clone()),
+                None => ("—".into(), String::new()),
+            })
+        }));
+        for (i, (title, (value, who))) in marks.into_iter().enumerate() {
+            let (cx, cy) = ((i % 2) as f32, (i / 2) as f32);
             p.spawn((
-                Node { border_radius: BorderRadius::all(px(14.0)), ..at(18.0, 68.0 + i as f32 * 114.0, 396.0, 102.0) },
+                Node { border_radius: BorderRadius::all(px(11.0)), ..at(12.0 + cx * 322.0, 62.0 + cy * 49.0, 314.0, 44.0) },
                 BackgroundColor(alpha(Color::WHITE, 0.85)),
             ))
             .with_children(|p| {
-                p.spawn(at(16.0, 8.0, 370.0, 28.0)).with_children(|p| label(p, title, 20.0, hex(0x1877c9)));
-                p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..at(16.0, 40.0, 364.0, 50.0) }).with_children(|p| {
-                    label(p, value, 38.0, PINK);
-                    label(p, who, 21.0, INK);
+                p.spawn(Node { flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, ..at(12.0, 0.0, 180.0, 44.0) }).with_children(|p| {
+                    label(p, title, 17.0, hex(0x1877c9));
+                    if !who.is_empty() {
+                        label(p, who, 14.0, INK);
+                    }
                 });
+                p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::End, ..at(180.0, 0.0, 122.0, 44.0) }).with_children(|p| label(p, value, 22.0, PINK));
             });
         }
     });
-    back_button(p, 50.0, 548.0, UiAction::Back);
+    back_button(p, 34.0, 548.0, UiAction::Back);
 }
 
 fn arrow_button(p: &mut Ui, x: f32, y: f32, left: bool, action: UiAction) {
@@ -413,26 +435,45 @@ fn studio(p: &mut Ui, d: &mut Data) {
     back_button(p, 44.0, 552.0, UiAction::Back);
 }
 
+/// Quién juega, de un vistazo: tantos móviles y tantas CPU.
+fn summary(p: &mut Ui, d: &Data, x: f32, y: f32, w: f32) {
+    let total = d.lobby.players;
+    let people = d.seats.humans();
+    p.spawn((
+        Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::MAX, column_gap: px(9.0), ..centered(at(x, y, w, 50.0)) },
+        BackgroundColor(alpha(Color::WHITE, 0.92)),
+        BorderColor::all(hex(0xe6a5d6)),
+        soft_shadow(0.25),
+    ))
+    .with_children(|p| {
+        for i in 0..total {
+            if d.seats.human(i) { phone(p, 17.0, i, true) } else { robot(p, 25.0, hex(0x8f93a8)) }
+        }
+        label(p, d.seats.summary(total), if people > 4 { 20.0 } else { 22.0 }, PLUM);
+    });
+}
+
 fn players(p: &mut Ui, d: &mut Data) {
     lobby_header(p, d.lobby.game.title(), "Número de jugadores");
-    let online = d.seats.online();
+    let least = d.lobby.least(&d.seats);
     for i in 0..MAX_PLAYERS {
         let n = i + 1;
-        let (x, y) = (70.0 + (i % 4) as f32 * 156.0, 168.0 + (i / 4) as f32 * 176.0);
+        let (x, y) = (70.0 + (i % 4) as f32 * 156.0, 150.0 + (i / 4) as f32 * 166.0);
         let on = n == d.lobby.players;
-        let node = Node { flex_direction: FlexDirection::Column, ..at(x, y, 142.0, 160.0) };
-        btn("", if on { PINK } else { hex(0xf08cc0) }, UiAction::SetPlayers(n), node).selected(on).spawn(p);
-        p.spawn(Node { flex_direction: FlexDirection::Column, ..centered(at(x, y, 142.0, 160.0)) }).with_children(|p| {
-            stroked(p, &n.to_string(), Stroke::light(76.0, PLUM));
-            stroked(p, if n == 1 { "jugador" } else { "jugadores" }, Stroke::light(23.0, PLUM));
+        let node = Node { flex_direction: FlexDirection::Column, ..at(x, y, 142.0, 152.0) };
+        btn("", if on { PINK } else { hex(0xf08cc0) }, UiAction::SetPlayers(n), node).selected(on).enabled(n >= least).spawn(p);
+        p.spawn(Node { flex_direction: FlexDirection::Column, ..centered(at(x, y, 142.0, 152.0)) }).with_children(|p| {
+            let ink = if n >= least { PLUM } else { hex(0x7c7f8c) };
+            stroked(p, &n.to_string(), Stroke::light(70.0, ink));
+            stroked(p, if n == 1 { "jugador" } else { "jugadores" }, Stroke::light(22.0, ink));
         });
     }
-    let hint = match online {
-        0 => "¿Sin móviles? Teclado: J1 Espacio, J2 L, J3 A, J4 P… Si no, juega la CPU.".into(),
-        1 => "1 móvil conectado. Sin móvil, pulsa tu tecla para unirte o jugará la CPU.".into(),
-        n => format!("{n} móviles conectados. Sin móvil, pulsa tu tecla o jugará la CPU."),
+    summary(p, d, 70.0, 484.0, 610.0);
+    let hint = match d.seats.humans() {
+        n if n > d.lobby.game.min_players() => format!("Ya sois {n}: el total no puede bajar de {n}. Lo que falte lo pone la CPU."),
+        _ => "Elige el total: los sitios que falten los juega la CPU. Sin móvil, pulsa L para ser J2.".into(),
     };
-    p.spawn(centered(at(70.0, 520.0, 610.0, 34.0))).with_children(|p| label(p, hint, 18.0, hex(0x9a7485)));
+    p.spawn(centered(at(70.0, 537.0, 610.0, 28.0))).with_children(|p| label(p, hint, 17.0, hex(0x9a5f7b)));
 
     p.spawn((
         Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(14.0)), ..at(730.0, 164.0, 480.0, 400.0) },
@@ -442,11 +483,18 @@ fn players(p: &mut Ui, d: &mut Data) {
     ))
     .with_children(|p| {
         for i in 0..MAX_PLAYERS {
-            let on = d.seats.0[i].online();
+            let seat = &d.seats.0[i];
+            let on = seat.online();
             let (x, y) = (24.0 + (i % 4) as f32 * 108.0, 14.0 + (i / 4) as f32 * 148.0);
             p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(6.0), ..centered(at(x, y, 100.0, 144.0)) }).with_children(|p| {
                 phone(p, 54.0, i, on);
-                let (text, c) = if on { (d.seats.0[i].spec.name.clone(), hex(0x1877c9)) } else { ("Libre".into(), hex(0x7f9aa6)) };
+                let (text, c) = if on {
+                    (seat.spec.name.clone(), hex(0x1877c9))
+                } else if d.seats.human(i) {
+                    (format!("Tecla {}", KEYS[i].1), hex(0x1877c9))
+                } else {
+                    ("Libre".into(), hex(0x7f9aa6))
+                };
                 label(p, text, 16.0, c);
             });
         }
@@ -458,17 +506,15 @@ fn players(p: &mut Ui, d: &mut Data) {
 
 /// Placas con nombre y color delante de cada pedestal.
 fn placards(p: &mut Ui, d: &mut Data, clickable: bool) {
-    let total = d.lobby.total();
-    let w = if total > 5 { 148.0 } else { 190.0 };
+    let total = d.lobby.players;
+    let w = if total > 5 { 138.0 } else { 190.0 };
     for (i, spot) in pedestal_spots(total).into_iter().enumerate() {
         let seat = &d.seats.0[i];
-        let human = i < d.lobby.players;
-        let (color, info) = match (human, seat.online()) {
-            (true, true) => (PLAYER_COLORS[i], "Móvil".to_string()),
-            (true, false) if i == 0 || seat.keyboard => (PLAYER_COLORS[i], format!("Tecla {}", KEYS[i].1)),
-            // Nadie se ha sentado aún: jugará la CPU salvo que alguien pulse su tecla.
-            (true, false) => (mix(PLAYER_COLORS[i], hex(0x9a9caa), 0.35), if total > 5 { format!("CPU · pulsa {}", KEYS[i].1) } else { format!("CPU · pulsa {} para unirte", KEYS[i].1) }),
-            _ => (hex(0x9a9caa), "CPU".into()),
+        let human = d.seats.human(i);
+        let color = if human { PLAYER_COLORS[i] } else { hex(0x8f93a8) };
+        let info = match (human, seat.online()) {
+            (true, false) => format!("J{} · {}", i + 1, KEYS[i].1),
+            _ => d.seats.label(i),
         };
         // Los rótulos viven en coordenadas de mundo: fuera del lienzo centrado.
         let mut e = p.spawn((
@@ -494,7 +540,10 @@ fn placards(p: &mut Ui, d: &mut Data, clickable: bool) {
                 let size = (w * 1.5 / name.chars().count().max(6) as f32).min(26.0);
                 stroked(p, &name, Stroke::light(size, darken(color, 0.5)));
             });
-            p.spawn(centered(at(0.0, 40.0, w, 26.0))).with_children(|p| label(p, info, 17.0, INK));
+            p.spawn(Node { column_gap: px(7.0), ..centered(at(0.0, 40.0, w, 26.0)) }).with_children(|p| {
+                if human { phone(p, 12.0, i, seat.online()) } else { robot(p, 19.0, color) }
+                label(p, info, 17.0, INK);
+            });
             if ready {
                 check(p, w - 22.0, -16.0, 36.0);
             }
@@ -504,6 +553,7 @@ fn placards(p: &mut Ui, d: &mut Data, clickable: bool) {
 
 fn avatars(p: &mut Ui, d: &mut Data) {
     lobby_header(p, d.lobby.game.title(), "Confirmar avatares");
+    summary(p, d, 340.0, 138.0, 600.0);
     placards(p, d, true);
     back_button(p, 112.0, 566.0, UiAction::Back);
     btn("Cambiar Avatar", PINK, UiAction::Open(Overlay::PickAvatar(0)), at(360.0, 592.0, 320.0, 84.0)).size(31.0).radius(16.0).spawn(p);
@@ -512,9 +562,9 @@ fn avatars(p: &mut Ui, d: &mut Data) {
 
 fn config(p: &mut Ui, d: &mut Data) {
     lobby_header(p, d.lobby.game.title(), "Últimos ajustes");
+    summary(p, d, 340.0, 138.0, 600.0);
     let island = d.lobby.game == Game::Mode(Mode::Island);
-    let few = d.lobby.players < MIN_FILLED;
-    let rows = 1 + island as usize + few as usize;
+    let rows = 1 + island as usize;
     let h = 26.0 + rows as f32 * 134.0;
     let top = 142.0 + (430.0 - h) / 2.0;
     p.spawn((
@@ -538,20 +588,12 @@ fn config(p: &mut Ui, d: &mut Data) {
         };
         row(p, "Nivel de habilidad de los rivales", Difficulty::ALL.map(|x| (x.label().into(), d.lobby.difficulty == x, UiAction::SetDifficulty(x))).into());
         if island {
-            let best = Movement::recommended(d.lobby.total());
+            let best = Movement::recommended(d.lobby.players);
             let option = |m: Movement, t: &str| {
                 let text = if m == best { format!("{t} (recomendado)") } else { t.into() };
                 (text, d.lobby.movement() == m, UiAction::SetMovement(m))
             };
             row(p, "¿Cómo os movéis por la isla?", vec![option(Movement::Parallel, "Paralelo rápido"), option(Movement::Classic, "Clásico por turnos")]);
-        }
-        if few {
-            let on = d.lobby.fill_cpu || d.lobby.players == 1;
-            let mut o = vec![("Rellenar hasta 4 con CPU".to_string(), on, UiAction::SetCpu(true))];
-            if d.lobby.players > 1 {
-                o.push(("Solo nosotros".into(), !on, UiAction::SetCpu(false)));
-            }
-            row(p, "Rivales de la CPU", o);
         }
     });
     back_button(p, 112.0, 566.0, UiAction::Back);

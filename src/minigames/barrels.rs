@@ -373,7 +373,7 @@ fn reveal(kit: &mut Kit, s: &mut Barrels, session: &Session, records: &mut Recor
         let x = column(i, n);
         let (text, color, y) = match gaps[i] {
             Some(g) => {
-                record(records, session, i, |r| &mut r.barrels_cm, g * 100.0, true);
+                record(records, session, i, MinigameId::Barrels, g * 100.0);
                 (format!("{} cm", decimal(g * 100.0, 1)), accent(i), s.heads[i] + g + 1.55)
             }
             None => ("¡Plof!".into(), hex(0xf5464f), 2.2),

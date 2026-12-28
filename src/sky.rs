@@ -50,6 +50,82 @@ impl Look {
         tint: Color::srgb(1.1, 1.22, 1.4),
         graded: true,
     };
+    /// Interior acogedor, con luz de lámpara.
+    pub const INDOOR: Look = Look {
+        sun: hex(0xffe3ba),
+        lux: 8_200.0,
+        ambient: hex(0xfff0dc),
+        brightness: 1_050.0,
+        haze: hex(0xffe9cf),
+        fog: (60.0, 160.0),
+        tint: Color::WHITE,
+        graded: true,
+    };
+    /// Habitación a oscuras: mandan la luna y las lamparitas.
+    pub const NIGHT: Look = Look {
+        sun: hex(0xb9c8ff),
+        lux: 3_600.0,
+        ambient: hex(0xb7b6f2),
+        brightness: 720.0,
+        haze: hex(0x2c3370),
+        fog: (40.0, 160.0),
+        tint: hex(0x8f9cff),
+        graded: true,
+    };
+    /// Plató con focos.
+    pub const STAGE: Look = Look {
+        sun: hex(0xfff1e2),
+        lux: 6_800.0,
+        ambient: hex(0xcfc4ff),
+        brightness: 760.0,
+        haze: hex(0x34206b),
+        fog: (45.0, 150.0),
+        tint: hex(0x9a86ff),
+        graded: true,
+    };
+    /// Invierno polar bajo la aurora.
+    pub const ARCTIC: Look = Look {
+        sun: hex(0xffe9d8),
+        lux: 7_600.0,
+        ambient: hex(0xc4dcff),
+        brightness: 820.0,
+        haze: hex(0x9cc6ea),
+        fog: (45.0, 190.0),
+        tint: Color::WHITE,
+        graded: true,
+    };
+    pub const SUNSET: Look = Look {
+        sun: hex(0xffc58a),
+        lux: 10_500.0,
+        ambient: hex(0xffd9c8),
+        brightness: 800.0,
+        haze: hex(0xffb98a),
+        fog: (45.0, 190.0),
+        tint: Color::WHITE,
+        graded: true,
+    };
+    /// Selva: aire verdoso y húmedo.
+    pub const JUNGLE: Look = Look {
+        sun: hex(0xfff2c0),
+        lux: 11_000.0,
+        ambient: hex(0xd8ffd8),
+        brightness: 800.0,
+        haze: hex(0xbfe8c0),
+        fog: (22.0, 110.0),
+        tint: Color::srgb(1.1, 1.22, 1.3),
+        graded: true,
+    };
+    /// Borde del espacio.
+    pub const SPACE: Look = Look {
+        sun: hex(0xfff6ea),
+        lux: 9_500.0,
+        ambient: hex(0x9fb4ff),
+        brightness: 520.0,
+        haze: hex(0x10163f),
+        fog: (150.0, 420.0),
+        tint: hex(0x2a3580),
+        graded: true,
+    };
     pub const ERUPTION: Look = Look {
         sun: hex(0xff9a5c),
         lux: 7_200.0,
@@ -163,8 +239,8 @@ fn drift(time: Res<Time>, cam: Query<&GlobalTransform, With<MainCamera>>, mut q:
     }
 }
 
-/// Cúpula con degradado del horizonte (`low`) al cenit (`high`) y nubes en movimiento.
-pub fn spawn(kit: &mut Kit, low: Color, high: Color) -> Vec<Entity> {
+/// Cúpula con degradado del horizonte (`low`) al cenit (`high`).
+pub fn dome(kit: &mut Kit, low: Color, high: Color) -> Entity {
     const R: f32 = 230.0;
     let mut g = Geo::new();
     g.surface(
@@ -180,7 +256,12 @@ pub fn spawn(kit: &mut Kit, low: Color, high: Color) -> Vec<Entity> {
     let m = kit.materials.add(StandardMaterial { unlit: true, fog_enabled: false, ..default() });
     let dome = kit.geo(g, &m, Transform::IDENTITY);
     kit.commands.entity(dome).insert((NotShadowCaster, Dome));
-    let mut all = vec![dome];
+    dome
+}
+
+/// La cúpula, con nubes en movimiento.
+pub fn spawn(kit: &mut Kit, low: Color, high: Color) -> Vec<Entity> {
+    let mut all = vec![dome(kit, low, high)];
     let soft = kit.materials.add(StandardMaterial {
         perceptual_roughness: 1.0,
         reflectance: 0.0,

@@ -19,7 +19,7 @@ use crate::audio::Volume;
 use crate::avatar::{AvatarLibrary, AvatarSpec, Field};
 use crate::board::Board;
 use crate::booth::Photos;
-use crate::catalog::{Category, Mode};
+use crate::catalog::{Filter, Mode};
 use crate::minigames::{MinigameId, Run};
 use crate::network::NetInfo;
 use crate::state::*;
@@ -39,12 +39,15 @@ pub enum UiAction {
     SetPlayers(usize),
     SeatAvatar(usize, String),
     EditFor(usize),
-    SetCpu(bool),
     SetDifficulty(Difficulty),
     SetMovement(Movement),
     Start,
     NextNetwork,
-    PickCategory(Category),
+    /// Conexión de los móviles: normal o cifrada, que es la que da acceso a sus sensores.
+    SetSecure(bool),
+    /// Tecla del mando que se dibuja en la tele para el jugador 1 cuando no tiene móvil.
+    Pad(u8),
+    PickFilter(Filter),
     PickTime(u8),
     StudioPick(String),
     StudioStep(Field, i32),
@@ -72,14 +75,14 @@ pub struct Activate(pub UiAction);
 /// Preferencias volátiles de la interfaz.
 #[derive(Resource)]
 pub struct UiPrefs {
-    pub category: Category,
+    pub filter: Filter,
     /// Tiempo disponible en Sugerencias: 0 poco, 1 normal, 2 mucho.
     pub time: u8,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { category: Category::FreeForAll, time: 1 }
+        Self { filter: Filter::All, time: 1 }
     }
 }
 
@@ -259,6 +262,10 @@ impl Flow<'_> {
         self.modal.0 = paused.then_some(Overlay::Pause);
     }
 
+    fn fit(&mut self) {
+        Lobby::fit(&mut self.lobby.reborrow(), &mut self.seats.reborrow());
+    }
+
     fn origin(&self) -> Screen {
         match self.lobby.game {
             Game::Mode(m) if Mode::HOME.contains(&m) => Screen::HomeParty,
@@ -317,8 +324,9 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             UiAction::CloseOverlay => f.close(),
             UiAction::AcceptGame(g) => accept(&mut f, g),
             UiAction::SetPlayers(n) => {
+                // Nunca menos que la gente que hay: `fit` sube el total si hace falta.
                 f.lobby.players = n;
-                f.seats.0.iter_mut().for_each(|s| s.keyboard = false);
+                f.fit();
                 f.go(Screen::Avatars);
             }
             UiAction::SeatAvatar(i, id) => {
@@ -331,14 +339,14 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 *f.studio = Studio { draft: fresh(&f.seats.0[i].spec), seat: Some(i), ..default() };
                 f.go(Screen::Studio);
             }
-            UiAction::SetCpu(b) => f.lobby.fill_cpu = b,
             UiAction::SetDifficulty(d) => f.lobby.difficulty = d,
             UiAction::SetMovement(m) => f.lobby.movement = Some(m),
             UiAction::Start => start(&mut f),
             UiAction::NextNetwork => {
                 f.net.selected = (f.net.selected + 1) % f.net.ips.len().max(1);
             }
-            UiAction::PickCategory(c) => f.prefs.category = c,
+            UiAction::SetSecure(on) => f.net.secure = on,
+            UiAction::PickFilter(c) => f.prefs.filter = c,
             UiAction::PickTime(t) => f.prefs.time = t,
             UiAction::StudioPick(id) => {
                 if let Some(a) = f.library.avatars.iter().find(|a| a.id == id).cloned() {
@@ -386,7 +394,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 f.go(to);
             }
             // Los atienden el tablero, los minijuegos y la ceremonia.
-            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::ToggleIsle => {}
+            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::ToggleIsle | UiAction::Pad(_) => {}
         }
     }
 }
@@ -404,11 +412,12 @@ fn accept(f: &mut Flow, game: Game) {
         return;
     }
     f.lobby.game = game;
-    f.lobby.players = f.lobby.players.max(f.seats.span()).clamp(1, MAX_PLAYERS);
+    f.fit();
     f.go(Screen::Players);
 }
 
 fn start(f: &mut Flow) {
+    f.fit();
     *f.session = Session::start(&f.lobby, &f.seats);
     match f.lobby.game {
         Game::Mode(_) => {
@@ -495,7 +504,7 @@ mod tests {
         go(UiAction::CloseOverlay, Screen::Board); // vuelve a la pausa
         go(UiAction::CycleVolume, Screen::Board);
         go(UiAction::ExitToMenu, Screen::MainMenu);
-        assert_eq!(app.world().resource::<Session>().len(), 4);
+        assert_eq!(app.world().resource::<Session>().len(), 3);
         assert_eq!(app.world().resource::<AvatarLibrary>().avatars.len(), 9);
     }
 }

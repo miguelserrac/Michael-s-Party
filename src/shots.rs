@@ -167,45 +167,88 @@ fn shots() {
     avatars(&mut s);
     for (name, screen) in [
         ("title", Screen::Title), ("menu", Screen::MainMenu), ("home", Screen::HomeParty), ("select", Screen::MinigameSelect),
-        ("tips", Screen::Tips), ("studio", Screen::Studio), ("players", Screen::Players), ("avatars", Screen::Avatars), ("config", Screen::Config),
+        ("tips", Screen::Tips), ("studio", Screen::Studio), ("players", Screen::Players), ("avatars", Screen::Avatars), ("config", Screen::Config), ("records", Screen::Records),
     ] {
         if s.wants(name) {
             s.act(UiAction::Goto(screen));
-            s.run(3.0);
+            // Las miniaturas del catálogo se fotografían de una en una.
+            s.run(if name == "select" { 6.0 } else { 3.0 });
             s.snap(name);
         }
     }
+    lobby(&mut s);
     minigames(&mut s);
     board(&mut s);
 }
 
+/// Dos móviles y tres jugadores, y las ventanas que se abren desde los menús.
+fn lobby(s: &mut Studio) {
+    if s.wants("lobby") {
+        s.act(UiAction::AcceptGame(Game::Minigame(crate::minigames::MinigameId::ButtonMash)));
+        let mut seats = s.app.world_mut().resource_mut::<Seats>();
+        seats.join(1, "a");
+        seats.join(2, "b");
+        for (name, n) in [("lobby-players", 3), ("lobby-avatars", 3), ("lobby-avatars-6", 6)] {
+            s.act(UiAction::SetPlayers(n));
+            s.act(UiAction::Goto(if name == "lobby-players" { Screen::Players } else { Screen::Avatars }));
+            s.run(2.5);
+            s.snap(name);
+        }
+        let mut seats = s.app.world_mut().resource_mut::<Seats>();
+        seats.leave(1);
+        seats.leave(2);
+        s.act(UiAction::Goto(Screen::MainMenu));
+    }
+    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
+        if s.wants(name) {
+            s.act(UiAction::Open(overlay));
+            s.run(1.2);
+            s.snap(name);
+            s.act(UiAction::Back);
+        }
+    }
+}
+
+/// Cada minijuego con `PLAYERS` jugadores (4 si no se dice), en los segundos de `AT`
+/// («3,8,15»); sin él, o si empieza por 0, también sus instrucciones. Los juega todos la
+/// CPU, para que haya acción.
 fn minigames(s: &mut Studio) {
-    use crate::minigames::{Outcome, Run, MinigameId::*};
-    for (name, id, at) in [("mg-barrels", Barrels, 5.3), ("mg-mental", MentalCount, 4.2), ("mg-ring", SeismicRing, 7.0)] {
-        if !s.wants(name) {
+    use crate::minigames::{MinigameId, Outcome, Run};
+    let var = |name: &str, or: &str| std::env::var(name).unwrap_or(or.into());
+    let people: usize = var("PLAYERS", "4").parse().unwrap_or(4);
+    let times: Vec<f32> = var("AT", "3,8").split(',').filter_map(|t| t.parse().ok()).collect();
+    for id in MinigameId::ALL {
+        let name = format!("mg-{}", id.slug());
+        if !s.wants(&name) {
             continue;
         }
         s.act(UiAction::AcceptGame(Game::Minigame(id)));
-        s.act(UiAction::SetPlayers(4));
+        s.act(UiAction::SetPlayers(people));
         s.act(UiAction::Start);
+        let mut seats = s.app.world_mut().resource_mut::<Seats>();
+        seats.join(1, "a");
+        seats.leave(1);
         s.run(1.2);
-        s.snap(&format!("{name}-0"));
+        if var("AT", "0").starts_with('0') {
+            s.snap(&format!("{name}-0"));
+        }
         s.act(UiAction::Begin);
-        s.run(1.0);
-        s.snap(&format!("{name}-count"));
-        s.run(at);
-        s.snap(&format!("{name}-1"));
-        s.run(1.8);
-        s.snap(&format!("{name}-2"));
-        if id == Barrels {
-            let o = [2, 1, 3, 4].map(|place| Outcome { place, detail: "9 puntos · mejor: 12,3 cm".into() });
-            s.app.world_mut().resource_mut::<Run>().finish(o.into());
+        s.run(2.6);
+        let mut now = 0.0;
+        for (k, t) in times.iter().enumerate() {
+            s.run(t - now);
+            now = *t;
+            s.snap(&format!("{name}-{}", k + 1));
+        }
+        if id == MinigameId::Barrels {
+            let o = (0..people).map(|k| Outcome { place: k + 1, detail: "9 puntos · mejor: 12,3 cm".into() }).collect();
+            s.app.world_mut().resource_mut::<Run>().finish(o);
             s.run(1.0);
             s.snap(&format!("{name}-podium"));
+            s.act(UiAction::Open(Overlay::Pause));
+            s.run(1.0);
+            s.snap(&format!("{name}-pause"));
         }
-        s.act(UiAction::Open(Overlay::Pause));
-        s.run(1.0);
-        s.snap(&format!("{name}-pause"));
         s.act(UiAction::ExitToMenu);
     }
 }

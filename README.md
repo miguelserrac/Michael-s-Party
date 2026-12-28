@@ -7,10 +7,14 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 ## Qué trae la versión 1.0
 
 - **Isla Aventura**, el juego de tablero completo: 73 casillas de la playa a la cima, con volcán en erupción, tornados, ovnis, dinosaurios, estatuas, una muralla, un puente roto y un Guardián de piedra al final. Si caes en el Inframundo, toca salir andando. Los minijuegos dan dados de oro, plata y bronce.
-- **3 minijuegos** completos: *Barriles*, *Cuenta mental* y *Ring sísmico*. También se pueden jugar sueltos.
+- **19 minijuegos** completos, que también se pueden jugar sueltos:
+  - **Sensores**: *Cortar verduras*, *Dormir al bebé*, *Torre de regalos* y *Bola en equilibrio*.
+  - **Habilidad**: *Barriles*, *Ring sísmico*, *Trineo de pingüinos*, *Feria de vaqueros*, *Liana trepadora*, *¡A toda mecha!* y *Teclas relámpago*.
+  - **Memoria**: *Cuenta mental*, *Fotografía perfecta*, *Simón dice* y *Pasajeros al tren*.
+  - **Azar**: *Escaleras traicioneras*, *Elegir cohetes*, *50/50* y *Número prohibido*.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
-- **CPU** con tres niveles de rival, para completar la partida o jugar en solitario.
-- **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, minimapa de la isla, reacciones (😂 😱 👏 🔥) y vibración.
+- **CPU** con tres niveles de rival. Eliges cuántos vais a ser en total y solo rellena los sitios que faltan: con 2 móviles y 3 jugadores, juegan 2 personas y 1 CPU.
+- **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, un mando distinto para cada minijuego, minimapa de la isla, reacciones (😂 😱 👏 🔥) y vibración.
 - **Récords** y sugerencias de Michael, el anfitrión.
 
 El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Hay efectos de sonido, pero no música: esa la ponéis vosotros.
@@ -40,9 +44,18 @@ Si se corta la conexión, se bloquea el móvil o recargas la página, vuelve sol
 - Revisa que el móvil no esté usando los datos ni una red de invitados.
 - Permite `michaels-party.exe` en el firewall de Windows.
 - Si el ordenador tiene varias redes (cable, Wi-Fi, VPN), cambia la dirección desde la pantalla del QR.
-- El juego usa el puerto `7878`; si está ocupado, prueba con los siguientes. La pantalla del QR muestra siempre el bueno.
+- El juego usa los puertos `7878` (HTTP) y `7443` (HTTPS); si están ocupados, prueba con los siguientes. La pantalla del QR muestra siempre el bueno.
 
-**Agitar el móvil para tirar el dado** depende del navegador: muchos solo dan acceso al sensor de movimiento en páginas HTTPS y esta se sirve por HTTP dentro de tu red. No hace falta para jugar: el botón en pantalla siempre funciona.
+### Jugar moviendo el móvil (opcional)
+
+Inclinar y agitar el móvil funciona en algunos minijuegos, pero los navegadores solo dan los sensores a páginas HTTPS. Hay dos formas de activarlos:
+
+- En la pantalla del QR, elige **Modo Sensores (HTTPS)** y escanea el código nuevo.
+- O, si ya estás dentro, toca **Activar sensores** en el móvil: conservas tu sitio y tu avatar.
+
+El navegador avisará de que no conoce el certificado. Es normal: lo crea tu propio ordenador al abrir el juego y no sale de tu red. En Android, *Configuración avanzada → Continuar*; en iPhone, *Mostrar detalles → Visitar este sitio web*, y después **Activar sensores** para dar el permiso.
+
+Si prefieres no hacerlo, no te pierdes nada: todos esos minijuegos tienen un mando táctil que sale solo.
 
 ## Controles en el ordenador
 
@@ -56,7 +69,9 @@ Si se corta la conexión, se bloquea el móvil o recargas la página, vuelve sol
 | Ver toda la isla | Botón **Ver isla** |
 | Pantalla completa | F11 |
 
-Quien no tenga móvil puede jugar con el teclado: pulsa tu tecla en la sala o en plena partida y el sitio es tuyo. Mientras nadie lo ocupe, lo juega la CPU. Cada jugador tiene un único botón:
+Quien no tenga móvil puede jugar con el teclado: pulsa tu tecla en la sala o en plena partida y el sitio es tuyo. Mientras nadie lo ocupe, lo juega la CPU. Cada jugador tiene su botón:
+
+El jugador 1 tiene además las flechas o WASD, las teclas del 1 al 9 y el ratón para los minijuegos que piden dirección, colores o elegir una opción. Las instrucciones de cada uno dicen qué usar.
 
 | Jugador | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

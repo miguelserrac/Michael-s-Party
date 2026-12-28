@@ -116,11 +116,32 @@ fn every_menu_screen_draws() {
     }
 }
 
+/// Los 19, repartidos en cuatro pruebas que corren a la vez.
 #[test]
-fn every_minigame_plays_to_the_podium() {
+fn every_minigame_plays_to_the_podium_1() {
+    to_the_podium(0);
+}
+
+#[test]
+fn every_minigame_plays_to_the_podium_2() {
+    to_the_podium(1);
+}
+
+#[test]
+fn every_minigame_plays_to_the_podium_3() {
+    to_the_podium(2);
+}
+
+#[test]
+fn every_minigame_plays_to_the_podium_4() {
+    to_the_podium(3);
+}
+
+fn to_the_podium(part: usize) {
     let mut g = Playtest::new();
-    for id in MinigameId::ALL {
-        for people in [1, 8] {
+    let mine: Vec<MinigameId> = MinigameId::ALL.into_iter().skip(part).step_by(4).collect();
+    for id in mine.clone() {
+        for people in [id.min_players(), 8] {
             g.act(UiAction::AcceptGame(Game::Minigame(id)));
             g.act(UiAction::SetPlayers(people));
             g.act(UiAction::Start);
@@ -144,14 +165,14 @@ fn every_minigame_plays_to_the_podium() {
             }
             g.run(0.3);
             let run = g.app.world().resource::<Run>();
-            assert_eq!(run.outcomes.len(), people.max(MIN_FILLED));
+            assert_eq!(run.outcomes.len(), people);
             assert!(run.outcomes.iter().any(|o| o.place == 1));
             g.run(1.2);
             g.act(UiAction::ExitToMenu);
             assert_eq!(g.screen(), Screen::MinigameSelect);
         }
     }
-    assert_eq!(g.app.world().resource::<Records>().minigames_played, 6);
+    assert_eq!(g.app.world().resource::<Records>().minigames_played, 2 * mine.len() as u32);
 }
 
 /// Se eligen cuatro personas, pero nadie coge un móvil ni toca el teclado: los sitios
@@ -210,7 +231,7 @@ fn bots_keep_the_board_moving() {
 
 #[test]
 fn island_adventure_by_turns() {
-    island(1, Movement::Classic);
+    island(4, Movement::Classic);
 }
 
 #[test]
@@ -251,7 +272,7 @@ fn volcano_lasts_three_rolls_on_the_real_board() {
     use crate::board::rules::{Tile, VOLCANO_ROLLS};
     let mut g = Playtest::new();
     g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
-    g.act(UiAction::SetPlayers(1));
+    g.act(UiAction::SetPlayers(4));
     g.act(UiAction::SetMovement(Movement::Classic));
     g.act(UiAction::Start);
     let mut b = Board::new(4);

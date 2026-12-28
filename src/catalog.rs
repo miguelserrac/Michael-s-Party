@@ -1,4 +1,4 @@
-//! Catálogo de modos y de los 25 minijuegos del roadmap: textos, duración y estado.
+//! Catálogo de modos y de minijuegos: textos, duración, categorías y lo que está por llegar.
 
 use crate::minigames::MinigameId;
 
@@ -76,87 +76,73 @@ impl Mode {
     }
 }
 
+/// Pestañas del menú «Minijuegos». Cada minijuego pertenece a una sola, además de `All`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Category {
-    FreeForAll,
-    OneVsMany,
-    Teams,
-    Duel,
+pub enum Filter {
+    All,
+    /// Se juegan moviendo el móvil (o con su mando táctil).
+    Sensors,
+    Skill,
+    Memory,
     Luck,
 }
 
-impl Category {
-    pub const ALL: [Category; 5] = [
-        Category::FreeForAll, Category::OneVsMany, Category::Teams, Category::Duel, Category::Luck,
-    ];
+impl Filter {
+    pub const ALL: [Filter; 5] = [Filter::All, Filter::Sensors, Filter::Skill, Filter::Memory, Filter::Luck];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Category::FreeForAll => "Todos contra todos",
-            Category::OneVsMany => "1 contra todos",
-            Category::Teams => "Por equipos",
-            Category::Duel => "1 contra 1",
-            Category::Luck => "Azar",
+            Filter::All => format!("Todos ({})", MinigameId::ALL.len()),
+            Filter::Sensors => "Sensores".into(),
+            Filter::Skill => "Habilidad".into(),
+            Filter::Memory => "Memoria".into(),
+            Filter::Luck => "Azar".into(),
         }
     }
+
+    pub fn games(self) -> impl Iterator<Item = MinigameId> {
+        MinigameId::ALL.into_iter().filter(move |m| self == Filter::All || m.family() == self)
+    }
+
+    /// Lo que llegará en próximas versiones.
+    pub fn soon(self) -> impl Iterator<Item = &'static str> {
+        SOON.into_iter().filter(move |s| self == Filter::All || s.1 == self).map(|s| s.0)
+    }
 }
 
-pub struct MinigameEntry {
-    pub title: &'static str,
-    pub category: Category,
-    /// `Some` si ya se puede jugar.
-    pub id: Option<MinigameId>,
-}
-
-/// Roadmap oficial de minijuegos. Al implementar uno basta con darle su `MinigameId`.
-pub const MINIGAMES: [MinigameEntry; 25] = {
-    use Category::*;
-    const fn e(title: &'static str, category: Category) -> MinigameEntry {
-        MinigameEntry { title, category, id: None }
-    }
-    const fn ready(title: &'static str, category: Category, id: MinigameId) -> MinigameEntry {
-        MinigameEntry { title, category, id: Some(id) }
-    }
-    [
-        ready("Barriles", FreeForAll, MinigameId::Barrels),
-        ready("Cuenta mental", FreeForAll, MinigameId::MentalCount),
-        ready("Ring sísmico", FreeForAll, MinigameId::SeismicRing),
-        e("Cortar verduras", FreeForAll),
-        e("Dormir al bebé", FreeForAll),
-        e("Torre de regalos", FreeForAll),
-        e("Trineo de pingüinos", FreeForAll),
-        e("Feria de vaqueros", FreeForAll),
-        e("Balance", FreeForAll),
-        e("Liana trepadora", FreeForAll),
-        e("Fotografía perfecta", FreeForAll),
-        e("Simón dice", FreeForAll),
-        e("Pasajeros al tren", FreeForAll),
-        e("El gigante dormilón", OneVsMany),
-        e("Lluvia de sandías", OneVsMany),
-        e("El faro vigilante", OneVsMany),
-        e("Remo a dos bandas", Teams),
-        e("Sube la carpa", Teams),
-        e("Relevos con tarta", Teams),
-        e("Duelo de almohadas", Duel),
-        e("Sumo de gelatina", Duel),
-        e("Escaleras traicioneras", Luck),
-        e("Cohetes", Luck),
-        e("50/50", Luck),
-        e("Número prohibido", Luck),
-    ]
-};
+/// Minijuegos decididos que aún no se pueden jugar: los de la Oleada 2 y, detrás, los demás.
+/// Al implementar uno, sale de aquí y entra en `MinigameId`.
+pub const SOON: [(&str, Filter); 12] = [
+    ("Bolas chocadoras", Filter::Sensors),
+    ("Salto de esquí", Filter::Sensors),
+    ("Soga-tira de secuencia", Filter::Memory),
+    ("Escondite explosivo", Filter::Luck),
+    ("El gigante dormilón", Filter::Skill),
+    ("Lluvia de sandías", Filter::Skill),
+    ("El faro vigilante", Filter::Skill),
+    ("Remo a dos bandas", Filter::Skill),
+    ("Sube la carpa", Filter::Skill),
+    ("Relevos con tarta", Filter::Skill),
+    ("Duelo de almohadas", Filter::Skill),
+    ("Sumo de gelatina", Filter::Sensors),
+];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn roadmap_is_complete() {
-        for c in Category::ALL {
-            assert!(MINIGAMES.iter().any(|m| m.category == c), "{} vacía", c.label());
-        }
-        let ready: Vec<_> = MINIGAMES.iter().filter_map(|m| m.id).collect();
-        assert_eq!(ready, MinigameId::ALL);
+    fn catalog_is_complete() {
+        assert_eq!(MinigameId::ALL.len(), 19);
+        assert_eq!(Filter::All.label(), "Todos (19)");
+        assert_eq!(Filter::All.games().count(), 19);
+        // Las demás pestañas se reparten todos, sin repetir ninguno.
+        let split: Vec<_> = Filter::ALL[1..].iter().flat_map(|f| f.games()).collect();
+        assert_eq!(split.len(), 19);
+        assert!(MinigameId::ALL.iter().all(|m| split.contains(m)));
+        assert!(Filter::ALL.iter().all(|f| f.games().count() >= 4 && f.soon().count() >= 1));
+        // Nada figura a la vez como listo y como pendiente.
+        assert!(MinigameId::ALL.iter().all(|m| SOON.iter().all(|s| s.0 != m.info().title)));
         assert_eq!(Mode::all().count(), 13);
         assert_eq!(Mode::all().filter(|m| m.info().playable).count(), 1);
     }

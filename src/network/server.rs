@@ -1,6 +1,6 @@
 //! Servidor HTTP + WebSocket en un hilo propio. Solo habla con Bevy por canales.
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -17,6 +17,7 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 use super::protocol::ClientMsg;
+use super::tls;
 
 const PAGE: &str = include_str!("web/index.html");
 /// Tope de conexiones simultáneas y de tamaño de mensaje: es una red doméstica, pero
@@ -39,26 +40,55 @@ struct Shared {
     active: AtomicUsize,
 }
 
-/// Arranca el servidor y devuelve el puerto real: el pedido o, si está ocupado, otro libre.
-pub fn start(port: u16, tx: Sender<NetEvent>) -> std::io::Result<u16> {
+/// Puertos en los que se atiende a los móviles.
+#[derive(Clone, Copy, Debug)]
+pub struct Ports {
+    pub http: u16,
+    /// `None` si no se pudo montar la conexión cifrada; el juego sigue con la normal.
+    pub https: Option<u16>,
+}
+
+/// Abre un puerto: el pedido o, si está ocupado, otro libre.
+fn bind(port: u16) -> std::io::Result<std::net::TcpListener> {
     let any = Ipv4Addr::UNSPECIFIED;
-    let listener = std::net::TcpListener::bind((any, port))
-        .or_else(|_| std::net::TcpListener::bind((any, 0)))?;
+    let listener = std::net::TcpListener::bind((any, port)).or_else(|_| std::net::TcpListener::bind((any, 0)))?;
     listener.set_nonblocking(true)?;
-    let port = listener.local_addr()?.port();
+    Ok(listener)
+}
+
+/// Arranca el servidor, con y sin cifrar, y devuelve los puertos reales. Los dos comparten
+/// asientos: da igual por cuál entre cada móvil.
+pub fn start(port: u16, secure: u16, ips: &[IpAddr], tx: Sender<NetEvent>) -> std::io::Result<Ports> {
+    let plain = bind(port)?;
+    let http = plain.local_addr()?.port();
+    let locked = tls::config(ips)
+        .and_then(|c| Ok((bind(secure)?, c)))
+        .inspect_err(|e| bevy::log::warn!("Sin conexión cifrada para los sensores: {e}"))
+        .ok();
+    let https = locked.as_ref().and_then(|(l, _)| l.local_addr().ok()).map(|a| a.port());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     std::thread::Builder::new().name("mandos".into()).spawn(move || {
         runtime.block_on(async move {
-            let listener = match TcpListener::from_std(listener) {
+            let app = router(tx);
+            if let Some((l, config)) = locked {
+                match TcpListener::from_std(l).and_then(|l| tls::Listener::new(l, config)) {
+                    Ok(l) => {
+                        let app = app.clone();
+                        tokio::spawn(async move { axum::serve(l, app).await });
+                    }
+                    Err(e) => bevy::log::error!("Servidor de sensores: {e}"),
+                }
+            }
+            let listener = match TcpListener::from_std(plain) {
                 Ok(l) => l,
                 Err(e) => return bevy::log::error!("Servidor de mandos: {e}"),
             };
-            if let Err(e) = axum::serve(listener, router(tx)).await {
+            if let Err(e) = axum::serve(listener, app).await {
                 bevy::log::error!("El servidor de mandos se ha detenido: {e}");
             }
         });
     })?;
-    Ok(port)
+    Ok(Ports { http, https })
 }
 
 fn router(tx: Sender<NetEvent>) -> Router {
@@ -119,22 +149,25 @@ async fn serve_phone(socket: WebSocket, conn: u64, tx: &Sender<NetEvent>) {
     }
 }
 
-/// Dirección local para pruebas.
-#[allow(dead_code)]
-fn local(port: u16) -> SocketAddr {
-    (Ipv4Addr::LOCALHOST, port).into()
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
     use std::net::TcpStream;
 
+    use tokio_rustls::rustls;
+
     use super::*;
 
-    fn http_get(port: u16, path: &str) -> String {
-        let mut s = TcpStream::connect(local(port)).unwrap();
+    const HOME: [IpAddr; 1] = [IpAddr::V4(Ipv4Addr::LOCALHOST)];
+
+    fn connect(port: u16) -> TcpStream {
+        let s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        s
+    }
+
+    fn http_get(port: u16, path: &str) -> String {
+        let mut s = connect(port);
         write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
         let mut v = Vec::new();
         s.read_to_end(&mut v).unwrap();
@@ -152,8 +185,10 @@ mod tests {
     #[test]
     fn serves_page_and_falls_back_when_port_is_taken() {
         let (tx, _rx) = crossbeam_channel::unbounded();
-        let a = start(0, tx.clone()).unwrap();
-        let b = start(a, tx).unwrap();
+        let a = start(0, 0, &HOME, tx.clone()).unwrap();
+        let second = start(a.http, a.https.unwrap(), &HOME, tx).unwrap();
+        assert_ne!(a.https, second.https);
+        let (a, b) = (a.http, second.http);
         assert_ne!(a, b);
         let page = http_get(b, "/");
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("Michael's Party"));
@@ -164,9 +199,7 @@ mod tests {
     #[test]
     fn websocket_roundtrip() {
         let (tx, rx) = crossbeam_channel::unbounded();
-        let port = start(0, tx).unwrap();
-        let mut s = TcpStream::connect(local(port)).unwrap();
-        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut s = connect(start(0, 0, &HOME, tx).unwrap().http);
         s.write_all(
             b"GET /ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
               Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
@@ -189,5 +222,80 @@ mod tests {
 
         drop(s);
         assert!(matches!(rx.recv_timeout(wait).unwrap(), NetEvent::Closed { conn: c } if c == conn));
+    }
+
+    /// Un cliente que, como quien acepta el aviso del móvil, se fía solo de este certificado.
+    #[derive(Debug)]
+    struct Trusting(Arc<rustls::crypto::CryptoProvider>);
+
+    impl rustls::client::danger::ServerCertVerifier for Trusting {
+        fn verify_server_cert(
+            &self,
+            cert: &rustls::pki_types::CertificateDer<'_>,
+            _: &[rustls::pki_types::CertificateDer<'_>],
+            _: &rustls::pki_types::ServerName<'_>,
+            _: &[u8],
+            _: rustls::pki_types::UnixTime,
+        ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+            // El nombre va dentro del certificado, sin cifrar.
+            let name = b"Michael's Party (red local)";
+            assert!(cert.windows(name.len()).any(|w| w == name), "no es nuestro certificado");
+            Ok(rustls::client::danger::ServerCertVerified::assertion())
+        }
+
+        fn verify_tls12_signature(&self, m: &[u8], c: &rustls::pki_types::CertificateDer<'_>, d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls12_signature(m, c, d, &self.0.signature_verification_algorithms)
+        }
+
+        fn verify_tls13_signature(&self, m: &[u8], c: &rustls::pki_types::CertificateDer<'_>, d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls13_signature(m, c, d, &self.0.signature_verification_algorithms)
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+            self.0.signature_verification_algorithms.supported_schemes()
+        }
+    }
+
+    fn secure(port: u16) -> rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ClientConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Trusting(provider)))
+            .with_no_client_auth();
+        let name = rustls::pki_types::ServerName::IpAddress(Ipv4Addr::LOCALHOST.into());
+        rustls::StreamOwned::new(rustls::ClientConnection::new(Arc::new(config), name).unwrap(), connect(port))
+    }
+
+    /// La puerta cifrada sirve la misma web y sus móviles entran en la misma partida.
+    #[test]
+    fn https_serves_the_same_page_and_sensors() {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let ports = start(0, 0, &HOME, tx).unwrap();
+        // Alguien que se queda colgado a medio saludo no estorba a los demás.
+        let _stuck = connect(ports.https.unwrap());
+        let mut s = secure(ports.https.unwrap());
+        write!(s, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        let mut v = Vec::new();
+        let _ = s.read_to_end(&mut v);
+        let page = String::from_utf8_lossy(&v);
+        assert!(page.starts_with("HTTP/1.1 200") && page.contains("Activar sensores"));
+
+        let mut s = secure(ports.https.unwrap());
+        s.write_all(
+            b"GET /ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+              Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+        )
+        .unwrap();
+        let mut buf = [0u8; 1024];
+        let n = s.read(&mut buf).unwrap();
+        assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 101"));
+        s.write_all(&frame(r#"{"t":"sensors","tilt_x":0.5,"tilt_y":-1,"shake_intensity":3,"shake_pulse":true}"#)).unwrap();
+        let wait = Duration::from_secs(5);
+        let NetEvent::Open { conn, .. } = rx.recv_timeout(wait).unwrap() else { panic!() };
+        let NetEvent::Msg { conn: c, msg } = rx.recv_timeout(wait).unwrap() else { panic!() };
+        assert_eq!((c, msg), (conn, ClientMsg::Sensors { tilt_x: 0.5, tilt_y: -1.0, shake_intensity: 3.0, shake_pulse: true }));
     }
 }

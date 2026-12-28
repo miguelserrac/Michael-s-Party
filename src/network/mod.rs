@@ -3,6 +3,7 @@
 mod menu;
 pub mod protocol;
 mod server;
+mod tls;
 mod sync;
 
 use std::net::IpAddr;
@@ -11,10 +12,12 @@ use bevy::prelude::*;
 use crossbeam_channel::Receiver;
 
 pub use server::NetEvent;
-pub use protocol::{BoardMap, BoardPlayer, BoardState, Button, Haptic, KindInfo, PhoneView};
+pub use protocol::{BoardMap, BoardPlayer, BoardState, Button, Choice, Haptic, KindInfo, Pad, PhoneView, Rhythm};
 pub use sync::{AvatarChanged, BoardFeed, Buzz, Emote, PhoneViews, host};
 
 pub const DEFAULT_PORT: u16 = 7878;
+/// Puerto cifrado: los navegadores solo dan los sensores del móvil a páginas HTTPS.
+pub const SECURE_PORT: u16 = 7443;
 
 /// Direcciones por las que se puede entrar desde la red local.
 #[derive(Resource, Clone, Debug, Default)]
@@ -23,12 +26,24 @@ pub struct NetInfo {
     pub selected: usize,
     /// `None` si el servidor no pudo arrancar.
     pub port: Option<u16>,
+    /// `None` si no hay conexión cifrada: entonces solo se ofrece la normal.
+    pub secure_port: Option<u16>,
+    /// Modo Sensores elegido en la ventana del QR.
+    pub secure: bool,
 }
 
 impl NetInfo {
     pub fn url(&self) -> Option<String> {
         let ip = self.ips.get(self.selected % self.ips.len().max(1))?;
-        Some(format!("http://{ip}:{}", self.port?))
+        match self.secure_port.filter(|_| self.secure) {
+            Some(port) => Some(format!("https://{ip}:{port}")),
+            None => Some(format!("http://{ip}:{}", self.port?)),
+        }
+    }
+
+    /// ¿El QR que se ve es el de los sensores?
+    pub fn secure(&self) -> bool {
+        self.secure && self.secure_port.is_some()
     }
 }
 
@@ -40,17 +55,18 @@ pub struct NetworkPlugin;
 impl Plugin for NetworkPlugin {
     fn build(&self, app: &mut App) {
         let (tx, rx) = crossbeam_channel::unbounded();
-        let port = match server::start(DEFAULT_PORT, tx) {
+        let ips = lan_ips();
+        let (port, secure_port) = match server::start(DEFAULT_PORT, SECURE_PORT, &ips, tx) {
             Ok(p) => {
-                info!("Servidor de mandos en el puerto {p}");
-                Some(p)
+                info!("Servidor de mandos en los puertos {} (HTTP) y {:?} (HTTPS)", p.http, p.https);
+                (Some(p.http), p.https)
             }
             Err(e) => {
                 error!("No se pudo iniciar el servidor de mandos: {e}");
-                None
+                (None, None)
             }
         };
-        let info = NetInfo { ips: lan_ips(), selected: 0, port };
+        let info = NetInfo { ips, selected: 0, port, secure_port, secure: false };
         info!("Conexión para móviles: {:?} (todas: {:?})", info.url(), info.ips);
         app.insert_resource(info).insert_resource(Inbox(rx));
         sync::plugin(app);
@@ -102,8 +118,15 @@ mod tests {
             ips: vec![[192, 168, 1, 20].into(), [10, 0, 0, 5].into()],
             selected: 0,
             port: Some(7878),
+            secure_port: Some(7443),
+            secure: false,
         };
         assert_eq!(n.url().unwrap(), "http://192.168.1.20:7878");
+        // El modo Sensores cambia la dirección, y con ella el QR.
+        n.secure = true;
+        assert_eq!(n.url().unwrap(), "https://192.168.1.20:7443");
+        n.secure_port = None;
+        assert_eq!((n.url().unwrap().as_str(), n.secure()), ("http://192.168.1.20:7878", false));
         n.selected = 3;
         assert_eq!(n.url().unwrap(), "http://10.0.0.5:7878");
         n.port = None;

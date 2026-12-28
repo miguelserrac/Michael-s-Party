@@ -213,13 +213,13 @@ fn home_party(mut kit: Kit, home: Res<HomeParty>) {
 
 type View = (Vec3, Vec3, f32, Color);
 
-fn cast(i: usize) -> AvatarSpec {
+pub fn cast(i: usize) -> AvatarSpec {
     let mut p = spec::presets();
     let n = p.len();
     p.swap_remove(i % n)
 }
 
-fn dressed(i: usize, outfit: u8) -> AvatarSpec {
+pub fn dressed(i: usize, outfit: u8) -> AvatarSpec {
     AvatarSpec { outfit, height: 2, ..cast(i) }
 }
 
@@ -265,6 +265,7 @@ fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> Vie
             }
             (Vec3::new(0.0, 4.6, 8.2), Vec3::new(0.0, 0.5, 0.0), 0.62, hex(0x7fd0ff))
         }
+        _ => crate::minigames::miniature(kit, m, kids),
     }
 }
 

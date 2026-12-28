@@ -32,10 +32,23 @@ pub enum ClientMsg {
         #[serde(default)]
         power: f32,
     },
-    /// Acelerómetro con gravedad, en m/s².
-    Motion { x: f32, y: f32, z: f32 },
-    /// Orientación en grados.
-    Orientation { alpha: f32, beta: f32, gamma: f32 },
+    /// Una tecla del mando que hay en pantalla: color, lado, hueco o elección secreta.
+    Pick { key: u8 },
+    /// Movimiento del móvil, ya suavizado, a unos 25 mensajes por segundo. Llega igual si
+    /// sale de los sensores que si es del mando táctil que los sustituye.
+    Sensors {
+        /// Inclinación de -1 a 1: a la derecha y hacia delante son positivas.
+        #[serde(default)]
+        tilt_x: f32,
+        #[serde(default)]
+        tilt_y: f32,
+        /// Fuerza con la que se agita, en m/s².
+        #[serde(default)]
+        shake_intensity: f32,
+        /// Acaba de dar una sacudida.
+        #[serde(default)]
+        shake_pulse: bool,
+    },
     Ping { ts: f64 },
 }
 
@@ -60,6 +73,9 @@ pub enum ServerMsg {
         token: String,
         fields: Vec<FieldInfo>,
         look: LookInfo,
+        /// Puerto de la página HTTPS, para pasar a ella y tener sensores.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        secure: Option<u16>,
     },
     /// Avatar actual del asiento y biblioteca completa para elegir.
     Avatars { mine: AvatarSpec, library: Vec<AvatarSpec> },
@@ -128,6 +144,9 @@ pub struct Button {
     /// Aún no se puede jugar.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub soon: bool,
+    /// Ahora mismo no se puede elegir.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
     /// Lo que hace en el PC. Sin acción, lo resuelve el propio móvil (elegir avatar).
     #[serde(skip)]
     pub action: Option<UiAction>,
@@ -135,7 +154,7 @@ pub struct Button {
 
 impl Button {
     pub fn new(id: impl Into<String>, label: impl Into<String>, action: UiAction) -> Self {
-        Self { id: id.into(), label: label.into(), style: "", on: false, soon: false, action: Some(action) }
+        Self { id: id.into(), label: label.into(), style: "", on: false, soon: false, off: false, action: Some(action) }
     }
 
     /// Abre la elección de avatar del propio móvil.
@@ -155,6 +174,11 @@ impl Button {
 
     pub fn soon(mut self, soon: bool) -> Self {
         self.soon = soon;
+        self
+    }
+
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
         self
     }
 }
@@ -258,6 +282,68 @@ fn field_key(f: Field) -> &'static str {
     }
 }
 
+/// Mandos a medida de los minijuegos. Cada uno se maneja también con el teclado del PC.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Pad {
+    /// `MashButton`: botón enorme y elástico con las pulsaciones por segundo.
+    Mash { label: String },
+    /// `FourColorPad`: rojo, azul, verde y amarillo; `lit` es el que se ilumina.
+    Colors { lit: Option<u8> },
+    /// `LeftRightPad`: la pantalla partida en dos mitades.
+    Sides,
+    /// `ShakePad`: medidor de agitación y zona para deslizar arriba y abajo. Con `rhythm`,
+    /// además late un corazón.
+    Shake { rhythm: Option<Rhythm> },
+    /// `TiltPad`: nivel de burbuja y palanca táctil. `flat` deja solo izquierda y derecha.
+    Tilt { flat: bool },
+    /// `SecretChoice`: opciones que solo ve quien elige.
+    Secret { options: Vec<Choice>, picked: Option<u8> },
+    /// `TargetTap`: los huecos de la caseta, por filas. 0 vacío, 1 vaquero, 2 princesa y
+    /// 3 tablilla recién tumbada.
+    Targets { cols: u8, holes: Vec<u8> },
+}
+
+/// Latido que el móvil dibuja a la vez que la tele: cada vez que cambia `beat`, late.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Rhythm {
+    pub beat: u32,
+    pub bpm: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub label: String,
+    pub color: &'static str,
+    /// Ya no se puede elegir.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+}
+
+impl Choice {
+    pub fn new(label: impl Into<String>, color: &'static str) -> Self {
+        Self { label: label.into(), color, off: false }
+    }
+
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
+        self
+    }
+}
+
+impl Pad {
+    /// ¿Existe esa tecla y se puede pulsar?
+    pub fn accepts(&self, key: u8) -> bool {
+        match self {
+            Pad::Colors { .. } => key < 4,
+            Pad::Sides => key < 2,
+            Pad::Secret { options, .. } => options.get(key as usize).is_some_and(|o| !o.off),
+            Pad::Targets { holes, .. } => (key as usize) < holes.len(),
+            Pad::Mash { .. } | Pad::Shake { .. } | Pad::Tilt { .. } => false,
+        }
+    }
+}
+
 /// Qué debe mostrar cada móvil. Se deduce del estado del juego y se envía al cambiar.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "screen", rename_all = "snake_case")]
@@ -281,6 +367,8 @@ pub enum PhoneView {
         /// Indica que un segundo toque hace algo distinto.
         double: bool,
     },
+    /// Mando de minijuego con más de un botón.
+    Pad { title: String, text: String, enabled: bool, pad: Pad },
     Result { title: String, place: usize, text: String, buttons: Vec<Button> },
 }
 
@@ -308,7 +396,12 @@ mod tests {
         assert_eq!(parse(r#"{"t":"hello"}"#), ClientMsg::Hello { token: "".into() });
         assert_eq!(parse(r#"{"t":"press"}"#), ClientMsg::Press);
         assert_eq!(parse(r#"{"t":"nav","dir":"left"}"#), ClientMsg::Nav { dir: NavDir::Left });
-        assert_eq!(parse(r#"{"t":"motion","x":1,"y":2.5,"z":-9.8}"#), ClientMsg::Motion { x: 1.0, y: 2.5, z: -9.8 });
+        assert_eq!(parse(r#"{"t":"pick","key":3}"#), ClientMsg::Pick { key: 3 });
+        let moved = ClientMsg::Sensors { tilt_x: 0.25, tilt_y: -1.0, shake_intensity: 14.5, shake_pulse: true };
+        assert_eq!(parse(r#"{"t":"sensors","tilt_x":0.25,"tilt_y":-1,"shake_intensity":14.5,"shake_pulse":true}"#), moved);
+        // El mando táctil manda solo lo que tiene.
+        let slid = ClientMsg::Sensors { tilt_x: 0.5, tilt_y: 0.0, shake_intensity: 0.0, shake_pulse: false };
+        assert_eq!(parse(r#"{"t":"sensors","tilt_x":0.5}"#), slid);
         let ClientMsg::Avatar { avatar } = parse(r#"{"t":"avatar","avatar":{"name":"Eva","hair":3}}"#) else {
             panic!()
         };
@@ -317,7 +410,7 @@ mod tests {
 
     #[test]
     fn bad_messages_are_errors_not_panics() {
-        for s in ["", "{}", "[]", r#"{"t":"rm"}"#, r#"{"t":"nav","dir":"x"}"#, r#"{"t":"avatar","avatar":{"skin":999}}"#] {
+        for s in ["", "{}", "[]", r#"{"t":"rm"}"#, r#"{"t":"nav","dir":"x"}"#, r#"{"t":"pick","key":-1}"#, r#"{"t":"pick","key":300}"#, r#"{"t":"avatar","avatar":{"skin":999}}"#] {
             assert!(serde_json::from_str::<ClientMsg>(s).is_err(), "{s}");
         }
     }
@@ -347,6 +440,19 @@ mod tests {
         assert_eq!(ServerMsg::BoardState(state).json(), r#"{"t":"board_state","round":0,"tiles":["start"],"under":[],"players":[],"turn":[1],"volcano":2}"#);
         assert_eq!(ServerMsg::Buzz { pattern: Haptic::Turn.pattern() }.json(), r#"{"t":"buzz","pattern":[45,60,45]}"#);
         assert_eq!(ServerMsg::Full.json(), r#"{"t":"full"}"#);
+    }
+
+    #[test]
+    fn pads_have_stable_shape_and_know_their_keys() {
+        let v = |pad| serde_json::to_string(&PhoneView::Pad { title: "T".into(), text: "".into(), enabled: true, pad }).unwrap();
+        assert_eq!(v(Pad::Colors { lit: Some(2) }), r#"{"screen":"pad","title":"T","text":"","enabled":true,"pad":{"kind":"colors","lit":2}}"#);
+        assert!(v(Pad::Shake { rhythm: Some(Rhythm { beat: 7, bpm: 96 }) }).contains(r#""rhythm":{"beat":7,"bpm":96}"#));
+        let secret = Pad::Secret { options: vec![Choice::new("1", "#fff"), Choice::new("3", "#fff").off(true)], picked: None };
+        assert_eq!([0, 1, 2].map(|k| secret.accepts(k)), [true, false, false]);
+        assert!(v(secret).contains(r##""options":[{"label":"1","color":"#fff"},{"label":"3","color":"#fff","off":true}],"picked":null"##));
+        assert!(Pad::Sides.accepts(1) && !Pad::Sides.accepts(2) && !Pad::Colors { lit: None }.accepts(4));
+        assert!(Pad::Targets { cols: 3, holes: vec![0; 9] }.accepts(8));
+        assert!(!Pad::Mash { label: "".into() }.accepts(0));
     }
 
     #[test]

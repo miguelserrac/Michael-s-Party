@@ -64,7 +64,7 @@ fn detail(p: &mut Ui, g: Game, d: &mut Data) {
         }
         Game::Minigame(m) => {
             let i = m.info();
-            (i.title, "2", "De 1 a 8 jugadores", (1, 8), i.text, true, d.photos.minigame(m))
+            (i.title, "2", if m.min_players() > 1 { "De 2 a 8 jugadores" } else { "De 1 a 8 jugadores" }, (1, 8), i.text, true, d.photos.minigame(m))
         }
     };
     window(p, 226.0, 60.0, 828.0, 590.0, |p| {
@@ -137,15 +137,29 @@ fn qr_window(p: &mut Ui, qr: Option<Handle<Image>>, d: &mut Data) {
                     BorderColor::all(PLAYER_COLORS[0]),
                     ImageNode::new(image),
                 ));
-                p.spawn(at(506.0, 100.0, 440.0, 170.0)).with_children(|p| {
-                    paragraph(p, "1. Conecta el móvil a la misma Wi-Fi que este ordenador.\n2. Escanea el código con la cámara.\n3. ¡Crea tu avatar y a jugar!", 24.0, INK, 440.0)
-                });
-                p.spawn(at(506.0, 278.0, 440.0, 28.0)).with_children(|p| label(p, "O escribe en el navegador:", 20.0, GREY));
+                // Cada modo tiene su código: al cambiar, el QR se vuelve a dibujar al instante.
+                let secure = d.net.secure();
+                for (x, on, text, color) in [(506.0, false, "Modo Estándar (HTTP)", SKY), (728.0, true, "Modo Sensores (HTTPS)", MINT)] {
+                    let chosen = secure == on;
+                    btn(text, if chosen { color } else { lighten(color, 0.35) }, UiAction::SetSecure(on), at(x, 96.0, 214.0, 52.0))
+                        .size(17.0)
+                        .round()
+                        .selected(chosen)
+                        .enabled(!on || d.net.secure_port.is_some())
+                        .spawn(p);
+                }
+                let steps = if secure {
+                    "Para jugar inclinando y agitando el móvil.\nLa primera vez saldrá un aviso de certificado: pulsa «Avanzado» y «Continuar», y luego «Activar sensores»."
+                } else {
+                    "1. Conecta el móvil a la misma Wi-Fi que este ordenador.\n2. Escanea el código con la cámara.\n3. ¡Crea tu avatar y a jugar!"
+                };
+                p.spawn(at(506.0, 160.0, 440.0, 130.0)).with_children(|p| paragraph(p, steps, 21.0, INK, 440.0));
+                p.spawn(at(506.0, 290.0, 440.0, 28.0)).with_children(|p| label(p, "O escribe en el navegador:", 20.0, GREY));
                 p.spawn((
-                    Node { border_radius: BorderRadius::all(px(14.0)), ..centered(at(506.0, 308.0, 432.0, 54.0)) },
+                    Node { border_radius: BorderRadius::all(px(14.0)), ..centered(at(506.0, 318.0, 432.0, 50.0)) },
                     BackgroundColor(hex(0xe2f4ff)),
                 ))
-                .with_children(|p| label(p, url, 27.0, hex(0x1877c9)));
+                .with_children(|p| label(p, url, 26.0, hex(0x1877c9)));
                 if d.net.ips.len() > 1 {
                     btn("¿No conecta? Probar otra red", VIOLET, UiAction::NextNetwork, at(506.0, 550.0, 300.0, 46.0)).size(18.0).round().spawn(p);
                 }
@@ -170,12 +184,11 @@ fn pick_avatar(p: &mut Ui, seat: usize, d: &mut Data) {
         p.spawn(centered(at(0.0, 10.0, 1034.0, 62.0)))
             .with_children(|p| stroked(p, "Elige avatar", Stroke::title(40.0, PINK)));
         // Pestañas para saltar de jugador en jugador.
-        let total = d.lobby.total();
+        let total = d.lobby.players;
         p.spawn(Node { column_gap: px(8.0), justify_content: JustifyContent::Center, ..at(0.0, 76.0, 1034.0, 50.0) })
             .with_children(|p| {
                 for i in 0..total {
-                    let name = if i < d.lobby.players { format!("J{}", i + 1) } else { format!("CPU {}", i + 1) };
-                    btn(name, PLAYER_COLORS[i], UiAction::Open(Overlay::PickAvatar(i)), Node { width: px(100.0), height: px(46.0), ..default() })
+                    btn(d.seats.label(i), PLAYER_COLORS[i], UiAction::Open(Overlay::PickAvatar(i)), Node { width: px(100.0), height: px(46.0), ..default() })
                         .size(20.0)
                         .round()
                         .selected(i == seat)

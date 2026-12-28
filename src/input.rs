@@ -1,8 +1,10 @@
-//! Entrada unificada: teclado, ratón y móviles acaban en los mismos dos mensajes.
+//! Entrada unificada: teclado, ratón y móviles acaban en los mismos mensajes. En los
+//! minijuegos con mando propio, las teclas hacen lo que toque según ese mando.
 
 use bevy::prelude::*;
 
 use crate::minigames::Run;
+use crate::network::{Choice, Pad, PhoneView, PhoneViews};
 use crate::state::*;
 use crate::ui::nav::Focusable;
 
@@ -20,6 +22,19 @@ pub enum Nav {
 /// El jugador ha pulsado su botón de acción.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Press(pub usize);
+
+/// El jugador ha tocado una tecla de su mando: color, lado, hueco o elección.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pick(pub usize, pub u8);
+
+/// Cómo tiene cada jugador el móvil: lo dan los sensores, la palanca táctil o las flechas.
+#[derive(Resource, Default)]
+pub struct Motion {
+    /// De -1 a 1: a la derecha y hacia delante son positivas.
+    pub tilt: [Vec2; MAX_PLAYERS],
+    /// Fuerza de la última agitación, en m/s².
+    pub shake: [f32; MAX_PLAYERS],
+}
 
 /// Tecla de acción de cada jugador en el PC, para jugar sin móvil.
 pub const KEYS: [(KeyCode, &str); MAX_PLAYERS] = [
@@ -43,23 +58,61 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Nav>()
             .add_message::<Press>()
+            .add_message::<Pick>()
+            .init_resource::<Motion>()
             .init_resource::<Typing>()
             .add_systems(PreUpdate, keyboard.after(bevy::input::InputSystems));
     }
 }
 
-fn keyboard(
+/// Número de una tecla numérica, de 0 a 8, en la fila de arriba o en el teclado numérico.
+const DIGITS: [[KeyCode; 2]; 9] = [
+    [KeyCode::Digit1, KeyCode::Numpad1],
+    [KeyCode::Digit2, KeyCode::Numpad2],
+    [KeyCode::Digit3, KeyCode::Numpad3],
+    [KeyCode::Digit4, KeyCode::Numpad4],
+    [KeyCode::Digit5, KeyCode::Numpad5],
+    [KeyCode::Digit6, KeyCode::Numpad6],
+    [KeyCode::Digit7, KeyCode::Numpad7],
+    [KeyCode::Digit8, KeyCode::Numpad8],
+    [KeyCode::Digit9, KeyCode::Numpad9],
+];
+
+/// Izquierda, derecha, arriba y abajo del jugador en el PC: el 1 usa las flechas o WASD
+/// (salvo la A si es de otro) y el 2, IJKL.
+fn arrows(i: usize, spare_a: bool) -> [Vec<KeyCode>; 4] {
+    use KeyCode::*;
+    match i {
+        0 => [if spare_a { vec![ArrowLeft, KeyA] } else { vec![ArrowLeft] }, vec![ArrowRight, KeyD], vec![ArrowUp, KeyW], vec![ArrowDown, KeyS]],
+        1 => [vec![KeyJ], vec![KeyL], vec![KeyI], vec![KeyK]],
+        _ => Default::default(),
+    }
+}
+
+/// Siguiente opción libre: con una sola tecla también se puede elegir en secreto.
+fn next_choice(options: &[Choice], picked: Option<u8>) -> Option<u8> {
+    let n = options.len();
+    let from = picked.map_or(0, |p| p as usize + 1);
+    (0..n).map(|k| (from + k) % n).find(|k| !options[*k].off).map(|k| k as u8)
+}
+
+pub fn keyboard(
+    time: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
+    windows: Query<&Window>,
     screen: Res<State<Screen>>,
     session: Res<Session>,
     mut seats: ResMut<Seats>,
     modal: Res<Modal>,
     typing: Res<Typing>,
     run: Res<Run>,
+    views: Res<PhoneViews>,
+    mut motion: ResMut<Motion>,
     buttons: Query<&Interaction, With<Focusable>>,
     mut nav: MessageWriter<Nav>,
     mut press: MessageWriter<Press>,
+    mut pick: MessageWriter<Pick>,
 ) {
     if typing.0 {
         return;
@@ -85,11 +138,11 @@ fn keyboard(
         if keys.just_pressed(KeyCode::Space) {
             nav.write(Nav::Ok);
         }
-        // En la sala, pulsar tu tecla te reserva el sitio.
-        if menu || matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) {
+        // En la sala, pulsar tu tecla te reserva el sitio; otra vez, lo suelta.
+        if matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) && modal.is_none() {
             for i in 1..MAX_PLAYERS {
-                if keys.just_pressed(KEYS[i].0) {
-                    seats.0[i].keyboard = true;
+                if keys.just_pressed(KEYS[i].0) && !seats.0[i].online() {
+                    seats.0[i].keyboard ^= true;
                 }
             }
         }
@@ -97,13 +150,99 @@ fn keyboard(
     }
     // Pulsar «Pausa» o «Ver isla» con el ratón no es tirar el dado.
     let busy = buttons.iter().any(|i| *i != Interaction::None);
+    let click = !busy && mouse.just_pressed(MouseButton::Left);
+    // Dónde está el ratón: de -1 a 1, con el centro de la ventana en el 0.
+    let cursor = windows.iter().next().and_then(|w| {
+        let p = w.cursor_position()?;
+        Some((p - w.size() / 2.0) / (w.height() / 2.0) * Vec2::new(1.0, -1.0))
+    });
+    let mut claims = vec![];
     for (i, p) in session.players.iter().enumerate() {
-        let click = i == 0 && !busy && mouse.just_pressed(MouseButton::Left);
-        if !p.cpu && (keys.just_pressed(KEYS[i].0) || click) {
-            if !seats.0[i].keyboard {
-                seats.0[i].keyboard = true;
+        if p.cpu {
+            continue;
+        }
+        let action = keys.just_pressed(KEYS[i].0);
+        let view = if *screen.get() == Screen::Minigame { views.0[i].as_ref() } else { None };
+        let Some(PhoneView::Pad { pad, enabled, .. }) = view else {
+            if action || (i == 0 && click) {
+                claims.push(i);
+                press.write(Press(i));
             }
+            continue;
+        };
+        let dirs = arrows(i, !(session.players.get(2).is_some_and(|p| !p.cpu) && seats.0[2].keyboard));
+        let hit = |k: usize| dirs[k].iter().any(|c| keys.just_pressed(*c));
+        let digit = (0..9u8).find(|d| if i == 0 { DIGITS[*d as usize].iter().any(|c| keys.just_pressed(*c)) } else { i == 1 && *d < 4 && keys.just_pressed([KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9, KeyCode::Digit0][*d as usize]) });
+        let key = match pad {
+            Pad::Mash { .. } => None,
+            // Arriba y abajo también son sacudidas.
+            Pad::Shake { .. } if hit(2) || hit(3) => {
+                claims.push(i);
+                press.write(Press(i));
+                None
+            }
+            Pad::Shake { .. } => None,
+            Pad::Tilt { flat } => {
+                let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
+                let mut want = Vec2::new(held(1) - held(0), held(2) - held(3));
+                if i == 0 && mouse.pressed(MouseButton::Left) && !busy && let Some(c) = cursor {
+                    want = (c * 1.6).clamp_length_max(1.0);
+                }
+                if *flat {
+                    want.y = 0.0;
+                }
+                // Con el móvil en la mano mandan sus sensores, salvo que se toquen las teclas.
+                if want != Vec2::ZERO || !seats.0[i].online() {
+                    if want != Vec2::ZERO {
+                        claims.push(i);
+                    }
+                    let k = 1.0 - (-9.0 * time.delta_secs()).exp();
+                    motion.tilt[i] = motion.tilt[i].lerp(want.clamp_length_max(1.0), k);
+                }
+                None
+            }
+            Pad::Sides => match (hit(0), hit(1)) {
+                (true, _) => Some(0),
+                (_, true) => Some(1),
+                _ if i == 0 && click => cursor.map(|c| u8::from(c.x > 0.0)),
+                _ => digit,
+            },
+            Pad::Secret { options, picked } => digit.or(if action { next_choice(options, *picked) } else { None }),
+            Pad::Colors { .. } | Pad::Targets { .. } => digit,
+        };
+        if let Some(k) = key.filter(|k| *enabled && pad.accepts(*k)) {
+            claims.push(i);
+            pick.write(Pick(i, k));
+        }
+        if action || (i == 0 && click) {
+            claims.push(i);
             press.write(Press(i));
         }
+    }
+    for i in claims {
+        if !seats.0[i].keyboard && !seats.0[i].online() {
+            seats.0[i].keyboard = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_key_can_reach_every_free_choice() {
+        let o = |off: [bool; 3]| off.map(|x| Choice::new("", "").off(x));
+        assert_eq!(next_choice(&o([false; 3]), None), Some(0));
+        assert_eq!(next_choice(&o([false; 3]), Some(2)), Some(0));
+        assert_eq!(next_choice(&o([false, true, false]), Some(0)), Some(2));
+        assert_eq!(next_choice(&o([true; 3]), None), None);
+    }
+
+    #[test]
+    fn player_one_leaves_the_a_key_to_its_owner() {
+        assert!(arrows(0, true)[0].contains(&KeyCode::KeyA));
+        assert!(!arrows(0, false)[0].contains(&KeyCode::KeyA));
+        assert!(arrows(4, true).iter().all(Vec::is_empty));
     }
 }

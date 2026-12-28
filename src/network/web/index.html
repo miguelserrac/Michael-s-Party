@@ -109,7 +109,64 @@ details{width:100%}summary{list-style:none;font-size:15px;opacity:.7;padding:8px
 #atajos{display:flex;gap:8px}#atajos .btn{flex:1;font-size:17px;padding:10px}#atajos:empty{display:none}
 #red{position:fixed;inset:0;background:#fff3f5f2;display:none;place-items:center;z-index:9;text-align:center;padding:30px}
 #red.ver{display:grid}
+/* Mandos a medida de los minijuegos */
+main.mando{gap:10px;justify-content:flex-start}
+main.mando .txt{flex:none}main.mando h1{font-size:clamp(20px,6vw,28px)}main.mando p{font-size:17px}
+#pad{flex:1;min-height:0;width:100%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;touch-action:none;transition:filter .2s,opacity .2s}
+#pad.no{filter:grayscale(.7);opacity:.5}
+#pad button{touch-action:none}
+#pad .nota{font-size:17px;opacity:.85;max-width:20em;padding:0 10px}
+.cuenta{font-size:19px;background:#fff;border-radius:99px;padding:8px 20px;box-shadow:0 4px 0 #0000000f}.cuenta b{color:var(--rosa);font-size:26px}
+#masa{width:min(80vw,48vh);aspect-ratio:1;border-radius:50%;font-size:clamp(28px,9vw,46px);line-height:1;color:#fff;border:9px solid #fff;text-shadow:0 3px 0 #0000002e;
+ background:radial-gradient(circle at 50% 22%,#ffffff8c 0,#fff0 46%),var(--c);box-shadow:0 14px 0 #0000001f,0 22px 36px #0000002b,inset 0 -14px 24px #0000001f;transition:transform .22s cubic-bezier(.2,2.6,.4,1)}
+#masa.on{transform:scale(1.08,.84) translateY(8px);transition-duration:.05s}
+.colores{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:14px;width:100%;flex:1;min-height:0;max-height:120vw}
+.colores button{border-radius:30px;border:7px solid #fff;background:var(--k);box-shadow:0 8px 0 #0000001f,0 12px 22px #00000024;display:grid;place-items:center;transition:transform .1s,filter .12s,box-shadow .12s}
+.colores svg{width:min(26vw,13vh);fill:#fff;filter:drop-shadow(0 3px 0 #0002)}
+.colores.busca button{filter:brightness(.62) saturate(.75)}
+.colores.busca button.luz{filter:brightness(1.12);box-shadow:0 0 0 5px #fff,0 0 34px 12px var(--k);z-index:1;transform:scale(1.03)}
+.colores button.on{transform:scale(.92)!important;filter:brightness(1.25)!important}
+.lados{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;flex:1;min-height:0}
+.lados button{border-radius:34px;border:8px solid #fff;background:linear-gradient(#8be07a,#2aa552);box-shadow:0 9px 0 #0000001f,0 14px 24px #00000024;display:grid;place-items:center;color:#fff;font-size:24px;align-content:center;gap:10px;transition:transform .1s}
+.lados button+button{background:linear-gradient(#6cc9ff,#1d8ff2)}
+.lados button.on{transform:scale(.95) translateY(6px)}.lados svg{width:min(26vw,18vh);fill:#fff;filter:drop-shadow(0 4px 0 #0002)}
+.zona{flex:1;min-height:0;width:100%;border-radius:34px;border:8px solid #fff;background:linear-gradient(#fff6,#fff0 40%),var(--c);box-shadow:0 9px 0 #0000001f,0 14px 24px #00000024;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:24px;text-shadow:0 2px 0 #0003;overflow:hidden;position:relative}
+.zona .mano{width:78px;fill:#fff;animation:sube .7s ease-in-out infinite alternate}
+@keyframes sube{from{transform:translateY(-20px)}to{transform:translateY(20px)}}
+.zona .corazon{width:min(52vw,27vh);fill:#ff3f6a;stroke:#fff;stroke-width:1.1;filter:drop-shadow(0 6px 0 #0002)}
+.zona .mando-tic{animation:tic .34s ease-out}
+@keyframes tic{0%{transform:scale(1.32)}100%{transform:scale(1)}}
+.zona .bpm{font-size:22px}
+.medidor{width:100%;height:26px;border-radius:99px;background:#fff;padding:5px;box-shadow:inset 0 2px 5px #0002}
+.medidor i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#7fe08e,#ffc928 60%,#ff3f6a)}
+.nivel{position:relative;width:min(84vw,46vh);aspect-ratio:1;border-radius:50%;border:9px solid #fff;background:radial-gradient(circle,#fff 0 12%,#fff0 12.5% 34%,#ffffff70 34.5% 36%,#fff0 36.5%),linear-gradient(#c9f08a,#7ccf4a);box-shadow:0 10px 0 #0000001f,0 16px 28px #00000026,inset 0 8px 22px #0002}
+.nivel.plano{width:100%;height:min(30vh,170px);aspect-ratio:auto;border-radius:99px;background:linear-gradient(90deg,#fff0 calc(50% - 46px),#fff calc(50% - 46px) calc(50% - 41px),#fff0 calc(50% - 41px) calc(50% + 41px),#fff calc(50% + 41px) calc(50% + 46px),#fff0 calc(50% + 46px)),linear-gradient(#c9f08a,#7ccf4a)}
+.burbuja{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 12%,#fff0 30%),var(--c);border:4px solid #ffffffd0;box-shadow:0 6px 12px #0004;will-change:transform}
+.secreto{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:12px;width:100%;flex:1;min-height:0}
+.secreto.uno{grid-template-columns:1fr}
+.secreto button{position:relative;border-radius:28px;border:7px solid #fff;background:linear-gradient(#ffffff4d,#fff0 50%),var(--k);color:#fff;font-size:clamp(20px,6.4vw,32px);line-height:1.05;text-shadow:0 2px 0 #0003,0 0 8px #0003;box-shadow:0 7px 0 #0000001f,0 12px 20px #00000022;transition:transform .12s,opacity .2s,filter .2s;padding:6px}
+.secreto.nums button,.secreto.uno button{font-size:clamp(34px,13vw,64px)}
+.secreto button.on{transform:scale(.94)}
+.secreto.hay button{opacity:.55}
+.secreto button.mia{opacity:1;transform:scale(1.02);box-shadow:0 0 0 5px #ffb400,0 12px 20px #0003}
+.secreto button.mia::after{content:"✓";position:absolute;right:8px;top:6px;width:38px;height:38px;line-height:38px;border-radius:50%;background:#fff;color:#23a955;font-size:26px;text-shadow:none}
+.secreto button:disabled{filter:grayscale(1);opacity:.35}
+.huecos{display:grid;gap:10px;width:100%;flex:1;min-height:0;max-height:115vw}
+.huecos button{border-radius:22px;border:6px solid #b8763a;background:linear-gradient(#3a1420,#5e2230);box-shadow:inset 0 8px 16px #0008,0 5px 0 #0000001f;font-size:min(16vw,9vh);line-height:1;display:grid;place-items:center;overflow:hidden}
+.huecos button span{transform:translateY(130%);transition:transform .12s}
+.huecos button.h1,.huecos button.h2{border-color:#ffd23a}.huecos button.h1{background:linear-gradient(#ffe6a8,#f0b45a)}.huecos button.h2{background:linear-gradient(#ffd6ec,#f58fc4)}.huecos button.h3{background:linear-gradient(#e0d6cc,#a89a8c)}
+.huecos button.h1 span,.huecos button.h2 span,.huecos button.h3 span{transform:none}
+.huecos button.on{transform:scale(.94)}
+/* Sensores */
+#sens{display:none;width:100%;flex:none}#sens.ver{display:block}
+#pasos{position:fixed;inset:0;background:#fff3f5f7;display:none;z-index:8;padding:26px;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
+#pasos.ver{display:flex}#pasos ol{text-align:left;padding-left:1.3em;font-size:17px;line-height:1.35;max-width:24em}#pasos li{margin:8px 0}
+#brindis{position:fixed;left:50%;bottom:calc(24px + var(--sab));transform:translate(-50%,300%);background:var(--tinta);color:#fff;border-radius:99px;padding:12px 22px;font-size:17px;z-index:9;transition:transform .3s cubic-bezier(.3,1.6,.5,1);text-align:center;width:max-content;max-width:92vw}
+#brindis.ver{transform:translate(-50%,0)}
 @media (orientation:landscape) and (max-height:520px){
+ body.manejando header{display:none}body.manejando #app{max-width:none}
+ .colores{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr;max-height:none}.huecos{max-height:none}
+ #masa{width:min(40vw,56vh)}.nivel{width:min(40vw,58vh)}.secreto,.secreto.uno{grid-template-columns:repeat(4,1fr)}.secreto.uno{grid-template-columns:repeat(3,1fr)}
  main.jug{flex-direction:row;flex-wrap:wrap}main.jug .txt{flex:1;min-width:200px}#gran{width:min(40vw,66vh)}.cruz{width:min(40vw,60vh)}
  #editor .previa{height:24vh}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -120,25 +177,30 @@ details{width:100%}summary{list-style:none;font-size:15px;opacity:.7;padding:8px
  <header><div class="cara" id="cara"></div><div class="nombre"><span id="hnom">Michael's Party</span><small id="hjug">Conectando…</small></div>
  <button class="btn sm azul" id="edita" hidden>Avatar</button></header>
  <section id="isla"><div id="aviso"></div><div id="mapa"><div id="lienzo" style="height:100%"></div><button id="lupa" aria-label="Acercar">🔍</button><div id="info"></div></div></section>
+ <button class="btn sm verde" id="sens">📲 Activar sensores</button>
  <main id="main"></main>
  <footer id="pie"><div id="emotes"><button data-emote="0" aria-label="Risa">😂</button><button data-emote="1" aria-label="Susto">😱</button><button data-emote="2" aria-label="Aplauso">👏</button><button data-emote="3" aria-label="Fuego">🔥</button></div><div id="atajos"></div></footer>
 </div>
 <div id="editor"></div>
+<div id="pasos"></div><div id="brindis" role="status"></div>
 <div id="red"><div><h1 id="redt">Conectando…</h1><br><p id="redp">Comprueba que el móvil está en la misma red Wi-Fi que el ordenador.</p></div></div>
 <script>
 "use strict";
 const $=s=>document.querySelector(s),main=$("#main"),ed=$("#editor");
-let ws,seat=0,fields=[],look={outfits:[],iris:[]},tools=[],mapa=null,estado=null,cerca=false,vuelve=0,quieto=0,mine=null,library=[],view=null,draft=null,tab="skin",modo=null,lleno=false,ultimo=0;
+let ws,seat=0,fields=[],look={outfits:[],iris:[]},tools=[],mapa=null,estado=null,cerca=false,vuelve=0,quieto=0,mine=null,library=[],seguro=0,view=null,draft=null,tab="skin",modo=null,lleno=false,ultimo=0;
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const guarda={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const vibra=n=>{try{navigator.vibrate&&navigator.vibrate(n)}catch{}};
 
 /* El `player_token` identifica a este móvil: con él se recupera el sitio y el avatar. */
+{ // Al pasar a la página segura, el sitio viaja en la propia dirección.
+  const t=/^#t=([\w-]{8,64})$/.exec(location.hash);if(t){guarda.set("player_token",t[1]);history.replaceState(null,"",location.pathname)}
+}
 const token=()=>guarda.get("player_token")||guarda.get("mp-token")||"";
 function conecta(){
   clearTimeout(vuelve);if(ws&&ws.readyState<2)return;
-  ws=new WebSocket(`ws://${location.host}/ws`);
+  ws=new WebSocket(`${location.protocol==="https:"?"wss":"ws"}://${location.host}/ws`);
   ws.onopen=()=>{ultimo=Date.now();send({t:"hello",token:token()})};
   ws.onmessage=e=>{ultimo=Date.now();recibe(JSON.parse(e.data))};
   ws.onclose=()=>{
@@ -161,7 +223,7 @@ let bloqueo;async function mantenDespierto(){try{bloqueo=await navigator.wakeLoc
 
 function recibe(m){
   if(m.t==="welcome"){
-    lleno=false;seat=m.seat;fields=m.fields;look=m.look;guarda.set("player_token",m.token);
+    lleno=false;seat=m.seat;fields=m.fields;look=m.look;seguro=m.secure||0;guarda.set("player_token",m.token);
     document.documentElement.style.setProperty("--c",m.color);
     $("#hjug").textContent="Jugador "+(seat+1);$("#red").classList.remove("ver");
   }else if(m.t==="avatars"){mine=m.mine;library=m.library;cabecera();if(modo==="lib")biblioteca();else if(view&&["menu","lobby"].includes(view.screen)&&!modo)pinta()}
@@ -180,6 +242,7 @@ let previo="",titulo="";
 /* Cada botón es el gemelo de uno de la tele: se pide por su identificador. */
 function boton(b,extra=""){
   const cara=b.id.startsWith("face:")&&library.find(a=>"face:"+a.id===b.id);
+  if(b.off)return`<button class="btn gris ${extra}" style="opacity:.45" disabled>${esc(b.label)}</button>`;
   if(b.soon)return`<button class="btn pronto ${extra}" disabled>${esc(b.label)}<small>Próximamente</small></button>`;
   return`<button class="btn ${b.style} ${b.on?"sel":""} ${cara?"carita":""} ${extra}" data-do="${esc(b.id)}">${cara?dibuja(cara,"cara"):""}${esc(b.label)}</button>`;
 }
@@ -190,9 +253,19 @@ function grupo(g){
 function atajos(tablero){$("#atajos").innerHTML=tools.map(b=>boton(b)).join("");$("#pie").classList.toggle("ver",tablero||tools.length>0)}
 function pinta(){
   const v=view;if(!v)return;
-  const jugando=["roll","play","result","instructions"].includes(v.screen);
+  const jugando=["roll","play","pad","result","instructions"].includes(v.screen);
   if(jugando&&modo)cierraEditor();
   $("#edita").hidden=jugando||(v.screen==="wait"&&!v.edit)||document.body.classList.contains("tablero")||(v.groups||[]).some(g=>g.buttons.some(b=>b.id==="resume"));
+  document.body.classList.toggle("manejando",v.screen==="pad");
+  avisaSensores();
+  if(v.screen==="pad"){
+    if(previo!=="pad"||mando!==v.pad.kind||!$("#pad")){
+      if(titulo!=="pad"+v.title)quieto=Date.now()+300;
+      titulo="pad"+v.title;previo="pad";mando=v.pad.kind;main.className="jug mando";monta(v);
+    }
+    ajusta(v);return;
+  }
+  mando="";suelto={x:0,y:0};
   // En pleno minijuego solo cambian textos: no se recrea el botón bajo el dedo.
   if(v.screen==="play"&&previo==="play"&&$("#gran")){textos(v);return}
   const nueva=v.screen+(v.title||""),sube=main.scrollTop;
@@ -266,20 +339,123 @@ function textos(v){
   const g=$("#gran");g.textContent=v.button;g.disabled=!v.enabled;
 }
 
+/* ---------- Mandos a medida ----------
+   `monta` crea el mando una vez y `ajusta` lo pone al día sin quitar nada bajo el dedo. */
+let mando="",toques=[],latido=-1,dedo=null,suelto={x:0,y:0},fuerza=0;
+const TINTES=["#f5464f","#2f9bff","#35c065","#ffc928"];
+const CORAZON="M12 21C5 15.6 2.2 12.400 2.200 8.500 2.200 5.500 4.500 3.400 7.200 3.400c2 0 3.800 1.100 4.800 2.900 1-1.800 2.800-2.900 4.800-2.900 2.700 0 5 2.100 5 5.100 0 3.900-2.800 7.100-9.800 12.500z";
+const DIBUJOS=[CORAZON,"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z","M10.600 4a1.700 1.700 0 0 1 2.900 0l8 14a1.700 1.700 0 0 1-1.500 2.500H4a1.700 1.700 0 0 1-1.500-2.500z","M12 2.500l2.900 6.100 6.700.9-4.900 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.400 9.500l6.700-.9z"];
+const icono=(d,c="")=>`<svg viewBox="0 0 24 24" class="${c}"><path d="${d}"/></svg>`;
+const FIGURAS=["","🤠","👸","💥"];
+function monta(v){
+  const p=v.pad;latido=-1;toques=[];dedo=null;suelto={x:0,y:0};neutro=null;
+  const dentro={
+    mash:()=>`<button id="masa" data-golpe></button><div class="cuenta"><b id="ritmo">0</b> pulsaciones/s</div>`,
+    colors:()=>`<div class="colores">${TINTES.map((c,i)=>`<button style="--k:${c}" data-tecla="${i}" aria-label="${["Rojo","Azul","Verde","Amarillo"][i]}">${icono(DIBUJOS[i])}</button>`).join("")}</div>`,
+    sides:()=>`<div class="lados"><button data-tecla="0">${flecha("l")}Izquierda</button><button data-tecla="1">${flecha("r")}Derecha</button></div>`,
+    shake:()=>`<div class="zona" id="zona">${p.rhythm?icono(CORAZON,"corazon")+`<span class="bpm"></span>`:icono("M8 11V5a1.600 1.600 0 0 1 3.200 0v5l5.600 1.100c1.300.3 2.200 1.400 2.200 2.700l-.6 5.200c-.2 1.200-1.200 2-2.400 2h-5c-.8 0-1.500-.3-2-.9L4.500 15c-.6-.7-.5-1.700.2-2.200.6-.5 1.500-.4 2 .1L8 14z","mano")}<span class="nota"></span></div><div class="medidor"><i id="agit"></i></div>`,
+    tilt:()=>`<div class="nivel ${p.flat?"plano":""}" id="nivel"><div class="burbuja" id="burb"></div></div><p class="nota"></p><button class="btn sm azul" id="centra" hidden>Centrar</button>`,
+    secret:()=>`<div class="secreto"></div>`,
+    targets:()=>`<div class="huecos" style="grid-template-columns:repeat(${+p.cols},1fr)">${p.holes.map((_,i)=>`<button data-tecla="${i}" aria-label="Hueco ${i+1}"><span></span></button>`).join("")}</div>`,
+  }[p.kind];
+  main.innerHTML=`<div class="txt"><h1 id="tit"></h1><p id="tex"></p></div><div id="pad">${dentro?dentro():""}</div>`;main.scrollTop=0;
+}
+const cambia=(e,t)=>{if(e&&e.textContent!==t)e.textContent=t};
+function ajusta(v){
+  const p=v.pad,pad=$("#pad");cambia($("#tit"),v.title);cambia($("#tex"),v.text);pad.classList.toggle("no",!v.enabled);
+  if(p.kind==="mash")cambia($("#masa"),p.label);
+  else if(p.kind==="colors"){const c=pad.firstChild;c.classList.toggle("busca",p.lit!=null||!v.enabled);[...c.children].forEach((b,i)=>b.classList.toggle("luz",p.lit===i))}
+  else if(p.kind==="shake"&&p.rhythm){
+    cambia($(".bpm"),p.rhythm.bpm+" latidos por minuto");
+    if(v.enabled&&latido>=0&&p.rhythm.beat!==latido){const c=$(".corazon");c.classList.remove("mando-tic");void c.getBoundingClientRect();c.classList.add("mando-tic");vibra(18)}
+    latido=p.rhythm.beat;
+  }else if(p.kind==="secret"){
+    const g=pad.firstChild,l=p.options;
+    if(g.children.length!==l.length){g.innerHTML=l.map((_,i)=>`<button data-tecla="${i}"></button>`).join("");g.classList.toggle("uno",l.length<4);g.classList.toggle("nums",l.every(o=>o.label.length<3))}
+    g.classList.toggle("hay",p.picked!=null);
+    l.forEach((o,i)=>{const b=g.children[i];cambia(b,o.label);b.style.setProperty("--k",o.color);b.disabled=!!o.off;b.classList.toggle("mia",p.picked===i)});
+  }else if(p.kind==="targets")p.holes.forEach((h,i)=>{const b=pad.firstChild.children[i];if(!b||b.dataset.h==h)return;b.dataset.h=h;b.classList.remove("h1","h2","h3");if(h)b.classList.add("h"+h);if(h)b.firstChild.textContent=FIGURAS[h]||""});
+  notas();
+}
+function notas(){
+  if(!view||view.screen!=="pad")return;const n=$("#pad .nota"),con=sensor==="si";
+  if(view.pad.kind==="shake")cambia(n,view.pad.rhythm?(con?"Mece el móvil con cada latido, o toca aquí":"Toca o desliza con cada latido"):(con?"¡Agita el móvil! También vale deslizar":"Desliza arriba y abajo, o toca muy rápido"));
+  if(view.pad.kind==="tilt"){cambia(n,con?"Inclina el móvil. También puedes arrastrar la burbuja":view.pad.flat?"Arrastra la burbuja a izquierda y derecha":"Arrastra la burbuja hacia donde quieras ir");$("#centra").hidden=!con}
+}
+const activo=k=>view&&view.screen==="pad"&&view.enabled&&view.pad.kind===k;
+const golpe=()=>{vibra(12);send({t:"press"});fuerza=Math.min(1,fuerza+.3)};
+/* Agitar con el dedo: cuenta el toque y, después, cada cambio de sentido. */
+function pulsaZona(e){dedo={id:e.pointerId,y:e.clientY,s:0};golpe()}
+function mueveZona(e){
+  const d=e.clientY-dedo.y;
+  if(!dedo.s){if(Math.abs(d)>26){dedo.s=Math.sign(d);dedo.y=e.clientY}}
+  else if(d*dedo.s>0)dedo.y=e.clientY;
+  else if(Math.abs(d)>26){dedo.s=-dedo.s;dedo.y=e.clientY;golpe()}
+}
+/* Inclinar con el dedo: una palanca que vuelve sola al centro. */
+function muevePalanca(e){
+  const r=$("#nivel").getBoundingClientRect(),plano=view.pad.flat,m=(plano?r.width:Math.min(r.width,r.height))/2-44;
+  let x=(e.clientX-r.left-r.width/2)/m,y=plano?0:-(e.clientY-r.top-r.height/2)/m;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}
+  suelto={x,y};
+}
+document.addEventListener("pointermove",e=>{
+  if(!dedo||dedo.id!==e.pointerId)return;
+  if(activo("shake"))mueveZona(e);else if(activo("tilt"))muevePalanca(e);
+});
+/* 25 veces por segundo: manda la inclinación y la agitación, y mueve la burbuja. */
+let dicho="",callado=0;
+setInterval(()=>{
+  if(!view||view.screen!=="pad")return;
+  fuerza*=.86;const k=view.pad.kind;
+  if(k==="mash"){const t=Date.now();toques=toques.filter(x=>t-x<1000);cambia($("#ritmo"),String(toques.length));return}
+  if(k==="shake"){const a=$("#agit");if(a)a.style.width=Math.round(Math.max(fuerza,Math.min(1,agita/24))*100)+"%"}
+  if(k!=="tilt"&&k!=="shake")return;
+  let x=0,y=0;
+  if(k==="tilt"){
+    if(dedo||sensor!=="si"){
+      if(!dedo){suelto.x*=.62;suelto.y*=.62;if(Math.hypot(suelto.x,suelto.y)<.02)suelto={x:0,y:0}}
+      ({x,y}=suelto);
+    }else ({x,y}=inclina);
+    if(view.pad.flat)y=0;
+    const n=$("#nivel"),b=$("#burb");
+    if(n&&b){const m=(view.pad.flat?n.clientWidth:Math.min(n.clientWidth,n.clientHeight))/2-40;b.style.transform=`translate(${x*m}px,${-y*m}px)`}
+  }
+  const o={t:"sensors",tilt_x:+x.toFixed(3),tilt_y:+y.toFixed(3),shake_intensity:+agita.toFixed(1),shake_pulse:false},j=JSON.stringify(o);
+  // Quieto no hace falta repetirse, salvo un recordatorio de vez en cuando.
+  if(j===dicho&&++callado<12)return;dicho=j;callado=0;if(view.enabled)send(o);
+},40);
+
 /* ---------- Entrada táctil ---------- */
 const suelta=()=>document.querySelectorAll(".on").forEach(b=>b.classList.remove("on"));
+const levanta=e=>{if(dedo&&dedo.id===e.pointerId)dedo=null;suelta()};
 document.addEventListener("pointerdown",e=>{
-  permisoSensores();
+  mantenDespierto();
+  if(view&&view.screen==="pad"&&!modo&&e.target.closest("#pad")){
+    if(e.target.closest("#centra"))return;
+    e.preventDefault();if(!view.enabled||Date.now()<quieto)return;
+    const b=e.target.closest("button");
+    if(activo("shake")&&!dedo&&e.target.closest("#zona"))pulsaZona(e);
+    else if(activo("tilt")&&!dedo&&e.target.closest("#nivel")){dedo={id:e.pointerId};muevePalanca(e)}
+    else if(b&&!b.disabled){
+      b.classList.add("on");vibra(12);
+      if("golpe"in b.dataset){toques.push(Date.now());send({t:"press"})}else if(b.dataset.tecla)send({t:"pick",key:+b.dataset.tecla});
+    }
+    return;
+  }
   const b=e.target.closest("button");if(!b||b.disabled)return;
   if(b.id==="gran"){e.preventDefault();b.classList.add("on");vibra(25);send({t:"press"})}
   else if(b.dataset.nav){e.preventDefault();b.classList.add("on");vibra(12);send({t:"nav",dir:b.dataset.nav})}
 },{passive:false});
-["pointerup","pointercancel"].forEach(n=>document.addEventListener(n,suelta));
+["pointerup","pointercancel"].forEach(n=>document.addEventListener(n,levanta));
 $("#lienzo").addEventListener("click",mira);
 document.addEventListener("contextmenu",e=>e.preventDefault());
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;const a=b.dataset;
-  if(b.id==="edita"||a.act==="lib")biblioteca();
+  if(b.id==="sens")activaSensores();
+  else if(b.id==="centra"){neutro=null;vibra(15)}
+  else if(a.act==="salta")location.href=`https://${location.hostname}:${seguro}/#t=${token()}`;
+  else if(a.act==="quedate")$("#pasos").className="";
+  else if(b.id==="edita"||a.act==="lib")biblioteca();
   else if(b.id==="lupa"){cerca=!cerca;b.textContent=cerca?"🗺️":"🔍";isla()}
   else if(a.do){if(Date.now()<quieto)return;vibra(15);if(a.do==="avatar")biblioteca();else send({t:"action",id:a.do})}
   else if(a.emote){const f=$("#emotes");if(f.className)return;f.className="frio";setTimeout(()=>f.className="",2000);vibra(15);send({t:"emote",id:+a.emote})}
@@ -390,20 +566,62 @@ function dibuja(a,parte){
   return`<svg viewBox="-52 -204 104 212" style="height:100%"><ellipse cx="0" cy="1" rx="27" ry="4" fill="#0002"/><g transform="scale(${k})"><g transform="translate(0-152)">${atras}</g>${dos(pierna)+falda+dos(brazo)+L("M0-119V-131",12.600,oscuro(s,.07))+ropa+cuello}<g transform="translate(0-152)">${g}</g></g></svg>`;
 }
 
-/* ---------- Sensores (si el navegador los da; siempre queda el botón) ---------- */
-let sensores=false,agita=0,envio=0;
-async function permisoSensores(){
-  if(sensores)return;sensores=true;mantenDespierto();
-  try{const D=window.DeviceMotionEvent;if(!D)return;
-    if(D.requestPermission&&await D.requestPermission()!=="granted")return;
-    addEventListener("devicemotion",e=>{
-      const a=e.accelerationIncludingGravity;if(!a||a.x==null||!view)return;
-      const f=Math.hypot(a.x,a.y,a.z),t=Date.now();
-      if(view.screen==="roll"&&f>22&&t-agita>700){agita=t;vibra(40);send({t:"shake",power:f})}
-      if(view.screen==="play"&&t-envio>50){envio=t;send({t:"motion",x:a.x,y:a.y,z:a.z})}});
-    addEventListener("deviceorientation",e=>{if(e.alpha!=null&&view&&view.screen==="play"&&Date.now()-envio>45)send({t:"orientation",alpha:e.alpha,beta:e.beta,gamma:e.gamma})});
-  }catch{}
+/* ---------- Sensores ----------
+   Los navegadores solo los dan en páginas HTTPS, y el iPhone pide permiso aparte. Mientras
+   no lleguen datos de verdad, todo se maneja con el dedo.
+   `sensor`: "" sin probar, "espera" pedidos, "si" funcionando y "no" descartados. */
+let sensor="",inclina={x:0,y:0},neutro=null,agita=0,grave=null,ultima=null,cuando=0,tirado=0;
+const pidePermiso=()=>[window.DeviceMotionEvent,window.DeviceOrientationEvent].filter(D=>D&&D.requestPermission);
+function brindis(t){const b=$("#brindis");b.textContent=t;b.className="ver";clearTimeout(brindis.t);brindis.t=setTimeout(()=>b.className="",3200)}
+/* El botón está a mano fuera de las partidas, y en los mandos de movimiento también. */
+function avisaSensores(){
+  const v=view,sitio=v&&(["lobby","instructions","wait"].includes(v.screen)||(v.screen==="menu"&&!document.body.classList.contains("tablero"))||(v.screen==="pad"&&["tilt","shake"].includes(v.pad.kind)&&!v.enabled));
+  $("#sens").classList.toggle("ver",!!sitio&&(sensor===""||sensor==="espera")&&(window.isSecureContext||seguro>0));
 }
+function llegan(){if(sensor==="si")return;sensor="si";brindis("✅ Sensores activados");avisaSensores();notas()}
+function escucha(){
+  if(escucha.ya)return;escucha.ya=true;
+  addEventListener("devicemotion",mueve);addEventListener("deviceorientation",gira);
+}
+async function activaSensores(){
+  mantenDespierto();
+  if(!window.isSecureContext){
+    $("#pasos").innerHTML=`<h1>Activar sensores</h1><p>El navegador solo los da en la página segura del juego. No sale de tu Wi-Fi.</p><ol><li>Al continuar verás un aviso de certificado: lo ha hecho el propio ordenador y es normal.</li><li>En Android, toca <b>Configuración avanzada</b> y <b>Continuar</b>. En iPhone, <b>Mostrar detalles</b> y <b>Visitar este sitio web</b>.</li><li>Conservas tu sitio y tu avatar.</li></ol><button class="btn verde" data-act="salta">Continuar</button><button class="btn sm gris" data-act="quedate">Seguir con el dedo</button>`;
+    $("#pasos").className="ver";return;
+  }
+  try{
+    // Las dos peticiones salen del mismo toque: el iPhone no admite otra cosa.
+    const r=await Promise.all(pidePermiso().map(D=>D.requestPermission()));
+    if(r.some(x=>x!=="granted"))throw 0;
+    sensor="espera";escucha();
+    setTimeout(()=>{if(sensor==="espera"){sensor="no";brindis("Este móvil no da sensores: usa el dedo");avisaSensores();notas()}},1800);
+  }catch{sensor="no";brindis("Sin permiso para los sensores: usa el dedo");avisaSensores();notas()}
+}
+function gira(e){
+  if(e.beta==null||e.gamma==null)return;llegan();
+  // Hacia dónde cae la gravedad sobre la pantalla: a la derecha y hacia arriba, de -1 a 1.
+  const r=Math.PI/180,b=e.beta*r,g=e.gamma*r,x=Math.cos(b)*Math.sin(g),y=-Math.sin(b);
+  const a=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*r,sx=x*Math.cos(a)-y*Math.sin(a),sy=x*Math.sin(a)+y*Math.cos(a);
+  // La postura cómoda de cada uno cuenta como centro hacia delante; a los lados manda el horizonte.
+  if(neutro==null)neutro=Math.max(-.75,Math.min(.2,sy));
+  const c=v=>{const u=Math.abs(v)<.03?0:v-Math.sign(v)*.03;return Math.max(-1,Math.min(1,u/.4))};
+  inclina.x+=(c(sx)-inclina.x)*.3;inclina.y+=(c(sy-neutro)-inclina.y)*.3;
+}
+function mueve(e){
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;llegan();
+  if(!grave)grave=[a.x,a.y,a.z];
+  const v=[a.x,a.y,a.z],l=v.map((q,i)=>q-(grave[i]+=(q-grave[i])*.08)),f=Math.hypot(...l),t=Date.now();
+  agita+=(f-agita)*.35;
+  if(view&&view.screen==="roll"&&f>14&&t-tirado>700){tirado=t;vibra(40);send({t:"shake",power:f});return}
+  if(!activo("shake"))return;
+  // Una sacudida es un empujón en sentido contrario al anterior.
+  const suave=!!view.pad.rhythm,vuelta=!ultima||t-cuando>420||l[0]*ultima[0]+l[1]*ultima[1]+l[2]*ultima[2]<0;
+  if(f>(suave?3.4:8)&&t-cuando>(suave?260:75)&&vuelta){
+    cuando=t;ultima=l;vibra(10);send({t:"sensors",tilt_x:0,tilt_y:0,shake_intensity:+f.toFixed(1),shake_pulse:true});
+  }
+}
+// En Android no hay que pedir permiso: si la página es segura, funcionan solos.
+if(window.isSecureContext&&window.DeviceMotionEvent&&!pidePermiso().length)escucha();
 conecta();
 </script>
 </body>
