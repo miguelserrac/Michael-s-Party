@@ -596,6 +596,19 @@ impl Painter {
         self
     }
 
+    /// Texto con la letra gruesa del juego, girado `angle` alrededor de `c`. `h` es la altura de
+    /// una mayúscula.
+    pub fn text(&mut self, text: &str, c: Vec2, angle: f32, h: f32, color: Color) -> &mut Self {
+        let turn = Vec2::from_angle(angle);
+        for mut glyph in lettering(text, h) {
+            glyph.iter_mut().flatten().for_each(|p| *p = c + turn.rotate(*p));
+            let all: Vec<Vec2> = glyph.iter().flatten().copied().collect();
+            let (mid, half) = bounds(&all, 0.01);
+            self.fill_in(mid, half, color, |p| outline(p, &glyph));
+        }
+        self
+    }
+
     /// Multiplica cada punto por un color; sirve para dar grano a todo el dibujo.
     pub fn tint(&mut self, f: impl Fn(Vec2) -> Vec3) -> &mut Self {
         for i in 0..self.px.len() {
@@ -620,6 +633,76 @@ impl Painter {
 /// Grano de piedra muy suave, para `Painter::tint`.
 pub fn grain(p: Vec2) -> Vec3 {
     Vec3::splat(0.93 + 0.1 * fbm(p * 0.5 + 0.5, 12, 4, 7))
+}
+
+/// Contornos de cada letra de un texto centrado en el origen.
+fn lettering(text: &str, h: f32) -> Vec<Vec<Vec<Vec2>>> {
+    struct Pen {
+        loops: Vec<Vec<Vec2>>,
+        at: Vec2,
+    }
+    impl Pen {
+        fn curve(&mut self, to: Vec2, f: impl Fn(f32) -> Vec2) {
+            if let Some(l) = self.loops.last_mut() {
+                l.extend((1..=5).map(|i| f(i as f32 / 5.0)));
+            }
+            self.at = to;
+        }
+    }
+    impl ttf_parser::OutlineBuilder for Pen {
+        fn move_to(&mut self, x: f32, y: f32) {
+            self.at = Vec2::new(x, y);
+            self.loops.push(vec![self.at]);
+        }
+        fn line_to(&mut self, x: f32, y: f32) {
+            let to = Vec2::new(x, y);
+            self.curve(to, |_| to);
+        }
+        fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+            let (a, b, c) = (self.at, Vec2::new(x1, y1), Vec2::new(x, y));
+            self.curve(c, |t| a.lerp(b, t).lerp(b.lerp(c, t), t));
+        }
+        fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+            let (a, b, c, d) = (self.at, Vec2::new(x1, y1), Vec2::new(x2, y2), Vec2::new(x, y));
+            self.curve(d, |t| {
+                let (p, q, r) = (a.lerp(b, t), b.lerp(c, t), c.lerp(d, t));
+                p.lerp(q, t).lerp(q.lerp(r, t), t)
+            });
+        }
+        fn close(&mut self) {}
+    }
+    let Ok(face) = ttf_parser::Face::parse(crate::kit::FONT_BOLD_BYTES, 0) else { return vec![] };
+    let cap = face.capital_height().filter(|c| *c > 0).unwrap_or(700) as f32;
+    let (mut x, mut out) = (0.0, vec![]);
+    for ch in text.chars() {
+        let Some(id) = face.glyph_index(ch) else { continue };
+        let mut pen = Pen { loops: vec![], at: Vec2::ZERO };
+        face.outline_glyph(id, &mut pen);
+        pen.loops.iter_mut().flatten().for_each(|p| p.x += x);
+        x += face.glyph_hor_advance(id).unwrap_or(0) as f32;
+        pen.loops.iter_mut().for_each(|l| l.dedup());
+        if !pen.loops.is_empty() {
+            out.push(pen.loops);
+        }
+    }
+    let k = h / cap;
+    out.iter_mut().flatten().flatten().for_each(|p| *p = (*p - Vec2::new(x, cap) / 2.0) * k);
+    out
+}
+
+/// Distancia al borde de una letra, con sus huecos.
+fn outline(p: Vec2, loops: &[Vec<Vec2>]) -> f32 {
+    let (mut d, mut winding) = (f32::MAX, 0);
+    for l in loops {
+        for i in 0..l.len() {
+            let (a, b) = (l[i], l[(i + 1) % l.len()]);
+            d = d.min(segment(p, a, b));
+            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                winding += if a.y < b.y { 1 } else { -1 };
+            }
+        }
+    }
+    if winding != 0 { -d } else { d }
 }
 
 fn bounds(pts: &[Vec2], margin: f32) -> (Vec2, Vec2) {

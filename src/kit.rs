@@ -14,11 +14,12 @@ use crate::geo::Geo;
 use crate::surface::{Kind, Maker, Surface};
 use crate::textures;
 
-/// Fuente de titulares. La redonda "Medium" es la fuente por defecto de la app.
+/// Peso de títulos y números. El de los textos, `Medium`, es la fuente por defecto de la app.
 pub const BOLD: Handle<Font> = uuid_handle!("5d2f8f0a-7c1e-4b57-9a55-3c1f8e1a7b01");
 
-pub const FONT_MEDIUM_BYTES: &[u8] = include_bytes!("../assets/fonts/Fredoka-Medium.ttf");
-pub const FONT_BOLD_BYTES: &[u8] = include_bytes!("../assets/fonts/Fredoka-Bold.ttf");
+/// Outfit, geométrica y limpia. El PC y los móviles usan exactamente estos dos archivos.
+pub const FONT_MEDIUM_BYTES: &[u8] = include_bytes!("../assets/fonts/Outfit-Medium.ttf");
+pub const FONT_BOLD_BYTES: &[u8] = include_bytes!("../assets/fonts/Outfit-ExtraBold.ttf");
 
 #[derive(Resource)]
 pub struct Mats {
@@ -65,7 +66,13 @@ pub struct Kit<'w, 's> {
 
 /// Mallas grandes que se reutilizan al volver a una escena.
 #[derive(Resource, Default)]
-struct MeshCache(HashMap<&'static str, Handle<Mesh>>);
+struct MeshCache {
+    meshes: HashMap<(&'static str, usize), Handle<Mesh>>,
+    /// Materiales con nombre: translúcidos, haces de luz…
+    materials: HashMap<(&'static str, [u8; 4]), Handle<StandardMaterial>>,
+    /// Materiales lisos de partículas, uno por color.
+    paints: HashMap<([u8; 4], bool), Handle<StandardMaterial>>,
+}
 
 impl Kit<'_, '_> {
     pub fn geo<M: Material>(&mut self, g: Geo, mat: &Handle<M>, at: Transform) -> Entity {
@@ -75,8 +82,35 @@ impl Kit<'_, '_> {
 
     /// Malla con nombre que solo se construye la primera vez.
     pub fn cached(&mut self, name: &'static str, make: impl FnOnce() -> Geo) -> Handle<Mesh> {
+        self.cached_kind(name, 0, make)
+    }
+
+    /// Lo mismo, para una malla con unas cuantas variantes.
+    pub fn cached_kind(&mut self, name: &'static str, kind: usize, make: impl FnOnce() -> Geo) -> Handle<Mesh> {
         let meshes = &mut self.meshes;
-        self.cache.0.entry(name).or_insert_with(|| meshes.add(make().build())).clone()
+        self.cache.meshes.entry((name, kind)).or_insert_with(|| meshes.add(make().build())).clone()
+    }
+
+    /// Material con nombre y color que solo se crea la primera vez.
+    pub fn material(&mut self, name: &'static str, c: Color, make: impl FnOnce(Color) -> StandardMaterial) -> Handle<StandardMaterial> {
+        let materials = &mut self.materials;
+        self.cache.materials.entry((name, c.to_srgba().to_u8_array())).or_insert_with(|| materials.add(make(c))).clone()
+    }
+
+    /// Material liso y mate de un color, compartido por todo el que lo pida.
+    pub fn paint(&mut self, c: Color, unlit: bool) -> Handle<StandardMaterial> {
+        let materials = &mut self.materials;
+        let make = || materials.add(StandardMaterial { base_color: c, unlit, perceptual_roughness: 1.0, reflectance: 0.05, ..default() });
+        self.cache.paints.entry((c.to_srgba().to_u8_array(), unlit)).or_insert_with(make).clone()
+    }
+
+    /// Bola de radio 1 para humo, polvo, chispas y salpicaduras.
+    pub fn ball(&mut self) -> Handle<Mesh> {
+        self.cached("bola", || {
+            let mut g = Geo::new();
+            g.ellipsoid_res(Vec3::ZERO, Vec3::ONE, Color::WHITE, 14, 9);
+            g
+        })
     }
 
     pub fn toy(&mut self, g: Geo, at: Transform) -> Entity {

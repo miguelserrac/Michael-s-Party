@@ -26,10 +26,10 @@ impl Art {
         }
     }
 
-    const ALL: [Tile; 19] = [
+    const ALL: [Tile; 21] = [
         Tile::Start, Tile::Normal, Tile::Plus(4), Tile::Plus(5), Tile::Plus(6), Tile::Minus, Tile::Tornado, Tile::Ufo, Tile::Volcano,
         Tile::Skull, Tile::Rocket, Tile::Totem, Tile::Dino, Tile::Versus, Tile::Duel, Tile::Wall,
-        Tile::Cliff, Tile::Escape, Tile::Goal,
+        Tile::River, Tile::Cliff, Tile::Dragon, Tile::Escape, Tile::Goal,
     ];
 }
 
@@ -50,7 +50,9 @@ pub fn color(t: Tile) -> Color {
         Tile::Versus => hex(0xd6249a),
         Tile::Duel => hex(0x0f9aa3),
         Tile::Wall => hex(0x7d746b),
+        Tile::River => hex(0x1c86c8),
         Tile::Cliff => hex(0xa9662f),
+        Tile::Dragon => hex(0xc8421c),
         Tile::Escape => hex(0x1fbf63),
         Tile::Goal => hex(0xe8a800),
     }
@@ -225,6 +227,36 @@ fn icon(p: &mut Painter, t: Tile) {
             p.polygon_grown(&[v(0.42, 0.06), v(0.28, 0.3), v(0.56, 0.3)], 0.06, INK).polygon_grown(&[v(0.42, 0.06), v(0.28, 0.3), v(0.56, 0.3)], 0.02, WHITE);
             for (x, y) in [(-0.1, -0.3), (0.12, -0.44), (-0.02, -0.64)] {
                 p.rect(v(x, y), v(0.1, 0.045), 0.02, hex(0xe0a868));
+            }
+        }
+        Tile::River => {
+            // Un barril y una caja a flote sobre las olas.
+            p.rect(v(-0.38, 0.2), v(0.27, 0.34), 0.12, INK).rect(v(-0.38, 0.2), v(0.22, 0.29), 0.1, hex(0xe0a05a));
+            for y in [0.34, 0.06] {
+                p.rect(v(-0.38, y), v(0.23, 0.035), 0.01, hex(0x5a6478));
+            }
+            p.rect(v(0.38, 0.2), v(0.32, 0.32), 0.04, INK).rect(v(0.38, 0.2), v(0.27, 0.27), 0.02, hex(0xf0c07c));
+            p.line(&[v(0.14, -0.04), v(0.62, 0.44)], 0.04, hex(0xa86a34)).line(&[v(0.14, 0.44), v(0.62, -0.04)], 0.04, hex(0xa86a34));
+            for (y, c) in [(-0.28, WHITE), (-0.52, hex(0xbfe9ff))] {
+                let wave: Vec<Vec2> = (0..=24).map(|i| { let x = -0.7 + i as f32 / 24.0 * 1.4; v(x, y + 0.07 * (x * 9.0).sin()) }).collect();
+                p.line(&wave, 0.1, INK).line(&wave, 0.055, c);
+            }
+        }
+        Tile::Dragon => {
+            // Boca abierta de frente, con la bola asomando.
+            for s in [-1.0, 1.0] {
+                let horn = [v(0.3 * s, 0.4), v(0.72 * s, 0.78), v(0.6 * s, 0.24)];
+                p.polygon_grown(&horn, 0.06, INK).polygon_grown(&horn, 0.012, hex(0xf2dcc0));
+            }
+            p.ellipse(v(0.0, 0.0), v(0.72, 0.62), INK).ellipse(v(0.0, 0.0), v(0.66, 0.56), hex(0xb9b0a6));
+            for s in [-1.0, 1.0] {
+                p.polygon_grown(&[v(0.12 * s, 0.24), v(0.44 * s, 0.4), v(0.42 * s, 0.16)], 0.03, INK).circle(v(0.29 * s, 0.24), 0.055, hex(0xffd23a));
+            }
+            p.ellipse(v(0.0, -0.2), v(0.52, 0.32), INK).ellipse(v(0.0, -0.22), v(0.44, 0.24), hex(0xff6a14));
+            p.circle(v(0.0, -0.26), 0.17, hex(0xffe27a));
+            for i in 0..5 {
+                let x = (i as f32 - 2.0) * 0.17;
+                p.polygon(&[v(x - 0.07, 0.07), v(x + 0.07, 0.07), v(x, -0.1)], WHITE).polygon(&[v(x - 0.06, -0.48), v(x + 0.06, -0.48), v(x, -0.34)], WHITE);
             }
         }
         Tile::Escape => {

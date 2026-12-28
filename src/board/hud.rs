@@ -64,15 +64,14 @@ pub fn hud(
     let rank = live(&spots, &b.order, b.world.winner);
     let e = canvas(&mut commands, 8, |p| {
         p.spawn((
-            Node { border_radius: BorderRadius::MAX, ..centered(at(20.0, 16.0, 150.0, 48.0)) },
-            BackgroundColor(alpha(Color::WHITE, 0.92)),
-            soft_shadow(0.3),
+            Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(20.0, 16.0, 150.0, 48.0)) },
+            dark_glass(0.74),
         ))
-        .with_children(|p| label(p, format!("Ronda {}", b.round.max(1)), 25.0, hex(0xe87400)));
+        .with_children(|p| label(p, format!("Ronda {}", b.round.max(1)), 25.0, Color::WHITE));
         if b.world.lit {
             p.spawn((
                 Node { border_radius: BorderRadius::MAX, align_items: AlignItems::Center, column_gap: px(10.0), padding: UiRect::left(px(7.0)), ..at(20.0, 176.0, 392.0, 54.0) },
-                BackgroundColor(hex(0xc22a12)),
+                BackgroundColor(hex(0xd9431f)),
                 soft_shadow(0.35),
             ))
             .with_children(|p| {
@@ -83,7 +82,7 @@ pub fn hud(
         if waiting {
             p.spawn((
                 Node { border_radius: BorderRadius::MAX, ..centered(at(400.0, 646.0, 480.0, 50.0)) },
-                BackgroundColor(alpha(PLUM, 0.85)),
+                dark_glass(0.8),
                 Spring::pop(0.0),
             ))
             .with_children(|p| label(p, "¡Pulsa tu botón para tirar el dado!", 25.0, Color::WHITE));
@@ -99,7 +98,7 @@ fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Ses
     const ROW: f32 = 48.0;
     p.spawn((
         Node { border_radius: BorderRadius::all(px(20.0)), ..at(1002.0, 74.0, 264.0, ROW * n as f32 + 12.0) },
-        BackgroundColor(alpha(hex(0x2a2140), 0.55)),
+        dark_glass(0.6),
     ))
     .with_children(|p| {
         for (k, &i) in rank.iter().enumerate() {
@@ -108,16 +107,16 @@ fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Ses
             let face = photos.portrait(&session.players[i].spec);
             p.spawn((
                 Node { border: UiRect::left(px(6.0)), border_radius: BorderRadius::all(px(14.0)), align_items: AlignItems::Center, column_gap: px(6.0), padding: UiRect::horizontal(px(6.0)), ..at(6.0, 6.0 + ROW * k as f32 + 2.0, 252.0, ROW - 4.0) },
-                BackgroundColor(if active { hex(0xfff0b0) } else { alpha(Color::WHITE, 0.86) }),
+                BackgroundColor(if active { alpha(Color::WHITE, 0.97) } else { alpha(Color::WHITE, 0.1) }),
                 BorderColor::all(c),
             ))
             .with_children(|p| {
-                p.spawn(Node { width: px(20.0), justify_content: JustifyContent::Center, ..default() }).with_children(|p| label(p, (k + 1).to_string(), 21.0, if k == 0 { hex(0xe08a00) } else { GREY }));
+                p.spawn(Node { width: px(20.0), justify_content: JustifyContent::Center, ..default() }).with_children(|p| label(p, (k + 1).to_string(), 21.0, if k == 0 { GOLD } else { GREY }));
                 portrait(p, 34.0, c, face);
                 let name = session.name(i);
                 p.spawn(Node { flex_grow: 1.0, flex_basis: px(0.0), overflow: Overflow::clip(), ..default() }).with_children(|p| {
                     let size = (150.0 / name.chars().count().max(7) as f32).clamp(12.0, 20.0);
-                    p.spawn((Text::new(name), bold(size), TextColor(darken(c, 0.15)), TextLayout::new_with_no_wrap()));
+                    p.spawn((Text::new(name), bold(size), TextColor(if active { darken(c, 0.2) } else { Color::WHITE }), TextLayout::new_with_no_wrap()));
                 });
                 if b.medals[i] != Medal::None {
                     // Dado de premio, con su color y la cara más alta que puede salir.
@@ -132,7 +131,7 @@ fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Ses
                 if under {
                     p.spawn((Node { width: px(28.0), height: px(28.0), border_radius: BorderRadius::all(px(8.0)), overflow: Overflow::clip(), ..default() }, ImageNode::new(art.image(Tile::Skull))));
                 }
-                label(p, text, 20.0, if under { hex(0x8a2be2) } else { INK });
+                label(p, text, 20.0, if active { INK } else if under { hex(0xc9a6ff) } else { hex(0xd8def5) });
             });
         }
     });

@@ -40,21 +40,22 @@ impl Mode {
 
     pub fn info(self) -> ModeInfo {
         let m = |title, minutes, players, range, text| ModeInfo {
-            title, minutes, players, range, text, playable: self == Mode::Island,
+            title, minutes, players, range, text, playable: Self::PARTY.contains(&self),
         };
         const PARTY: (&str, (usize, usize)) = ("De 1 a 8 jugadores", (1, 8));
+        const RIVALS: (&str, (usize, usize)) = ("De 2 a 8 jugadores", (2, 8));
         const PAIR: (&str, (usize, usize)) = ("1 o 2 jugadores", (1, 2));
         const HOME: (&str, (usize, usize)) = ("De 2 a 8 jugadores", (2, 8));
         match self {
-            Mode::Island => m("Isla Aventura", "20", PARTY.0, PARTY.1,
+            Mode::Island => m("Isla Aventura", "45", PARTY.0, PARTY.1,
                 "¿Quién llegará primero a la cima dorada? ¡Gana minijuegos para conseguir mejores dados y corona la isla antes que nadie!"),
-            Mode::WorldTour => m("Gira mundial", "45", PARTY.0, PARTY.1,
+            Mode::WorldTour => m("Gira mundial", "60", RIVALS.0, RIVALS.1,
                 "¡Da la vuelta al mundo y colecciona fotos de recuerdo de cada destino que visites!"),
-            Mode::ColorTrio => m("Trío de colores", "25", PARTY.0, PARTY.1,
+            Mode::ColorTrio => m("Trío de colores", "40", RIVALS.0, RIVALS.1,
                 "Intercambia avatares hasta formar dos líneas de tres vestidos del mismo color."),
-            Mode::LuckyWheel => m("La rueda de la suerte", "25", PARTY.0, PARTY.1,
-                "¡Gira la rueda, arrasa en los minijuegos y llévate el mayor botín de monedas!"),
-            Mode::Bingo => m("El bingo", "15", PARTY.0, PARTY.1,
+            Mode::LuckyWheel => m("La rueda de la suerte", "40", RIVALS.0, RIVALS.1,
+                "¡Gira la rueda, arrasa en los minijuegos y llévate el mayor botín de medallas!"),
+            Mode::Bingo => m("El bingo", "15", RIVALS.0, RIVALS.1,
                 "Un bingo muy particular: en lugar de números, ¡salen las caras de vuestros avatares!"),
             Mode::Friendship => m("Test de la amistad", "5", "2 jugadores", (2, 2),
                 "Responded a la vez y sin mirar. ¿De verdad os conocéis tan bien como creéis?"),
@@ -141,6 +142,6 @@ mod tests {
         // Nada figura a la vez como listo y como pendiente.
         assert!(MinigameId::ALL.iter().all(|m| SOON.iter().all(|s| s.0 != m.info().title)));
         assert_eq!(Mode::all().count(), 13);
-        assert_eq!(Mode::all().filter(|m| m.info().playable).count(), 1);
+        assert_eq!(Mode::all().filter(|m| m.info().playable).count(), 5);
     }
 }

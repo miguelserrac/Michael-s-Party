@@ -7,15 +7,18 @@
 // largos; y aquí el índice de jugador recorre varias listas a la vez.
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 
+mod ask;
 mod audio;
 mod avatar;
 mod board;
 mod booth;
 mod catalog;
+mod deck;
 mod geo;
 mod input;
 mod kit;
 mod minigames;
+mod modes;
 mod music;
 mod network;
 #[cfg(test)]
@@ -96,6 +99,8 @@ fn build(app: &mut App, data: Option<PathBuf>) {
             minigames::MinigamePlugin,
             board::BoardPlugin,
             podium::plugin,
+            ask::plugin,
+            modes::plugin,
             sky::plugin,
             audio::plugin,
             music::MusicPlugin(data),

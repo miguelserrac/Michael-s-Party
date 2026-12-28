@@ -20,9 +20,9 @@ const SIDE: f32 = 46.0;
 
 fn round_button(p: &mut Ui, x: f32, w: f32, color: Color, action: UiAction, body: impl FnOnce(&mut Ui)) {
     p.spawn((
-        Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::MAX, column_gap: px(5.0), ..centered(at(x, 14.0, w, SIDE)) },
+        Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(15.0)), column_gap: px(5.0), ..centered(at(x, 14.0, w, SIDE)) },
         BackgroundColor(color),
-        BorderColor::all(Color::WHITE),
+        BorderColor::all(alpha(Color::WHITE, 0.7)),
         soft_shadow(0.3),
         Spring::default(),
         Outline::new(px(4.0), px(1.0), Color::NONE),
@@ -47,7 +47,7 @@ pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, settings: Res<Se
     let e = canvas(&mut commands, 14, |p| {
         let mut x = 1264.0 - SIDE;
         if screen.in_game() {
-            round_button(p, x, SIDE, PLUM, UiAction::Open(Overlay::Pause), |p| (0..2).for_each(|_| bar(p, 18.0, Color::WHITE)));
+            round_button(p, x, SIDE, alpha(NIGHT, 0.78), UiAction::Open(Overlay::Pause), |p| (0..2).for_each(|_| bar(p, 18.0, Color::WHITE)));
             x -= SIDE + 8.0;
         }
         // Barras de volumen: tres, dos o ninguna.
@@ -56,7 +56,7 @@ pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, settings: Res<Se
             Volume::Medium => 2,
             Volume::Mute => 0,
         };
-        round_button(p, x, SIDE, if on > 0 { SKY } else { GREY }, UiAction::CycleVolume, |p| {
+        round_button(p, x, SIDE, if on > 0 { alpha(NIGHT, 0.78) } else { GREY }, UiAction::CycleVolume, |p| {
             for k in 0..3 {
                 bar(p, 9.0 + 6.0 * k as f32, if k < on { Color::WHITE } else { alpha(Color::WHITE, 0.35) });
             }
@@ -66,7 +66,7 @@ pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, settings: Res<Se
         });
         if screen == Screen::Board {
             x -= 118.0 + 8.0;
-            round_button(p, x, 118.0, MINT, UiAction::ToggleIsle, |p| stroked(p, if aerial { "Volver" } else { "Ver isla" }, Stroke::light(22.0, darken(MINT, 0.5))));
+            round_button(p, x, 118.0, alpha(NIGHT, 0.78), UiAction::ToggleIsle, |p| stroked(p, if aerial { "Volver" } else { "Ver isla" }, Stroke::light(22.0, darken(MINT, 0.5))));
         }
     });
     commands.entity(e).insert(Corner);

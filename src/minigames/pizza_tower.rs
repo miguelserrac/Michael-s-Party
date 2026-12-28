@@ -365,7 +365,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Trattoria>, mut actors: Qu
         }
         if go || k.pause > 0.0 && k.pause - dt * 1.5 <= 0.0 {
             // Cambia el dibujo al ingrediente que toca.
-            let mesh = kit.meshes.add(topping(next).build());
+            let mesh = kit.cached_kind("ingrediente", next % 5, || topping(next));
             kit.commands.entity(s.loads[team]).insert(Mesh3d(mesh));
         }
         if let Ok(mut p) = tf.get_mut(s.trays[team]) {

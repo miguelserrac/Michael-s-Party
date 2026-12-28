@@ -197,7 +197,7 @@ fn hair(g: &mut Geo, s: &AvatarSpec) {
     let (dark, light) = (darken(c, 0.14), lighten(c, 0.1));
     let tone = |i: usize| [c, dark, light][i % 3];
     // Con chistera, gorra o corona se simplifica lo que atravesaría el sombrero.
-    let covered = matches!(s.hat, 1..=3);
+    let covered = matches!(s.hat, 1..=3 | 8);
     let tie = hex(OUTFITS[s.outfit as usize]);
     let v = Vec3::new;
     let cap = |g: &mut Geo, t: f32| hair_shell(g, c, |_| t, |d| hairline(d, 0.52, -0.42));
@@ -344,6 +344,138 @@ fn hair(g: &mut Geo, s: &AvatarSpec) {
                 }
             }
         }
+        9 => {
+            // Tupé: lados cortos y todo el volumen hacia arriba y hacia atrás.
+            hair_shell(g, dark, |d| 0.025 + 0.05 * smooth(0.5, 0.95, d.y), |d| hairline(d, 0.56, -0.38));
+            for i in 0..if covered { 0 } else { 11usize } {
+                let x = -0.6 + i as f32 * 0.12;
+                // Más alto en el centro y cerrado por los lados, como peinado con peine y secador.
+                let dome = (1.0 - (x / 0.72).powi(2)).max(0.0).sqrt();
+                let a = v(x, 0.60 + 0.06 * dome, 0.80).normalize() * BASE;
+                let lift = 0.20 * dome + 0.02 * (i as f32 * 1.7).sin();
+                g.tube_tapered(
+                    &[a * 0.98, a * 1.06 + v(0.0, 0.05 + lift * 0.4, 0.07), v(x * 0.36, BASE.y + lift, 0.20), v(x * 0.35, BASE.y + lift * 0.72, 0.0), v(x * 0.30, BASE.y * 0.93, -0.18)],
+                    |t| 0.07 * (0.55 + 0.6 * (t * PI).sin()) * (1.0 - 0.35 * t),
+                    tone(i),
+                );
+            }
+        }
+        10 => {
+            // Media melena a la altura de la barbilla, con flequillo ladeado.
+            hair_shell(g, c, |d| 0.08 + 0.05 * smooth(0.2, -0.6, d.y), |d| hairline(d, 0.44 - 0.16 * d.x.abs(), -0.72));
+            for i in 0..if s.hat == 2 { 0 } else { 7usize } {
+                let t = i as f32 / 6.0;
+                lock(g, v(0.5, 1.0, 0.1), v(-1.0 + 1.5 * t, 0.28 + 0.24 * t, 0.8 + 0.1 * (t * PI).sin()), 0.13, 0.082, tone(i));
+            }
+            for sx in [-1.0f32, 1.0] {
+                for i in 0..6usize {
+                    let a = 0.95 + i as f32 * 0.38;
+                    let (x, z) = (sx * a.sin() * 0.36, a.cos() * 0.32 - 0.04);
+                    g.tube_tapered(
+                        &[v(x * 0.92, 0.18, z * 0.92), v(x * 1.12, -0.06, z * 1.1), v(x * 1.14, -0.26, z * 1.12), v(x * 0.94, -0.40, z * 0.98)],
+                        |t| 0.098 * (1.0 - 0.5 * t * t),
+                        tone(i),
+                    );
+                }
+            }
+        }
+        11 => {
+            // Coleta alta que cae por la espalda.
+            cap(g, 0.05);
+            for i in 0..12usize {
+                let a = i as f32 / 12.0 * TAU + 0.26;
+                lock(g, v(a.cos(), 0.12 + 0.46 * a.sin().max(0.0), a.sin()), v(a.cos() * 0.12, 1.0, a.sin() * 0.1 - 0.5), 0.07, 0.08, tone(i));
+            }
+            if !covered {
+                let root = v(0.0, 0.33, -0.23);
+                g.torus_oriented(root, Quat::from_rotation_x(-0.8), 0.07, 0.03, tie);
+                for i in 0..6usize {
+                    let a = i as f32 / 6.0 * TAU;
+                    let (dx, dz) = (a.cos() * 0.055, a.sin() * 0.045);
+                    g.tube_tapered(
+                        &[root, root + v(dx, 0.12, -0.10 + dz), root + v(dx * 2.0, 0.03, -0.24 + dz), root + v(dx * 2.2, -0.26, -0.25 + dz), root + v(dx * 1.2, -0.56, -0.17)],
+                        |t| 0.075 * (0.6 + 0.6 * (t * PI).sin()) * (1.0 - 0.6 * t * t),
+                        tone(i),
+                    );
+                }
+            }
+        }
+        12 => {
+            // Afro: una nube de rizo apretado.
+            hair_shell(g, dark, |d| 0.2 * smooth(0.95, 0.1, d.z.max(0.0)), |d| hairline(d, 0.44, -0.5));
+            for i in 0..120usize {
+                let y = 1.0 - (i as f32 + 0.5) / 120.0 * 1.55;
+                let a = i as f32 * 2.399;
+                let r = (1.0 - y * y).max(0.0).sqrt();
+                let d = v(r * a.cos(), y, r * a.sin());
+                if hairline(d, 0.46, -0.45) > 0.0 && !(covered && y > 0.3) {
+                    g.sphere(d * (BASE + 0.13 + 0.02 * (i as f32 * 1.3).sin()), 0.098, tone(i));
+                }
+            }
+        }
+        13 => {
+            // Melena ondulada: mechones largos que serpentean.
+            hair_shell(g, c, |_| 0.1, |d| hairline(d, 0.46 - 0.2 * d.x.abs(), -0.8));
+            for sx in [-1.0f32, 1.0] {
+                for i in 0..if s.hat == 2 { 1 } else { 5usize } {
+                    let t = i as f32 / 4.0;
+                    lock(g, v(sx * 0.12 + 0.1, 1.0, 0.45 - 0.7 * t), v(sx, 0.36 - 0.3 * t, 0.5 - 0.95 * t), 0.15, 0.1, tone(i));
+                }
+                for i in 0..7usize {
+                    let a = 1.05 + i as f32 * 0.33;
+                    let (x, z) = (sx * a.sin() * 0.37, a.cos() * 0.31 - 0.06);
+                    let pts: Vec<Vec3> = (0..=9)
+                        .map(|k| {
+                            let t = k as f32 / 9.0;
+                            let wave = 0.045 * (t * TAU * 1.5 + i as f32 * 1.1).sin() * (0.3 + t);
+                            v(x * (0.95 + 0.24 * t) + wave * sx, 0.12 - 0.78 * t, z * (0.95 + 0.2 * t) + wave)
+                        })
+                        .collect();
+                    g.tube_tapered(&pts, |t| 0.098 * (1.0 - 0.6 * t * t), tone(i));
+                }
+            }
+        }
+        14 => {
+            // Pañuelo anudado atrás, con el pelo asomando por la frente.
+            hair_shell(g, c, |_| 0.03, |d| hairline(d, 0.44, -0.5));
+            for i in 0..5usize {
+                let x = -0.5 + i as f32 * 0.25;
+                lock(g, v(x * 0.8, 0.85, 0.6), v(x - 0.14, 0.38, 0.9), 0.08, 0.06, tone(i));
+            }
+            g.tex(Tex::Cloth);
+            hair_shell(g, tie, |_| 0.1, |d| d.y - (0.62 * smooth(-0.3, 0.9, d.z)) + 0.02);
+            if !covered {
+                for sx in [-1.0f32, 1.0] {
+                    g.tube_tapered(&[v(0.0, 0.0, -0.37), v(sx * 0.07, -0.06, -0.45), v(sx * 0.13, -0.22, -0.46)], |t| 0.035 + 0.035 * t, darken(tie, 0.08));
+                }
+                g.ball(v(0.0, 0.0, -0.385), 0.05, darken(tie, 0.12));
+                for i in 0..14 {
+                    let (y, a) = (0.95 - 0.045 * i as f32, i as f32 * 2.399);
+                    let d = v((1.0 - y * y).sqrt() * a.cos(), y, (1.0 - y * y).sqrt() * a.sin());
+                    if d.y > 0.62 * smooth(-0.3, 0.9, d.z) + 0.12 {
+                        g.ellipsoid(d * BASE * 1.17, Vec3::splat(0.022), Color::WHITE);
+                    }
+                }
+            }
+            g.tex(Tex::Hair);
+        }
+        15 => {
+            // Gorro de lana con vuelta y pompón.
+            hair_shell(g, c, |_| 0.05, |d| hairline(d, 0.4, -0.5));
+            for i in 0..5usize {
+                let x = -0.55 + i as f32 * 0.24;
+                lock(g, v(x, 0.7, 0.75), v(x - 0.1, 0.3, 0.95), 0.07, 0.06, tone(i));
+            }
+            g.tex(Tex::Cloth);
+            hair_shell(g, tie, |d| 0.14 + 0.03 * d.y.max(0.0), |d| d.y - 0.36);
+            let fold: Vec<Vec3> = (0..=36).map(|i| { let a = i as f32 / 36.0 * TAU; v(a.cos() * 0.375, 0.155 + 0.03 * a.sin(), a.sin() * 0.36) }).collect();
+            g.tube(&fold, 0.06, darken(tie, 0.12));
+            if !covered {
+                g.sphere(v(0.0, 0.47, -0.02), 0.1, hex(0xfdf6e8));
+            }
+            g.tex(Tex::Hair);
+        }
+        16 => hair_shell(g, mix(dark, hex(SKINS[s.skin as usize]), 0.25), |_| -0.035, |d| hairline(d, 0.56, -0.4)),
         _ => {}
     }
 }
@@ -357,7 +489,7 @@ fn on_head(x: f32, y: f32, lift: f32) -> Vec3 {
 fn hat(g: &mut Geo, s: &AvatarSpec) {
     let accent = hex(OUTFITS[s.outfit as usize]);
     let mut h = Geo::new();
-    h.tex(if matches!(s.hat, 1 | 2 | 5) { Tex::Cloth } else { Tex::Plain });
+    h.tex(if matches!(s.hat, 1 | 2 | 5 | 9) { Tex::Cloth } else { Tex::Plain });
     match s.hat {
         1 => {
             let k = hex(0x2b2a3a);
@@ -438,6 +570,49 @@ fn hat(g: &mut Geo, s: &AvatarSpec) {
             }
             g.append(&h, Transform::IDENTITY);
         }
+        7 => {
+            // Gafas de sol: lentes oscuras y montura de color.
+            let c = frame(s.outfit);
+            for sx in [-1.0f32, 1.0] {
+                let lens: Vec<Vec3> = (0..=24)
+                    .map(|i| {
+                        let p = Vec2::new(sx * 0.13, -0.008) + Vec2::from_angle(i as f32 / 24.0 * TAU) * Vec2::new(0.104, 0.082);
+                        Vec3::new(p.x, p.y, BASE.z + 0.012 - p.x.abs() * 0.28)
+                    })
+                    .collect();
+                h.tube(&lens, 0.015, c);
+                h.append(
+                    Geo::new().ellipsoid(Vec3::ZERO, Vec3::new(0.1, 0.078, 0.014), hex(0x1c2136)),
+                    Transform::from_xyz(sx * 0.13, -0.008, BASE.z - 0.022).with_rotation(Quat::from_rotation_y(sx * 0.27)),
+                );
+                h.tube(&[Vec3::new(sx * 0.225, 0.02, 0.28), Vec3::new(sx * 0.35, 0.03, 0.12), Vec3::new(sx * 0.36, 0.02, -0.02)], 0.014, c);
+            }
+            h.tube(&[Vec3::new(-0.04, 0.02, 0.335), Vec3::new(0.0, 0.035, 0.345), Vec3::new(0.04, 0.02, 0.335)], 0.014, c);
+            g.append(&h, Transform::IDENTITY);
+        }
+        8 => {
+            // Sombrero de paja con cinta.
+            let straw = hex(0xe8c57a);
+            h.tex(Tex::Cloth);
+            h.lathe(
+                Vec3::ZERO,
+                &[(0.0, 0.0), (0.56, -0.05), (0.62, -0.03), (0.615, -0.01), (0.55, -0.022), (0.36, 0.03), (0.335, 0.08), (0.31, 0.24), (0.24, 0.3), (0.0, 0.31)],
+                44,
+                straw,
+            );
+            h.tex(Tex::Cloth).lathe(Vec3::ZERO, &[(0.33, 0.04), (0.352, 0.045), (0.340, 0.12), (0.32, 0.125)], 40, accent);
+            g.append(&h, Transform::from_xyz(0.0, 0.17, -0.02).with_rotation(Quat::from_rotation_x(-0.1)));
+        }
+        9 => {
+            let band: Vec<Vec3> = (0..=20)
+                .map(|i| {
+                    let a = i as f32 / 20.0 * PI;
+                    Vec3::new(a.cos() * 0.385, 0.03 + a.sin() * 0.41, 0.06 + 0.05 * a.sin())
+                })
+                .collect();
+            h.tube(&band, 0.034, accent);
+            g.append(&h, Transform::IDENTITY);
+        }
         _ => {}
     }
 }
@@ -467,6 +642,18 @@ fn head_geo(s: &AvatarSpec) -> Geo {
         1 => { g.ellipsoid(Vec3::new(0.0, -0.045, 0.212), Vec3::new(0.030, 0.025, 0.026), nose); }
         2 => { g.capsule(Vec3::new(0.0, 0.0, 0.207), Vec3::new(0.0, -0.045, 0.222), 0.010, 0.019, nose); }
         _ => { g.ellipsoid(Vec3::new(0.0, -0.048, 0.208), Vec3::new(0.037, 0.016, 0.02), nose); }
+    }
+    if s.detail == 3 {
+        let c = darken(hex(HAIR_COLORS[s.hair_color as usize]), 0.12);
+        g.tex(Tex::Hair);
+        for sx in [-1.0f32, 1.0] {
+            let at = |x: f32, y: f32, out: f32| {
+                let k = (1.0 - (x / HEAD.x).powi(2) - (y / HEAD.y).powi(2)).max(0.0).sqrt();
+                Vec3::new(sx * x, y, k * HEAD.z + out)
+            };
+            g.tube_tapered(&[at(0.0, -0.070, 0.004), at(0.028, -0.073, 0.007), at(0.058, -0.084, 0.006), at(0.082, -0.076, 0.004)], |t| 0.0145 * (1.0 - t * 0.8) + 0.002, c);
+        }
+        g.tex(Tex::Skin);
     }
     let mut worn = Geo::new();
     worn.tex(Tex::Hair);
@@ -514,7 +701,10 @@ fn torso_geo(s: &AvatarSpec) -> Geo {
     let mut g = Geo::new();
     g.tex(Tex::Cloth);
     // Cadera del pantalón, cintura con cinturilla, pecho y caída de los hombros.
-    oval(&mut g, &[(-0.10, 0.0, 0.0), (-0.09, 0.10, 0.08), (-0.03, 0.165, 0.118), (0.05, 0.16, 0.115), (0.1, 0.14, 0.1), (0.1, 0.0, 0.0)], |_, _| pants);
+    let girl = if s.is_girl() { 1.0 } else { 0.0 };
+    // Cintura más marcada y hombros algo más estrechos.
+    let (waist, broad) = (1.0 - 0.09 * girl, 1.0 - 0.055 * girl);
+    oval(&mut g, &[(-0.10, 0.0, 0.0), (-0.09, 0.10, 0.08), (-0.03, 0.165 + 0.006 * girl, 0.118), (0.05, 0.16, 0.115), (0.1, 0.14, 0.1), (0.1, 0.0, 0.0)], |_, _| pants);
     let open = move |p: Vec3| p.z > 0.0 && p.x.abs() < 0.030 + (p.y - 0.02).max(0.0) * 0.11;
     let shirt = move |p: Vec3, _: Vec3| match style.top {
         Top::Band if (0.225..0.305).contains(&p.y) => accent,
@@ -525,8 +715,8 @@ fn torso_geo(s: &AvatarSpec) -> Geo {
     oval(
         &mut g,
         &[
-            (0.015, 0.0, 0.0), (0.012, 0.150, 0.110), (0.022, 0.172, 0.130), (0.09, 0.160, 0.122), (0.16, 0.156, 0.118),
-            (0.25, 0.180, 0.133), (0.335, 0.196, 0.131), (0.395, 0.178, 0.115), (0.435, 0.118, 0.094), (0.455, 0.074, 0.074), (0.46, 0.0, 0.0),
+            (0.015, 0.0, 0.0), (0.012, 0.150, 0.110), (0.022, 0.172, 0.130), (0.09, 0.160 * waist, 0.122 * waist), (0.16, 0.156 * waist, 0.118 * waist),
+            (0.25, 0.180 * broad, 0.133), (0.335, 0.196 * broad, 0.131), (0.395, 0.178 * broad, 0.115), (0.435, 0.118, 0.094), (0.455, 0.074, 0.074), (0.46, 0.0, 0.0),
         ],
         shirt,
     );
@@ -571,6 +761,16 @@ fn torso_geo(s: &AvatarSpec) -> Geo {
         }
         _ => {
             g.torus_oriented(Vec3::new(0.0, 0.45, 0.006), tilt, 0.078, 0.0125, if style.top == Top::Tee { darken(main, 0.14) } else { accent });
+            if style.top == Top::Stripes {
+                // Cuello de polo y tapeta con botones.
+                for sx in [-1.0f32, 1.0] {
+                    g.tube_tapered(&[Vec3::new(sx * 0.078, 0.462, -0.01), Vec3::new(sx * 0.074, 0.452, 0.06), Vec3::new(sx * 0.030, 0.405, 0.118)], |t| 0.017 + 0.007 * t, accent);
+                }
+                g.rounded_box(Vec3::new(0.0, 0.365, 0.127), Vec3::new(0.012, 0.04, 0.006), 0.005, accent);
+                for y in [0.35, 0.385] {
+                    g.ball(Vec3::new(0.0, y, 0.134), 0.006, darken(main, 0.25));
+                }
+            }
             if style.top == Top::Tee {
                 // Bolsillo en el pecho.
                 g.rounded_box_q(Vec3::new(0.085, 0.27, 0.121), Quat::from_rotation_y(0.38), Vec3::new(0.034, 0.036, 0.008), 0.007, accent);
@@ -699,11 +899,23 @@ fn shin_geo(s: &AvatarSpec) -> Geo {
 pub fn spawn(kit: &mut Kit, spec: &AvatarSpec, at: Transform, mirrored: bool) -> Entity {
     let mat = if mirrored { kit.mats.mirror.clone() } else { kit.mats.toy.clone() };
     let blink = face::materials(kit, spec, mirrored);
-    let [skull_m, head_m, torso_m, upper_m, fore_r, fore_l, thigh_m, shin_m] = [
-        skull_geo(), head_geo(spec), torso_geo(spec), upper_arm_geo(spec), forearm_geo(spec, 1.0), forearm_geo(spec, -1.0),
-        thigh_geo(spec), shin_geo(spec),
-    ]
-    .map(|g| kit.meshes.add(g.build()));
+    let key = (AvatarSpec { height: 0, ..spec.clone() }.look_key(), spec.is_michael());
+    if kit.faces.bodies.len() >= face::KEEP {
+        kit.faces.bodies.clear();
+    }
+    let meshes = &mut kit.meshes;
+    let [skull_m, head_m, torso_m, upper_m, fore_r, fore_l, thigh_m, shin_m] = kit
+        .faces
+        .bodies
+        .entry(key)
+        .or_insert_with(|| {
+            [
+                skull_geo(), head_geo(spec), torso_geo(spec), upper_arm_geo(spec), forearm_geo(spec, 1.0), forearm_geo(spec, -1.0),
+                thigh_geo(spec), shin_geo(spec),
+            ]
+            .map(|g| meshes.add(g.build()))
+        })
+        .clone();
     let c = &mut kit.commands;
     let mut part = |m: &Handle<Mesh>, at: Vec3, kids: &[Entity]| {
         c.spawn((Mesh3d(m.clone()), MeshMaterial3d(mat.clone()), Transform::from_translation(at))).add_children(kids).id()
@@ -744,7 +956,7 @@ mod tests {
             for v in 0..f.count() {
                 let mut s = AvatarSpec::default();
                 *s.field_mut(f) = v as u8;
-                for hat in 0..HAT_NAMES.len() {
+                for hat in if f == Field::Hair { 0..HAT_NAMES.len() } else { 0..1 } {
                     s.hat = if f == Field::Hat { v as u8 } else { hat as u8 };
                     let total: usize = [
                         skull_geo(), head_geo(&s), torso_geo(&s), upper_arm_geo(&s), forearm_geo(&s, 1.0), thigh_geo(&s), shin_geo(&s),

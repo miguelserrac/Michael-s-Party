@@ -20,6 +20,7 @@ use crate::board::Board;
 use crate::booth::Photos;
 use crate::catalog::{Filter, Mode};
 use crate::minigames::{MinigameId, Run};
+use crate::modes::Party;
 use crate::music::{Music, Settings};
 use crate::network::NetInfo;
 use crate::state::*;
@@ -43,6 +44,7 @@ pub enum UiAction {
     EditFor(usize),
     SetDifficulty(Difficulty),
     SetMovement(Movement),
+    SetSeries(usize),
     Start,
     NextNetwork,
     /// Conexión de los móviles: normal o cifrada, que es la que da acceso a sus sensores.
@@ -270,6 +272,7 @@ struct Flow<'w> {
     focus: ResMut<'w, nav::Focus>,
     run: ResMut<'w, Run>,
     board: ResMut<'w, Board>,
+    party: ResMut<'w, Party>,
     settings: ResMut<'w, Settings>,
 }
 
@@ -322,7 +325,7 @@ impl Flow<'_> {
             }
             Screen::Avatars => self.go(Screen::Players),
             Screen::Config => self.go(Screen::Avatars),
-            Screen::Board | Screen::Minigame | Screen::Ceremony => self.modal.0 = Some(Overlay::Pause),
+            Screen::Board | Screen::Party | Screen::Minigame | Screen::Ceremony => self.modal.0 = Some(Overlay::Pause),
         }
     }
 }
@@ -373,6 +376,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             }
             UiAction::SetDifficulty(d) => f.lobby.difficulty = d,
             UiAction::SetMovement(m) => f.lobby.movement = Some(m),
+            UiAction::SetSeries(n) => f.lobby.series = n,
             UiAction::Start => start(&mut f),
             UiAction::NextNetwork => {
                 f.net.selected = (f.net.selected + 1) % f.net.ips.len().max(1);
@@ -460,9 +464,14 @@ fn start(f: &mut Flow) {
     f.fit();
     *f.session = Session::start(&f.lobby, &f.seats);
     match f.lobby.game {
-        Game::Mode(_) => {
+        Game::Mode(Mode::Island) => {
             *f.board = Board::new(f.session.len());
+            f.party.finale = None;
             f.go(Screen::Board);
+        }
+        Game::Mode(m) => {
+            *f.party = Party::new(m);
+            f.go(Screen::Party);
         }
         Game::Minigame(id) => {
             *f.run = Run::new(id, false);
@@ -516,6 +525,7 @@ mod tests {
             .init_resource::<nav::Focus>()
             .init_resource::<Run>()
             .init_resource::<Board>()
+            .init_resource::<Party>()
             .init_resource::<Settings>()
             .add_message::<Activate>()
             .add_systems(Update, flow);
@@ -528,7 +538,7 @@ mod tests {
         let island = Game::Mode(Mode::Island);
         go(UiAction::Default, Screen::MainMenu);
         go(UiAction::Default, Screen::MainMenu); // solo enfoca
-        go(UiAction::AcceptGame(Game::Mode(Mode::Bingo)), Screen::MainMenu); // próximamente
+        go(UiAction::AcceptGame(Game::Mode(Mode::Friendship)), Screen::MainMenu); // próximamente
         go(UiAction::Back, Screen::MainMenu); // cierra el aviso
         // Un minijuego, en dos toques.
         go(UiAction::Goto(Screen::MinigameSelect), Screen::MinigameSelect);
@@ -552,6 +562,6 @@ mod tests {
         go(UiAction::CycleVolume, Screen::Board);
         go(UiAction::ExitToMenu, Screen::MainMenu);
         assert_eq!(app.world().resource::<Session>().len(), 3);
-        assert_eq!(app.world().resource::<AvatarLibrary>().avatars.len(), 9);
+        assert_eq!(app.world().resource::<AvatarLibrary>().avatars.len(), 17);
     }
 }

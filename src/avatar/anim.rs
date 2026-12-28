@@ -57,6 +57,12 @@ pub enum Anim {
     Aim,
     /// Mira a otro sitio, sin hacer caso.
     Distracted,
+    /// Encogido de miedo, con las manos en la cabeza.
+    Fright,
+    /// Se sacude el agua de encima.
+    Shiver,
+    /// Nada como puede, con la cabeza fuera.
+    Swim,
     /// Las cuatro poses de Simón: una por color.
     Strike(u8),
     /// Señala: arriba, abajo, a la izquierda o a la derecha de la pantalla.
@@ -172,7 +178,7 @@ fn pose(anim: Anim, t: f32) -> Pose {
             let run = anim == Anim::Run;
             let (f, a) = if run { (2.2, 1.0) } else { (1.4, 0.62) };
             let (w, c) = (s(f), (t * f * TAU).cos());
-            p.offset.y = if run { 0.07 * c.abs() } else { 0.02 * c.abs() };
+            p.offset.y = if run { 0.1 * c.abs() } else { 0.02 * c.abs() };
             p.torso = v(if run { 0.24 } else { 0.06 }, 0.14 * w * a, 0.03 * c * a);
             p.head = v(if run { -0.14 } else { -0.03 }, -0.1 * w * a, 0.0);
             // La rodilla se dobla al llevar la pierna hacia delante.
@@ -317,6 +323,30 @@ fn pose(anim: Anim, t: f32) -> Pose {
             p.arms = [v(0.1, 2.75, 0.15); 2];
             p.legs = [v(0.22 * s(0.9), 0.06, 0.35), v(-0.22 * s(0.9), 0.06, 0.25)];
             p.head = v(0.1, 0.15 * s(0.4), 0.0);
+        }
+        Anim::Fright => {
+            let k = s(6.5);
+            p.arms = [v(0.55 + 0.05 * k, 2.35, 1.75), v(0.55 - 0.05 * k, 2.35, 1.75)];
+            p.legs = [v(0.55 + 0.05 * k, 0.12, 1.0), v(0.5 - 0.05 * k, 0.12, 0.95)];
+            p.offset = v(0.018 * k, -0.17, 0.0);
+            p.torso = v(0.36, 0.05 * k, 0.0);
+            p.head = v(-0.12, 0.1 * s(5.0), 0.0);
+            p.squash = 0.94;
+        }
+        Anim::Shiver => {
+            let (k, q) = (s(4.6), s(4.6 + 0.25));
+            p.torso = v(0.2, 0.5 * k, 0.0);
+            p.head = v(0.12, 0.65 * q, 0.12 * k);
+            p.arms = [v(0.15, 0.75 + 0.28 * k, 0.35), v(0.15, 0.75 - 0.28 * k, 0.35)];
+            p.legs = [v(0.2, 0.12, 0.4), v(0.12, 0.12, 0.3)];
+            p.squash = 0.97 + 0.02 * k;
+        }
+        Anim::Swim => {
+            let k = s(1.7);
+            p.body.x = 0.5;
+            p.arms = [v(1.5 + 1.3 * k, 0.35, 0.4), v(1.5 - 1.3 * k, 0.35, 0.4)];
+            p.legs = [v(0.5 * s(3.0), 0.12, 0.4), v(-0.5 * s(3.0), 0.12, 0.4)];
+            p.head.x = -0.55;
         }
         Anim::Aim => {
             p.arms = [v(1.45, -0.1, 0.1), v(1.35, -0.3, 0.45)];

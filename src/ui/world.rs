@@ -4,7 +4,6 @@ use bevy::prelude::*;
 
 use super::scenery::MainCamera;
 use super::widgets::*;
-use crate::geo::*;
 
 /// Coloca el nodo centrado sobre un punto del mundo (o sobre una entidad).
 #[derive(Component)]
@@ -70,7 +69,7 @@ pub fn tag(commands: &mut Commands, label: WorldLabel, text: &str, size: f32, fi
             super::nav::Spring::from(0.3),
         ))
         .with_children(|p| {
-            stroked(p, text, Stroke { size, fill, outline, width: size * 0.1, shadow: Some(alpha(hex(0x2a1020), 0.35)) })
+            stroked(p, text, Stroke { size, fill, outline, width: size * 0.06, shadow: Some(alpha(NIGHT, 0.45)) })
         })
         .id()
 }

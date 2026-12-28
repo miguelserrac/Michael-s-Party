@@ -45,6 +45,10 @@ impl Conn {
     }
 }
 
+/// Cuando se mandan las vistas: quien las escriba, que lo haga antes.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SendViews;
+
 #[derive(Resource, Default)]
 struct Conns(HashMap<u64, Conn>);
 
@@ -80,7 +84,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<Buzz>()
         .add_message::<Emote>()
         .add_systems(PreUpdate, (receive, fit_lobby, welcome).chain().before(crate::input::keyboard))
-        .add_systems(PostUpdate, (menu_views, send_views, send_board, send_buzz, send_library).chain());
+        .add_systems(PostUpdate, (menu_views, send_views, send_board, send_buzz, send_library).chain().in_set(SendViews));
 }
 
 /// El móvil que manda en los menús: el del jugador 1 o, si falta, el primero conectado.
@@ -229,16 +233,14 @@ fn receive(
             }
             ClientMsg::Shake { power } => {
                 // Agitar solo cuenta cuando se está pidiendo tirar el dado.
-                let rolling = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Roll { .. }, ..)));
+                let rolling = conns.0.get(&conn).and_then(|c| c.view.as_ref()).is_some_and(|v| v.0.shakes());
                 if rolling && power > 0.0 {
                     press.write(Press(i));
                 }
             }
             ClientMsg::Pick { key } => {
                 // Solo cuentan las teclas del mando que tiene ahora en la mano.
-                if let Some((PhoneView::Pad { pad, enabled: true, .. }, ..)) = conns.0.get(&conn).and_then(|c| c.view.as_ref())
-                    && pad.accepts(key)
-                {
+                if conns.0.get(&conn).and_then(|c| c.view.as_ref()).is_some_and(|v| v.0.accepts(key)) {
                     pick.write(Pick(i, key));
                 }
             }
@@ -483,7 +485,7 @@ mod tests {
         assert_eq!(a[0]["t"], "welcome");
         assert_eq!((a[0]["seat"].as_u64(), b[0]["seat"].as_u64()), (Some(0), Some(1)));
         assert_eq!(a[0]["token"].as_str().unwrap().len(), 32);
-        assert_eq!(a[1]["library"].as_array().unwrap().len(), 8);
+        assert_eq!(a[1]["library"].as_array().unwrap().len(), 16);
         let view = |v: &[serde_json::Value]| v.iter().rev().find(|m| m["t"] == "view").unwrap()["view"]["screen"].clone();
         assert_eq!((view(&a), view(&b)), ("menu".into(), "wait".into()));
         assert_eq!(app.world().resource::<Lobby>().players, 4);
@@ -510,11 +512,11 @@ mod tests {
         tx.send(NetEvent::Msg { conn: 1, msg: ClientMsg::Avatar { avatar } }).unwrap();
         app.update();
         let lib = app.world().resource::<AvatarLibrary>();
-        assert_eq!(lib.avatars.len(), 9, "no pisa los predefinidos");
+        assert_eq!(lib.avatars.len(), 17, "no pisa los predefinidos");
         assert_eq!(lib.avatars[0].name, "Paquito");
         let spec = &app.world().resource::<Seats>().0[0].spec;
         assert_eq!(spec.name, "Begoña");
-        assert!((spec.hair as usize) < 9);
+        assert!((spec.hair as usize) < crate::avatar::spec::HAIR_NAMES.len());
 
         // Al reconectar recupera asiento y avatar aunque la baja llegue tarde.
         let _b = connect(&tx, 2, token);
@@ -597,7 +599,7 @@ mod tests {
         app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::MainMenu);
         app.update();
         app.update();
-        msg(&tx, 1, ClientMsg::Action { id: "mode:Bingo".into() });
+        msg(&tx, 1, ClientMsg::Action { id: "mode:Friendship".into() });
         msg(&tx, 1, ClientMsg::Action { id: "mode:Island".into() });
         app.update();
         let acts: Vec<_> = app.world_mut().resource_mut::<Messages<Activate>>().drain().map(|a| a.0).collect();

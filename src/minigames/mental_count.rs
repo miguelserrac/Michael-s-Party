@@ -4,7 +4,6 @@ use bevy::prelude::*;
 
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
-use crate::kit::BOLD;
 use crate::props;
 use crate::textures::Tex;
 use crate::ui::world::{WorldLabel, tag};
@@ -134,7 +133,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
 
     kit.commands.spawn((
         Text::new(""),
-        TextFont { font: BOLD, font_size: 62.0, ..default() },
+        bold(62.0),
         TextColor(hex(0xff2f92)),
         Node { position_type: PositionType::Absolute, ..default() },
         WorldLabel::point(CLOCK + Vec3::new(0.0, -0.95, 0.7)),

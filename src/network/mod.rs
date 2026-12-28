@@ -13,8 +13,8 @@ use bevy::prelude::*;
 use crossbeam_channel::Receiver;
 
 pub use server::NetEvent;
-pub use protocol::{BoardMap, BoardPlayer, BoardState, Button, Choice, Haptic, KindInfo, Pad, PhoneView, Rhythm};
-pub use sync::{AvatarChanged, BoardFeed, Buzz, Emote, PhoneViews, host};
+pub use protocol::{BoardMap, BoardPlayer, BoardState, Button, Cell, Choice, Haptic, KindInfo, Pad, PhoneView, Rhythm, Section};
+pub use sync::{AvatarChanged, BoardFeed, Buzz, Emote, PhoneViews, SendViews, host};
 
 pub const DEFAULT_PORT: u16 = 7878;
 /// Puerto cifrado: los navegadores solo dan los sensores del móvil a páginas HTTPS.

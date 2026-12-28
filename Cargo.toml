@@ -1,6 +1,6 @@
 [package]
 name = "michaels-party"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 license = "MIT"
 description = "Juego party 3D de código abierto para 1 a 8 jugadores que usan el móvil como mando"
@@ -58,6 +58,9 @@ qrcode = { version = "0.14", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.9"
+# Contornos de las letras de la fuente incluida, para pintarlas en las texturas (la rueda de la
+# suerte). Es la misma que ya trae Bevy por debajo.
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
 # Selector nativo de carpetas para la música. Solo en Windows: en Linux pediría GTK, y allí la
 # ruta se escribe o se pega.

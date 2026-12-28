@@ -331,22 +331,22 @@ fn strip(mut commands: Commands, run: Res<Run>, session: Res<Session>, mut photo
             for (i, pl) in session.players.iter().enumerate() {
                 let face = photos.portrait(&pl.spec);
                 p.spawn((
-                    Node { width: px(w), height: px(64.0), align_items: AlignItems::Center, column_gap: px(6.0), padding: UiRect::left(px(5.0)), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(18.0)), ..default() },
-                    BackgroundColor(alpha(Color::WHITE, 0.93)),
+                    Node { width: px(w), height: px(64.0), align_items: AlignItems::Center, column_gap: px(6.0), padding: UiRect::left(px(5.0)), border: UiRect::left(px(6.0)), border_radius: BorderRadius::all(px(16.0)), ..default() },
+                    BackgroundColor(alpha(NIGHT, 0.74)),
                     BorderColor::all(PLAYER_COLORS[i]),
                     soft_shadow(0.3),
                 ))
                 .with_children(|p| {
                     portrait(p, face_size, PLAYER_COLORS[i], face);
                     p.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::FlexStart, width: px(room), ..default() }).with_children(|p| {
-                        label(p, pl.spec.name.clone(), (room * 1.75 / pl.spec.name.chars().count().max(6) as f32).min(19.0), darken(PLAYER_COLORS[i], 0.3));
-                        p.spawn((Text::new(""), bold(23.0), TextColor(INK), TextLayout::new_with_no_wrap(), Readout::Score(i), Fit(room)));
+                        label(p, pl.spec.name.clone(), (room * 1.75 / pl.spec.name.chars().count().max(6) as f32).min(18.0), mix(PLAYER_COLORS[i], Color::WHITE, 0.55));
+                        p.spawn((Text::new(""), bold(24.0), TextColor(Color::WHITE), TextLayout::new_with_no_wrap(), Readout::Score(i), Fit(room)));
                     });
                 });
             }
         });
         p.spawn(centered(at(0.0, 12.0, 1280.0, 60.0))).with_children(|p| {
-            p.spawn((Node { min_width: px(110.0), height: px(56.0), padding: UiRect::horizontal(px(22.0)), border: UiRect::all(px(3.0)), border_radius: BorderRadius::MAX, ..centered(Node::default()) }, BackgroundColor(alpha(hex(0x3a2350), 0.86)), BorderColor::all(Color::WHITE)))
+            p.spawn((Node { min_width: px(110.0), height: px(56.0), padding: UiRect::horizontal(px(22.0)), border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(18.0)), ..centered(Node::default()) }, dark_glass(0.78)))
                 .with_children(|p| {
                     p.spawn((Text::new(run.id.info().title), bold(30.0), TextColor(Color::WHITE), TextLayout::new_with_no_wrap(), Readout::Clock));
                 });
@@ -407,7 +407,7 @@ fn pc_pad(
             p.spawn((
                 Node { width: px(w), height: px(62.0), flex_direction: FlexDirection::Column, border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(16.0)), ..centered(Node::default()) },
                 BackgroundColor(if on { color } else { GREY }),
-                BorderColor::all(if lit { hex(0xfff27a) } else { Color::WHITE }),
+                BorderColor::all(if lit { hex(0xfff27a) } else { alpha(Color::WHITE, 0.7) }),
                 Spring::default(),
                 Outline::new(px(4.0), px(1.0), Color::NONE),
                 Focusable::mouse(UiAction::Pad(k as u8)),

@@ -100,7 +100,8 @@ Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran
 - **Luz**: sol cálido con sombras, azul por arriba y rebote cálido por abajo; bruma en el horizonte.
 - **Paleta** en `geo.rs`. Cada zona tiene su color: coral (fiesta), ámbar (pareja), menta (casa), rosa (acciones principales), morado (cabeceras).
 - **Colores de jugador**: azul, rojo, verde, amarillo, morado, naranja, turquesa y rosa. El color siempre va acompañado de nombre o número.
-- **Tipografía** Fredoka. Los títulos llevan contorno blanco y sombra (`Stroke::title`); los textos corridos no.
+- **Tipografía** Outfit, en dos pesos (Medium y ExtraBold), también en los móviles: el servidor la da en `/assets/font-regular.ttf` y `/assets/font-bold.ttf`. Los títulos van limpios (`Stroke::title`, `Stroke::light`); el contorno (`Stroke::hero`, `tag`) se guarda para lo que flota sobre el 3D.
+- **Paneles** de cristal: claro en menús y ventanas (`window`, `block`), oscuro en partida (`dark_glass`), con esquinas de 14 a 24 px, filo de luz (`RIM`) y sombra suave. Los datos cortos van en `chip`.
 - **Movimiento**: todo entra con muelle (`Spring`). El foco es un borde azul con un 5 % más de tamaño.
 - La tele se ve desde el sofá: textos de juego de 20 px o más sobre el lienzo de 720.
 - Tono cercano y con humor, en segunda persona.

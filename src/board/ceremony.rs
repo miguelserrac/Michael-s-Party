@@ -1,4 +1,4 @@
-//! Ceremonia final de Isla Aventura: podio, confeti y récords.
+//! Ceremonia final de Isla Aventura y de los demás modos: podio, confeti y récords.
 
 use bevy::prelude::*;
 
@@ -8,6 +8,7 @@ use crate::audio::{Sfx, sfx};
 use crate::booth::Photos;
 use crate::input::Press;
 use crate::kit::Kit;
+use crate::modes::{Finale, Party};
 use crate::network::{Button, PhoneView, PhoneViews, host};
 use crate::podium::{self, Row};
 use crate::sky::{Look, Mood};
@@ -25,6 +26,8 @@ pub fn plugin(app: &mut App) {
 fn enter(
     mut kit: Kit,
     board: Res<Board>,
+    party: Res<Party>,
+    lobby: Res<Lobby>,
     session: Res<Session>,
     mut records: ResMut<Records>,
     mut photos: Photos,
@@ -36,13 +39,19 @@ fn enter(
     mood.cut(Look::MENU);
     let root = kit.root(Transform::IDENTITY);
     kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Ceremony)));
-    let order = board.standings();
-    podium::spawn(&mut kit, root, &session, &order, 1, &mut rig);
+    let finale = party.finale.as_ref();
+    let order = finale.map_or_else(|| board.standings(), Finale::order);
+    podium::spawn(&mut kit, root, &session, &order, finale.map_or(1, Finale::winners), &mut rig);
     // Un estallido de confeti sobre el ganador, además de la lluvia.
     let pop = podium::confetti(&mut kit, Vec3::new(0.0, 4.2, 0.4), 120, false);
     kit.adopt(root, &pop);
     sfx(&mut kit.commands, Sfx::Fanfare);
 
+    let title = lobby.game.title();
+    if let Some(f) = finale {
+        let rows: Vec<Row> = order.iter().map(|&i| Row { player: i, place: f.places[i], detail: f.details[i].clone(), extra: String::new() }).collect();
+        return results(&mut kit, title, &rows, &session, &mut photos);
+    }
     let winner = order[0];
     records.island_games += 1;
     let mut record = false;
@@ -60,8 +69,13 @@ fn enter(
             extra: if k == 0 && record { "¡Récord!".into() } else { String::new() },
         })
         .collect();
+    results(&mut kit, title, &rows, &session, &mut photos);
+}
+
+/// Tabla de puestos, con la revancha y la salida.
+fn results(kit: &mut Kit, title: &str, rows: &[Row], session: &Session, photos: &mut Photos) {
     let e = canvas(&mut kit.commands, 10, |p| {
-        podium::table(p, "Isla Aventura", &rows, &session, &mut photos);
+        podium::table(p, title, rows, session, photos);
         btn("Revancha", MINT, UiAction::Again, at(740.0, 628.0, 220.0, 72.0)).size(28.0).round().spawn(p);
         btn("Volver al menú", PINK, UiAction::ExitToMenu, at(976.0, 628.0, 256.0, 72.0)).size(28.0).round().spawn(p);
     });
@@ -82,23 +96,35 @@ fn leave(
     mut presses: MessageReader<Press>,
     session: Res<Session>,
     mut board: ResMut<Board>,
+    mut party: ResMut<Party>,
     mut next: ResMut<NextState<Screen>>,
 ) {
     presses.clear();
     if actions.read().any(|a| a.0 == UiAction::Again) {
-        *board = Board::new(session.len());
-        next.set(Screen::Board);
+        if party.finale.is_some() {
+            *party = Party::new(party.mode);
+            next.set(Screen::Party);
+        } else {
+            *board = Board::new(session.len());
+            next.set(Screen::Board);
+        }
     }
 }
 
-fn phones(board: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
+fn phones(board: Res<Board>, party: Res<Party>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
     let boss = host(&seats);
-    for (k, i) in board.standings().into_iter().enumerate() {
+    let finale = party.finale.as_ref();
+    for (k, i) in finale.map_or_else(|| board.standings(), Finale::order).into_iter().enumerate() {
         if i < session.len() && seats.0[i].online() {
+            let place = finale.map_or(k + 1, |f| f.places[i]);
             views.0[i] = Some(PhoneView::Result {
-                title: if k == 0 { "¡La cima es tuya!".into() } else { format!("Puesto {}", k + 1) },
-                place: k + 1,
-                text: if k == 0 { "¡Has vencido al Guardián!".into() } else { whereabouts(&board, i) },
+                title: match (place, finale) {
+                    (1, None) => "¡La cima es tuya!".into(),
+                    (1, _) => "¡Has ganado!".into(),
+                    _ => format!("Puesto {place}"),
+                },
+                place,
+                text: if let Some(f) = finale { f.details[i].clone() } else if k == 0 { "¡Has vencido al Guardián!".into() } else { whereabouts(&board, i) },
                 buttons: if boss == Some(i) {
                     vec![Button::new("again", "Revancha", UiAction::Again).style("verde"), Button::new("exit", "Volver al menú", UiAction::ExitToMenu).style("gris")]
                 } else {

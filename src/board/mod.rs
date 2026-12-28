@@ -20,6 +20,7 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
+use crate::ask::{Ask, Question};
 use crate::audio::{Sfx, sfx};
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::Photos;
@@ -29,7 +30,7 @@ use crate::input::Press;
 use crate::kit::Kit;
 use crate::minigames::{MinigameId, Outcome, Run, Ttl, accent, shout};
 use crate::music::Cue;
-use crate::network::{Buzz, Haptic, PhoneView, PhoneViews};
+use crate::network::{Buzz, Cell, Haptic, PhoneView, PhoneViews, host};
 use crate::podium;
 use crate::props;
 use crate::sky::{self, Look, Mood};
@@ -40,7 +41,7 @@ use crate::ui::widgets::*;
 use crate::ui::world::{WorldLabel, tag};
 use crate::ui::{Activate, UiAction, canvas};
 use rules::*;
-use terrain::{outward, point, visible};
+use terrain::{isle, outward, point, visible};
 
 /// Segundos para tirar antes de que el dado se pare solo.
 const ROLL_LIMIT: f32 = 8.0;
@@ -63,7 +64,9 @@ const CHAIN: f32 = 0.8;
 const CALM: f32 = 1.9;
 pub const PAWN_SCALE: f32 = 0.82;
 /// Desde aquí, la cima está a tiro y cambia la música.
-const SUMMIT: usize = 65;
+const SUMMIT: usize = 68;
+/// La presentación dura lo que la entrada de su canción.
+const OPENING: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Phase {
@@ -93,6 +96,8 @@ struct Banner {
     text: String,
     /// Rival afectado y lo que lee en su móvil.
     victim: Option<(usize, String)>,
+    /// Los que se lleva por delante la bola del dragón.
+    swept: Vec<(usize, String)>,
     /// Ha salido bien para quien ha caído.
     happy: bool,
 }
@@ -124,6 +129,8 @@ pub struct Board {
     event_die: Option<u8>,
     event_due: Option<f32>,
     event_air: f32,
+    /// Por dónde se cruza el río: `BARRELS` o `CRATES`.
+    crossing: Option<i32>,
     /// La casilla en juego es un rebote más de la cadena del volcán.
     chained: bool,
     /// Segundos que llevan quietas las fichas.
@@ -154,6 +161,11 @@ const DARE: f32 = 3.2;
 
 impl Board {
     /// Música que pide la isla: el volcán manda sobre todo, menos sobre quien ya ha ganado.
+    /// Se está presentando la partida: es lo único que suena desde el principio.
+    pub fn opening(&self) -> bool {
+        self.phase == Phase::Intro
+    }
+
     pub fn cue(&self) -> Cue {
         let near = |r: &Runner| matches!(r.place, Place::Isle(k) if k >= SUMMIT);
         if self.phase == Phase::Victory || self.world.winner.is_some() {
@@ -305,6 +317,28 @@ impl Board {
         }
     }
 
+    /// Alguien está a punto de tirar ante la Boca del Dragón.
+    pub fn facing_dragon(&self) -> bool {
+        self.phase == Phase::Event && self.event.as_ref().is_some_and(|e| e.tile == Tile::Dragon)
+    }
+
+    /// ¿Es para celebrarlo lo que ha salido en su dado?
+    fn lucky(&self, i: usize) -> bool {
+        match &self.event {
+            Some(e) if self.rolling().1 => self.event_die.is_some_and(|d| match e.tile {
+                Tile::Dino => d <= 3,
+                Tile::Tornado => true,
+                _ => i32::from(d) >= e.need,
+            }),
+            _ => self.rolls[i].is_some_and(|r| r.total() >= 4 || r.doubles()),
+        }
+    }
+
+    /// La casilla que se está viendo en el cartel, si ya se sabe cómo ha acabado.
+    fn shown(&self, t: Tile) -> bool {
+        self.phase == Phase::Outcome && self.banner.as_ref().is_some_and(|b| b.tile == t)
+    }
+
     fn place(&self, i: usize) -> Place {
         self.world.runners[i].place
     }
@@ -356,7 +390,7 @@ impl Plugin for BoardPlugin {
             .add_systems(OnEnter(Screen::Board), enter)
             .add_systems(
                 Update,
-                ((step, pawns, fx::riding, dice, view, names).chain(), (hud::hud, banner, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
+                ((step, pawns, fx::riding, fx::boulders, dice, view, names).chain(), (hud::hud, banner, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
             );
         app.add_systems(Update, emotes::show.run_if(in_state(Screen::Board).or(in_state(Screen::Minigame))));
         scene::plugin(app);
@@ -388,7 +422,7 @@ fn enter(mut kit: Kit, mut board: ResMut<Board>, session: Res<Session>, lobby: R
     kit.adopt(root, &kids);
     rig.speed = 3.2;
     let (eye, look) = if board.phase == Phase::Intro {
-        fly_over(0.0, point(Place::Isle(0)))
+        fly_over(0.0)
     } else {
         frame(&board.focus.iter().map(|i| point(board.place(*i))).collect::<Vec<_>>())
     };
@@ -425,21 +459,49 @@ fn slot(i: usize, runners: &[Runner]) -> Vec3 {
 
 /// Vista general de la isla, volcán incluido.
 fn overview() -> (Vec3, Vec3) {
-    (Vec3::new(1.0, 24.0, 62.0), Vec3::new(-8.5, 5.6, 4.0))
+    (Vec3::new(0.0, 32.0, 66.0), Vec3::new(-4.0, 4.6, 5.0))
 }
 
 /// La isla entera desde el aire.
 fn aerial() -> (Vec3, Vec3) {
-    (Vec3::new(-7.0, 74.0, 66.0), Vec3::new(-7.0, 0.0, 6.5))
+    (Vec3::new(0.0, 78.0, 62.0), Vec3::new(0.0, 0.0, 7.0))
 }
 
-/// Vuelo de presentación, de la vista general a la salida.
-fn fly_over(t: f32, start: Vec3) -> (Vec3, Vec3) {
-    let k = ((t - 0.8) / 2.6).clamp(0.0, 1.0);
-    let k = k * k * (3.0 - 2.0 * k);
-    let (a, b) = (overview(), frame(&[start]));
-    let swing = Quat::from_rotation_y(0.28 * (1.0 - (t / 2.0).min(1.0)));
-    (swing * a.0.lerp(b.0, k), a.1.lerp(b.1, k))
+/// Vuelo de presentación: de la playa a la cumbre pasando por los cinco obstáculos y el
+/// volcán, y de vuelta con los jugadores. Cada parada lleva su segundo.
+fn fly_over(t: f32) -> (Vec3, Vec3) {
+    let v = Vec3::new;
+    let spot = |n: usize| isle(n as f32 + 0.5);
+    let crater = terrain::CRATER;
+    let den = terrain::dragon_den().0;
+    let (guardian, _) = scene::guardian();
+    let end = frame(&[isle(0.0)]);
+    let stops: [(f32, Vec3, Vec3); 9] = [
+        (0.0, v(-42.0, 13.0, 56.0), v(-12.0, 2.0, 24.0)),
+        (1.5, spot(4) + v(-4.0, 7.0, 17.0), spot(7)),
+        (2.9, spot(WALL) + v(-3.0, 6.5, 14.0), spot(WALL) + Vec3::Y * 1.2),
+        (4.2, spot(RIVER) + v(4.0, 6.5, 14.0), spot(RIVER) + Vec3::Y * 0.6),
+        (5.5, spot(CLIFF) + v(-4.0, 6.5, 14.0), spot(CLIFF)),
+        (6.7, den + v(1.5, 5.5, 14.5), den + Vec3::Y * 2.5),
+        (7.7, crater + v(17.0, 5.0, 24.0), crater),
+        (8.7, guardian + v(-3.0, 5.5, 15.0), guardian + Vec3::Y * 1.8),
+        (OPENING, end.0, end.1),
+    ];
+    let t = t.clamp(0.0, OPENING);
+    let i = stops.iter().rposition(|s| s.0 <= t).unwrap_or(0).min(stops.len() - 2);
+    let (a, b) = (stops[i], stops[i + 1]);
+    let k = (t - a.0) / (b.0 - a.0);
+    let curve = |f: fn(&(f32, Vec3, Vec3)) -> Vec3| {
+        // Hermite con las pendientes de las paradas vecinas: la cámara no se detiene en ellas.
+        let slope = |j: usize| if j == 0 || j + 1 == stops.len() { Vec3::ZERO } else { (f(&stops[j + 1]) - f(&stops[j - 1])) / (stops[j + 1].0 - stops[j - 1].0) };
+        let (p, q, m, n, d) = (f(&a), f(&b), slope(i), slope(i + 1), b.0 - a.0);
+        let (k2, k3) = (k * k, k * k * k);
+        p * (2.0 * k3 - 3.0 * k2 + 1.0) + m * d * (k3 - 2.0 * k2 + k) + q * (3.0 * k2 - 2.0 * k3) + n * d * (k3 - k2)
+    };
+    let (mut eye, look) = (curve(|s| s.1), curve(|s| s.2));
+    // Nunca atraviesa una ladera.
+    eye.y = eye.y.max(terrain::height(eye.xz()) + 2.2);
+    (eye, look)
 }
 
 /// Encuadre que abarca a todos los puntos, visto desde fuera de la isla.
@@ -464,10 +526,10 @@ fn frame(points: &[Vec3]) -> (Vec3, Vec3) {
     }
 }
 
-fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, mut rig: ResMut<CameraRig>) {
+fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Transform, With<fx::Boulder>>, question: Res<Question>, mut rig: ResMut<CameraRig>) {
     if board.phase == Phase::Intro {
-        let (eye, look) = fly_over(board.t, point(Place::Isle(0)));
-        rig.aim(eye, look, 0.7);
+        let (eye, look) = fly_over(board.t);
+        rig.cut_to(eye, look, 0.7);
         return;
     }
     if board.aerial {
@@ -478,6 +540,20 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, mut rig: ResMut<Ca
     let bursting = board.phase == Phase::Outcome && board.banner.as_ref().is_some_and(|b| b.tile == Tile::Volcano);
     if bursting && board.t < 2.0 || board.phase == Phase::Calm {
         rig.aim(terrain::CRATER + Vec3::new(13.0, 3.0, 27.0), terrain::CRATER + Vec3::Y * 2.0, 0.7);
+        return;
+    }
+    if let Some(at) = boulder.iter().next() {
+        // La bola del dragón se sigue cuesta abajo, con quien va llevándose por delante.
+        let look = at.translation;
+        let out = outward(look);
+        rig.aim(look + out * 13.5 + Vec3::Y * 8.5, look, 0.7);
+        return;
+    }
+    if question.open() {
+        // Las dos pasarelas y las dos orillas, por encima del panel.
+        let (a, b) = (isle(RIVER as f32), isle(RIVER as f32 + 1.0));
+        let c = a.lerp(b, 0.42);
+        rig.aim(c + Vec3::new(1.5, 11.5, 14.5), c - Vec3::Y * 1.1, 0.7);
         return;
     }
     let all = board.phase == Phase::Announce;
@@ -501,6 +577,12 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, mut rig: ResMut<Ca
         look = g + o * 1.0 + Vec3::Y * 2.0;
         eye = look + Quat::from_rotation_y(0.55) * o * 11.6 + Vec3::Y * 3.4;
     }
+    if board.facing_dragon() || board.shown(Tile::Dragon) && board.focus.len() == 1 && points[0].distance(isle(DRAGON as f32)) < 1.5 {
+        // La cabeza entera del dragón y, a sus pies, quien lo desafía.
+        let (den, _) = terrain::dragon_den();
+        look = den.lerp(isle(DRAGON as f32), 0.55) + Vec3::Y * 2.0;
+        eye = look + Vec3::new(3.5, 4.2, 15.5);
+    }
     if board.focus.len() == 1 && matches!(board.phase, Phase::Roll | Phase::Show) {
         // Un poco más cerca mientras rueda el dado.
         eye = look + (eye - look) * 0.84;
@@ -523,8 +605,9 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, mut rig: ResMut<Ca
     }
 }
 
-fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
+fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, boulder: Query<(), With<fx::Boulder>>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
     let dt = time.delta_secs();
+    let ball = !boulder.is_empty();
     let moves = std::mem::take(&mut board.bypass_change_detection().moves);
     for (mut p, mut t, mut anim) in &mut q {
         let p = &mut *p;
@@ -536,8 +619,16 @@ fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<Camer
             let done = p.t >= fx::duration(p.at, m);
             let end = m.path[m.path.len() - 1];
             let before = fx::reached(p.at, m, p.t);
+            let beat = fx::beat(p.at, m).is_some_and(|b| p.t < b && p.t + dt >= b);
             p.t += dt;
             let after = fx::reached(p.at, m, p.t);
+            if beat {
+                // El chapuzón o el golpe de la bola, justo cuando pasa.
+                let water = matches!(m.style, Style::Splash(_));
+                if water { fx::wet(&mut kit, s.at.with_y(terrain::RIVER_LEVEL), true) } else { fx::dust(&mut kit, s.at, true) }
+                sfx(&mut kit.commands, if water { Sfx::Splash } else { Sfx::Bonk });
+                kit.commands.write_message(Buzz(i, Haptic::Bad));
+            }
             if after > before {
                 // Ha pisado una casilla, o ha aterrizado al final de un vuelo.
                 p.now = m.path[after - 1];
@@ -547,7 +638,8 @@ fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<Camer
             }
             p.offset *= (-9.0 * dt).exp();
             t.translation = s.at + p.offset;
-            t.scale = Vec3::splat(PAWN_SCALE * s.scale);
+            let thin = PAWN_SCALE * s.scale / s.stretch.sqrt();
+            t.scale = Vec3::new(thin, PAWN_SCALE * s.scale * s.stretch, thin);
             anim.play(s.anim);
             if s.spin != 0.0 {
                 t.rotation = Quat::from_rotation_y(s.spin);
@@ -569,16 +661,24 @@ fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<Camer
             let (dice, _) = board.rolling();
             let thrown = board.thrown(p.i) && board.airborne(p.i) <= 0.0;
             anim.play(match board.phase {
-                _ if dice.contains(&p.i) => if thrown { Anim::Cheer } else { Anim::LookUp },
+                _ if dice.contains(&p.i) => match (thrown, board.lucky(p.i)) {
+                    (true, true) => Anim::Cheer,
+                    (true, false) => Anim::Think,
+                    _ => Anim::LookUp,
+                },
+                // El volcán y la bola asustan a todos; el chapuzón deja empapado.
+                Phase::Outcome if board.shown(Tile::Volcano) && board.t < 2.4 => Anim::Fright,
+                _ if ball && !board.focus.contains(&p.i) => Anim::Fright,
+                Phase::Outcome if board.shown(Tile::River) && board.focus.contains(&p.i) && !board.banner.as_ref().is_some_and(|b| b.happy) => Anim::Shiver,
                 Phase::Victory => if board.focus == [p.i] { Anim::Party } else { Anim::Wave },
                 Phase::Outcome if board.focus.contains(&p.i) && board.banner.as_ref().is_some_and(|b| b.happy) => Anim::Cheer,
                 Phase::Outcome if board.focus.contains(&p.i) && board.banner.as_ref().is_some_and(|b| b.tile == Tile::Minus) => Anim::Sad,
-                Phase::Outcome if board.world.runners[p.i].blocked() && board.focus.contains(&p.i) => Anim::Sad,
+                Phase::Outcome if board.world.blocked(p.i) && board.focus.contains(&p.i) => Anim::Sad,
                 _ => Anim::Idle,
             });
         }
         if dir != Vec3::ZERO {
-            t.rotation = t.rotation.slerp(Quat::from_rotation_y(dir.x.atan2(dir.z)), 1.0 - (-14.0 * dt).exp());
+            t.rotation = t.rotation.slerp(Quat::from_rotation_y(dir.x.atan2(dir.z)), 1.0 - (-11.0 * dt).exp());
         }
     }
 }
@@ -669,7 +769,8 @@ fn step(
     mut actions: MessageReader<Activate>,
     pawns: Query<(Entity, &Pawn)>,
     panels: Query<Entity, With<Panel>>,
-    mut walls: Query<&mut scene::Rampart>,
+    mut stage: fx::Stage,
+    mut question: ResMut<Question>,
 ) {
     let n = session.len();
     let b = &mut *b;
@@ -695,14 +796,19 @@ fn step(
             if first {
                 let e = canvas(&mut kit.commands, 9, |p| {
                     p.spawn((centered(at(0.0, 40.0, 1280.0, 110.0)), Spring::from(0.5)))
-                        .with_children(|p| stroked(p, "Isla Aventura", Stroke::title(92.0, hex(0xff8a1f))));
+                        .with_children(|p| stroked(p, "Isla Aventura", Stroke::hero(92.0, AMBER)));
                     p.spawn((centered(at(0.0, 156.0, 1280.0, 50.0)), Spring::pop(0.3))).with_children(|p| {
                         stroked(p, "¡Sube a la cima y vence al Guardián!", Stroke { size: 34.0, fill: Color::WHITE, outline: hex(0x1d6fa8), width: 4.0, shadow: None })
                     });
+                    p.spawn((Node { border_radius: BorderRadius::MAX, ..centered(at(1010.0, 652.0, 240.0, 44.0)) }, dark_glass(0.6), Spring::pop(0.9)))
+                        .with_children(|p| label(p, "Espacio para saltar", 20.0, Color::WHITE));
                 });
                 kit.commands.entity(e).insert((Panel, DespawnOnExit(Screen::Board)));
             }
-            if b.t > 3.5 || (skip && b.t > 0.5) {
+            // Se salta desde el móvil 1, con Espacio o con un clic.
+            let first_player = host(&seats).unwrap_or(0);
+            skip &= pressed.is_empty() || pressed.contains(&first_player) || pressed.contains(&0);
+            if b.t > OPENING || (skip && b.t > 0.5) {
                 panels.iter().for_each(|e| kit.commands.entity(e).despawn());
                 b.enter(Phase::Announce);
             }
@@ -717,12 +823,12 @@ fn step(
                 let e = canvas(&mut kit.commands, 12, |p| {
                     window(p, 390.0, 90.0, 500.0, 440.0, |p| {
                         p.spawn(centered(at(0.0, 12.0, 494.0, 66.0)))
-                            .with_children(|p| stroked(p, &format!("Ronda {round}"), Stroke::title(50.0, hex(0xff8a1f))));
+                            .with_children(|p| stroked(p, &format!("Ronda {round}"), Stroke::title(46.0, AMBER)));
                         p.spawn((
                             Node { border_radius: BorderRadius::all(px(20.0)), overflow: Overflow::clip(), ..at(47.0, 90.0, 400.0, 250.0) },
                             ImageNode::new(picture),
                         ));
-                        p.spawn(centered(at(0.0, 350.0, 494.0, 74.0))).with_children(|p| stroked(p, id.info().title, Stroke::title(44.0, PINK)));
+                        p.spawn(centered(at(0.0, 350.0, 494.0, 74.0))).with_children(|p| stroked(p, id.info().title, Stroke::title(40.0, INK)));
                     });
                 });
                 kit.commands.entity(e).insert((Panel, DespawnOnExit(Screen::Board)));
@@ -737,7 +843,7 @@ fn step(
                 if let [i] = b.group[..] {
                     let e = canvas(&mut kit.commands, 9, |p| {
                         p.spawn((centered(at(0.0, 84.0, 1280.0, 84.0)), Spring::from(0.4)))
-                            .with_children(|p| stroked(p, &format!("Turno de {}", session.name(i)), Stroke::title(60.0, accent(i))));
+                            .with_children(|p| stroked(p, &format!("Turno de {}", session.name(i)), Stroke::hero(58.0, accent(i))));
                     });
                     kit.commands.entity(e).insert((Ttl(FOCUS + 0.9), SceneRoot, DespawnOnExit(Screen::Board)));
                 }
@@ -802,7 +908,7 @@ fn step(
         Phase::Event => {
             // De vuelta de un reto, la casilla sigue abierta: falta aplicar el resultado.
             if first && b.result.is_none() {
-                (b.event_die, b.event_due, b.event_air) = (None, None, 0.0);
+                (b.event_die, b.event_due, b.event_air, b.crossing) = (None, None, 0.0, None);
                 if b.world.cool() {
                     b.banner = None;
                     b.enter(Phase::Calm);
@@ -827,6 +933,7 @@ fn step(
                         (_, Some(v)) => format!("{text}. ¡Llevas un {v}!"),
                         _ => text,
                     },
+                    swept: vec![],
                     victim: e.other.filter(|_| b.reto.is_some()).map(|j| (j, format!("¡{} te reta! Quien gane avanza {DUEL} casillas", name(e.who)))),
                     happy: false,
                 });
@@ -865,6 +972,21 @@ fn step(
                     return;
                 }
             }
+            if e.wants_choice() && b.crossing.is_none() {
+                if b.crossing.is_none() && !question.open() && b.t > 0.5 {
+                    let cells = vec![
+                        Cell::new("Barriles").icon("🛢️").sub("Ruedan, pero flotan").color(hex(0xe8703a)),
+                        Cell::new("Cajas").icon("📦").sub("Firmes… o eso parece").color(hex(0xc98f4a)),
+                    ];
+                    let left = e.left();
+                    let text = format!("Una aguanta y la otra se hunde. Te {} {left} por andar", if left == 1 { "queda" } else { "quedan" });
+                    question.put(Ask::new(e.who, "¿Barriles o cajas?", text, cells, random(0, 1) as usize));
+                    b.t = 0.6;
+                }
+                let Some(k) = question.answer() else { return };
+                b.crossing = Some(k as i32);
+                b.t = INTRO;
+            }
             if let Some(id) = b.reto.filter(|_| b.result.is_none()) {
                 if b.t > DARE || (skip && b.t > 1.2) {
                     *run = Run::challenge(id, (e.who, e.other.unwrap_or(e.who)));
@@ -878,10 +1000,10 @@ fn step(
                 return;
             }
             b.reto = None;
-            let result = b.result.take().or(b.event_die.map(i32::from));
+            let result = b.result.take().or(b.crossing.take()).or(b.event_die.map(i32::from));
             let r = b.world.apply(&e, result.unwrap_or(0), &mut random);
             let spot = |i: usize| (entity(i), pawns.iter().find(|p| p.1.i == i).map_or(Place::Isle(0), |p| p.1.at));
-            fx::play(&mut kit, &r, &spot, &mut walls);
+            fx::play(&mut kit, &r, &spot, &mut stage);
             match r.tile {
                 Tile::Volcano => {
                     mood.want = Look::ERUPTION;
@@ -891,6 +1013,7 @@ fn step(
                     }
                 }
                 Tile::Wall | Tile::Goal if r.success => rig.shake = 0.35,
+                Tile::Dragon if !r.success => rig.shake = 0.3,
                 _ => {}
             }
             let (sound, happy) = verdict(&r);
@@ -898,11 +1021,13 @@ fn step(
             if r.tile != Tile::Volcano {
                 kit.commands.write_message(Buzz(r.who, if happy { Haptic::Good } else { Haptic::Bad }));
             }
+            // A quien no ha hecho nada también le toca saber por qué sale rodando.
+            let swept: Vec<(usize, String)> = if r.tile == Tile::Dragon { r.moves.iter().filter(|m| m.who != r.who).map(|m| (m.who, victim(&r, &name))).collect() } else { vec![] };
             if let Some(j) = r.other {
                 let lucky = r.tile == Tile::Duel && !r.success && r.steps > 0;
                 kit.commands.write_message(Buzz(j, if lucky { Haptic::Good } else { Haptic::Bad }));
             }
-            b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))), happy });
+            b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))), swept, happy });
             // La cámara sigue a quien se mueve; en un tornado, a la víctima.
             b.focus = match r.moves.as_slice() {
                 [] => vec![r.who],
@@ -962,26 +1087,29 @@ fn verdict(r: &Report) -> (Sfx, bool) {
         Tile::Volcano => (Sfx::Volcano, false),
         Tile::Versus | Tile::Duel => (if r.success { Sfx::Fanfare } else { Sfx::Bad }, r.success),
         Tile::Wall if r.success => (Sfx::Crumble, true),
-        Tile::Cliff | Tile::Goal if r.success => (Sfx::Good, true),
+        Tile::Dragon if !r.success => (Sfx::Quake, false),
+        Tile::Cliff | Tile::River | Tile::Dragon | Tile::Goal if r.success => (Sfx::Good, true),
         _ => (Sfx::Bad, false),
     }
 }
 
 /// Cartel grande de la casilla especial en juego.
-fn banner(mut commands: Commands, b: Res<Board>, session: Res<Session>, art: Res<art::TileArt>, mut photos: Photos, old: Query<Entity, With<BannerHud>>, mut last: Local<Option<Banner>>) {
-    if *last == b.banner && old.is_empty() == b.banner.is_none() {
+fn banner(mut commands: Commands, b: Res<Board>, question: Res<Question>, session: Res<Session>, art: Res<art::TileArt>, mut photos: Photos, old: Query<Entity, With<BannerHud>>, mut last: Local<Option<Banner>>) {
+    // Mientras se elige, manda el panel de la pregunta.
+    let now = b.banner.clone().filter(|_| !question.open());
+    if *last == now && old.is_empty() == now.is_none() {
         return;
     }
     // Si solo cambia el texto, el cartel no vuelve a entrar rebotando.
-    let same = matches!((&*last, &b.banner), (Some(x), Some(y)) if (x.who, x.tile) == (y.who, y.tile)) && !old.is_empty();
-    *last = b.banner.clone();
+    let same = matches!((&*last, &now), (Some(x), Some(y)) if (x.who, x.tile) == (y.who, y.tile)) && !old.is_empty();
+    *last = now.clone();
     old.iter().for_each(|e| commands.entity(e).despawn());
-    let Some(x) = &b.banner else { return };
+    let Some(x) = &now else { return };
     let c = art::color(x.tile);
     let face = photos.portrait(&session.players[x.who].spec);
     let e = canvas(&mut commands, 13, |p| {
         let mut frame = p.spawn((
-            Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..at(212.0, 14.0, 780.0, 150.0) },
+            Node { border: UiRect::left(px(8.0)), border_radius: BorderRadius::all(px(24.0)), ..at(212.0, 14.0, 780.0, 150.0) },
             BackgroundColor(alpha(Color::WHITE, 0.96)),
             BorderColor::all(c),
             soft_shadow(0.45),
@@ -992,7 +1120,7 @@ fn banner(mut commands: Commands, b: Res<Board>, session: Res<Session>, art: Res
         frame.with_children(|p| {
             p.spawn((Node { border_radius: BorderRadius::all(px(20.0)), overflow: Overflow::clip(), ..at(13.0, 13.0, 114.0, 114.0) }, ImageNode::new(art.image(x.tile))));
             p.spawn(Node { align_items: AlignItems::Center, column_gap: px(14.0), ..at(142.0, 6.0, 616.0, 66.0) }).with_children(|p| {
-                stroked(p, &x.title, Stroke::title(if x.title.chars().count() > 16 { 38.0 } else { 46.0 }, c));
+                stroked(p, &x.title, Stroke::title(if x.title.chars().count() > 16 { 36.0 } else { 44.0 }, darken(c, 0.12)));
                 p.spawn((
                     Node { align_items: AlignItems::Center, column_gap: px(6.0), padding: UiRect { left: px(4.0), right: px(14.0), top: px(3.0), bottom: px(3.0) }, border_radius: BorderRadius::MAX, ..default() },
                     BackgroundColor(PLAYER_COLORS[x.who]),
@@ -1034,11 +1162,20 @@ fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: Re
             (Phase::Event | Phase::Outcome, Some(x)) => match &x.victim {
                 _ if x.who == i => say(x.title.clone(), x.text.clone()),
                 Some((v, text)) if *v == i => say(x.title.clone(), text.clone()),
+                _ if x.swept.iter().any(|s| s.0 == i) => say(x.title.clone(), x.swept.iter().find(|s| s.0 == i).map(|s| s.1.clone()).unwrap_or_default()),
                 _ => wait(format!("{}: {}", session.name(x.who), x.title)),
             },
+            (Phase::Intro, _) if host(&seats) == Some(i) => PhoneView::Party {
+                title: "Isla Aventura".into(),
+                text: "Un muro, un río, un acantilado y un dragón te separan de la cumbre".into(),
+                stats: vec![],
+                sections: vec![],
+                action: Some("Saltar".into()),
+            },
+            (Phase::Intro, _) => say("Isla Aventura".into(), "¡Sube a la cima y vence al Guardián!".into()),
             (Phase::Roll, _) if mine && b.rolls[i].is_none() => PhoneView::Roll {
                 title: "¡Tira el dado!".into(),
-                text: match b.world.runners[i].blocked() {
+                text: match b.world.blocked(i) {
                     true => format!("Necesitas un {} o más", b.world.runners[i].need(tile(b.place(i)))),
                     false if b.medals[i] == Medal::None => "Toca o agita el móvil".into(),
                     false => format!("Premio: {}", b.medals[i].label().to_lowercase()),
@@ -1064,8 +1201,9 @@ impl Board {
     /// Coloca a un jugador, para las pruebas y las capturas.
     pub fn put(&mut self, i: usize, place: Place) {
         let past = |n: usize| matches!(place, Place::Isle(k) if k > n) || matches!(place, Place::Under(_));
-        let (wall, cliff) = (past(WALL), past(CLIFF) && matches!(place, Place::Isle(_)));
-        self.world.runners[i] = Runner { place, wall, cliff, tries: 0 };
+        let isle = matches!(place, Place::Isle(_));
+        self.world.wall_broken |= past(WALL);
+        self.world.runners[i] = Runner { place, river: past(RIVER), cliff: past(CLIFF) && isle, dragon: past(DRAGON) && isle, tries: 0 };
     }
 
     pub fn phase(&self) -> Phase {
@@ -1164,11 +1302,11 @@ mod tests {
     #[test]
     fn challenges_only_decide_their_own_tile() {
         // El jugador 1 cae en la casilla de duelo y gana su rival, que es el 2.
-        for (places, moved) in [(&[2, 3, 1], [30, 1, 33]), (&[1, 3, 2], [35, 1, 28]), (&[1, 3, 1], [30, 1, 28])] {
+        for (places, moved) in [(&[2, 3, 1], [28, 1, 31]), (&[1, 3, 2], [33, 1, 26]), (&[1, 3, 1], [28, 1, 26])] {
             let mut b = Board::new(3);
             b.minigame_done(&outcomes(&[1, 2, 3]), Movement::Parallel);
             (b.order, b.medals) = (vec![1, 0, 2], vec![Medal::None, Medal::Gold, Medal::None]);
-            [29, 1, 28].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
+            [27, 1, 26].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
             b.world.play(0, 1);
             b.event = b.world.next(&mut random);
             assert_eq!(b.event.as_ref().and_then(|e| e.other), Some(2));
@@ -1202,6 +1340,24 @@ mod tests {
             assert!(visible(eye, at + Vec3::Y), "{p:?}");
             assert!(eye.y > terrain::height(eye.xz()) + 1.0, "{p:?}: cámara enterrada");
         }
+    }
+
+    /// La presentación pasa por todo, acaba con los jugadores y no se mete en el monte.
+    #[test]
+    fn opening_flight_visits_the_whole_island() {
+        let path: Vec<_> = (0..=400).map(|i| fly_over(i as f32 / 400.0 * OPENING)).collect();
+        assert!(path.iter().all(|(e, _)| e.y > terrain::height(e.xz()) + 2.0));
+        assert!(path.windows(2).all(|w| w[0].0.distance(w[1].0) < 1.6), "sin saltos");
+        for n in [WALL, RIVER, CLIFF, DRAGON, GOAL] {
+            let p = isle(n as f32);
+            assert!(path.iter().any(|(e, l)| l.distance(p) < 5.5 && visible(*e, p + Vec3::Y * 1.5)), "no se ve la {n}");
+        }
+        let end = frame(&[isle(0.0)]);
+        assert!(path[400].0.distance(end.0) < 0.1 && path[400].1.distance(end.1) < 0.1);
+        let mut b = Board::new(3);
+        assert!(b.opening());
+        b.enter(Phase::Announce);
+        assert!(!b.opening());
     }
 
     /// «Ver isla» enseña todas las casillas, sin que las tape la clasificación, y el cráter.

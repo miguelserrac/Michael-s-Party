@@ -116,6 +116,6 @@ GitHub Actions ejecuta las pruebas y compila el ejecutable de Windows con cada `
 
 ## Licencia
 
-Código bajo licencia [MIT](LICENSE). La tipografía [Fredoka](https://github.com/hafontia/Fredoka-One) se distribuye con la [SIL Open Font License](assets/fonts/OFL.txt).
+Código bajo licencia [MIT](LICENSE). La tipografía [Outfit](https://github.com/Outfitio/Outfit-Fonts) se distribuye con la [SIL Open Font License](assets/fonts/OFL.txt).
 
 Michael's Party es un proyecto independiente con personajes, modelos y textos propios. No está afiliado a ninguna compañía de videojuegos ni contiene material suyo.
