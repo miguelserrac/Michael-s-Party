@@ -498,17 +498,21 @@ mod tests {
         assert!(hole(0).x < hole(2).x && hole(0).y > hole(6).y);
     }
 
+    /// De media: en una partida suelta, el azar puede sacar más princesas que vaqueros.
     #[test]
     fn there_is_plenty_to_shoot_at() {
+        const GAMES: usize = 200;
         for n in [1, 8] {
-            let mut g = Gallery::new(n);
             let (mut good, mut bad) = (0, 0);
-            for k in 0..(SECONDS * 60.0) as usize {
-                for h in g.advance(k as f32 / 60.0, rand::random) {
-                    if g.holes[h].unwrap().princess { bad += 1 } else { good += 1 }
+            for _ in 0..GAMES {
+                let mut g = Gallery::new(n);
+                for k in 0..(SECONDS * 60.0) as usize {
+                    for h in g.advance(k as f32 / 60.0, rand::random) {
+                        if g.holes[h].unwrap().princess { bad += 1 } else { good += 1 }
+                    }
                 }
             }
-            assert!(good >= 14 && bad >= 4 && good > bad, "{n}: {good} y {bad}");
+            assert!(good >= 14 * GAMES && bad >= 4 * GAMES && good > bad, "{n}: {good} y {bad} en {GAMES} partidas");
         }
     }
 
