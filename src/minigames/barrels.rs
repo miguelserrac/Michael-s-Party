@@ -490,7 +490,8 @@ fn play(
     match s.stage {
         Stage::Hang(wait) => {
             actors.iter_mut().for_each(|(_, _, mut a)| a.play(Anim::LookUp));
-            if before == 0.0 {
+            // En la primera ya está el «¡YA!».
+            if before == 0.0 && !s.history.is_empty() {
                 shout(&mut kit.commands, &format!("Ronda {} de {ROUNDS}", s.history.len() + 1), hex(0xff7a1f), 0.9);
             }
             if s.t >= wait {

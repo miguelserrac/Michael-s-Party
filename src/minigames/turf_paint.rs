@@ -224,8 +224,8 @@ fn think(g: &Game, i: usize, mind: &mut Mind, level: Difficulty, dt: f32) -> (Ve
             k.cmpge(Vec2::ZERO).all() && k.x < COLS as f32 && k.y < ROWS as f32 && g.floor.0[k.y as usize * COLS + k.x as usize] != Some(i as u8)
         })
         .count();
-    let keen = by_level(level, [0.35, 1.2, 4.0]);
-    (to * by_level(level, [0.82, 0.93, 1.0]), fresh >= 3 && me.wait <= 0.0 && rand::random::<f32>() < keen * dt)
+    let keen = by_level(level, [0.2, 1.2, 4.0]);
+    (to * by_level(level, [0.68, 0.86, 1.0]), fresh >= 3 && me.wait <= 0.0 && rand::random::<f32>() < keen * dt)
 }
 
 // ---------------------------------------------------------------- Piezas
@@ -813,13 +813,13 @@ mod tests {
     fn half_a_minute_covers_the_square_and_better_bots_paint_more() {
         for n in [2, 4, 8] {
             let mut sum = [0.0; 3];
-            for k in 0..9 {
+            for k in 0..15 {
                 let levels: Vec<_> = (0..n).map(|i| LEVELS[(i + k) % 3]).collect();
                 let share = game(&levels);
                 let total: usize = share.iter().sum();
                 assert!(total > COLS * ROWS * 6 / 10 && total <= COLS * ROWS, "{n}: {share:?}");
                 for (i, s) in share.iter().enumerate() {
-                    sum[(i + k) % 3] += percent(*s) / (n as f32 * 3.0);
+                    sum[(i + k) % 3] += percent(*s) / (n as f32 * 5.0);
                 }
             }
             println!("n={n}: novatos {:.1} %, medios {:.1} %, listos {:.1} %", sum[0], sum[1], sum[2]);
