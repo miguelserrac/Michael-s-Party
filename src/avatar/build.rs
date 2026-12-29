@@ -53,7 +53,7 @@ fn on_head(x: f32, y: f32, lift: f32) -> Vec3 {
 }
 
 fn hat(g: &mut Geo, s: &AvatarSpec) {
-    let accent = hex(OUTFITS[s.outfit as usize]);
+    let accent = hex(dye(s.outfit));
     let mut h = Geo::new();
     h.tex(if matches!(s.hat, 1 | 2 | 5 | 9) { Tex::Cloth } else { Tex::Plain });
     match s.hat {

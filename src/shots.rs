@@ -419,10 +419,28 @@ fn boat(w: &mut World, v: Voyage, aboard: usize, end: &str) {
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
-    use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::{Sector, Wheel}};
+    use crate::modes::{bingo::Bingo, color_trio::Trio, friend_connection::Friends, globe_trot, match_up::Plaza, spin_off::{Sector, Wheel}};
+    if s.wants("wt-sights") {
+        for (k, name) in ["wt-sights-a", "wt-sights-b"].into_iter().enumerate() {
+            s.stage(name, Vec3::new(0.0, 4.6, 11.6), Vec3::new(0.0, 0.5, 0.2), 0.52, move |kit| {
+                let mut v = vec![floor(kit, Tex::Grass)];
+                for i in 0..6usize {
+                    let at = Transform::from_xyz((i % 3) as f32 * 3.2 - 3.2, 0.0, if i < 3 { -2.4 } else { 1.7 });
+                    v.push(kit.toy(crate::modes::globe_sights::monument(k * 6 + i), at));
+                }
+                v
+            });
+        }
+    }
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
     let views: &[(&str, Mode, fn(&mut World), &[f32])] = &[
-        ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
+        ("wt-intro", Mode::WorldTour, |_| (), &[1.2, 3.4, 5.6, 9.6]),
+        ("wt-fly", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(4), &[1.2, 2.6]),
+        ("wt-sail", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(5), &[2.4]),
+        ("wt-ride-balloon", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(6), &[2.6]),
+        ("wt-ride-train", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(7), &[2.6]),
+        ("wt-ride-copter", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(8), &[2.6]),
+        ("wt-ride-taxi", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(9), &[2.6]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
         ("wt-photo", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(2), &[1.8, 4.4]),
@@ -430,6 +448,14 @@ fn parties(s: &mut Studio) {
         ("ct-intro", Mode::ColorTrio, |_| (), &[3.0]),
         ("ct-pick", Mode::ColorTrio, |w| w.resource_mut::<Trio>().choose_now(), &[2.6]),
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
+        ("fr-intro", Mode::Friendship, |_| (), &[0.6, 5.6]),
+        ("fr-ask", Mode::Friendship, |w| w.resource_mut::<Friends>().show(0), &[2.6]),
+        ("fr-reveal", Mode::Friendship, |w| w.resource_mut::<Friends>().show(1), &[2.2, 4.2]),
+        ("fr-title", Mode::Friendship, |w| w.resource_mut::<Friends>().show(2), &[4.4, 9.4]),
+        ("mu-intro", Mode::Pairs, |_| (), &[0.4, 5.6]),
+        ("mu-pick", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(0), &[2.0]),
+        ("mu-pair", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(1), &[0.8, 2.2, 5.4]),
+        ("mu-end", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(2), &[3.4]),
         ("lw-intro", Mode::LuckyWheel, |_| (), &[0.8, 3.4, 5.0]),
         ("lw-round", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_round(5), &[1.6]),
         ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[1.0]),
@@ -452,6 +478,8 @@ fn parties(s: &mut Studio) {
             continue;
         }
         s.act(UiAction::AcceptGame(Game::Mode(mode)));
+        // El Test de la amistad exige dos personas.
+        s.app.world_mut().resource_mut::<Seats>().0[1].keyboard = mode == Mode::Friendship;
         s.act(UiAction::SetPlayers(people));
         s.act(UiAction::Start);
         if !name.contains("intro") && name != "bg-pick" {

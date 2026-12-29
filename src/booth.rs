@@ -286,29 +286,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             crate::board::scene::spawn_island(kit, kids, None);
             (Vec3::new(2.0, 26.0, 52.0), Vec3::new(-8.0, 3.0, 4.0), 0.72, blue_sky)
         }
-        Mode::WorldTour => {
-            let mut g = Geo::new();
-            g.surface(64, 40, true, |u, v| sphere_dir(u, v) * 3.0, |p, _| {
-                let d = p / 3.0;
-                let land = (d.x * 3.1 + 1.0).sin() * (d.y * 4.0).cos() + (d.z * 3.7 + d.y * 2.0).sin() * 0.8;
-                if land > 0.25 { hex(0x6fd06a) } else { hex(0x3aa8f0) }
-            });
-            let mut marks = Geo::new();
-            for i in 0..7usize {
-                let a = -1.2 + i as f32 * 0.4;
-                let d = Vec3::new(a.sin(), 0.72 + 0.12 * (i as f32).sin(), a.cos() * 0.6).normalize();
-                marks.append(
-                    &props::pedestal(0.32, 0.12, PLAYER_COLORS[i]),
-                    Transform::from_translation(d * 2.97).with_rotation(Quat::from_rotation_arc(Vec3::Y, d)),
-                );
-            }
-            kids.push(kit.geo(g, &gloss, Transform::from_xyz(0.0, -1.6, 0.0)));
-            kids.push(kit.toy(marks, Transform::from_xyz(0.0, -1.6, 0.0)));
-            kids.push(kit.avatar_playing(&cast(1), Transform::from_xyz(0.0, 1.05, 1.4).with_scale(Vec3::splat(0.95)), Anim::Wave, 0.3));
-            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(-3.0, 1.9, -1.0).with_scale(Vec3::splat(0.6))));
-            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(3.1, 1.3, -0.5).with_scale(Vec3::splat(0.5))));
-            (Vec3::new(0.0, 2.4, 8.0), Vec3::new(0.0, 1.1, 0.0), 0.56, blue_sky)
-        }
+        Mode::WorldTour => crate::modes::globe_trot::miniature(kit, kids),
         Mode::ColorTrio => {
             ground(kit, kids, hex(0xf6cfa8));
             for (k, c) in [(0usize, 0usize), (1, 1), (2, 2), (3, 3)] {
@@ -356,28 +334,9 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.geo(s, &glass, Transform::IDENTITY));
             (Vec3::new(0.0, 2.3, 8.6), Vec3::new(0.0, 1.9, 0.0), 0.56, hex(0xc78bff))
         }
-        Mode::Friendship => {
-            ground(kit, kids, hex(0xa6e58a));
-            kids.push(kit.geo(props::heart(hex(0xff7fc0)), &gloss, Transform::from_xyz(0.0, 2.0, -1.4).with_scale(Vec3::splat(2.0))));
-            kids.push(kit.avatar_playing(&cast(0), Transform::from_xyz(-1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(0.4)), Anim::HoldHands, 0.2));
-            kids.push(kit.avatar_playing(&cast(3), Transform::from_xyz(1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(-0.4)), Anim::Wave, 0.5));
-            (Vec3::new(0.0, 1.7, 7.4), Vec3::new(0.0, 1.45, 0.0), 0.5, hex(0xffc9e0))
-        }
+        Mode::Friendship => crate::modes::friend_connection::miniature(kit, kids),
         Mode::BalanceBoat => crate::modes::balance_boat::miniature(kit, kids),
-        Mode::Pairs => {
-            ground(kit, kids, hex(0x9fdc7c));
-            for (i, (x, z)) in [(-0.8f32, 0.9f32), (0.8, 0.9)].into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&dressed(i * 2, 1), Transform::from_xyz(x, 0.0, z), Anim::Cheer, 0.35));
-            }
-            for (i, x) in [-3.0f32, -1.5, 0.0, 1.5, 3.0].into_iter().enumerate() {
-                let mut c = Geo::new();
-                c.rounded_box(Vec3::Y * 0.85, Vec3::new(0.58, 0.8, 0.06), 0.06, Color::WHITE);
-                c.rounded_box(Vec3::new(0.0, 0.85, 0.03), Vec3::new(0.48, 0.7, 0.05), 0.04, PLAYER_COLORS[[4, 2, 0, 3, 5][i]]);
-                c.prism(&star_outline(5, 0.3, 0.14), 0.05, Transform::from_xyz(0.0, 0.85, 0.1), Color::WHITE);
-                kids.push(kit.toy(c, Transform::from_xyz(x, 0.0, -1.6).with_rotation(Quat::from_rotation_y(-x * 0.1))));
-            }
-            (Vec3::new(0.0, 2.2, 7.6), Vec3::new(0.0, 1.1, 0.0), 0.52, hex(0xbdeaff))
-        }
+        Mode::Pairs => crate::modes::match_up::miniature(kit, kids),
         Mode::OddPets => {
             ground(kit, kids, hex(0xe9f1ff));
             for i in 0..4usize {

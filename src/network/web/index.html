@@ -918,7 +918,7 @@ const color=(k,i)=>{const f=fields.find(f=>f.key===k);return f?f.colors[i]||f.co
 const mezcla=(a,b,t)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,"0")).join("");
 const oscuro=(h,t)=>mezcla(h,"#000000",t),claro=(h,t)=>mezcla(h,"#ffffff",t);
 function dibuja(a,parte){
-  const s=color("skin",a.skin),h=color("hair_color",a.hair_color),o=color("outfit",a.outfit),r=look.outfits[a.outfit]||{top:"tee",bottom:"long",accent:"#ffffff",pants:"#44638f",shoes:"#ffffff",bow:"#ff4f6d",frame:"#33384d"};
+  const s=color("skin",a.skin),h=color("hair_color",a.hair_color),tapado=!look.outfits[a.outfit],o=tapado?"#262732":color("outfit",a.outfit),r=look.outfits[a.outfit]||{top:"tee",bottom:"long",girl:"long",accent:"#262732",pants:"#3c4358",shoes:"#ffffff",bow:"#ff4f6d",frame:"#33384d"};
   const I="#2b1d20",hd=oscuro(h,.14),hc=claro(h,.12),ceja=oscuro(h,.32),labio=mezcla(s,"#9b2438",a.body===1?.76:.62),vello=mezcla(oscuro(h,.2),s,.12),nar=mezcla(s,"#c8553d",.22),sombra=mezcla(s,"#a8452f",.3);
   const n=x=>+x.toFixed(2),E=(x,y,rx,ry,f,e="")=>`<ellipse cx="${n(x)}" cy="${n(y)}" rx="${rx}" ry="${ry}" fill="${f}" ${e}/>`,
    P=(d,f,e="")=>`<path d="${d}" fill="${f}" ${e}/>`,L=(d,w,c=I,e="")=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${e}/>`;
@@ -983,6 +983,8 @@ function dibuja(a,parte){
     case 8:g+=P("M-17-13C-17-27-10-31 0-31S17-27 17-13z","#e8c57a")+P("M-17.600-13-17.300-18.500Q0-21.500 17.300-18.500L17.600-13z",o)+E(0,-12,34,5,"#e8c57a")+E(0,-13,31,3.200,"#d9b265");break;
     case 9:g+=L("M-22-3C-22.500-28 22.500-28 22-3",3.600,o)+L("M-18-13Q-10-23 0-23",1,"#ffffff66");break;
   }
+  // Ropa que el PC no cuenta (los tapados de Emparejados): hombros negros bajo la cara.
+  if(parte==="cara"&&tapado)return`<svg viewBox="-39 -47 78 86">${atras+P("M-8 18H8V27Q27 28 33 40H-33Q-27 28-8 27z",oscuro(s,.1))+P("M-9 27Q0 32 9 27 28 28 34 41H-34Q-28 28-9 27z",o)+g}</svg>`;
   if(parte==="cara")return`<svg viewBox="-34 -45 68 74">${atras+g}</svg>`;
   /* Cuerpo: Chico, hombros anchos y torso recto; Chica, hombros finos y cintura entallada. */
   const ella=a.body===1,prenda=queLleva(a,r),larga=r.top==="hoodie"||r.top==="jacket",borde=oscuro(o,.14),hx=ella?16.6:19.4,mx=ella?20.4:23;
