@@ -26,7 +26,7 @@ pub const LOOK: Look = Look {
 const SECONDS: f32 = 30.0;
 const HEARTS: usize = 3;
 /// Tamaño de los corazones que flotan sobre cada equipo.
-const HEART: f32 = 0.5;
+const HEART: f32 = 0.56;
 /// Lo que dura un salto y a partir de cuándo libra la comba.
 const AIR: f32 = 0.52;
 const LIFT: f32 = 0.05;
@@ -225,7 +225,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     for s in [-1.0f32, 1.0] {
         string_lights(&mut g, Vec3::new(s * 9.6, 5.4, 1.4), Vec3::new(0.0, 7.0, -11.0), 1.3);
         string_lights(&mut g, Vec3::new(s * 9.6, 5.2, -2.6), Vec3::new(0.0, 7.0, -11.0), 1.1);
-        bunting(&mut g, Vec3::new(s * 9.6, 4.9, -2.6), Vec3::new(s * 1.0, 4.4, -6.4), 0.7);
+        bunting(&mut g, Vec3::new(s * 9.6, 5.3, -2.6), Vec3::new(0.0, 7.0, -11.0), 0.7);
         for (k, z) in [-2.6f32, 1.4].into_iter().enumerate() {
             let c = TEAM[(s > 0.0) as usize];
             g.tex(Tex::Wood).capsule(Vec3::new(s * 9.6, 0.0, z), Vec3::new(s * 9.6, 5.5, z), 0.12, 0.09, CREAM);
@@ -271,7 +271,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     kit.commands.entity(e).insert(Cross { velocity: Vec3::X * -0.8, limit: 26.0 });
     kids.push(e);
     kids.extend(flurry(kit, 44, hex(0xffd8a0), Vec3::new(9.0, 6.0, 5.0), 0.16, 0.03));
-    kids.extend(crate::sky::spawn(kit, hex(0xffb884), hex(0x6a62c0)));
+    kids.extend(crate::sky::spawn(kit, hex(0xffa860), hex(0xc0509c)));
     kids
 }
 

@@ -364,18 +364,17 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     for k in 0..4usize {
         let mut b = Geo::new();
-        b.append(&gull().paint(|p, _| if p.z.abs() > 0.3 { [hex(0xf0434c), hex(0x2f9bff), hex(0x35c065), hex(0xffb02e)][k] } else { [hex(0xffd23a), hex(0xff8a3c)][k % 2] }), Transform::IDENTITY);
+        b.append(gull().paint(|p, _| if p.z.abs() > 0.3 { [hex(0xf0434c), hex(0x2f9bff), hex(0x35c065), hex(0xffb02e)][k] } else { [hex(0xffd23a), hex(0xff8a3c)][k % 2] }), Transform::IDENTITY);
         let way = if k % 2 == 0 { 1.0 } else { -1.0 };
         let e = kit.toy(b, put(-9.0 + 5.0 * k as f32, 2.6 + 0.8 * dice(k), -8.5 + 1.6 * k as f32, if way > 0.0 { 0.0 } else { PI }, 0.8));
         kit.commands.entity(e).insert(Cross { velocity: Vec3::X * way * (1.5 + dice(k + 4)), limit: 12.0 });
         kids.push(e);
     }
     kids.extend(flurry(kit, 36, hex(0xfff0b0), Vec3::new(6.0, 7.0, 6.0), 0.12, 0.028));
-    kids.extend(flurry(kit, 26, hex(0xf2fbff), Vec3::new(2.4, 2.6, 0.9), -0.5, 0.06).into_iter().map(|e| {
-        kit.commands.entity(e).entry::<Transform>().and_modify(|mut t| t.translation += Vec3::new(0.0, 0.0, BACK + 2.6));
-        e
+    kids.extend(flurry(kit, 26, hex(0xf2fbff), Vec3::new(2.4, 2.6, 0.9), -0.5, 0.06).into_iter().inspect(|e| {
+        kit.commands.entity(*e).entry::<Transform>().and_modify(|mut t| t.translation.z += BACK + 2.6);
     }));
-    kids.extend(crate::sky::spawn(kit, hex(0xfff0cc), hex(0x4cb8f2)));
+    kids.extend(crate::sky::spawn(kit, hex(0xc4eaff), hex(0x2f90f0)));
     kids
 }
 
@@ -396,7 +395,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     kids.extend(audience(&mut kit, &session, pair, |k| {
         let s = if k % 2 == 0 { -1.0 } else { 1.0 };
         // Asomados al borde del cañón, donde los coge la cámara.
-        let z = -4.3 - 1.2 * (k / 2) as f32;
+        let z = -4.3 - 2.0 * (k / 2) as f32;
         put(s * (GORGE + 0.35 + (z + 6.0) * 0.287), SEA + crest(Vec2::new(5.5, z)) + 0.12, z, -s * 0.55, 1.05)
     }));
     kit.adopt(root, &kids);

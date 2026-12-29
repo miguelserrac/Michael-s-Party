@@ -107,6 +107,8 @@ struct River {
     canoes: [Canoe; 2],
     hulls: [Entity; 2],
     wakes: [Entity; 2],
+    /// Lo que sigue el rótulo de cada jugador.
+    marks: Vec<Entity>,
     /// Remos de cada jugador: uno por lado que lleve.
     oars: Vec<Vec<(usize, Entity)>>,
     /// Última palada de cada uno por cada lado.
@@ -139,9 +141,8 @@ fn canoe(c: Color) -> Geo {
         g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.3, z), Vec3::new(0.52, 0.04, 0.14), 0.02, WALNUT);
     }
     for s in [-1.0f32, 1.0] {
-        // Franja clara, y una estrella a cada lado de la proa, pegadas al casco.
+        // Franja clara que recorre el casco.
         g.tex(Tex::Wood).tube(&(0..=16).map(|k| { let z = -1.95 + 3.9 * k as f32 / 16.0; let q = (z / half).abs(); Vec3::new(s * (0.635 * (1.0 - q.powi(4)).max(0.0).sqrt() + 0.02), 0.42 + 0.35 * q.powi(3), z) }).collect::<Vec<_>>(), 0.045, CREAM);
-        g.append(&star(0.13, CREAM), Transform::from_xyz(s * 0.555, 0.3, -1.2).with_rotation(Quat::from_rotation_y(s * 1.4) * Quat::from_rotation_x(0.42)));
     }
     // Mascarón: un pato de madera con el cuello de su color.
     g.tex(Tex::Wood).tube_tapered(&[Vec3::new(0.0, 0.62, -1.98), Vec3::new(0.0, 0.98, -2.16), Vec3::new(0.0, 1.22, -2.12)], |t| 0.12 - 0.03 * t, c).ball(Vec3::new(0.0, 1.32, -2.16), 0.17, lighten(c, 0.12));
@@ -324,7 +325,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.4 + dice(k)), limit: 13.0 });
         kids.push(e);
     }
-    kids.extend(crate::sky::spawn(kit, hex(0xffe2b4), hex(0x58b4f0)));
+    kids.extend(crate::sky::spawn(kit, hex(0xc4eaff), hex(0x2f90f0)));
     kids
 }
 
@@ -332,13 +333,9 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 fn wake() -> Geo {
     let mut g = Geo::new();
     for s in [-1.0f32, 1.0] {
-        let strip = move |u: f32, v: f32| {
-            let u = if s > 0.0 { 1.0 - u } else { u };
-            Vec3::new(s * (0.4 + 1.0 * v + (0.1 + 0.3 * v) * (u - 0.5)), 0.06 + 0.02 * (v * 20.0).sin(), 0.9 + 3.2 * v)
-        };
-        g.surface(4, 14, false, move |u, v| strip(1.0 - u, v), |p, _| Color::WHITE.with_alpha(0.75 * (1.0 - (p.z - 0.9) / 3.2).clamp(0.0, 1.0)));
+        g.surface(4, 14, false, move |u, v| Vec3::new(s * (0.45 + 1.0 * v) + (0.16 + 0.34 * v) * (0.5 - u), 0.06 + 0.02 * (v * 20.0).sin(), 0.9 + 3.4 * v), |p, _| Color::WHITE.with_alpha(0.95 * (1.0 - (p.z - 0.9) / 3.4).clamp(0.0, 1.0)));
     }
-    g.surface(6, 10, false, |u, v| Vec3::new((0.5 - u) * (0.7 + 0.4 * v), 0.05, 1.9 + 1.9 * v), |p, _| Color::WHITE.with_alpha(0.5 * (1.0 - (p.z - 1.9) / 1.9).clamp(0.0, 1.0) * (0.6 + 0.4 * (p.x * 9.0 + p.z * 5.0).sin())));
+    g.surface(6, 10, false, |u, v| Vec3::new((0.5 - u) * (0.7 + 0.4 * v), 0.05, 1.9 + 1.9 * v), |p, _| Color::WHITE.with_alpha(0.7 * (1.0 - (p.z - 1.9) / 1.9).clamp(0.0, 1.0) * (0.6 + 0.4 * (p.x * 9.0 + p.z * 5.0).sin())));
     g
 }
 
@@ -370,12 +367,16 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let mut kids = scenery(&mut kit);
     let hulls = [0usize, 1].map(|s| kit.toy(canoe(TEAM[s]), xyz(lane(s), 0.0, 0.0)));
     kids.extend(hulls);
-    let mut oars = vec![];
+    let (mut oars, mut marks) = (vec![], vec![]);
     for i in 0..n {
         let side = teams.side(i);
         let p = seat(&teams, i);
         let e = player(&mut kit, &session, i, put(p.x, p.y, p.z, PI, 0.78), Anim::Sit);
-        let tag = crate::ui::world::tag(&mut kit.commands, crate::ui::world::WorldLabel::over(e, 1.9), session.name(i), if n > 5 { 16.0 } else { 20.0 }, TEAM[side], Color::WHITE);
+        // El rótulo sigue a una marca suelta: la canoa se mueve, y su asiento solo conoce el sitio dentro de ella.
+        let mark = kit.root(xyz(lane(side) + p.x, 0.0, p.z));
+        kids.push(mark);
+        marks.push(mark);
+        let tag = crate::ui::world::tag(&mut kit.commands, crate::ui::world::WorldLabel::over(mark, 1.5 + 0.34 * teams.seat(i) as f32), session.name(i), if n > 5 { 16.0 } else { 20.0 }, TEAM[side], Color::WHITE);
         kit.commands.entity(tag).insert(DespawnOnExit(Screen::Minigame));
         let mine = oar(&teams, i).map_or(vec![0, 1], |s| vec![s]);
         let all: Vec<(usize, Entity)> = mine
@@ -402,7 +403,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     rig.cut_to(eye, look, fov);
     // A flor de agua por delante de las proas, viéndoles la cara, y vuelta hasta la popa.
     opening(&mut kit, &rig, vec![(Vec3::new(1.0, 0.9, -9.5), Vec3::new(-1.0, 0.9, -1.0), 0.62), (Vec3::new(-5.6, 2.0, -3.4), Vec3::new(-0.6, 0.7, 0.0), 0.66), (Vec3::new(-5.0, 4.2, 5.6), Vec3::new(-0.4, 0.6, -1.8), 0.66)], 0.0);
-    kit.commands.insert_resource(River { teams, canoes: default(), hulls, wakes, oars, last: vec![[-9.0; 2]; n], beat: [0.4, 0.4], late: vec![0.0; n], done: [None; 2], ended: None });
+    kit.commands.insert_resource(River { teams, canoes: default(), hulls, wakes, marks, oars, last: vec![[-9.0; 2]; n], beat: [0.4, 0.4], late: vec![0.0; n], done: [None; 2], ended: None });
 }
 
 /// Cámara de persecución: baja, para que se note la carrera.
@@ -519,6 +520,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<River>, mut actors: Query<
     for (a, mut p, mut anim) in &mut actors {
         let team = s.teams.side(a.0);
         let home = seat(&s.teams, a.0);
+        if let Ok([hull, mut mark]) = tf.get_many_mut([s.hulls[team], s.marks[a.0]]) {
+            mark.translation = hull.transform_point(home.with_y(0.0));
+        }
         if s.ended.is_some() {
             // De pie en la canoa, los que ganan.
             let won = winner.is_none_or(|w| w == team);
@@ -577,7 +581,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<River>, mut actors: Query<
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
     for team in 0..2usize {
-        let hull = kit.toy(canoe(TEAM[team]), put([-1.75, 1.85][team], -0.1, [1.5, -0.4][team], [2.75, 3.5][team], 1.15));
+        let hull = kit.toy(canoe(TEAM[team]), put([-1.6, 1.85][team], -0.1, [0.9, -0.4][team], [2.75, 3.5][team], 1.15));
         kids.push(hull);
         for k in 0..2usize {
             let at = Vec3::new([-0.1, 0.1][k], SEAT, [-0.6, 0.5][k]);

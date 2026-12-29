@@ -1,5 +1,7 @@
 //! Reparto peligroso: dos repartidores, dos torres de cajas y muchos adoquines.
 
+use std::f32::consts::{FRAC_PI_2, PI};
+
 use super::decor::*;
 use super::shared::*;
 use super::table::*;
@@ -8,7 +10,19 @@ use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Pad;
 use crate::props;
+use crate::sky::Look;
 use crate::textures::Tex;
+
+/// Primera hora de la tarde en el barrio: sol dorado y sombras largas.
+pub const LOOK: Look = Look {
+    sun: hex(0xffe0a8),
+    lux: 11_500.0,
+    ambient: hex(0xe0dcff),
+    brightness: 880.0,
+    haze: hex(0xffd8a0),
+    fog: (26.0, 120.0),
+    ..Look::DAY
+};
 
 const LENGTH: f32 = 72.0;
 const LIMIT: f32 = 50.0;
@@ -101,7 +115,16 @@ fn shop(k: usize) -> Geo {
     let t = [hex(0xe8504c), hex(0x2f9f78), hex(0xf09a28), hex(0x4a78e0), hex(0xd8589c), hex(0x5aa838)][k % 6];
     let mut g = Geo::new();
     let h = 4.6 + 1.6 * dice(k + 5);
-    g.tex(Tex::Brick).block(Vec3::new(0.0, h / 2.0, 0.0), Vec3::new(2.45, h / 2.0, 0.6), c);
+    g.tex(if k.is_multiple_of(4) { Tex::Brick } else { Tex::Concrete }).block(Vec3::new(0.0, h / 2.0, 0.0), Vec3::new(2.45, h / 2.0, 0.6), c);
+    // Tejado a dos aguas con buhardilla o chimenea.
+    g.tex(Tex::Brick).prism(&[Vec2::new(-1.6, 0.0), Vec2::new(1.1, 0.0), Vec2::new(-0.25, 1.5)], 5.2, Transform::from_xyz(0.0, h + 0.12, 0.0).with_rotation(Quat::from_rotation_y(-FRAC_PI_2)), mix(t, hex(0xe8906a), 0.5));
+    if k.is_multiple_of(3) {
+        g.tex(Tex::Masonry).block(Vec3::new(1.4, h + 1.2, -0.2), Vec3::new(0.28, 0.75, 0.28), hex(0xe0c8b0)).block(Vec3::new(1.4, h + 1.98, -0.2), Vec3::new(0.35, 0.07, 0.35), hex(0xc0a088));
+    } else {
+        g.tex(Tex::Concrete).block(Vec3::new(-0.7, h + 0.75, 0.45), Vec3::new(0.55, 0.55, 0.4), c);
+        g.tex(Tex::Lamp).block(Vec3::new(-0.7, h + 0.75, 0.87), Vec3::new(0.32, 0.34, 0.02), hex(0xffe3a0));
+        g.tex(Tex::Tiles).prism(&[Vec2::new(-0.72, 0.0), Vec2::new(0.72, 0.0), Vec2::new(0.0, 0.6)], 1.1, xyz(-0.7, h + 1.3, 0.4), t);
+    }
     g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, h, 0.1), Vec3::new(2.6, 0.14, 0.75), 0.05, CREAM);
     // Escaparate con luz y género.
     g.rounded_box(Vec3::new(-0.6, 1.25, 0.62), Vec3::new(1.5, 0.92, 0.07), 0.05, darken(t, 0.2));
@@ -128,6 +151,18 @@ fn shop(k: usize) -> Geo {
     g
 }
 
+/// Gato rechoncho sentado; vigila desde las jardineras.
+fn cat(c: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Hair).ellipsoid(Vec3::Y * 0.22, Vec3::new(0.17, 0.23, 0.19), c).ball(Vec3::new(0.0, 0.52, 0.06), 0.16, c).tube(&[Vec3::new(0.1, 0.06, -0.15), Vec3::new(0.3, 0.05, -0.05), Vec3::new(0.28, 0.08, 0.18)], 0.045, darken(c, 0.15));
+    g.ellipsoid(Vec3::new(0.0, 0.2, 0.12), Vec3::new(0.1, 0.15, 0.1), CREAM);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Hair).cone(Vec3::new(s * 0.095, 0.62, 0.05), 0.06, 0.13, c).tex(Tex::Plain).ball(Vec3::new(s * 0.06, 0.55, 0.2), 0.025, COAL);
+    }
+    g.ball(Vec3::new(0.0, 0.5, 0.215), 0.02, PINK);
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     let end = -LENGTH - 14.0;
@@ -138,7 +173,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.tex(Tex::Masonry).block(Vec3::new(s * 3.95, 0.02, mid), Vec3::new(0.12, 0.14, half), CREAM);
         for k in 0..17usize {
             let z = 8.0 - 5.35 * k as f32;
-            g.append(&shop(k * 2 + (s > 0.0) as usize), put(s * 8.4, 0.0, z, -s * std::f32::consts::FRAC_PI_2, 1.0));
+            g.append(&shop(k * 2 + (s > 0.0) as usize), put(s * 8.4, 0.0, z, -s * FRAC_PI_2, 1.0));
             if k % 2 == 0 {
                 g.append(&lamp_post(), xyz(s * 4.5, 0.1, z - 2.6));
             } else {
@@ -147,8 +182,14 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
                 g.append(&props::bush(hex(0x5fbf54), k as f32), Transform::from_translation(at + Vec3::Y * 0.5).with_scale(Vec3::splat(0.6)));
                 g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), Transform::from_translation(at + Vec3::Y * 0.75));
             }
+            if k % 4 == 1 {
+                g.append(&cat([hex(0xf0a050), hex(0x5a5a6a), hex(0xf4e6d4)][k % 3]), put(s * 4.6, 0.72, z - 1.95, -s * 0.9, 1.1));
+            }
+            if k % 4 == 2 {
+                g.append(&bicycle(), put(s * 5.3, 0.14, z + 0.4, s * 0.25 + FRAC_PI_2, 1.0));
+            }
             if k % 3 == 1 {
-                g.append(&bench(), put(s * 5.6, 0.12, z - 1.0, -s * std::f32::consts::FRAC_PI_2, 0.9));
+                g.append(&bench(), put(s * 5.6, 0.12, z - 1.0, -s * FRAC_PI_2, 0.9));
             }
         }
     }
@@ -157,7 +198,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&cone(), xyz(0.12 * (k as f32 * 2.0).sin(), 0.0, z));
         g.tex(Tex::Plain).block(Vec3::new(0.0, 0.006, z - 2.4), Vec3::new(0.06, 0.006, 0.9), Color::WHITE);
         if k % 3 == 0 {
-            let y = 5.0;
+            let y = 5.9;
             bunting(&mut g, Vec3::new(-7.8, y, z), Vec3::new(7.8, y, z), 0.9);
         }
         for (j, x) in [-3.4f32, 3.4].into_iter().enumerate() {
@@ -173,7 +214,32 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     g.append(&stand(3.2, 2, 44), put(5.6, 0.1, -LENGTH - 2.8, -1.2, 1.0));
     ground(&mut g, Tex::Grass, -0.25, 120.0, hex(0x8ad46a));
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.extend(crate::sky::spawn(kit, hex(0xfff0d8), hex(0x5ab8f5)));
+    // Ropa tendida de lado a lado, que se mece, y palomas que cruzan la calle.
+    for k in 0..6usize {
+        let z = -9.0 - 11.5 * k as f32;
+        let mut w = Geo::new();
+        w.tex(Tex::Cloth).capsule(Vec3::X * -7.6, Vec3::X * 7.6, 0.02, 0.02, CREAM);
+        for j in 0..9usize {
+            let (x, c) = (-5.6 + 1.4 * j as f32, PLAYER_COLORS[(j * 3 + k) % 8]);
+            match (j + k) % 3 {
+                0 => { w.rounded_box(Vec3::new(x, -0.42, 0.0), Vec3::new(0.3, 0.4, 0.03), 0.02, lighten(c, 0.35)); }
+                1 => { w.rounded_box(Vec3::new(x, -0.36, 0.0), Vec3::new(0.26, 0.32, 0.04), 0.03, c).rounded_box(Vec3::new(x, -0.14, 0.0), Vec3::new(0.46, 0.11, 0.04), 0.03, c); }
+                _ => { w.capsule(Vec3::new(x - 0.12, -0.05, 0.0), Vec3::new(x - 0.12, -0.45, 0.02), 0.06, 0.07, c).capsule(Vec3::new(x + 0.12, -0.05, 0.0), Vec3::new(x + 0.12, -0.45, 0.02), 0.06, 0.07, c); }
+            }
+        }
+        let e = kit.toy(w, xyz(0.0, 6.3, z));
+        kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::X, amp: 0.2, speed: 1.5, phase: k as f32 * 1.3 });
+        kids.push(e);
+        let b = kit.toy(gull(), put(-5.0 + 2.0 * k as f32, 4.2 + 0.8 * dice(k), z - 4.0, 0.0, 0.6));
+        kit.commands.entity(b).insert(Cross { velocity: Vec3::X * (1.6 + dice(k + 5)), limit: 8.0 });
+        kids.push(b);
+    }
+    for (k, x) in [-9.0f32, 12.0].into_iter().enumerate() {
+        let e = kit.toy(blimp([hex(0xff7a5a), hex(0x4fb0e8)][k]), xyz(x, 15.0 + 3.0 * k as f32, -LENGTH - 24.0).with_scale(Vec3::splat(2.0)));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * [0.8, -0.6][k], limit: 30.0 });
+        kids.push(e);
+    }
+    kids.extend(crate::sky::spawn(kit, hex(0xc4eaff), hex(0x2f90f0)));
     kids
 }
 
@@ -184,7 +250,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
     let mut boxes: [Vec<Entity>; 2] = default();
     let piles = [0usize, 1].map(|k| kit.root(xyz(lane(k), 0.0, 0.0)));
     for (k, i) in pair.into_iter().enumerate() {
-        let e = player(&mut kit, &session, i, put(lane(k), 0.0, 0.0, std::f32::consts::PI, 1.05), Anim::Carry);
+        let e = player(&mut kit, &session, i, put(lane(k), 0.0, 0.0, PI, 1.05), Anim::Carry);
         // El nombre va por encima de la torre.
         name_over(&mut kit, e, i, &session, 4.0);
         kids.push(e);
@@ -201,10 +267,18 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
         put(s * (4.5 + 0.1 * (k / 2) as f32), 0.14, -LENGTH + 2.0 + 1.3 * (k / 2) as f32, -s * 0.9, 1.0)
     }));
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.4, 7.8), Vec3::new(0.0, 1.6, -3.0), 0.62);
+    let (eye, look, fov) = chase(0.0);
+    rig.cut_to(eye, look, fov);
+    // De frente, viéndoles sudar tras las cajas, y media vuelta hasta la espalda.
+    opening(&mut kit, &rig, vec![(Vec3::new(0.5, 1.2, -6.4), Vec3::new(0.0, 1.9, 0.0), 0.62), (Vec3::new(5.0, 2.4, -2.4), Vec3::new(0.0, 1.7, 0.0), 0.66), (Vec3::new(4.0, 3.2, 4.4), Vec3::new(0.0, 1.6, -1.0), 0.64)], 0.0);
     let level = lobby.difficulty;
     let nerve = [0, 1].map(|_| (gauss(by_level(level, [0.5, 0.66, 0.8]), 0.05).clamp(0.3, 0.92), gauss(by_level(level, [0.12, 0.1, 0.05]), 0.03).max(0.01)));
     kit.commands.insert_resource(Street { pair, run: default(), nerve, going: [true; 2], piles, boxes, done: [None; 2], ended: None });
+}
+
+/// Cámara de persecución: a la altura de las torres, para ver cómo se vencen.
+fn chase(z: f32) -> (Vec3, Vec3, f32) {
+    (Vec3::new(0.0, 3.4, 7.2 - z), Vec3::new(0.0, 1.95, -3.0 - z), 0.64)
 }
 
 /// Baches del suelo: iguales para los dos.
@@ -269,7 +343,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query
         let down = t < r.down;
         p.translation = Vec3::new(lane(k), 0.0, -r.z);
         let over = s.ended.is_some_and(|e| t > e + 0.8);
-        p.rotation = Quat::from_rotation_y(if over { 0.0 } else { std::f32::consts::PI });
+        p.rotation = Quat::from_rotation_y(if over { 0.0 } else { PI });
         anim.play(if over {
             if winner.is_none_or(|w| w == k) { Anim::Party } else { Anim::Sad }
         } else if down {
@@ -294,8 +368,16 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query
     }
     let (first, second) = (z[0].max(z[1]).min(LENGTH + 1.0), z[0].min(z[1]));
     let focus = (first * 0.6 + second * 0.4).max(first - 4.5);
-    table.rig.speed = 5.0;
-    table.rig.aim(Vec3::new(0.0, 4.4, 7.8 - focus), Vec3::new(0.0, 1.6, -3.0 - focus), 0.62);
+    if let (Some(_), Some(w)) = (s.ended, winner) {
+        // Quien gana suelta la torre, se gira y lo celebra a cámara.
+        let at = Vec3::new(lane(w), 1.4, -z[w]);
+        table.rig.speed = 1.7;
+        table.rig.aim(at + Vec3::new(-lane(w).signum() * 2.2, 0.9, 5.6), at, 0.6);
+    } else {
+        let (eye, look, fov) = chase(focus);
+        table.rig.speed = 5.0;
+        table.rig.aim(eye, look, fov);
+    }
     table.clock(match (s.ended, winner) {
         (Some(_), Some(w)) => format!("¡Gana {}!", table.session.name(s.pair[w])),
         (Some(_), None) => "¡Empate!".into(),
@@ -326,16 +408,17 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query
 
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
+    // De perfil, para que se les vea la cara de apuro junto a la torre.
     for k in 0..2usize {
         let way = k as f32 * 2.0 - 1.0;
-        let at = Vec3::new(lane(k) * 0.9, 0.0, [0.8, -0.2][k]);
-        kids.push(kit.avatar_playing(&dressed(k, [6, 1][k]), put(at.x, 0.0, at.z, -way * 0.35, 1.25), Anim::Carry, 0.4 + k as f32));
+        let at = Vec3::new(way * 2.75, 0.0, 0.6);
+        kids.push(kit.avatar_playing(&dressed(k, [6, 1][k]), put(at.x, 0.0, at.z, -way * 0.95, 1.3), Anim::Carry, 0.4 + k as f32));
         for j in 0..BOXES {
-            let bend = (j as f32 / BOXES as f32).powf(1.6) * [0.35, 0.9][k];
-            kids.push(kit.toy(parcel(j, PLAYER_COLORS[k]), Transform::from_translation(at + Vec3::new(-way * 0.2 + way * 0.95 * bend, 1.18 + 0.4 * j as f32, 0.58)).with_rotation(Quat::from_rotation_z(-way * 0.5 * bend))));
+            let bend = (j as f32 / BOXES as f32).powf(1.6) * [0.25, 0.75][k];
+            kids.push(kit.toy(parcel(j, PLAYER_COLORS[k]), Transform::from_translation(at + Vec3::new(-way * (0.78 - 0.9 * bend), 1.12 + 0.4 * j as f32, 0.42)).with_rotation(Quat::from_rotation_z(-way * 0.45 * bend) * Quat::from_rotation_y(-way * 0.5)).with_scale(Vec3::splat(1.05))));
         }
     }
-    (Vec3::new(0.0, 2.9, 8.2), Vec3::new(0.0, 2.0, 0.0), 0.62, hex(0xffb070))
+    (Vec3::new(0.0, 2.3, 7.9), Vec3::new(0.0, 1.85, 0.0), 0.62, hex(0xffb070))
 }
 
 #[cfg(test)]

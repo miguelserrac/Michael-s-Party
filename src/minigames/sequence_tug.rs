@@ -19,7 +19,7 @@ pub const LOOK: Look = Look {
     lux: 11_500.0,
     ambient: hex(0xe6dcff),
     brightness: 900.0,
-    haze: hex(0xffdcae),
+    haze: hex(0xffcf8a),
     fog: (38.0, 170.0),
     ..Look::SUNSET
 };
@@ -109,7 +109,7 @@ pub fn plugin(app: &mut App) {
 
 fn rope_geo() -> Geo {
     let mut g = Geo::new();
-    let y = |x: f32| 1.02 - 0.13 * (1.0 - (x / 7.4).powi(2)).max(0.0);
+    let y = |x: f32| 1.24 - 0.12 * (1.0 - (x / 7.4).powi(2)).max(0.0);
     let line: Vec<Vec3> = (0..=32).map(|k| { let x = -7.4 + k as f32 * 14.8 / 32.0; Vec3::new(x, y(x), 0.0) }).collect();
     g.tex(Tex::Cloth).tube(&line, 0.1, hex(0xe2b878));
     for k in 0..52 {
@@ -256,7 +256,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kids.push(e);
     }
     kids.extend(flurry(kit, 46, hex(0xffedb0), Vec3::new(9.0, 5.0, 6.0), 0.1, 0.03));
-    kids.extend(crate::sky::spawn(kit, hex(0xffd49a), hex(0x6aa8e8)));
+    kids.extend(crate::sky::spawn(kit, hex(0xffcc58), hex(0xf07a78)));
     kids
 }
 
@@ -264,7 +264,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 fn view(teams: &Teams, n: usize) -> (Vec3, Vec3, f32) {
     let far = (0..n).map(|i| grip(teams, i).x.abs()).fold(0.0, f32::max);
     let d = ((far + 2.0) / 0.53).max(8.6);
-    (Vec3::new(0.0, 1.5 + d * 0.2, d), Vec3::new(0.0, 1.35, 0.0), 0.6)
+    (Vec3::new(0.0, 1.5 + d * 0.2, d), Vec3::new(0.0, 0.9 + d * 0.055, 0.0), 0.6)
 }
 
 /// Sitio en la cuerda: el rojo a la izquierda y el azul a la derecha.
@@ -272,7 +272,7 @@ fn grip(teams: &Teams, i: usize) -> Vec3 {
     let side = teams.side(i);
     let k = teams.seat(i) as f32;
     let gap = (4.4 / teams.members(side).len() as f32).min(1.35);
-    Vec3::new((side as f32 * 2.0 - 1.0) * (2.75 + k * gap), 0.0, if teams.seat(i).is_multiple_of(2) { 0.3 } else { -0.3 })
+    Vec3::new((side as f32 * 2.0 - 1.0) * (2.75 + k * gap), 0.0, if teams.seat(i).is_multiple_of(2) { 0.27 } else { -0.27 })
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
@@ -411,7 +411,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Meadow>, mut actors: Query
 
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
-    kids.push(kit.toy(rope_geo(), Transform::IDENTITY));
+    kids.push(kit.toy(rope_geo(), xyz(0.0, 0.15, 0.0)));
     for (k, (x, i)) in [(-2.1f32, 1usize), (-3.3, 5), (2.1, 0), (3.3, 6)].into_iter().enumerate() {
         let q = Quat::from_rotation_y(-x.signum() * 1.1) * Quat::from_rotation_x(-0.42);
         kids.push(kit.avatar_playing(&dressed(i, [1, 6, 0, 5][k]), xyz(x, 0.0, if k % 2 == 0 { 0.3 } else { -0.3 }).with_rotation(q).with_scale(Vec3::splat(1.1)), Anim::Aim, k as f32));

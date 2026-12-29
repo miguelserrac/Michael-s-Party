@@ -10,7 +10,20 @@ use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Pad;
 use crate::props;
+use crate::sky::Look;
 use crate::textures::Tex;
+
+/// Bajo tierra: sombra violeta, pero con luz para ver a todos.
+pub const LOOK: Look = Look {
+    sun: hex(0xffd9b0),
+    lux: 6_400.0,
+    ambient: hex(0xcdb8ff),
+    brightness: 1_900.0,
+    haze: hex(0x6a4a86),
+    fog: (34.0, 150.0),
+    tint: Color::WHITE,
+    ..Look::NIGHT
+};
 
 const LENGTH: f32 = 125.0;
 const LIMIT: f32 = 48.0;
@@ -87,6 +100,8 @@ struct Mine {
     carts: [Cart; 2],
     bodies: [Entity; 2],
     levers: [Entity; 2],
+    /// Lo que sigue el rótulo de cada jugador.
+    marks: Vec<Entity>,
     swing: [f32; 2],
     skill: Vec<f32>,
     due: Vec<f32>,
@@ -254,7 +269,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&props::torch(), put(s * 4.2, 1.9, z + 0.3, 0.0, 1.1));
         flame(kit, Vec3::new(s * 4.2, 2.95, z + 0.3), 1.25, if k % 2 == 0 { 560_000.0 } else { 0.0 }, &mut kids);
         if k % 2 == 1 {
-            string_lights(&mut g, Vec3::new(-4.4, 4.9, z), Vec3::new(4.4, 4.9, z), 0.7);
+            string_lights(&mut g, Vec3::new(-4.4, 5.0, z + 0.25), Vec3::new(4.4, 5.0, z + 0.25), 0.2);
         }
         for j in 0..2usize {
             let c = [hex(0x3fd0e8), hex(0xb85cff), hex(0xff5aa8), hex(0x4affa0)][(k + j * 2) % 4];
@@ -290,7 +305,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     for k in 0..7usize {
         let w = if k % 2 == 0 { 1.0f32 } else { -1.0 };
         let e = bat(kit);
-        kit.commands.entity(e).insert((Transform::from_xyz(w * -3.0 + dice(k), 3.9 + 0.7 * dice(k + 3), -11.0 - 17.0 * k as f32), Cross { velocity: Vec3::X * w * (1.0 + 0.5 * dice(k)), limit: 4.0 }));
+        kit.commands.entity(e).insert((Transform::from_xyz(w * -3.0 + dice(k), 5.9 + 0.6 * dice(k + 3), -11.0 - 17.0 * k as f32), Cross { velocity: Vec3::X * w * (1.0 + 0.5 * dice(k)), limit: 4.0 }));
         kids.push(e);
     }
     kids.push(crate::sky::dome(kit, hex(0x4a3a5c), hex(0x201a30)));
@@ -298,8 +313,11 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 }
 
 /// Cámara de persecución, baja y pegada a las vagonetas.
-fn chase(z: f32) -> (Vec3, Vec3, f32) {
-    (Vec3::new(0.0, 3.7, 7.3 - z), Vec3::new(0.0, 1.35, -3.6 - z), 0.68)
+fn chase(first: f32, second: f32) -> (Vec3, Vec3, f32) {
+    // Si una se escapa, la cámara sube y se aleja para no perder a la otra.
+    let gap = (first - second).min(9.0);
+    let z = first - gap * 0.5;
+    (Vec3::new(0.0, 3.85 + 0.05 * gap, 7.6 + 0.75 * gap - z), Vec3::new(0.0, 0.9, -2.6 - z), 0.68)
 }
 
 /// Puesto de cada uno en su vagoneta: dos a cada lado de la palanca.
@@ -326,22 +344,27 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
     }
     let lights: Vec<Entity> = kids.split_off(kids.len() - 1);
     kids.extend(lights);
+    let mut marks = vec![];
     for i in 0..n {
         let (p, yaw) = seat(&teams, i);
         let e = player(&mut kit, &session, i, put(p.x, p.y, p.z, yaw, 0.74), Anim::Idle);
         let side = teams.side(i);
-        let tag = crate::ui::world::tag(&mut kit.commands, crate::ui::world::WorldLabel::over(e, 2.15), session.name(i), if n > 5 { 16.0 } else { 20.0 }, TEAM[side], Color::WHITE);
+        // El rótulo sigue a una marca suelta: la vagoneta se mueve, y quien va dentro solo conoce su puesto.
+        let mark = kit.root(xyz(lane(side) + p.x, 0.0, p.z));
+        kids.push(mark);
+        marks.push(mark);
+        let tag = crate::ui::world::tag(&mut kit.commands, crate::ui::world::WorldLabel::over(mark, 2.0 + 0.3 * (teams.seat(i) / 2) as f32), session.name(i), if n > 5 { 16.0 } else { 20.0 }, TEAM[side], Color::WHITE);
         kit.commands.entity(tag).insert(DespawnOnExit(Screen::Minigame));
         kit.adopt(bodies[side], &[e]);
     }
     kit.adopt(root, &kids);
-    let (eye, look, fov) = chase(0.0);
+    let (eye, look, fov) = chase(0.0, 0.0);
     rig.cut_to(eye, look, fov);
     // De frente al farol de las vagonetas y, por encima, hasta quedarse detrás.
     opening(&mut kit, &rig, vec![(Vec3::new(-0.6, 1.1, -9.0), Vec3::new(0.4, 1.3, 0.0), 0.66), (Vec3::new(3.6, 2.0, -3.6), Vec3::new(0.0, 1.3, 0.0), 0.7), (Vec3::new(3.4, 3.4, 4.4), Vec3::new(0.0, 1.2, -2.0), 0.7)], 0.0);
     let carts = [0usize, 1].map(|s| Cart::new(teams.members(s), rand::random_range(0..8)));
     let skill = (0..n).map(|_| by_level(lobby.difficulty, [0.62, 0.46, 0.33]) * gauss(1.0, 0.06)).collect();
-    kit.commands.insert_resource(Mine { teams, carts, bodies, levers, swing: [0.0; 2], skill, due: vec![f32::MAX; n], done: [None; 2], ended: None });
+    kit.commands.insert_resource(Mine { teams, carts, bodies, levers, marks, swing: [0.0; 2], skill, due: vec![f32::MAX; n], done: [None; 2], ended: None });
 }
 
 fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(&Actor, &mut AvatarAnim)>, mut tf: Query<&mut Transform, Without<Actor>>) {
@@ -420,6 +443,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(
     for (a, mut anim) in &mut actors {
         let i = a.0;
         let team = s.teams.side(i);
+        if let Ok([body, mut mark]) = tf.get_many_mut([s.bodies[team], s.marks[i]]) {
+            mark.translation = body.transform_point(seat(&s.teams, i).0.with_y(0.0));
+        }
         anim.play(if s.ended.is_some() {
             if winner.is_none_or(|w| w == team) { Anim::Cheer } else { Anim::Sad }
         } else if s.carts[team].turn(i, t) {
@@ -431,7 +457,6 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(
         });
     }
     let (first, second) = (z[0].max(z[1]), z[0].min(z[1]));
-    let focus = (first * 0.65 + second * 0.35).max(first - 5.0);
     if let (Some(_), Some(w)) = (s.ended, winner) {
         // La vagoneta ganadora sale a la luz, vista de frente.
         let at = Vec3::new(lane(w), 1.5, -z[w]);
@@ -440,7 +465,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(
     } else {
         // A más velocidad, más abierto el objetivo.
         let rush = (s.carts[0].speed.max(s.carts[1].speed) / 9.0).clamp(0.0, 1.0);
-        let (eye, look, fov) = chase(focus);
+        let (eye, look, fov) = chase(first, second);
         table.rig.speed = 5.0;
         table.rig.aim(eye, look, fov + 0.07 * rush);
     }
