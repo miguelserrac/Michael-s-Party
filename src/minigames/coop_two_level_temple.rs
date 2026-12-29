@@ -593,18 +593,18 @@ fn fern(k: usize) -> Geo {
 /// Cabeza de piedra de un guardián, con cara de pocos amigos y musgo en el tocado.
 fn idol(c: Color) -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Rock).rounded_box(Vec3::Y * 0.75, Vec3::new(0.62, 0.75, 0.5), 0.16, c);
+    g.tex(Tex::Concrete).rounded_box(Vec3::Y * 0.75, Vec3::new(0.62, 0.75, 0.5), 0.16, c);
     g.rounded_box(Vec3::new(0.0, 1.1, 0.42), Vec3::new(0.56, 0.1, 0.18), 0.06, darken(c, 0.06));
     g.rounded_box(Vec3::new(0.0, 0.82, 0.55), Vec3::new(0.12, 0.24, 0.14), 0.07, lighten(c, 0.08));
     g.rounded_box(Vec3::new(0.0, 0.36, 0.48), Vec3::new(0.34, 0.09, 0.1), 0.05, darken(c, 0.3));
     for s in [-1.0f32, 1.0] {
         g.tex(Tex::Plain).ellipsoid_res(Vec3::new(s * 0.29, 0.9, 0.48), Vec3::new(0.13, 0.08, 0.06), hex(0x4a3428), 14, 8);
         g.tex(Tex::Lamp).ball(Vec3::new(s * 0.29, 0.9, 0.53), 0.045, TEAL);
-        g.tex(Tex::Rock).rounded_box(Vec3::new(s * 0.7, 0.8, 0.0), Vec3::new(0.12, 0.34, 0.22), 0.08, darken(c, 0.05));
+        g.tex(Tex::Concrete).rounded_box(Vec3::new(s * 0.7, 0.8, 0.0), Vec3::new(0.12, 0.34, 0.22), 0.08, darken(c, 0.05));
         g.tex(Tex::Plain).torus_oriented(Vec3::new(s * 0.72, 0.42, 0.05), Quat::from_rotation_z(FRAC_PI_2), 0.13, 0.04, GOLD);
     }
     for i in 0..5 {
-        g.tex(Tex::Rock).rounded_box_q(Vec3::new((i as f32 - 2.0) * 0.26, 1.72 - 0.06 * (i as f32 - 2.0).abs(), 0.05), Quat::from_rotation_z((2.0 - i as f32) * 0.16), Vec3::new(0.11, 0.3, 0.2), 0.06, if i % 2 == 0 { MOSS } else { lighten(c, 0.05) });
+        g.tex(Tex::Concrete).rounded_box_q(Vec3::new((i as f32 - 2.0) * 0.26, 1.72 - 0.06 * (i as f32 - 2.0).abs(), 0.05), Quat::from_rotation_z((2.0 - i as f32) * 0.16), Vec3::new(0.11, 0.3, 0.2), 0.06, if i % 2 == 0 { MOSS } else { lighten(c, 0.05) });
     }
     g
 }
@@ -614,7 +614,7 @@ fn masonry(kit: &mut Kit) -> Vec<Entity> {
     let mut kids = vec![];
     for f in 0..2 {
         let mut g = Geo::new();
-        let tone = [hex(0xf0d7a6), hex(0xdcb98a)][f];
+        let tone = [hex(0xe3c48e), hex(0xcfa678)][f];
         for k in 0..COLS * ROWS {
             let c = (k % COLS, k / COLS);
             let p = middle(c);
@@ -625,13 +625,13 @@ fn masonry(kit: &mut Kit) -> Vec<Entity> {
             }
             // Losa, con la junta hundida y alguna mancha de musgo.
             let color = if d > 0.86 { mix(tone, MOSS, 0.55) } else { mix(tone, darken(tone, 0.16), d) };
-            g.tex(Tex::Rock).block(spot(f, p, -0.1 - 0.02 * dice(k + 7)), Vec3::new(0.485, 0.1, 0.485), color);
+            g.tex(Tex::Concrete).block(spot(f, p, -0.1 - 0.02 * dice(k + 7)), Vec3::new(0.485, 0.1, 0.485), color);
             if what == b'#' {
                 let gate = DOORS.contains(&c.0);
                 let h = if gate { 1.35 } else { 0.62 };
                 let wall = mix(STONE, hex(0xcf9f68), dice(k + 40));
                 g.tex(Tex::Masonry).block(spot(f, p, h / 2.0), Vec3::new(if gate { 0.34 } else { 0.5 }, h / 2.0, 0.5), wall);
-                g.tex(Tex::Rock).block(spot(f, p, h + 0.05), Vec3::new(if gate { 0.42 } else { 0.53 }, 0.06, 0.53), if dice(k + 80) > 0.6 { MOSS } else { lighten(STONE, 0.18) });
+                g.tex(Tex::Concrete).block(spot(f, p, h + 0.05), Vec3::new(if gate { 0.42 } else { 0.53 }, 0.06, 0.53), if dice(k + 80) > 0.6 { MOSS } else { lighten(STONE, 0.18) });
                 if !gate && dice(k + 3) > 0.55 {
                     g.append(&fern(k), { let q = spot(f, p, h + 0.06); put(q.x, q.y, q.z, d * 6.0, 0.34) });
                 }
@@ -643,7 +643,7 @@ fn masonry(kit: &mut Kit) -> Vec<Entity> {
             for z in [1.9, 3.1] {
                 g.tex(Tex::Masonry).block(spot(f, Vec2::new(x, z), 1.0), Vec3::new(0.44, 1.0, 0.14), lighten(STONE, 0.12));
             }
-            g.tex(Tex::Rock).rounded_box(spot(f, Vec2::new(x, 2.5), 2.08), Vec3::new(0.52, 0.16, 0.84), 0.06, hex(0xd7a25e));
+            g.tex(Tex::Concrete).rounded_box(spot(f, Vec2::new(x, 2.5), 2.08), Vec3::new(0.52, 0.16, 0.84), 0.06, hex(0xd7a25e));
             g.append(&glyph(4 + k, GOLD, Tex::Plain), Transform::from_translation(spot(f, Vec2::new(x, 3.35), 2.08)).with_scale(Vec3::splat(0.3)));
         }
         kids.push(kit.toy(g, Transform::IDENTITY));
@@ -658,12 +658,12 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mid = COLS as f32 / 2.0;
     // Muro que separa los dos pisos, en hiladas, con una cenefa de jeroglíficos.
     g.tex(Tex::Masonry).block(Vec3::new(mid, HIGH / 2.0 - 0.15, -0.4), Vec3::new(mid + 6.0, HIGH / 2.0 + 0.1, 0.3), hex(0xd6a874));
-    g.tex(Tex::Rock).block(Vec3::new(mid, HIGH - 0.12, -0.3), Vec3::new(mid + 6.0, 0.13, 0.42), lighten(STONE, 0.15));
+    g.tex(Tex::Concrete).block(Vec3::new(mid, HIGH - 0.12, -0.3), Vec3::new(mid + 6.0, 0.13, 0.42), lighten(STONE, 0.15));
     g.block(Vec3::new(mid, 0.14, -0.1), Vec3::new(mid + 6.0, 0.16, 0.12), hex(0xc4935c));
     for k in 0..COLS {
         let x = k as f32 + 0.5;
         if k % 3 == 1 && ![17, 18, 19].contains(&k) {
-            g.tex(Tex::Rock).rounded_box(Vec3::new(x, 1.62, -0.1), Vec3::new(0.52, 0.62, 0.06), 0.05, hex(0xc08a55));
+            g.tex(Tex::Concrete).rounded_box(Vec3::new(x, 1.62, -0.1), Vec3::new(0.52, 0.62, 0.06), 0.05, hex(0xc08a55));
             g.append(&glyph((k / 3 * 5 + 1) % 8, [hex(0x7f4f2e), hex(0x2f8f86), hex(0xb8502e)][k / 3 % 3], Tex::Plain), xyz(x, 1.62, -0.02).with_scale(Vec3::splat(0.78)));
         }
         if dice(k + 500) > 0.35 {
@@ -692,14 +692,14 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&column(4.4, 0.36, if k % 3 == 2 { hex(0xd9b684) } else { STONE }), xyz(x, HIGH - 0.1, back));
         if k % 3 != 1 {
             g.tex(Tex::Masonry).block(Vec3::new(x + 1.9, HIGH + 0.65, back - 0.1), Vec3::new(1.5, 0.75, 0.2), hex(0xe0bb83));
-            g.tex(Tex::Rock).block(Vec3::new(x + 1.9, HIGH + 1.44, back - 0.05), Vec3::new(1.56, 0.07, 0.3), MOSS);
+            g.tex(Tex::Concrete).block(Vec3::new(x + 1.9, HIGH + 1.44, back - 0.05), Vec3::new(1.56, 0.07, 0.3), MOSS);
             for s in [-0.75f32, 0.75] {
                 g.append(&glyph((k * 3 + s as i32 as usize % 5) % 8, hex(0x9a5a34), Tex::Plain), xyz(x + 1.9 + s, HIGH + 0.72, back + 0.12).with_scale(Vec3::splat(0.82)));
             }
         } else {
             g.append(&idol(hex(0xc9b294)), put(x + 1.9, HIGH, back + 0.1, 0.0, 0.92));
         }
-        g.tex(Tex::Rock).rounded_box(Vec3::new(x + 1.9, HIGH + 4.42, back), Vec3::new(1.96, 0.26, 0.5), 0.08, if k % 2 == 0 { hex(0xd9b684) } else { STONE });
+        g.tex(Tex::Concrete).rounded_box(Vec3::new(x + 1.9, HIGH + 4.42, back), Vec3::new(1.96, 0.26, 0.5), 0.08, if k % 2 == 0 { hex(0xd9b684) } else { STONE });
         for j in 0..3 {
             vine(&mut g, Vec3::new(x + 0.6 + j as f32 * 1.1, HIGH + 4.2, back + 0.45), 0.8 + 1.5 * dice(k * 9 + j), k * 5 + j);
         }
@@ -759,7 +759,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     // Rayos de sol entre las columnas, con su polvo.
     let light = light_material(kit);
-    let ray = kit.cached("templo-rayo", || beam(hex(0xffe9b0), 9.5, 1.5));
+    let ray = kit.cached("templo-rayo", || beam(hex(0x8f8052), 9.5, 1.3));
     for k in 0..6 {
         let x = 4.0 + k as f32 * 7.4;
         let e = kit.commands.spawn((Mesh3d(ray.clone()), MeshMaterial3d(light.clone()), Transform::from_xyz(x + 2.4, HIGH + 5.4, -5.4).with_rotation(Quat::from_rotation_z(-0.3) * Quat::from_rotation_x(-0.42)), NotShadowCaster)).id();
@@ -785,12 +785,20 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 
 fn stone_door() -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Rock).rounded_box(Vec3::Y * 0.95, Vec3::new(0.2, 0.95, 0.5), 0.05, hex(0xb77f4c));
+    g.tex(Tex::Concrete).rounded_box(Vec3::Y * 0.95, Vec3::new(0.2, 0.95, 0.5), 0.05, hex(0xb77f4c));
     for s in [-1.0f32, 1.0] {
         let q = Quat::from_rotation_y(s * FRAC_PI_2);
         g.append(&glyph(3, GOLD, Tex::Plain), Transform::from_xyz(s * 0.21, 1.25, 0.0).with_rotation(q).with_scale(Vec3::splat(0.62)));
     }
     g
+}
+
+/// Llamarada: cada capa va algo más cerca de la cámara, que mira desde arriba.
+fn blaze(g: &mut Geo, at: Vec3, s: f32) {
+    for (k, (r, h, c)) in [(0.3f32, 1.35f32, hex(0xff5a14)), (0.22, 1.02, hex(0xff9320)), (0.15, 0.7, hex(0xffcf3a)), (0.08, 0.42, hex(0xfff6c0))].into_iter().enumerate() {
+        let near = Vec3::new(0.0, 0.05, 0.13) * k as f32;
+        g.lathe(at + near * s, &[(0.0, 0.0), (r * 0.75, h * 0.06), (r, h * 0.24), (r * 0.72, h * 0.5), (r * 0.3, h * 0.8), (0.0, h)].map(|(r, y)| (r * s, y * s)), 12, c);
+    }
 }
 
 /// Roca redonda con una cara tallada.
@@ -878,7 +886,9 @@ fn machinery(kit: &mut Kit) -> Vec<Entity> {
     for k in 0..ROWS {
         let mut g = Geo::new();
         let p = spot(1, Vec2::new(3.5, k as f32 + 0.5), 0.0);
-        g.append(&props::flame(), put(0.0, 0.0, 0.0, 0.0, 3.6)).append(&props::flame(), put(0.24, 0.0, -0.22, 0.5, 2.6)).append(&props::flame(), put(-0.25, 0.0, 0.2, 1.0, 2.8));
+        for (x, z, s) in [(0.0, 0.1, 1.0f32), (0.2, -0.22, 0.72), (-0.2, -0.12, 0.62)] {
+            blaze(&mut g, Vec3::new(x, 0.0, z), s);
+        }
         add(kit, g, true, Transform::from_translation(p), Part::Flame(k));
     }
     // Rejillas de donde salen las llamas.
@@ -892,7 +902,7 @@ fn machinery(kit: &mut Kit) -> Vec<Entity> {
     }
     // Bases de la palanca y de las manivelas, y la peana del cofre.
     let l = spot(1, find(1, b'L'), 0.0) - Vec3::Z * 0.32;
-    g.tex(Tex::Rock).rounded_box(l + Vec3::Y * 0.22, Vec3::new(0.36, 0.24, 0.17), 0.06, hex(0xa9784a));
+    g.tex(Tex::Concrete).rounded_box(l + Vec3::Y * 0.22, Vec3::new(0.36, 0.24, 0.17), 0.06, hex(0xa9784a));
     g.tex(Tex::Metal).cylinder_z(l + Vec3::new(0.0, 0.42, 0.0), 0.17, 0.2, TEAL);
     for f in 0..2 {
         let k = spot(f, find(f, b'K'), 0.0) - Vec3::Z * 0.55;
@@ -910,20 +920,23 @@ fn machinery(kit: &mut Kit) -> Vec<Entity> {
     }
     // Boca de serpiente por la que sale la roca.
     let mouth = Vec3::new(ROCK_HOLE, 1.35, -0.05);
-    g.tex(Tex::Rock).torus_oriented(mouth, Quat::from_rotation_x(FRAC_PI_2), 0.72, 0.24, hex(0x7fae5a));
+    g.tex(Tex::Concrete).torus_oriented(mouth, Quat::from_rotation_x(FRAC_PI_2), 0.72, 0.24, hex(0x7fae5a));
     g.tex(Tex::Plain).disc_z(mouth + Vec3::Z * 0.02, 0.62, hex(0x2a1c18));
     for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Rock).ellipsoid(mouth + Vec3::new(s * 0.45, 0.85, 0.1), Vec3::new(0.27, 0.27, 0.24), hex(0x93c266));
+        g.tex(Tex::Concrete).ellipsoid(mouth + Vec3::new(s * 0.45, 0.85, 0.1), Vec3::new(0.27, 0.27, 0.24), hex(0x93c266));
         g.tex(Tex::Lamp).ball(mouth + Vec3::new(s * 0.45, 0.88, 0.3), 0.12, hex(0xffd23f));
-        g.tex(Tex::Plain).cone(mouth + Vec3::new(s * 0.36, 0.26, 0.22), 0.0, 0.0, CREAM);
         g.append(Geo::new().tex(Tex::Plain).cone(Vec3::ZERO, 0.1, 0.34, CREAM), Transform::from_translation(mouth + Vec3::new(s * 0.36, 0.52, 0.2)).with_rotation(Quat::from_rotation_x(PI)));
     }
     // Tótems de las runas, uno por piso, al fondo de la tercera sala.
     for f in 0..2 {
         let p = totem_at(f);
         g.tex(Tex::Masonry).block(p - Vec3::Y * 0.85, Vec3::new(0.5, 0.35, 0.2), hex(0xb98552));
-        g.tex(Tex::Rock).rounded_box(p, Vec3::new(0.72, 0.72, 0.12), 0.1, hex(0x6b4a34));
-        g.tex(Tex::Metal).torus_oriented(p + Vec3::Z * 0.1, Quat::from_rotation_x(FRAC_PI_2), 0.68, 0.06, GOLD);
+        g.tex(Tex::Concrete).rounded_box(p, Vec3::new(0.72, 0.72, 0.12), 0.1, hex(0x6b4a34));
+        // El aro lleva el color de quien tiene que pisarla, y un triángulo señala su piso.
+        let who = PLAYER_COLORS[1 - f];
+        g.tex(Tex::Plain).torus_oriented(p + Vec3::Z * 0.1, Quat::from_rotation_x(FRAC_PI_2), 0.7, 0.085, who);
+        let tip = if f == 0 { -1.0 } else { 1.0 };
+        g.prism(&[Vec2::new(-0.2, 0.0), Vec2::new(0.2, 0.0), Vec2::new(0.0, tip * 0.3)], 0.12, Transform::from_translation(p + Vec3::new(1.05, -tip * 0.15, 0.1)), who);
     }
     add(kit, g, false, Transform::IDENTITY, Part::Gem(u8::MAX));
     let mut g = Geo::new();
@@ -933,7 +946,7 @@ fn machinery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     g.tex(Tex::Masonry).block(Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.7, 0.95, 0.7), hex(0xb98552));
     for (x, z) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
-        g.tex(Tex::Rock).block(Vec3::new(x, -0.09, z), Vec3::new(0.49, 0.1, 0.49), lighten(TEAL, 0.45));
+        g.tex(Tex::Concrete).block(Vec3::new(x, -0.09, z), Vec3::new(0.49, 0.1, 0.49), lighten(TEAL, 0.45));
     }
     g.append(&glyph(7, hex(0x1f8f86), Tex::Plain), xyz(0.0, 0.02, 0.0).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::splat(1.3)));
     add(kit, g, false, Transform::from_translation(spot(0, Vec2::new(7.0, 3.0), -1.9)), Part::Lift);
@@ -967,13 +980,13 @@ fn machinery(kit: &mut Kit) -> Vec<Entity> {
             let at = spot(f, find(f, b'a' + k), 0.0);
             let flat = Quat::from_rotation_x(-FRAC_PI_2);
             let mut g = Geo::new();
-            g.tex(Tex::Rock).rounded_box(Vec3::Y * 0.03, Vec3::new(0.46, 0.05, 0.46), 0.03, hex(0x5f4636));
-            g.append(&glyph(k as usize, c, Tex::Lamp), xyz(0.0, 0.09, 0.0).with_rotation(flat).with_scale(Vec3::splat(0.84)));
+            g.tex(Tex::Concrete).rounded_box(Vec3::Y * 0.03, Vec3::new(0.46, 0.05, 0.46), 0.03, hex(0x5f4636));
+            g.append(&glyph(k as usize, c, Tex::Plain), xyz(0.0, 0.09, 0.0).with_rotation(flat).with_scale(Vec3::splat(0.84)));
             add(kit, g, false, Transform::from_translation(at), Part::Gem(u8::MAX));
             let mut g = Geo::new();
             g.torus(Vec3::Y * 0.1, 0.56, 0.05, lighten(c, 0.3));
             add(kit, g, true, Transform::from_translation(at), Part::Rune(f, k));
-            add(kit, glyph(k as usize, c, Tex::Lamp), false, Transform::from_translation(totem_at(f) + Vec3::Z * 0.17).with_scale(Vec3::splat(1.05)), Part::Totem(f, k));
+            add(kit, glyph(k as usize, c, Tex::Plain), false, Transform::from_translation(totem_at(f) + Vec3::Z * 0.17).with_scale(Vec3::splat(1.05)), Part::Totem(f, k));
         }
         add(kit, wheel_geo(), false, Transform::from_translation(spot(f, find(f, b'K'), 1.15) - Vec3::Z * 0.3), Part::Crank(f));
         let mut g = Geo::new();
@@ -1019,8 +1032,8 @@ fn totem_at(f: usize) -> Vec3 {
 
 /// Encuadre: los dos pisos enteros y algo más de una sala de ancho.
 fn frame(x: f32) -> (Vec3, Vec3, f32) {
-    let look = Vec3::new(x, 1.75, -0.7);
-    (look + Vec3::new(0.0, 13.2, 15.6), look, 0.58)
+    let look = Vec3::new(x, 1.6, -0.5);
+    (look + Vec3::new(0.0, 13.8, 16.2), look, 0.6)
 }
 
 pub fn plugin(app: &mut App) {
@@ -1033,7 +1046,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     let mut kids = scenery(&mut kit);
     kids.extend(machinery(&mut kit));
     for i in 0..session.len().min(2) {
-        let e = player(&mut kit, &session, i, Transform::from_translation(spot(i, s.who[i].at, 0.0)).with_rotation(Quat::from_rotation_y(0.6)).with_scale(Vec3::splat(0.86)), Anim::Idle);
+        let e = player(&mut kit, &session, i, Transform::from_translation(spot(i, s.who[i].at, 0.0)).with_rotation(Quat::from_rotation_y(0.6)).with_scale(Vec3::splat(0.96)), Anim::Idle);
         name_over(&mut kit, e, i, &session, 2.0);
         kids.push(e);
     }
@@ -1306,11 +1319,11 @@ fn play(mut kit: Kit, mut table: Table, mut r: ResMut<Ruins>, mut actors: Query<
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
     kids.extend(machinery(kit));
-    for (i, (f, p, yaw, anim)) in [(0, Vec2::new(4.5, 3.4), 0.9, Anim::Run), (1, Vec2::new(5.2, 3.2), -0.5, Anim::Fright)].into_iter().enumerate() {
+    for (i, (f, p, yaw, anim)) in [(0, Vec2::new(4.5, 3.4), 0.9, Anim::Run), (1, Vec2::new(2.2, 2.6), 0.7, Anim::Fright)].into_iter().enumerate() {
         let at = spot(f, p, 0.0);
         kids.push(kit.avatar_playing(&dressed(i, [0, 5][i]), put(at.x, at.y, at.z, yaw, 1.15), anim, 0.4));
     }
-    (Vec3::new(6.0, 8.6, 11.2), Vec3::new(5.2, 2.15, -0.9), 0.62, hex(0xbfe8c0))
+    (Vec3::new(6.2, 8.4, 13.0), Vec3::new(5.4, 1.9, -0.6), 0.6, hex(0xbfe8c0))
 }
 
 #[cfg(test)]
