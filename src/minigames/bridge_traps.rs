@@ -67,6 +67,8 @@ struct Span {
     traps: [Option<f32>; SEGMENTS * 2],
     charge: f32,
     winner: Option<usize>,
+    /// Caídas de toda la partida.
+    falls: usize,
 }
 
 #[derive(Default, Debug)]
@@ -91,7 +93,7 @@ impl Span {
                 Mover { face: PI, ..Mover::new(Vec2::new(xs[(k - 1) % 4 % xs.len()], 0.7 + 0.8 * ((k - 1) / 4) as f32)) }
             })
             .collect();
-        Self { all, solo, lives: vec![lives(n - 1); n], fallen: vec![None; n], traps: [None; SEGMENTS * 2], charge: 1.0, winner: None }
+        Self { all, solo, lives: vec![lives(n - 1); n], fallen: vec![None; n], traps: [None; SEGMENTS * 2], charge: 1.0, winner: None, falls: 0 }
     }
 
     /// Quien sigue corriendo ahora mismo.
@@ -156,6 +158,7 @@ impl Span {
             if (0..self.traps.len()).any(|k| self.traps[k].is_some_and(|a| (WARN..CYCLE - 0.2).contains(&a)) && Self::inside(k, at)) {
                 m.out = true;
                 self.lives[i] -= 1;
+                self.falls += 1;
                 self.fallen[i] = Some(0.0);
                 ev.fell.push(i);
             }
@@ -302,6 +305,21 @@ fn cliff(g: &mut Geo, x: (f32, f32), y: (f32, f32), z: f32) {
         },
         |p, n| mix(darken(strata(p), 0.3), strata(p), (0.55 + 0.6 * n.z).clamp(0.0, 1.0)),
     );
+}
+
+/// Águila que planea entre las paredes, hacia +X.
+fn eagle() -> Geo {
+    let mut g = Geo::new();
+    let brown = hex(0x7a4a2c);
+    g.tex(Tex::Plain).ellipsoid(Vec3::ZERO, Vec3::new(0.42, 0.12, 0.13), brown).ball(Vec3::new(0.42, 0.05, 0.0), 0.11, CREAM);
+    g.cone(Vec3::new(0.52, 0.02, 0.0), 0.045, 0.09, GOLD);
+    let flat = |yaw: f32, roll: f32| Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-PI / 2.0 + roll);
+    for s in [-1.0f32, 1.0] {
+        let wing = [Vec2::new(-0.2, 0.0), Vec2::new(0.22, 0.0), Vec2::new(0.16, 0.7), Vec2::new(-0.05, 1.15), Vec2::new(-0.24, 0.8)].map(|p| Vec2::new(p.x, p.y * s));
+        g.prism(&if s > 0.0 { wing } else { [wing[0], wing[4], wing[3], wing[2], wing[1]] }, 0.025, Transform::from_xyz(0.02, 0.05, 0.0).with_rotation(flat(0.0, 0.2 * s)), darken(brown, 0.12));
+    }
+    g.prism(&[Vec2::new(-0.75, -0.2), Vec2::new(-0.3, -0.07), Vec2::new(-0.3, 0.07), Vec2::new(-0.75, 0.2)], 0.02, Transform::from_rotation(flat(0.0, 0.0)), CREAM);
+    g
 }
 
 /// Aguja de roca con la cima plana.
@@ -463,6 +481,9 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     for (x, w) in [(9.6f32, 1.7f32), (-13.0, 2.3), (21.0, 1.6)] {
         let mut f = Geo::new();
         f.tex(Tex::Water).surface(10, 30, false, |u, v| Vec3::new(x - w + 2.0 * w * u, RIVER + (0.25 - RIVER) * v, -GOAL + 2.0 + 3.0 * (1.0 - v) - 2.6 * v.powi(8) + 0.12 * (u * 11.0).sin()), |_, _| Color::WHITE);
+        // En rojo, lo que cae; en verde, la orilla, donde hace espuma. La textura baja con el agua.
+        f.weigh(|p, _| Vec4::new(0.62, ((p.x - x) / w).abs().min(1.0) * 0.86, 0.0, 1.0));
+        f.map_uv(|p| Vec2::new(p.x, p.y * 1.4));
         kids.push(kit.geo(f, &fall, Transform::IDENTITY));
         for k in 0..4 {
             let mut b = Geo::new();
@@ -480,7 +501,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         flame(kit, Vec3::new(s * 2.05, 1.25, -GOAL - 1.7), 0.9, 260_000.0, &mut kids);
     }
     for k in 0..5usize {
-        let e = kit.toy(gull(), put(-18.0 + 8.0 * k as f32, -3.0 + 7.0 * dice(k + 3), -6.0 - 9.0 * dice(k), 0.0, 1.3));
+        let e = kit.toy(eagle(), put(-18.0 + 8.0 * k as f32, -3.0 + 7.0 * dice(k + 3), -6.0 - 9.0 * dice(k), 0.0, 1.3));
         kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.6 + dice(k + 8)), limit: 24.0 });
         kids.push(e);
     }
@@ -675,7 +696,6 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
             None => {}
         }
     }
-    let h = n - 1;
     let left = s.span.left();
     table.clock(format!("{}", (LIMIT - ended.map_or(t, |e| e.0)).max(0.0).ceil()));
     table.score(solo, format!("Quedan {left}"));
@@ -713,7 +733,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
             table.record(w, e);
         }
         let (winner, lives) = (s.span.winner, s.span.lives.clone());
-        let alone = match h - left.min(h) { 1 => "Tiró a 1 al cañón".into(), k => format!("Tiró a {k} al cañón") };
+        let alone = match s.span.falls { 0 => "Ninguna caída".into(), 1 => "1 caída al cañón".into(), k => format!("{k} caídas al cañón") };
         table.run.finish(versus(n, solo, won, alone, |i| {
             if winner == Some(i) { format!("Cruzó en {} s", decimal(e, 1)) } else if lives[i] == 0 { "Al fondo del cañón".into() } else { "Seguía en el puente".into() }
         }));

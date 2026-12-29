@@ -258,7 +258,7 @@ fn cell_at(k: usize, cell: usize) -> Vec3 {
 
 /// Islote de cada duelista, por fuera de su mar.
 fn islet(k: usize) -> Vec3 {
-    Vec3::new(if k == 0 { -7.6 } else { 7.6 }, 0.55, 0.9)
+    Vec3::new(if k == 0 { -7.75 } else { 7.75 }, 0.55, 0.9)
 }
 
 fn muzzle(k: usize) -> Vec3 {
@@ -299,7 +299,7 @@ fn boat(size: usize, c: Color) -> Geo {
             let x = -l + 2.0 * l * u;
             let q = x / l;
             let half = w * (1.0 - (0.5 + 0.5 * q).powi(4)).max(0.0).sqrt() * (0.86 + 0.14 * (1.0 - q * q));
-            let a = PI * v;
+            let a = PI * (1.0 - v);
             let rise = 0.1 * q * q;
             Vec3::new(x, 0.3 + rise - a.sin() * 0.34, a.cos() * half)
         },
@@ -371,7 +371,7 @@ fn scenery(kit: &mut Kit, c: [Color; 2]) -> Vec<Entity> {
         // Islote con su fuerte, su bandera y su palmera.
         let at = islet(k);
         let s = if k == 0 { -1.0f32 } else { 1.0 };
-        g.tex(Tex::Sand).ellipsoid(at - Vec3::Y * 0.62, Vec3::new(2.0, 0.62, 2.6), hex(0xf4d9a0));
+        g.tex(Tex::Sand).ellipsoid(at + Vec3::new(s * 0.3, -0.62, 0.0), Vec3::new(1.55, 0.62, 2.7), hex(0xf4d9a0));
         g.tex(Tex::Masonry).rounded_box(muzzle(k) + Vec3::new(s * 0.1, -0.85, 0.0), Vec3::new(0.62, 0.42, 0.6), 0.08, hex(0xd8c8b0));
         for q in 0..3 {
             g.rounded_box(muzzle(k) + Vec3::new(s * (0.6 - 0.5 * q as f32), -0.36, 0.52), Vec3::new(0.14, 0.12, 0.1), 0.03, hex(0xe8dac4));
@@ -496,10 +496,12 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
         e
     });
     // Niebla de guerra mientras se colocan los barcos.
-    let mist = kit.material("batalla: niebla", Color::WHITE, |c| StandardMaterial { base_color: c.with_alpha(0.75), perceptual_roughness: 1.0, alpha_mode: AlphaMode::Blend, ..default() });
+    let mist = kit.mats.toy.clone();
     let puff = kit.cached("batalla: niebla", || {
         let mut g = Geo::new();
-        g.ellipsoid_res(Vec3::ZERO, Vec3::new(1.3, 0.55, 1.15), Color::WHITE, 18, 12);
+        g.tex(Tex::Plain).ellipsoid_res(Vec3::ZERO, Vec3::new(0.95, 0.42, 0.8), Color::WHITE, 18, 12);
+        g.ellipsoid_res(Vec3::new(-0.5, 0.12, 0.25), Vec3::splat(0.42), Color::WHITE, 14, 10);
+        g.ellipsoid_res(Vec3::new(0.35, 0.2, -0.1), Vec3::splat(0.5), Color::WHITE, 14, 10);
         g
     });
     let fog: Vec<(Entity, Vec3, f32)> = (0..2usize)
@@ -890,7 +892,7 @@ mod tests {
         b.seas = [sea(&[&[0, 1], &[8, 12], &[15]]), sea(&[&[0, 1], &[8, 12], &[15]])];
         b.stage = Stage::Aim;
         assert!(!b.fire(1, 0), "no es su turno");
-        let mut shoot = |b: &mut Battle, k, c| {
+        let shoot = |b: &mut Battle, k, c| {
             assert!(b.fire(k, c));
             while b.stage != Stage::Aim && !matches!(b.stage, Stage::Over(_)) {
                 b.step(0.05);

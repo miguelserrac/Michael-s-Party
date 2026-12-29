@@ -307,7 +307,6 @@ fn scenery(kit: &mut Kit, c: [Color; 2]) -> Vec<Entity> {
         g.tex(Tex::Lamp).tube(&arc, 0.09, hot(usize::from(s > 0.0)));
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.push(neon(kit, "PING-PONG", Vec2::new(5.6, 1.35), hot(1), xyz(0.0, 3.0, -9.4)));
     // Tráfico aéreo entre las torres.
     for k in 0..8usize {
         let mut car = Geo::new();
@@ -361,7 +360,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let mut kids = scenery(&mut kit, c);
     for (k, i) in pair.into_iter().enumerate() {
         let e = player(&mut kit, &session, i, stand_at(k, 0.0), Anim::Aim);
-        name_over(&mut kit, e, i, &session, 2.2);
+        name_over(&mut kit, e, i, &session, if k == 0 { 2.1 } else { 1.95 });
         kids.push(e);
     }
     kids.extend(audience(&mut kit, &session, pair, |k| {
@@ -432,8 +431,8 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
 }
 
 const EYE: Vec3 = Vec3::new(0.0, 11.2, 13.6);
-const LOOK: Vec3 = Vec3::new(0.0, 0.0, 0.55);
-const FOV: f32 = 0.69;
+const LOOK: Vec3 = Vec3::new(0.0, 0.0, 0.35);
+const FOV: f32 = 0.72;
 /// Lo que se separa cada cual de su pala.
 const STAND: f32 = 1.45;
 
@@ -481,7 +480,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Arena>, mut actors: Query<
         table.rig.shake = 0.03 + 0.09 * heat;
         if off.abs() > 0.75 {
             pop_text(&mut kit, ball + Vec3::Y * 0.7, "¡Con efecto!", 26.0, accent(pair[k]), 0.8);
-        } else if s.game.rally % 5 == 0 {
+        } else if s.game.rally.is_multiple_of(5) {
             pop_text(&mut kit, Vec3::new(0.0, 2.0, 0.0), &format!("¡{} golpes!", s.game.rally), 40.0, hot(3), 0.9);
         }
     }
@@ -620,6 +619,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     let mut g = Geo::new();
     g.tex(Tex::Lamp).ball(Vec3::ZERO, R * 1.5, Color::WHITE);
     kids.push(kit.toy(g, xyz(0.55, FLY, 0.9)));
+    kids.push(neon(kit, "PING-PONG", Vec2::new(5.6, 1.35), hot(1), xyz(0.0, 3.0, -9.4)));
     let add = light_material(kit);
     let mut g = Geo::new();
     for k in 0..12 {
