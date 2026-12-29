@@ -479,7 +479,7 @@ impl Maker {
         // Junto a casillas, caminos y monumentos el suelo es llano y despejado.
         let free = smooth(0.8, 1.5, clear) * smooth(1.2, 1.9, sight);
         // Y delante de cada monumento no crece nada que se cuele en la foto.
-        let stage = (0..globe::COUNTRIES).map(|c| p - globe::monument_at(c)).any(|d| d.x.abs() < 1.5 + d.y * 0.1 && (0.0..4.4).contains(&d.y));
+        let stage = (0..globe::COUNTRIES).map(|c| p - globe::monument_at(c)).any(|d| d.x.abs() < 1.5 + d.y * 0.1 && (0.0..5.0).contains(&d.y));
         let open = free * (0.35 + 0.65 * smooth(0.2, 0.8, lane));
 
         let wild = degrees(p) + Vec2::new(fbm(p * 0.7 + 40.0), fbm(p * 0.7 + 80.0)) * Vec2::new(9.0, 7.0);
@@ -494,7 +494,7 @@ impl Maker {
                 peak = peak.max(high * (-d * d * 1.1).exp() * (0.55 + 0.6 * ridge));
             }
         }
-        let peak = peak * open * smooth(0.05, 0.5, s);
+        let peak = peak * open * smooth(0.05, 0.5, s) * if stage { 0.12 } else { 1.0 };
         let hills = (0.16 + 0.5 * fbm(p * 0.8 + 60.0) + 0.16 * fbm(p * 2.6)).max(0.0) * open * inland;
         let height = if s <= 0.0 { (s * 0.9).max(-1.2) } else { 0.3 * smooth(0.0, 0.4, s) + 0.08 * inland + hills + peak };
 

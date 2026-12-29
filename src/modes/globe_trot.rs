@@ -610,7 +610,8 @@ fn above(at: Vec3) -> (Vec3, Vec3) {
 
 /// Dónde se posa para la foto: delante del monumento, a un lado.
 fn pose(c: usize) -> Vec3 {
-    let p = globe::monument_at(c) + Vec2::new(-1.0, 1.75);
+    // En Alemania, a la derecha: a la izquierda está la Salida, casi siempre llena.
+    let p = globe::monument_at(c) + Vec2::new(if c == 0 { 1.0 } else { -1.0 }, 1.75);
     let y = atlas::height(p).max(0.1);
     let near = (0..map().len()).filter(|i| map()[*i].at.distance(p) < globe::TILE).map(|i| globe::floor(i).y).fold(y, f32::max);
     Vec3::new(p.x, near, p.y)
@@ -891,8 +892,8 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                 let m = Vec3::new(m.x, atlas::height(m), m.y);
                 // De frente, a ras de suelo: quien posa delante y el monumento detrás.
                 s.rig.speed = 2.4;
-                // Castillo, Cristo, rascacielos y alminar piden un paso atrás.
-                let (back, up) = if matches!(c, 0 | 2 | 5 | 9) { (9.4, 1.38) } else { (8.0, 1.08) };
+                // Castillo, Cristo, rascacielos, baobabs y alminar piden un paso atrás.
+                let (back, up) = if matches!(c, 0 | 2 | 5 | 8 | 9) { (9.4, 1.38) } else { (8.0, 1.08) };
                 s.rig.aim(m + Vec3::new(0.7, 2.7, back), m + Vec3::new(-0.15, up, 0.4), 0.58);
                 s.party.tune = Tune::Photo;
                 let extra = if g.tour.over { ". ¡Y una foto extra!" } else { "" };
@@ -1220,6 +1221,9 @@ struct Vehicle(Ride);
 /// El monumento de un país.
 #[derive(Component)]
 struct Sight(usize);
+/// Las rutas de aviones y barcos, que en las fotos sobran.
+#[derive(Component)]
+struct Lines;
 /// La avioneta de la presentación.
 #[derive(Component)]
 struct Guide;
@@ -1497,6 +1501,9 @@ pub fn world(kit: &mut Kit) -> Vec<Entity> {
         if !shadow {
             e.insert(NotShadowCaster);
         }
+        if name == "gira: rutas" {
+            e.insert(Lines);
+        }
         kids.push(e.id());
     }
     let mesh = kit.cached("gira: mar", atlas::sea);
@@ -1511,9 +1518,18 @@ pub fn world(kit: &mut Kit) -> Vec<Entity> {
 
 /// Los monumentos crecen en el plano general, y aún más los de los destinos: así se ven desde
 /// el sofá. De cerca vuelven a su tamaño y dejan sitio a las casillas.
-fn grow(time: Res<Time>, g: Res<Game>, rig: Res<CameraRig>, mut q: Query<(&Sight, &mut Transform)>) {
+fn grow(time: Res<Time>, g: Res<Game>, rig: Res<CameraRig>, mut q: Query<(&Sight, &mut Transform)>, mut lines: Query<&mut Visibility, With<Lines>>) {
+    for mut v in &mut lines {
+        v.set_if_neq(if g.photo.is_some() { Visibility::Hidden } else { Visibility::Inherited });
+    }
     for (s, mut t) in &mut q {
+        // Los que quedan entre la cámara de fotos y el que se fotografía se quitan de en medio.
+        let blocks = g.photo.is_some_and(|(_, c, _)| {
+            let d = globe::monument_at(s.0) - globe::monument_at(c);
+            (0.5..11.0).contains(&d.y) && d.x.abs() < 3.6
+        });
         let want = match (rig.eye.y > 30.0, g.tour.active(s.0)) {
+            _ if blocks => 1e-3,
             (true, true) => 1.9 + 0.06 * (time.elapsed_secs() * 3.0).sin(),
             (true, false) => 1.3,
             _ => 1.1,
@@ -1717,7 +1733,7 @@ fn alive(
         for c in near {
             let at = globe::floor(globe::country_node(c));
             if g.tour.active(c) {
-                let top = if wide { globe::monument_at(c).extend(6.4).xzy() } else { at + Vec3::Y * 2.75 };
+                let top = if wide { globe::monument_at(c).min(Vec2::new(27.5, f32::MAX)).extend(6.4).xzy() } else { at + Vec3::Y * 2.75 };
                 put(WorldLabel::point(top), WORLD[c].name, 26.0, hex(0xffe27a), hex(0x4a2a08));
             } else {
                 put(WorldLabel::point(at + Vec3::new(0.0, 0.0, 1.05)), WORLD[c].name, 20.0, Color::WHITE, darken(WORLD[c].color, 0.45));
