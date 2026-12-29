@@ -369,9 +369,9 @@ fn board(s: &mut Studio) {
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
-    use crate::modes::{bingo::Bingo, color_trio::Trio, friend_connection::Friends, globe_trot, spin_off::Wheel};
+    use crate::modes::{bingo::Bingo, color_trio::Trio, friend_connection::Friends, globe_trot, match_up::Plaza, spin_off::Wheel};
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 18] = [
+    let views: [(&str, Mode, fn(&mut World), &[f32]); 22] = [
         ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
@@ -384,6 +384,10 @@ fn parties(s: &mut Studio) {
         ("fr-ask", Mode::Friendship, |w| w.resource_mut::<Friends>().show(0), &[2.6]),
         ("fr-reveal", Mode::Friendship, |w| w.resource_mut::<Friends>().show(1), &[2.2, 4.2]),
         ("fr-title", Mode::Friendship, |w| w.resource_mut::<Friends>().show(2), &[4.4, 9.4]),
+        ("mu-intro", Mode::Pairs, |_| (), &[0.4, 5.6]),
+        ("mu-pick", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(0), &[2.0]),
+        ("mu-pair", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(1), &[0.8, 2.2, 5.4]),
+        ("mu-end", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(2), &[3.4]),
         ("lw-intro", Mode::LuckyWheel, |_| (), &[4.6]),
         ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[2.0, 6.0, 9.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),

@@ -391,20 +391,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.geo(sea, &gloss, Transform::from_xyz(0.0, -1.5, 0.0)));
             (Vec3::new(0.0, 1.6, 9.4), Vec3::new(0.0, 1.75, 0.0), 0.56, hex(0x58b9ff))
         }
-        Mode::Pairs => {
-            ground(kit, kids, hex(0x9fdc7c));
-            for (i, (x, z)) in [(-0.8f32, 0.9f32), (0.8, 0.9)].into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&dressed(i * 2, 1), Transform::from_xyz(x, 0.0, z), Anim::Cheer, 0.35));
-            }
-            for (i, x) in [-3.0f32, -1.5, 0.0, 1.5, 3.0].into_iter().enumerate() {
-                let mut c = Geo::new();
-                c.rounded_box(Vec3::Y * 0.85, Vec3::new(0.58, 0.8, 0.06), 0.06, Color::WHITE);
-                c.rounded_box(Vec3::new(0.0, 0.85, 0.03), Vec3::new(0.48, 0.7, 0.05), 0.04, PLAYER_COLORS[[4, 2, 0, 3, 5][i]]);
-                c.prism(&star_outline(5, 0.3, 0.14), 0.05, Transform::from_xyz(0.0, 0.85, 0.1), Color::WHITE);
-                kids.push(kit.toy(c, Transform::from_xyz(x, 0.0, -1.6).with_rotation(Quat::from_rotation_y(-x * 0.1))));
-            }
-            (Vec3::new(0.0, 2.2, 7.6), Vec3::new(0.0, 1.1, 0.0), 0.52, hex(0xbdeaff))
-        }
+        Mode::Pairs => crate::modes::match_up::miniature(kit, kids),
         Mode::OddPets => {
             ground(kit, kids, hex(0xe9f1ff));
             for i in 0..4usize {
