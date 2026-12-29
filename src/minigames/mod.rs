@@ -812,7 +812,7 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
             },
             // El mando que va a usar, apagado, para que coloque los dedos.
             Phase::Countdown if run.spectator(i) => watching(run.id),
-            Phase::Countdown => run.id.resting_view_as(run.roles.is_some_and(|r| r.0 == i)),
+            Phase::Countdown => run.id.resting_view_as(run.roles.is_some_and(|r| r.0 == i) || run.id == MinigameId::CoopTiltMaze && i == 1),
             // Durante el juego la escribe cada minijuego.
             Phase::Play if run.spectator(i) => watching(run.id),
             Phase::Play => continue,

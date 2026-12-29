@@ -361,9 +361,14 @@ impl MinigameId {
         PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
     }
 
-    /// El mando del solitario puede ser otro: el mapa para mover el foco o lanzar trampas.
+    /// El mando del solitario puede ser otro: el mapa para mover el foco o lanzar trampas. En el
+    /// Laberinto, el del segundo de la pareja, que inclina el otro eje.
     pub fn resting_view_as(self, solo: bool) -> PhoneView {
         match self {
+            MinigameId::CoopTiltMaze if solo => {
+                let info = self.info();
+                PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad: Pad::Upright }
+            }
             MinigameId::SpotlightHunter | MinigameId::TrapRain if solo => {
                 let info = self.info();
                 let pad = Pad::Arena { round: false, hint: String::new(), marks: vec![] };
