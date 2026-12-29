@@ -184,7 +184,7 @@ pub fn hair(g: &mut Geo, s: &AvatarSpec) {
     // Con chistera, gorra, corona o paja se quita lo que atravesaría el sombrero.
     let covered = matches!(s.hat, 1..=3 | 8);
     let cap = matches!(s.hat, 1 | 2);
-    let tie = hex(OUTFITS[s.outfit as usize]);
+    let tie = hex(dye(s.outfit));
     let v = Vec3::new;
     match s.hair {
         1 => {

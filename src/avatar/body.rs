@@ -59,11 +59,15 @@ const INK: Color = hex(0x2a2024);
 impl Style {
     fn of(s: &AvatarSpec) -> Self {
         use Bottom::*;
-        let main = hex(OUTFITS[s.outfit as usize]);
+        let main = hex(dye(s.outfit));
         let (jeans, navy, sand, grey) = (hex(0x4a6fa5), hex(0x3a4468), hex(0xd8bd92), hex(0x6f7688));
         let cream = hex(0xfff1d6);
         if s.is_michael() {
             return Self { top: Top::Jacket, bottom: Long, main: hex(0x6a3fd0), accent: WHITE, pants: hex(0x37314f), shoes: INK };
+        }
+        if s.outfit >= TEE {
+            // Todos con el mismo pantalón: la prenda no puede delatar a nadie.
+            return Self { top: Top::Tee, bottom: Shorts, main, accent: WHITE, pants: hex(0x3c4358), shoes: WHITE };
         }
         // Parte de arriba, conjunto de chico, conjunto de chica, detalles, pantalón o falda y calzado.
         let (top, boy, girl, accent, pants, shoes) = match s.outfit {
@@ -463,6 +467,8 @@ impl Tailor {
                 self.collar_rib(if top == Top::Band || self.style.bottom == Bottom::Dress { accent } else { darken(main, 0.10) });
                 if self.style.bottom == Bottom::Dress {
                     self.peter_pan(accent);
+                } else if s.outfit >= TEE {
+                    self.emblem((s.outfit - TEE) as usize % TEES.len());
                 } else if top == Top::Tee {
                     self.pocket(Part::Trunk, [0.24, 0.72], [1.005, 1.075], accent, false);
                 }
@@ -544,6 +550,43 @@ impl Tailor {
         } else {
             self.cord(part, 0.0032, darken(c, 0.08), &(0..=8).map(|k| at(self, k as f32 / 8.0, 0.97, 0.003)).collect::<Vec<_>>());
         }
+    }
+
+    /// Dibujo de las camisetas internas: corazón, estrella en la de platino y, en la negra, una
+    /// interrogación por delante y por detrás. Sigue la forma del pecho.
+    fn emblem(&mut self, tee: usize) {
+        const PLATINUM: usize = 5;
+        // `x` crece hacia la derecha de quien mira.
+        let on = |t: &Self, x: f32, h: f32, back: bool, lift: f32| {
+            let s = if back { -1.0 } else { 1.0 };
+            let p = t.shirt.cast(Vec3::new(x * s, h, 0.0), Vec3::Z * s, 0.4);
+            p + t.shirt.normal(p) * lift
+        };
+        if tee > PLATINUM {
+            for back in [false, true] {
+                let mut line: Vec<Vec3> = (0..=14).map(|k| {
+                    let a = 2.95 - k as f32 * 0.31;
+                    on(self, a.cos() * 0.050, 1.070 + a.sin() * 0.047, back, 0.0)
+                }).collect();
+                line.extend([1.008, 0.984].map(|h| on(self, 0.0, h, back, 0.0)));
+                self.cord(Part::Trunk, 0.0165, WHITE, &line);
+                let mut g = Geo::new();
+                g.tex(Tex::Cloth).ellipsoid_res(on(self, 0.0, 0.936, back, 0.0), Vec3::new(0.021, 0.021, 0.014), WHITE, 14, 9);
+                self.rig.sew(Part::Trunk, &g, Transform::IDENTITY);
+            }
+            return;
+        }
+        self.patch(Part::Trunk, [40, 6], WHITE, |t, u, v| {
+            let a = u * TAU;
+            let edge = if tee == PLATINUM {
+                let k = (u * 10.0).fract();
+                let r = if ((u * 10.0) as usize).is_multiple_of(2) { 0.082 + (0.038 - 0.082) * k } else { 0.038 + (0.082 - 0.038) * k };
+                Vec2::new(a.sin(), a.cos()) * r
+            } else {
+                Vec2::new(16.0 * a.sin().powi(3), 13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos()) * 0.0042
+            };
+            on(t, edge.x * v, 1.045 + edge.y * v, false, 0.006 * (1.0 - v.powi(6)) + 0.0005)
+        });
     }
 
     /// Dos mitades de cuello redondo, de vestido.
@@ -1089,6 +1132,26 @@ mod tests {
             }
         }
         sew(&AvatarSpec::michael()).checked();
+    }
+
+    /// Las camisetas de Emparejados se cosen igual y nadie lleva falda con ellas, pero no salen
+    /// ni en el probador ni en la lista de los móviles.
+    #[test]
+    fn inner_tees_are_the_same_for_everyone_and_stay_inside() {
+        for tee in 0..TEES.len() as u8 {
+            for body in 0..2 {
+                for cut in 0..CUT_NAMES.len() as u8 {
+                    let mut s = AvatarSpec { body, cut, outfit: TEE + tee, ..default() };
+                    assert!(!flared(&s) && Style::of(&s).bottom == Bottom::Shorts);
+                    if cut == 0 {
+                        sew(&s).checked();
+                    }
+                    s.sanitize();
+                    assert!((s.outfit as usize) < OUTFITS.len(), "se cuela en la biblioteca");
+                }
+            }
+        }
+        assert!(Field::Outfit.count() < TEE as usize && outfit_looks().len() == OUTFITS.len());
     }
 
     /// El sexo cambia el cuerpo de verdad: hombros, cintura y prenda.

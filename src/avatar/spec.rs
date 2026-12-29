@@ -18,6 +18,16 @@ pub const OUTFITS: [u32; 13] = [
     0xf7f7fa, 0x8a5a3c, 0xa6e04a, 0xaec3d6,
 ];
 
+/// Camisetas con dibujo de Emparejados: sus seis colores y la negra con «?». Es ropa interna,
+/// numerada desde `TEE`: ni sale en el probador, ni se guarda, ni se cuenta a los móviles.
+pub const TEE: u8 = 200;
+pub const TEES: [u32; 7] = [0x2f9bff, 0xf5464f, 0x35c065, 0xffc928, 0x9b5cf0, 0xc3dcf2, 0x20212a];
+
+/// Color principal de una ropa, sea del probador o interna.
+pub fn dye(outfit: u8) -> u32 {
+    if outfit >= TEE { TEES[(outfit - TEE) as usize % TEES.len()] } else { OUTFITS[outfit as usize] }
+}
+
 /// Iris: marrón, azul, verde, avellana, gris, ámbar, negro y violeta.
 pub const EYE_COLORS: [u32; 8] = [0x7b4a2a, 0x2f7fd0, 0x3d9a5a, 0x8a7a3a, 0x7d8b9c, 0xd08a24, 0x2e2630, 0x7a4fd0];
 
