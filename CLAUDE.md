@@ -38,7 +38,7 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `geo.rs` | Colores y constructor de mallas `Geo` con color por vértice |
 | `textures.rs` | Texturas procedurales en memoria (hierba, roca, arena, madera, piel, tela, lava, agua…) y `Painter` para dibujar iconos |
 | `surface.rs` + `shaders/surface.wgsl` | Material mate del juego: aplica las texturas por capas, el terreno, el agua, la lava y la luz ambiente del cielo |
-| `sky.rs` | Sol, sombras, bruma, cúpula y nubes. `Mood` elige el ambiente: `Look::MENU`, `DAY`, `ERUPTION`, `INDOOR`, `NIGHT`, `STAGE`, `ARCTIC`, `SUNSET`, `JUNGLE` o `SPACE` |
+| `sky.rs` | Sol, sombras, bruma, cúpula y nubes. `Mood` elige el ambiente: `Look::MENU`, `DAY`, `ISLE` (la isla, con sombras más lejanas: `reach`), `ERUPTION`, `INDOOR`, `NIGHT`, `STAGE`, `ARCTIC`, `SUNSET`, `JUNGLE` o `SPACE` |
 | `props.rs` | Objetos hechos con `Geo`: árboles, palmeras, nubes, barriles, dados… |
 | `kit.rs` | `Kit`: atajo de sistema para crear objetos y avatares, con mallas y materiales guardados por nombre; fuentes incrustadas |
 | `booth.rs` | `Photos`: retratos de avatares y miniaturas de las tarjetas, renderizados a textura |
@@ -48,7 +48,7 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `morph` (redibujo en su sitio, sin parpadeos), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D; `stack` evita que los nombres se pisen) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `shared` (papeles, equipos, duelos, movimiento con palanca, partículas y piezas de decorado), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
 | `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial: partida y grafo de casillas), `globe_atlas` (costas, climas y mar), `globe_sights` (los 12 monumentos), `globe_life` (transportes y vida del mapa), `color_trio`, `spin_off` y `spin_stage` (La rueda de la suerte: partida y plató con el tambor horizontal), `bingo`, `friend_connection` (Test de la amistad), `balance_boat/` (Barco balancín: `rules`, `ship`, `sea` y `hud`) y `match_up` (Emparejados) |
-| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, río y camino), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
+| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, costa, río y camino en espiral), `flora` (vegetación, peñascos y horizonte, con mallas compartidas), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
 | `playtest.rs` | Partidas completas sin ventana: recorre todas las pantallas y juega de principio a fin |
 | `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software) |
 
@@ -62,7 +62,7 @@ Detalles que conviene saber:
 - Un minijuego se lanza en dos toques: su tarjeta y «¡Jugar ya!» (`UiAction::Quick`), con la gente que hay y los últimos ajustes. «Elegir jugadores» pasa por la sala.
 - **Número de jugadores**: `Lobby::players` es el total `N`, no los rivales. Con `H` personas (`Seats::humans`), la partida son `H` personas y `N - H` CPU, ni una más. `N` nunca baja de `H`: esos botones salen apagados y, si entra otro móvil, `N` sube solo. Hay un pedestal por jugador, con «J1» o «CPU 1» y su nombre.
 - Un asiento sin móvil lo juega la CPU hasta que alguien pulsa su tecla (`Seat::keyboard`, `Session::automatic`). El asiento 1 siempre espera a su persona, salvo que pierda el móvil. Nada debe quedarse parado esperando a nadie.
-- `Geo::tex(Tex::…)` elige la textura de las piezas que se añadan después. En el terreno y el mar, el color de vértice son pesos de mezcla, no colores.
+- `Geo::tex(Tex::…)` elige la textura de las piezas que se añadan después. En el terreno y el mar, el color de vértice son pesos de mezcla, no colores (en el mar: profundidad, arrecife, rompiente y tierra cercana; un arrecife mayor que 1 es temporal).
 - Toda `Camera3d` lleva su `Tonemapping` explícito: el de Bevy por defecto necesita un recurso que no incluimos.
 - **Nada de mallas ni materiales nuevos en cada golpe**: lo que se repite sale de `kit.cached`, `kit.cached_kind` o `kit.material`, que lo crean una sola vez. Una sola luz con sombras por escena, el sol; la única excepción es El foco cazador, donde la sombra de las estatuas protege de verdad.
 - `Kit` tiene `ResMut<Assets<Image>>`: no pidas ese recurso en el mismo sistema.
@@ -158,7 +158,7 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 | `welcome` | `seat` `color` `token` `fields` `look` `secure` | Asiento, puerto HTTPS (`secure`), rasgos editables y aspecto de prendas e iris. El editor y el dibujo del avatar salen de aquí: la web no lleva listas propias. La prenda es `look.cuts[cut]`; con `cut` 0, la de su ropa: `outfits[].bottom` para Chico y `outfits[].girl` para Chica. Un Chico solo puede llevar las `look.boy_cuts` primeras |
 | `avatars` | `mine` `library` | Avatar actual y biblioteca; se reenvía a todos en cuanto cambia |
 | `view` | `view` `tools` `board` `cheer` | Qué pantalla mostrar, atajos del anfitrión en partida (ver isla, pausa), si se está en la isla y si se está animando un duelo |
-| `board_map` | `isle` `under` `exit` `kinds` | Trazado del minimapa y qué es cada tipo de casilla |
+| `board_map` | `isle` `coast` `peaks` `volcano` `under` `exit` `kinds` | Minimapa: camino, contornos de costa y montaña, cráter, Inframundo y qué es cada tipo de casilla |
 | `board_state` | `round` `tiles` `under` `players` `turn` `volcano` | Situación de la partida, con las casillas como estén ahora mismo |
 | `buzz` | `pattern` (ms) | Vibración |
 | — | `type`: `"pong"`, `t` | Respuesta al latido, con su misma `t` |
