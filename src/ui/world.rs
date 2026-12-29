@@ -148,7 +148,7 @@ mod tests {
             }
         }
         // Y nunca tanto como para perder a su dueño.
-        assert!(stack(&vec![name(0.0, 100.0); 8]).iter().all(|l| *l <= MAX_LIFT));
+        assert!(stack(&[name(0.0, 100.0); 8]).iter().all(|l| *l <= MAX_LIFT));
         // Dos a la par no se turnan: quien ya estaba arriba, sigue arriba.
         let (a, b) = (name(0.0, 100.0).0, name(10.0, 98.0).0);
         assert!(stack(&[(a, true), (b, false)])[0] > 0.0 && stack(&[(a, true), (b, false)])[1] == 0.0);

@@ -186,8 +186,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let calm = clamp(r1.r * r2.r * 1.1 + smoothstep(0.55, 0.85, (r1.a + r2.a) * 0.5) * 0.5, 0.0, 1.0);
         let fast = smoothstep(0.3, 0.8, s1.a * 0.55 + s2.a * 0.45 + 0.12);
         let edge = smoothstep(0.62, 0.95, in.color.g);
-        let s = mix(calm, fast, drop);
-        albedo = vec4(mix(mix(vec3(0.07, 0.52, 0.74), vec3(0.2, 0.62, 0.82), drop), vec3(0.94, 0.98, 1.0), max(s, edge * 0.7)), 1.0);
+        // Azul: hondura. El río se oscurece y la espuma se deshace en encaje.
+        let deep = in.color.b;
+        let lace = smoothstep(0.34, 0.62, (r1.a + r2.a) * 0.5 + edge * 0.12);
+        let s = mix(calm, fast, drop) * (1.0 - 0.62 * deep);
+        let bed = mix(mix(vec3(0.07, 0.52, 0.74), vec3(0.2, 0.62, 0.82), drop), mix(vec3(0.05, 0.36, 0.40), vec3(0.008, 0.15, 0.26), deep), step(0.01, deep));
+        albedo = vec4(mix(bed, vec3(0.94, 0.98, 1.0), max(s, edge * mix(0.7, lace, step(0.01, deep)))), 1.0);
         finish = vec4(0.5, 0.2, 0.0, 0.0);
         height = s * 0.06;
 #endif
