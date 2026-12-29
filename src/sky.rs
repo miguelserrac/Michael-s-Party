@@ -61,7 +61,7 @@ impl Look {
         ambient: hex(0xdcebff),
         brightness: 780.0,
         haze: Color::srgb(0.80, 1.06, 1.24),
-        fog: (125.0, 470.0),
+        fog: (150.0, 520.0),
         tint: Color::srgb(1.1, 1.22, 1.4),
         reach: 190.0,
         graded: true,

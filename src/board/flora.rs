@@ -74,8 +74,8 @@ impl Plant {
             Plant::Broad => fern(mix(green, hex(0x2f8a4a), 0.4), s, 0.34, 8),
             Plant::Flowers => flowers([hex(0xff5f8f), hex(0xffd23a), hex(0xfff6ee), hex(0xb984ff)][k % 4], s),
             Plant::Tuft => tuft(mix(green, hex(0xb5d84e), 0.4), s),
-            Plant::Rock => boulder(hex(0x80766a), s),
-            Plant::Ember => boulder(hex(0x6a5a5c), s),
+            Plant::Rock => boulder(Tex::Plain, hex(0x9a8e80), s),
+            Plant::Ember => boulder(Tex::Basalt, hex(0x6a5a5c), s),
             Plant::Coral => coral([hex(0xff8f7a), hex(0xffc46a), hex(0xd98ae0), hex(0x7fd6c0)][k % 4], s),
         }
     }
@@ -287,18 +287,19 @@ fn block(g: &mut Geo, at: Transform, half: Vec3, tex: Tex, c: Color, s: f32) {
         },
         |_, n| {
             // Musgo por arriba y sombra por debajo.
-            let stone = mix(c, hex(0xcdb596), 0.3 + 0.3 * (s * 5.0).sin());
-            if n.y > 0.0 { mix(lighten(stone, 0.12), hex(0xb4dc78), smooth(0.8, 1.0, n.y) * 0.4) } else { darken(stone, 0.35 * -n.y) }
+            let pale = c.to_linear().red;
+            let stone = mix(c, hex(0xcdb596), pale * (0.3 + 0.3 * (s * 5.0).sin()));
+            if n.y > 0.0 { mix(lighten(stone, 0.12), hex(0xb4dc78), smooth(0.8, 1.0, n.y) * 0.4 * smooth(0.14, 0.2, pale)) } else { darken(stone, 0.35 * -n.y) }
         },
     );
     g.append(&b, at);
 }
 
-fn boulder(c: Color, s: f32) -> Geo {
+fn boulder(tex: Tex, c: Color, s: f32) -> Geo {
     let mut g = Geo::new();
-    block(&mut g, Transform::from_xyz(0.0, 0.18, 0.0).with_rotation(Quat::from_euler(EulerRot::XYZ, 0.25 * s.sin(), s, 0.2 * (s * 1.7).cos())), Vec3::new(0.42, 0.3, 0.36), Tex::Plain, c, s);
+    block(&mut g, Transform::from_xyz(0.0, 0.18, 0.0).with_rotation(Quat::from_euler(EulerRot::XYZ, 0.25 * s.sin(), s, 0.2 * (s * 1.7).cos())), Vec3::new(0.42, 0.3, 0.36), tex, c, s);
     if s.sin() > 0.0 {
-        block(&mut g, Transform::from_xyz(0.42, 0.08, 0.16).with_rotation(Quat::from_rotation_y(s * 2.0)), Vec3::new(0.2, 0.15, 0.18), Tex::Plain, c, s + 1.0);
+        block(&mut g, Transform::from_xyz(0.42, 0.08, 0.16).with_rotation(Quat::from_rotation_y(s * 2.0)), Vec3::new(0.2, 0.15, 0.18), tex, c, s + 1.0);
     }
     g
 }
