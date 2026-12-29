@@ -168,7 +168,7 @@ enum Part {
     /// Bombillas del combo: se encienden de una en una hasta diez.
     Pip(u32),
     Bar(usize),
-    Cone(usize),
+    Cone,
     Ripple(usize),
     Beam(usize),
 }
@@ -191,13 +191,13 @@ fn wave_geo(colors: [Color; 2]) -> Geo {
     let mut g = Geo::new();
     for s in [-1.0f32, 1.0] {
         let c = colors[(s > 0.0) as usize];
-        for (r, tone) in [(0.13, c), (0.06, lighten(c, 0.75))] {
-            let z = if r < 0.1 { 0.1 } else { 0.0 };
+        for (r, tone) in [(0.2, c), (0.085, lighten(c, 0.8))] {
+            let z = if r < 0.1 { 0.15 } else { 0.0 };
             let pts: Vec<Vec3> = (0..=40).map(|i| { let u = i as f32 / 40.0; let x = s * (0.12 + u * (HALF - 0.45)); Vec3::new(x, 0.3 * (u * TAU * 2.5).sin() * (u * PI).sin().max(0.0).powf(0.6), z) }).collect();
             g.tube(&pts, r, tone);
         }
     }
-    g.append(&crate::props::heart(Color::WHITE), xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(0.3)));
+    g.append(&crate::props::heart(Color::WHITE), xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(0.4)));
     g
 }
 
@@ -352,7 +352,7 @@ fn lights(kit: &mut Kit) -> Vec<Entity> {
         let mut g = Geo::new();
         g.append(Geo::new().lathe(Vec3::ZERO, &[(0.0, 0.0), (0.2, 0.02), (0.44, 0.16), (0.52, 0.16)].map(|(r, y)| (r, 0.2 - y)), 24, hex(0x5a4a9c)), Transform::from_rotation(Quat::from_rotation_x(FRAC_PI_2)));
         g.append(Geo::new().ellipsoid_res(Vec3::ZERO, Vec3::new(0.18, 0.18, 0.1), hex(0xcfc0ff), 14, 8), xyz(0.0, 0.0, 0.18));
-        add(kit, g, xyz(s * 7.6, 1.75 * ((k % 3) as f32 + 0.44), -0.62), Part::Cone(k));
+        add(kit, g, xyz(s * 7.6, 1.75 * ((k % 3) as f32 + 0.44), -0.62), Part::Cone);
     }
     let light = light_material(kit);
     // Franja dorada translúcida.
@@ -381,14 +381,14 @@ pub fn plugin(app: &mut App) {
     install(app, MinigameId::CoopSyncPress, setup, play);
 }
 
-const EYE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 4.6, 15.4), Vec3::new(0.0, 4.35, -1.0), 0.62);
+const EYE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 4.6, 15.4), Vec3::new(0.0, 3.75, -1.0), 0.65);
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
     let root = scene_root(&mut kit);
     let mut kids = scenery(&mut kit);
     kids.extend(lights(&mut kit));
     for i in 0..session.len().min(2) {
-        let e = player(&mut kit, &session, i, xyz([-SPOT, SPOT][i], 0.35, 1.1), Anim::Idle);
+        let e = player(&mut kit, &session, i, xyz([-SPOT, SPOT][i], 0.35, 1.1).with_scale(Vec3::splat(1.25)), Anim::Idle);
         kids.push(e);
     }
     kit.adopt(root, &kids);
@@ -502,7 +502,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Concert>, mut parts: Query
                 let h = 0.35 + 0.85 * thump * (0.5 + 0.5 * (f * 1.9 + s.beat as f32 * 2.3).sin()) + 0.22 * (t * 5.0 + f * 0.8).sin().abs() + if party { 0.35 } else { 0.0 };
                 at.scale.y += (h - at.scale.y) * (1.0 - (-20.0 * dt).exp());
             }
-            Part::Cone(_) => at.scale = Vec3::new(1.0 + 0.1 * thump, 1.0 + 0.1 * thump, 1.0 + 0.9 * thump),
+            Part::Cone => at.scale = Vec3::new(1.0 + 0.1 * thump, 1.0 + 0.1 * thump, 1.0 + 0.9 * thump),
             Part::Ripple(i) => {
                 let q = (t - s.pressed[i]) / 0.5;
                 *at = if (0.0..1.0).contains(&q) { xyz([-SPOT, SPOT][i], 0.4, 1.1).with_scale(Vec3::splat(1.0 + 1.3 * q)) } else { Transform::from_scale(HIDDEN) };
