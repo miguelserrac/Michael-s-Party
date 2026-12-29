@@ -141,7 +141,7 @@ impl Track {
 
     /// Lo que se ve al ir por el metro `s`: ojo y punto de mira.
     fn view(&self, s: f32) -> (Vec3, Vec3) {
-        (self.soft(s - 5.0, 2.4) + Vec3::Y * 3.7, self.soft(s + 8.5, 3.6) + Vec3::Y * 2.2)
+        (self.soft(s - 5.0, 2.4) + Vec3::Y * 3.5, self.soft(s + 8.5, 3.6) + Vec3::Y * 1.75)
     }
 
     /// Distancia en planta de un punto a la vía.

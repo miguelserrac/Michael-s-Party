@@ -16,8 +16,10 @@ use crate::textures::Tex;
 
 /// Segundos hasta que canta el gallo.
 const NIGHTFALL: f32 = 40.0;
+/// Fantasmas que salen en una noche.
+const CROWD: usize = 44;
 const HEARTS: u32 = 5;
-const RANKS: [f32; 3] = [38.0, 28.0, 16.0];
+const RANKS: [f32; 3] = [41.0, 31.0, 17.0];
 /// Sitio de los jugadores y a qué distancia aparecen los fantasmas y dan el abrazo.
 const HOME: Vec2 = Vec2::new(0.0, 0.8);
 const FAR: f32 = 12.5;
@@ -125,17 +127,19 @@ struct Night {
 
 /// Quién viene, cuándo y por dónde.
 fn parade(seed: usize) -> Vec<Ghost> {
+    // Siempre los mismos, cada vez más seguidos: solo cambian el ritmo y los sitios.
+    let gap = |k: usize| (1.0 - 0.45 * k as f32 / CROWD as f32) * (0.75 + 0.5 * dice(seed + k * 11 + 3));
+    let beat = (NIGHTFALL - 5.8) / (0..CROWD).map(gap).sum::<f32>();
     let mut out = vec![];
-    let (mut t, mut k) = (0.8, 0);
-    while t < NIGHTFALL - 5.0 {
+    let mut t = 0.8;
+    for k in 0..CROWD {
         let d = |n: usize| dice(seed + k * 11 + n);
         let kind = if k % 6 == 4 { Kind::Big } else if t > 8.0 && d(1) < 0.34 { Kind::Quick } else { Kind::Small };
         // Por detrás y por los lados: por delante no se les vería venir. Nunca dos seguidos juntos.
         let side = if k % 2 == 0 { 0.0 } else { 0.5 };
         let angle = -0.15 + (PI + 0.3) * (side + 0.5 * d(2));
         out.push(Ghost { kind, born: t, angle, r: FAR, hp: kind.grit(), beams: [false; 2], gone: None });
-        t += (1.05 - 0.0125 * t) * (0.75 + 0.5 * d(3));
-        k += 1;
+        t += beat * gap(k);
     }
     out
 }
@@ -207,21 +211,21 @@ impl Watch {
         let stale = !self.want.is_some_and(|k| g[k].here(t)) || best.is_some_and(|k| g[k].kind == Kind::Big);
         if stale && best != self.want && self.wait <= 0.0 {
             self.want = best;
-            self.wait = by_level(lv, [1.0, 0.62, 0.3]) * (0.7 + 0.6 * rand::random::<f32>());
+            self.wait = by_level(lv, [1.15, 0.95, 0.35]) * (0.7 + 0.6 * rand::random::<f32>());
         }
         let Some(k) = self.want.filter(|k| g[*k].here(t)) else { return };
         // Apunta un poco más allá, con el pulso de cada nivel.
         let p = g[k].at(t);
         let shake = by_level(lv, [0.75, 0.5, 0.22]);
         let to = p + (p - HOME).normalize_or_zero() * 0.6 + Vec2::new((t * 2.3 + i as f32).sin(), (t * 3.1).cos()) * shake;
-        self.aim += (to - self.aim).clamp_length_max(by_level(lv, [6.0, 9.0, 15.0]) * dt);
+        self.aim += (to - self.aim).clamp_length_max(by_level(lv, [6.0, 7.0, 14.0]) * dt);
     }
 }
 
 // ---------------------------------------------------------------- Escena
 
-const EYE: Vec3 = Vec3::new(0.0, 8.6, 14.2);
-const LOOK: Vec3 = Vec3::new(0.0, 2.1, -2.5);
+const EYE: Vec3 = Vec3::new(0.0, 7.7, 13.6);
+const LOOK: Vec3 = Vec3::new(0.0, 2.7, -2.5);
 const FOV: f32 = 0.88;
 
 /// Punto del suelo que señala la mirilla.
@@ -236,7 +240,7 @@ fn ground_at(aim: Vec2) -> Vec2 {
 }
 
 fn body_at(i: usize) -> Vec3 {
-    Vec3::new(HOME.x + i as f32 * 1.5 - 0.75, 0.22, HOME.y)
+    Vec3::new(HOME.x + i as f32 * 1.9 - 0.95, 0.22, HOME.y)
 }
 
 fn lamp_at(i: usize) -> Vec2 {
@@ -327,8 +331,8 @@ fn torch(c: Color) -> Geo {
     let mut g = Geo::new();
     let q = Quat::from_rotation_x(-PI / 2.0);
     let mut t = Geo::new();
-    t.tex(Tex::Metal).cylinder(Vec3::NEG_Y * 0.3, 0.09, 0.42, 0.03, c).lathe(Vec3::ZERO, &[(0.09, 0.08), (0.19, 0.26), (0.2, 0.36), (0.16, 0.36)], 20, hex(0x4a5266));
-    t.tex(Tex::Lamp).cylinder(Vec3::Y * 0.31, 0.16, 0.03, 0.01, hex(0xfff4c8));
+    t.tex(Tex::Metal).cylinder(Vec3::NEG_Y * 0.3, 0.09, 0.42, 0.03, c).lathe(Vec3::ZERO, &[(0.09, 0.08), (0.17, 0.24), (0.18, 0.36), (0.15, 0.36)], 20, hex(0xe8ecf4));
+    t.tex(Tex::Lamp).cylinder(Vec3::Y * 0.33, 0.155, 0.03, 0.01, hex(0xfff4c8));
     g.append(&t, Transform::from_rotation(q));
     g
 }
@@ -573,11 +577,16 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 
 /// Haz de una linterna: cono y mancha en el suelo.
 fn beam_parts(kit: &mut Kit, i: usize) -> [Entity; 2] {
-    let c = mix(hex(0xfff0c0), PLAYER_COLORS[i], 0.32);
+    let c = mix(hex(0xfff0c0), PLAYER_COLORS[i], 0.5);
     let m = light_material(kit);
-    let cone = kit.geo(beam(c, 1.0, 1.0), &m, Transform::from_scale(HIDDEN));
+    // Tres conos, uno dentro de otro: el centro del haz brilla más que el borde.
+    let mut b = beam(c, 1.0, 1.0);
+    for r in [0.72f32, 0.42] {
+        b.append(&beam(lighten(c, 0.25), 1.0, 1.0), Transform::from_scale(Vec3::new(r, 1.0, r)));
+    }
+    let cone = kit.geo(b, &m, Transform::from_scale(HIDDEN));
     let mut g = Geo::new();
-    g.surface(40, 8, true, |u, v| { let (a, r) = (-u * TAU, 1.0 - v); Vec3::new(a.cos() * r, 0.0, a.sin() * r) }, |p, _| c.with_alpha(0.5 * smooth(1.0, 0.55, p.length())));
+    g.surface(40, 8, true, |u, v| { let (a, r) = (-u * TAU, 1.0 - v); Vec3::new(a.cos() * r, 0.0, a.sin() * r) }, |p, _| c.with_alpha(0.75 * smooth(1.0, 0.5, p.length())));
     let pool = kit.geo(g, &m, Transform::from_scale(HIDDEN));
     for e in [cone, pool] {
         kit.commands.entity(e).insert(NotShadowCaster);
@@ -588,7 +597,7 @@ fn beam_parts(kit: &mut Kit, i: usize) -> [Entity; 2] {
 /// Dónde van la linterna, el cono y la mancha para alumbrar `to`.
 fn beam_pose(i: usize, to: Vec2) -> [Transform; 3] {
     let dir2 = (to - lamp_at(i)).normalize_or(Vec2::NEG_Y);
-    let from = body_at(i) + floor(dir2, 0.0) * 0.72 + Vec3::Y * 1.22;
+    let from = body_at(i) + floor(dir2, 0.0) * 0.86 + Vec3::Y * 1.46;
     let end = floor(to, 0.35);
     let d = end - from;
     let len = d.length();
@@ -606,8 +615,8 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     let night = Night::new((rand::random::<f32>() * 900.0) as usize);
     let watch = [0, 1].map(Watch::new);
     for i in 0..session.len() {
-        let e = player(&mut kit, &session, i, Transform::from_translation(body_at(i.min(1))).with_rotation(Quat::from_rotation_y(i as f32 * 1.0 - 0.5)), Anim::Aim);
-        name_over(&mut kit, e, i, &session, 2.2);
+        let e = player(&mut kit, &session, i, Transform::from_translation(body_at(i.min(1))).with_rotation(Quat::from_rotation_y(i as f32 - 0.5)).with_scale(Vec3::splat(1.2)), Anim::Aim);
+        name_over(&mut kit, e, i, &session, 2.5);
         kids.push(e);
     }
     let mut torches = [Entity::PLACEHOLDER; 2];
@@ -634,7 +643,8 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         }
     }
     kids.extend(&ghosts);
-    let hearts = hearts(&mut kit, HEARTS as usize, floor(HOME, 3.55), 0.5, hex(0xff4d6d));
+    let glow = kit.mats.glow.clone();
+    let hearts: Vec<Entity> = (0..HEARTS).map(|_| kit.geo(props::heart(hex(0xff5a78)), &glow, Transform::from_scale(HIDDEN))).collect();
     kids.extend(&hearts);
     kit.adopt(root, &kids);
     rig.cut_to(EYE, LOOK, FOV);
@@ -678,7 +688,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
                 s.hugged = t;
                 let g = s.night.ghosts[k];
                 burst(&mut kit, floor(HOME, 3.4), hex(0xff4d6d), 12, 0.13, 3.2);
-                pop_text(&mut kit, floor(HOME, 4.3), if g.kind == Kind::Big { "¡Abrazo de oso!" } else { "¡Abrazo!" }, 50.0, CORAL, 1.1);
+                pop_text(&mut kit, floor(HOME, 4.9), if g.kind == Kind::Big { "¡Abrazo de oso!" } else { "¡Abrazo!" }, 50.0, CORAL, 1.1);
                 sfx(&mut kit.commands, Sfx::Bad);
                 table.rig.shake = 0.14;
                 (0..2).for_each(|i| jolt(&mut kit, i));
@@ -730,9 +740,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
         set(*e, Transform::from_xyz(*i as f32 * 0.8 - 0.4, 3.5, 0.0).with_scale(Vec3::splat(if on { 0.34 + 0.05 * (t * 20.0).sin() } else { 0.15 })));
     }
     for (k, e) in s.hearts.iter().enumerate() {
-        let x = row(HEARTS as usize, 0.5 * 0.68 * 2.1)[k];
+        let x = row(HEARTS as usize, 0.86)[k];
         let on = (k as u32) < night.hearts;
-        set(*e, xyz(HOME.x + x, 3.55 + 0.05 * (t * 3.0 + k as f32).sin(), HOME.y).with_scale(if on { Vec3::splat(0.34) } else { HIDDEN }));
+        set(*e, xyz(HOME.x + x, 3.95 + 0.05 * (t * 3.0 + k as f32).sin(), HOME.y).with_scale(if on { Vec3::splat(0.38) } else { HIDDEN }));
     }
     for i in 0..2 {
         let [torch, cone, pool] = beam_pose(i, s.aims[i]);
@@ -787,7 +797,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     let aims = [Vec2::new(-3.6, -3.4), Vec2::new(-2.0, -3.8)];
     for i in 0..2usize {
         let d = aims[i] - lamp_at(i);
-        kids.push(kit.avatar_playing(&dressed(i, [5, 2][i]), Transform::from_translation(body_at(i)).with_rotation(Quat::from_rotation_y(d.x.atan2(d.y) + 0.5)), Anim::Aim, i as f32));
+        kids.push(kit.avatar_playing(&dressed(i, [5, 2][i]), Transform::from_translation(body_at(i)).with_rotation(Quat::from_rotation_y(d.x.atan2(d.y) + 0.5)).with_scale(Vec3::splat(1.2)), Anim::Aim, i as f32));
         let [torch_at, cone_at, pool_at] = beam_pose(i, aims[i]);
         kids.push(kit.toy(torch(PLAYER_COLORS[i]), torch_at));
         let [cone, pool] = beam_parts(kit, i);
@@ -867,8 +877,6 @@ mod tests {
                 assert!(ranks[1] + ranks[2] >= 80, "{ranks:?}");
             }
         }
-        let least = (0..100).map(|k| parade(k * 7).len()).min().unwrap();
-        println!("vienen al menos {least}");
-        assert!(least as f32 >= RANKS[0] + 1.0);
+        assert!(parade(3).len() == CROWD && CROWD as f32 >= RANKS[0] + 3.0 && parade(3).iter().all(|g| g.born < NIGHTFALL - 4.0));
     }
 }
