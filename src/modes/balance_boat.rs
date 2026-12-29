@@ -27,7 +27,7 @@ const SETTLE: f32 = 1.7;
 /// Sin móvil y con una sola tecla, el hueco marcado vale al dejarla quieta este rato.
 const QUIET: f32 = 1.8;
 /// Bote en el que esperan los siguientes.
-const BOAT_AT: Vec3 = Vec3::new(-7.9, 0.0, 4.6);
+const BOAT_AT: Vec3 = Vec3::new(-8.6, 0.0, 3.4);
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 enum Step {
@@ -233,7 +233,7 @@ fn setup(mut s: Stage, mut g: ResMut<Sailing>, mut mood: ResMut<Mood>) {
         kids.push(e);
         let ring = s.kit.cached("aro de hueco", || {
             let mut m = Geo::new();
-            m.torus(Vec3::ZERO, 0.4, 0.05, Color::WHITE);
+            m.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0), 0.36, 0.05, Color::WHITE);
             m
         });
         let white = s.kit.paint(Color::WHITE, true);
@@ -250,14 +250,14 @@ fn setup(mut s: Stage, mut g: ResMut<Sailing>, mut mood: ResMut<Mood>) {
     s.kit.adopt(root, &kids);
     for i in 0..s.n().min(2) {
         let e = s.player(root, i, Transform::from_scale(HIDDEN), Anim::Idle);
-        s.kit.commands.entity(e).insert(Body { role: Role::Captain(i), at: Vec3::new(if i == 0 { -1.45 } else { 1.45 }, 2.0, 2.7), landed: true, fall: None, wet: false });
+        s.kit.commands.entity(e).insert(Body { role: Role::Captain(i), at: Vec3::new(if i == 0 { -1.6 } else { 1.6 }, 2.92, 3.0), landed: true, fall: None, wet: false });
     }
     let (eye, look, fov) = frame(&g);
     s.rig.speed = 1.4;
     match g.step {
         Step::Intro => {
-            s.rig.speed = 0.55;
-            s.rig.cut_to(Vec3::new(-15.0, 1.5, 17.0), Vec3::new(0.0, 4.6, 3.0), 0.62);
+            s.rig.speed = 6.0;
+            s.rig.cut_to(eye, look, fov);
         }
         Step::Won => {
             s.rig.speed = 0.4;
@@ -271,15 +271,22 @@ fn setup(mut s: Stage, mut g: ResMut<Sailing>, mut mood: ResMut<Mood>) {
 /// Encuadre de cada momento.
 fn frame(g: &Sailing) -> (Vec3, Vec3, f32) {
     match g.step {
-        Step::Won => (Vec3::new(-2.0, 4.6, 33.0), Vec3::new(0.0, 7.6, 0.0), 0.62),
-        Step::Sunk => (Vec3::new(g.tilt.signum() * -5.0, 7.5, 29.0), Vec3::new(g.tilt.signum() * -3.0, 3.0, 0.0), 0.6),
+        Step::Intro => {
+            // De la sirena, a ras de agua, hasta el encuadre de juego, rodeando el barco.
+            let k = ((g.t - 0.3) / (INTRO - 1.5)).clamp(0.0, 1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            let (a, r) = (-0.95 * (1.0 - k), 14.0 + 15.0 * k);
+            (Vec3::new(a.sin() * r, 1.6 + 3.0 * k + 5.0 * k * (1.0 - k), a.cos() * r), Vec3::new(-0.4 * k, 3.4 + 3.3 * k, 3.0 * (1.0 - k)), 0.66 - 0.08 * k)
+        }
+        Step::Won => (Vec3::new(-2.0, 4.6, 35.0), Vec3::new(0.0, 8.6, 0.0), 0.62),
+        Step::Sunk => (Vec3::new(g.tilt.signum() * -3.0, 6.2, 24.0), Vec3::new(g.tilt.signum() * -5.0, 3.4, 0.0), 0.62),
         Step::Place if !g.trial() => {
             // Se acerca un pelín a la verga que toca y se ladea hacia el hueco.
             let y = ship::YARD_Y[g.yards[g.next().min(CREW - 1)] as usize];
             let x = g.aim.map_or(0.0, |k| position(k) as f32 * 0.22);
-            (Vec3::new(x, 4.8, 25.8), Vec3::new(x * 0.3 - 0.4, 6.1 + (y - 7.0) * 0.12, 0.0), 0.58)
+            (Vec3::new(x, 5.0, 28.2), Vec3::new(x * 0.3 - 0.4, 6.7 + (y - 7.0) * 0.08, 0.0), 0.58)
         }
-        _ => (Vec3::new(1.6, 4.4, 27.0), Vec3::new(-0.4, 6.1, 0.0), 0.58),
+        _ => (Vec3::new(1.6, 4.6, 29.0), Vec3::new(-0.4, 6.7, 0.0), 0.58),
     }
 }
 
@@ -314,7 +321,7 @@ fn play(mut s: Stage, mut g: ResMut<Sailing>, mut records: ResMut<Records>, (mut
             g.shown = g.next();
             s.party.tune = Tune::BoatSunk;
             s.party.finale_tune = Some(Tune::BoatSunk);
-            s.say(None, "¡¡HOMBRE AL AGUA!!", format!("La balanza ha pasado de {}. ¡Y mira que está fría el agua!", limit(g.voyage)), hex(0xe5203c), 5.5);
+            s.say(None, "¡¡AL AGUA, PATOS!!", format!("La balanza ha pasado de {}. ¡Y mira que está fría el agua!", limit(g.voyage)), hex(0xe5203c), 5.5);
             s.sound(Sfx::Crumble);
             s.sound(Sfx::Whoosh);
             s.rig.shake = 0.5;
@@ -625,7 +632,7 @@ fn hands(
         if g.step == Step::Sunk && g.tilt.abs() > 0.5 + 0.035 * (k * 7 % 11) as f32 {
             let side = -g.tilt.signum();
             let d = crate::minigames::decor::dice(k + 5);
-            b.fall = Some(Vec3::new(side * (2.0 + 4.0 * d), 3.5 + 2.5 * d, 1.5 + 4.5 * crate::minigames::decor::dice(k + 50)));
+            b.fall = Some(Vec3::new(side * (2.0 + 4.0 * d), 0.5 + 2.0 * d, 1.5 + 4.5 * crate::minigames::decor::dice(k + 50)));
             anim.play(Anim::Tumble);
             continue;
         }
@@ -634,7 +641,7 @@ fn hands(
             Role::Captain(p) => {
                 m.translation = ship.transform_point(b.at);
                 m.rotation = ship.rotation * turn(if p == 0 { 0.2 } else { -0.2 });
-                m.scale = Vec3::splat(0.95);
+                m.scale = Vec3::splat(0.8);
                 anim.play(match g.step {
                     Step::Won => Anim::Party,
                     Step::Place if g.chooser(next) == p => Anim::LookUp,
@@ -703,7 +710,7 @@ fn hands(
             continue;
         };
         let aimed = g.aim == Some(r.0);
-        m.translation = ship.transform_point(ship::slot_at(y, r.0) + Vec3::Y * 0.05);
+        m.translation = ship.transform_point(ship::slot_at(y, r.0) + Vec3::Y * 0.62);
         m.rotation = ship.rotation;
         m.scale = Vec3::splat(if aimed { 1.25 + 0.12 * (t * 9.0).sin() } else { 0.86 + 0.07 * (t * 4.0 + r.0 as f32).sin() });
         // Del color de cómo quedaría el barco.
@@ -767,15 +774,12 @@ impl Sailing {
             _ => Step::Place,
         });
         if end == "hundido" {
-            // Todos los libres de un lado, a mala idea.
-            for y in 0..3u8 {
-                for k in self.boat.free(y).into_iter().filter(|k| *k > 5) {
-                    if self.next() < CREW {
-                        let i = self.next();
-                        self.yards[i] = y;
-                        self.crew[i].outfit = ship::OUTFIT[y as usize];
-                        self.drop(k);
-                    }
+            // Todos los grandes a la derecha, a mala idea.
+            for (y, k) in (0..3u8).flat_map(|y| (4..SLOTS).rev().map(move |k| (y, k))) {
+                let i = self.next();
+                if i < CREW && !capsizes(self.total(), voyage) && self.boat.free(y).contains(&k) {
+                    (self.yards[i], self.sizes[i], self.crew[i].outfit) = (y, 3, ship::OUTFIT[y as usize]);
+                    self.drop(k);
                 }
             }
         }
@@ -785,6 +789,7 @@ impl Sailing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::network::PhoneViews;
 
     fn sailing(v: Voyage) -> Sailing {
         Sailing::new(v, &spec::presets()[..2])
@@ -820,6 +825,29 @@ mod tests {
         assert_eq!(seen.len(), free);
         let k = g.aim.unwrap();
         assert!(g.drop(k) && g.next() == 1 && g.aim.is_none() && g.step == Step::Settle);
+    }
+
+    /// El móvil de quien coloca deja tocar los huecos libres de su verga, y ninguno más.
+    #[test]
+    fn the_phone_offers_only_free_slots_of_the_right_yard() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut g = sailing(Voyage::Storm);
+        g.show(Voyage::Storm, 11, "");
+        let (who, free) = (g.chooser(g.next()), g.boat.free(g.yards[g.next()]));
+        let mut w = World::new();
+        let mut seats = Seats::new(&crate::avatar::AvatarLibrary::default());
+        (0..2).for_each(|i| { seats.join(i as u64 + 1, ["a", "b"][i]); });
+        w.insert_resource(Session { players: (0..2).map(|i| Player { spec: spec::presets()[i].clone(), cpu: false }).collect() });
+        w.insert_resource(seats);
+        w.insert_resource(g);
+        w.init_resource::<Party>();
+        w.init_resource::<PhoneViews>();
+        w.run_system_once(hud::phones).unwrap();
+        let v = w.resource::<PhoneViews>();
+        for k in 0..SLOTS {
+            assert_eq!(v.0[who].as_ref().unwrap().accepts(k as u8), free.contains(&k));
+            assert!(!v.0[1 - who].as_ref().unwrap().accepts(k as u8));
+        }
     }
 
     /// Superar o no el minijuego decide los pesos, y nadie se queda sin sitio.

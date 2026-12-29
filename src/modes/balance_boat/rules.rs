@@ -145,6 +145,7 @@ impl Boat {
         (0..SLOTS).filter(|k| self.yards[yard as usize][*k] == Spot::Free).collect()
     }
 
+    #[cfg(test)]
     pub fn aboard(&self) -> usize {
         self.yards.iter().flatten().filter(|s| matches!(s, Spot::Taken(_))).count()
     }

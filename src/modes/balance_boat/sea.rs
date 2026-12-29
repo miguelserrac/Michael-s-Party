@@ -16,14 +16,14 @@ pub fn look(v: Voyage) -> Look {
     match v {
         Voyage::Calm => Look::DAY,
         Voyage::Sunset => Look { sun: hex(0xffb26e), lux: 9_800.0, ambient: hex(0xffc9b4), brightness: 900.0, haze: hex(0xffa06e), fog: (60.0, 260.0), ..Look::SUNSET },
-        Voyage::Storm => Look { sun: hex(0xa9bcdf), lux: 5_200.0, ambient: hex(0x9fb2d8), brightness: 760.0, haze: hex(0x33415c), fog: (30.0, 150.0), tint: hex(0x8c9ab8), graded: true },
+        Voyage::Storm => Look { sun: hex(0xa9bcdf), lux: 5_200.0, ambient: hex(0x9fb2d8), brightness: 760.0, haze: hex(0x55647a), fog: (26.0, 150.0), tint: Color::WHITE, graded: true },
         Voyage::TimeTrial => Look { sun: hex(0xfff6e0), fog: (80.0, 280.0), ..Look::DAY },
     }
 }
 
 /// Noche clara para los fuegos artificiales.
 pub fn harbour_look() -> Look {
-    Look { sun: hex(0xc6d0ff), lux: 5_800.0, ambient: hex(0xb4b0ee), brightness: 1_050.0, haze: hex(0x35397c), fog: (60.0, 240.0), ..Look::NIGHT }
+    Look { sun: hex(0xc6d0ff), lux: 5_800.0, ambient: hex(0xb4b0ee), brightness: 1_050.0, haze: hex(0x5a4a94), fog: (60.0, 260.0), tint: Color::WHITE, ..Look::NIGHT }
 }
 
 pub fn roughness(v: Voyage) -> f32 {
@@ -93,8 +93,8 @@ fn water(kit: &mut Kit, v: Voyage, kids: &mut Vec<Entity>) {
     g.weigh(move |p, _| {
         let crest = ((p.y / a - 0.42) / 0.45).clamp(0.0, 1.0);
         let hull = 1.0 - ((Vec2::new(p.x * 1.1, p.z * 0.6).length() - 3.0) / 6.0).clamp(0.0, 1.0);
-        let depth = if rough { 0.95 - 0.86 * crest * crest } else { 0.62 - 0.2 * crest };
-        Vec4::new((depth - if rough { 0.0 } else { 0.2 * hull }).max(0.05), 0.0, 0.0, 1.0)
+        // En el temporal, agua de plomo que rompe en las crestas y contra el casco.
+        if rough { Vec4::new(0.85 - 0.3 * crest, 1.0, (0.9 * crest * crest).max(0.8 * hull * hull), 1.0) } else { Vec4::new((0.62 - 0.2 * crest - 0.2 * hull).max(0.05), 0.0, 0.0, 1.0) }
     });
     let m = kit.mats.sea.clone();
     let e = kit.geo(g, &m, Transform::IDENTITY);
@@ -203,10 +203,10 @@ fn bolt(seed: usize) -> Geo {
         pts.push(p);
         if k % 3 == 1 {
             let s = if dice(seed + k * 3) > 0.5 { 1.0 } else { -1.0 };
-            g.tube_tapered(&[p, p + Vec3::new(s * 2.4, -2.0, 0.0), p + Vec3::new(s * 3.2, -4.4, 0.0), p + Vec3::new(s * 5.4, -6.0, 0.0)], |t| 0.14 * (1.0 - t) + 0.02, Color::WHITE);
+            g.tube_tapered(&[p, p + Vec3::new(s * 2.4, -2.0, 0.0), p + Vec3::new(s * 3.2, -4.4, 0.0), p + Vec3::new(s * 5.4, -6.0, 0.0)], |t| 0.26 * (1.0 - t) + 0.03, Color::WHITE);
         }
     }
-    g.tube_tapered(&pts, |t| 0.34 - 0.2 * t, Color::WHITE);
+    g.tube_tapered(&pts, |t| 0.6 - 0.32 * t, Color::WHITE);
     g
 }
 
@@ -234,7 +234,7 @@ pub fn spawn(kit: &mut Kit, v: Voyage, progress: f32) -> Vec<Entity> {
         Voyage::Calm => (hex(0xd8f2ff), hex(0x3f9be8)),
         Voyage::TimeTrial => (hex(0xe4f7ff), hex(0x2f86e0)),
         Voyage::Sunset => (hex(0xffc27a), hex(0x7a4f9c)),
-        Voyage::Storm => (hex(0x5a6b86), hex(0x1e2740)),
+        Voyage::Storm => (hex(0x7c8ba0), hex(0x232c40)),
     };
     let mut kids = if v == Voyage::Storm { vec![sky::dome(kit, low, high)] } else { sky::spawn(kit, low, high) };
     water(kit, v, &mut kids);
@@ -288,14 +288,16 @@ pub fn spawn(kit: &mut Kit, v: Voyage, progress: f32) -> Vec<Entity> {
             let light = crate::minigames::decor::light_material(kit);
             let at = Vec3::new(-47.0, 10.5, -165.0);
             let mut halo = Geo::new();
-            for (r, a) in [(66.0f32, 0.05f32), (48.0, 0.07), (34.0, 0.11), (25.0, 0.18)] {
-                halo.disc_z(Vec3::Z * r * -0.02, r, hex(0xff9a4a).with_alpha(a));
+            for k in 0..14 {
+                let r = 19.0 + 3.8 * k as f32;
+                halo.disc_z(Vec3::Z * r * -0.02, r, hex(0xff9a4a).with_alpha(0.052 - 0.0028 * k as f32));
             }
             let e = kit.geo(halo, &light, Transform::from_translation(at));
             kids.push(e);
             let mut disc = Geo::new();
-            disc.disc_z(Vec3::ZERO, 18.0, hex(0xffe49a));
-            let glow = kit.mats.glow.clone();
+            disc.disc_z(Vec3::ZERO, 18.0, Color::WHITE);
+            // Sin bruma: es lo que más brilla.
+            let glow = sun(kit);
             let d = kit.geo(disc, &glow, Transform::from_translation(at + Vec3::Z * 2.0));
             kit.commands.entity(d).insert(NotShadowCaster);
             kids.push(d);
@@ -326,7 +328,7 @@ pub fn spawn(kit: &mut Kit, v: Voyage, progress: f32) -> Vec<Entity> {
 
 fn storm(kit: &mut Kit, kids: &mut Vec<Entity>) {
     for k in 0..16 {
-        let c = kit.paint([hex(0x39435c), hex(0x2c3550), hex(0x4a5570)][k % 3], false);
+        let c = kit.paint([hex(0x4a5468), hex(0x384257), hex(0x5c677c)][k % 3], false);
         let mesh = kit.cached_kind("nubarrón", k % 3, || props::cloud(k % 3));
         let (row, col) = (k / 8, (k % 8) as f32);
         let at = Transform::from_xyz((col - 3.5) * 21.0 + row as f32 * 9.0, 25.0 + 6.0 * dice(k) - row as f32 * 2.0, -40.0 - 34.0 * row as f32).with_scale(Vec3::new(19.0, 9.0, 12.0)).with_rotation(Quat::from_rotation_y(k as f32 * 2.0));
@@ -342,10 +344,10 @@ fn storm(kit: &mut Kit, kids: &mut Vec<Entity>) {
         let at = Transform::from_xyz(dice(k) * 40.0 - 18.0, dice(k + 300) * 22.0, 22.0 - 34.0 * dice(k + 600)).with_rotation(Quat::from_rotation_z(-0.3)).with_scale(Vec3::new(1.0, 0.9 + dice(k + 40), 1.0));
         kids.push(kit.commands.spawn((Mesh3d(drop.clone()), MeshMaterial3d(m.clone()), at, NotShadowCaster, Drop(24.0 + 10.0 * dice(k + 7)))).id());
     }
-    let white = kit.paint(hex(0xe8f0ff), true);
+    let white = kit.material("rayo", Color::linear_rgb(6.0, 7.0, 9.0), |c| StandardMaterial { base_color: c, unlit: true, fog_enabled: false, ..default() });
     for k in 0..3 {
         let mesh = kit.cached_kind("rayo", k, || bolt(k + 2));
-        let at = Transform::from_xyz([-34.0, 27.0, -12.0][k], -2.0, [-70.0, -86.0, -100.0][k]).with_scale(HIDDEN);
+        let at = Transform::from_xyz([-30.0, 25.0, -21.0][k], -2.0, [-70.0, -86.0, -100.0][k]).with_scale(HIDDEN);
         kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(white.clone()), at, NotShadowCaster, Bolt(k))).id());
     }
     let flash = lamp(kit, Vec3::new(-14.0, 22.0, 16.0), hex(0xd6e2ff), 0.0, 120.0);
@@ -361,7 +363,7 @@ fn storm(kit: &mut Kit, kids: &mut Vec<Entity>) {
 
 /// Puerto de noche engalanado: a los dos lados, muelles con casitas; al fondo, el pueblo.
 pub fn harbour(kit: &mut Kit) -> Vec<Entity> {
-    let mut kids = vec![sky::dome(kit, hex(0x6a5bb0), hex(0x141a4a))];
+    let mut kids = vec![sky::dome(kit, hex(0xb06aa8), hex(0x1a2262))];
     water(kit, Voyage::Calm, &mut kids);
     let mut g = Geo::new();
     for side in [-1.0f32, 1.0] {
@@ -414,19 +416,23 @@ pub fn harbour(kit: &mut Kit) -> Vec<Entity> {
         kids.push(lamp(kit, Vec3::new(x, 6.5, z), hex(0xffc27a), 1_100_000.0, 32.0));
     }
     for (k, (x, z, c)) in [(-8.4f32, -14.0f32, CORAL), (8.2, -17.0, hex(0x6fd0c4)), (-7.8, 4.0, hex(0xffc93a))].into_iter().enumerate() {
-        kids.push(afloat(kit, dinghy(c), Vec3::new(x, 0.0, z), k as f32 * 2.0 + 1.0, 1.25));
+        kids.push(afloat(kit, dinghy(c), Vec3::new(x, 0.0, z), [0.5, 2.7, 0.35][k], 1.25));
     }
     kids
+}
+
+/// Más claro que el blanco: así no lo apaga el revelado de la imagen.
+fn sun(kit: &mut Kit) -> Handle<StandardMaterial> {
+    kit.material("sol del ocaso", Color::linear_rgb(5.0, 3.1, 1.15), |c| StandardMaterial { base_color: c, unlit: true, fog_enabled: false, ..default() })
 }
 
 /// Mar, sol y nubes de la tarjeta del menú.
 pub fn card(kit: &mut Kit, kids: &mut Vec<Entity>) {
     kids.push(sky::dome(kit, hex(0xffc58a), hex(0x5f6fd0)));
     water(kit, Voyage::Sunset, kids);
-    let glow = kit.mats.glow.clone();
+    let glow = sun(kit);
     let mut g = Geo::new();
-    g.disc_z(Vec3::new(-16.0, 13.0, -88.0), 15.0, hex(0xffe9b0));
-    g.disc_z(Vec3::new(-16.0, 13.0, -90.0), 18.5, hex(0xffd291));
+    g.disc_z(Vec3::new(-16.0, 13.0, -88.0), 15.0, Color::WHITE);
     kids.push(kit.geo(g, &glow, Transform::IDENTITY));
     let mut far = Geo::new();
     far.append(&islet(1, hex(0x6fc06a)), Transform::from_xyz(25.0, -0.4, -42.0).with_scale(Vec3::splat(1.6)));
@@ -437,14 +443,14 @@ pub fn card(kit: &mut Kit, kids: &mut Vec<Entity>) {
 /// Un fuego artificial: bola de chispas de dos colores.
 pub fn firework(kit: &mut Kit, k: usize) {
     let r = rand::random::<f32>;
-    let at = Vec3::new((r() - 0.5) * 34.0, 13.0 + 8.0 * r(), -14.0 - 9.0 * r());
+    let at = Vec3::new(if k.is_multiple_of(2) { -1.0 } else { 1.0 } * (9.5 + 9.0 * r()), 11.5 + 6.0 * r(), -8.0 - 9.0 * r());
     let mesh = kit.ball();
     let mats = [PLAYER_COLORS[k % 8], PLAYER_COLORS[(k + 3) % 8]].map(|c| kit.paint(lighten(c, 0.3), true));
-    const N: usize = 46;
+    const N: usize = 60;
     for i in 0..N {
         let d = sphere_dir(i as f32 * 0.618, ((i as f32 + 0.5) / N as f32 * 2.0 - 1.0).asin() / PI + 0.5);
-        let v = d * if i % 3 == 0 { 5.0 } else { 9.0 } * (0.9 + 0.2 * r());
-        kit.commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mats[i % 2].clone()), Transform::from_translation(at).with_scale(HIDDEN), Spark { v, t: 0.0, life: 1.5 + 0.5 * r(), size: 0.16 + 0.1 * r() }, NotShadowCaster, SceneRoot, DespawnOnExit(Screen::Party)));
+        let v = d * if i % 3 == 0 { 4.5 } else { 8.5 } * (0.9 + 0.2 * r());
+        kit.commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mats[i % 2].clone()), Transform::from_translation(at).with_scale(HIDDEN), Spark { v, t: 0.0, life: 1.5 + 0.5 * r(), size: 0.3 + 0.14 * r() }, NotShadowCaster, SceneRoot, DespawnOnExit(Screen::Party)));
     }
     crate::audio::sfx(&mut kit.commands, if k.is_multiple_of(3) { Sfx::Rocket } else { Sfx::Burst });
 }
@@ -458,6 +464,8 @@ pub fn alive(
     g: Res<Sailing>,
     mut last: Local<usize>,
     mut lights: Lights,
+    mut mood: ResMut<Mood>,
+    mut bright: Local<bool>,
     mut all: ParamSet<(
         Query<&mut Transform, With<Swell>>,
         Query<(&Afloat, &mut Transform)>,
@@ -499,6 +507,12 @@ pub fn alive(
     let lit = (k < 0.09) || (0.16..0.34).contains(&k);
     for (b, mut m) in &mut all.p4() {
         m.scale = if lit && b.0 == turn % 3 { Vec3::ONE } else { HIDDEN };
+    }
+    if lit != *bright && v == Voyage::Storm {
+        // El fogonazo aclara el cielo entero.
+        *bright = lit;
+        let calm = look(v);
+        mood.cut(if lit { Look { haze: hex(0xaebcd6), brightness: 1_700.0, tint: Color::linear_rgb(1.9, 1.95, 2.1), ..calm } } else { calm });
     }
     for mut l in &mut lights {
         l.intensity = if lit { 34_000_000.0 } else { l.intensity * (-9.0 * dt).exp() };

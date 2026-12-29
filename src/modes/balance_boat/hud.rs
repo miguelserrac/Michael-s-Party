@@ -47,9 +47,9 @@ pub fn draw(mut commands: Commands, g: Res<Sailing>, session: Res<Session>, seat
             return;
         }
         if g.trial() {
-            corner(p, format!("Contrarreloj\nA bordo: {i} de {CREW}"));
+            corner(p, format!("Contrarreloj\nA bordo: {i}/{CREW}"));
         } else {
-            corner(p, format!("Ronda {} de {ROUNDS}\nA bordo: {i} de {CREW}", (i / 2 + 1).min(ROUNDS)));
+            corner(p, format!("Ronda {} de {ROUNDS}\nA bordo: {i}/{CREW}", (i / 2 + 1).min(ROUNDS)));
         }
         crew_left(p, &g);
         balance(p, g.voyage);
@@ -172,8 +172,9 @@ pub fn live(g: Res<Sailing>, time: Res<Time>, mut shown: Local<f32>, mut q: Quer
 fn overview(g: &Sailing) -> Section {
     let cells = (0..YARDS).rev().flat_map(|y| (0..SLOTS).map(move |k| (y, k))).map(|(y, k)| match g.boat.yards[y][k] {
         Spot::Taken(s) => Cell::face(&g.crew[s.who as usize]).color(ship::YARD[y]),
-        Spot::Free => Cell::new("·").color(mix(ship::YARD[y], Color::WHITE, 0.35)),
-        _ => Cell::new("·").color(hex(0x6b7180)).off(true),
+        Spot::Free => Cell::default(),
+        Spot::Barrel => Cell::default().icon("🛢️"),
+        Spot::Broken => Cell::default().icon("✕"),
     });
     Section::new("carton mini", format!("El barco: {}", lean_text(g.boat.torque()).to_lowercase()), SLOTS, cells.collect())
 }
@@ -184,16 +185,16 @@ fn slots(g: &Sailing) -> Vec<Section> {
     let cell = |k: usize| match g.boat.yards[who.yard as usize][k] {
         Spot::Free => {
             let par = g.boat.with(who, k);
-            let mut c = Cell::new(position(k).unsigned_abs().to_string()).color(tint(zone(par as f32, g.voyage))).key(k);
+            let mut c = Cell::default().icon(position(k).unsigned_abs().to_string()).color(tint(zone(par as f32, g.voyage))).key(k);
             c.sub = match par { 0 => "recto".into(), p => format!("{} {}", p.abs(), if p < 0 { "izq." } else { "der." }) };
             c.picked = g.aim == Some(k);
             c
         }
-        Spot::Taken(s) => Cell::face(&g.crew[s.who as usize]).key(k).off(true),
-        Spot::Barrel => Cell::new("Barril").key(k).off(true),
-        Spot::Broken => Cell::new("Rota").key(k).off(true),
+        Spot::Taken(s) => Cell::face(&g.crew[s.who as usize]).color(ship::YARD[who.yard as usize]).key(k).off(true),
+        Spot::Barrel => Cell::new("Barril").icon("🛢️").color(hex(0x6b7180)).key(k).off(true),
+        Spot::Broken => Cell::new("Rota").icon("✕").color(hex(0x6b7180)).key(k).off(true),
     };
-    vec![Section::new("", "Izquierda", 4, (0..4).map(cell).collect()), Section::new("", "Derecha", 4, (4..SLOTS).map(cell).collect())]
+    vec![Section::new("cartas", "Izquierda", 4, (0..4).map(cell).collect()), Section::new("cartas", "Derecha", 4, (4..SLOTS).map(cell).collect())]
 }
 
 pub fn phones(g: Res<Sailing>, party: Res<Party>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
