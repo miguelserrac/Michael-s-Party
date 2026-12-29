@@ -685,8 +685,14 @@ fn conduct(
         // Presentación saltada: la música salta también a donde empieza el juego.
         playing.iter().filter(|p| p.leaving.is_none() && p.remote.position() < ISLAND_LOOP - 1.5).for_each(|p| p.remote.jump());
     }
-    music.opening = opening;
-    if let Some(track) = music.ready.take() {
+    // Solo se escribe si cambia: tocar `Music` en cada fotograma hacía que su ventana se
+    // volviese a dibujar sin parar.
+    if music.opening != opening {
+        music.opening = opening;
+    }
+    if music.ready.is_some()
+        && let Some(track) = music.ready.take()
+    {
         hush(&mut playing);
         let remote = track.remote.clone();
         commands.spawn((

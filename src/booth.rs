@@ -4,7 +4,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::f32::consts::{PI, TAU};
 
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -23,7 +22,7 @@ use crate::state::{PLAYER_COLORS, Screen};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
-    Portrait([u8; 13], bool),
+    Portrait(crate::avatar::spec::Look, bool),
     Mode(Mode),
     Minigame(MinigameId),
 }
@@ -50,6 +49,9 @@ struct HomeParty {
     image: Handle<Image>,
 }
 
+/// Tamaño de las fotos de las tarjetas: 8:5, con margen para una tele grande.
+pub const CARD: UVec2 = UVec2::new(480, 300);
+
 /// Acceso a las imágenes del fotomatón. Pedir una que no existe la encarga.
 #[derive(SystemParam)]
 pub struct Photos<'w> {
@@ -65,11 +67,11 @@ impl Photos<'_> {
     }
 
     pub fn mode(&mut self, m: Mode) -> Handle<Image> {
-        self.get(Key::Mode(m), None, UVec2::new(400, 250))
+        self.get(Key::Mode(m), None, CARD)
     }
 
     pub fn minigame(&mut self, m: MinigameId) -> Handle<Image> {
-        self.get(Key::Minigame(m), None, UVec2::new(400, 250))
+        self.get(Key::Minigame(m), None, CARD)
     }
 
     pub fn home_party(&self) -> Handle<Image> {
@@ -321,25 +323,12 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             (Vec3::new(0.0, 6.2, 8.6), Vec3::new(0.0, 0.5, 0.1), 0.6, hex(0xffe6cf))
         }
         Mode::LuckyWheel => {
-            ground(kit, kids, hex(0x5b3fa8));
-            let mut g = Geo::new();
-            for i in 0..12usize {
-                let (a, b) = (i as f32 / 12.0 * TAU, (i + 1) as f32 / 12.0 * TAU);
-                let mut o = vec![Vec2::ZERO];
-                o.extend((0..=5).map(|k| Vec2::from_angle(a + (b - a) * k as f32 / 5.0) * 2.0));
-                g.prism(&o, 0.3, Transform::IDENTITY, if i % 6 == 0 { hex(0xffe04a) } else { PLAYER_COLORS[i % 8] });
+            kids.extend(crate::modes::spin_stage::miniature(kit));
+            for (i, (x, z)) in [(0.0f32, 2.6f32), (-2.8, 0.6), (2.8, 0.6), (-1.6, -2.2), (1.6, -2.2)].into_iter().enumerate() {
+                let at = Transform::from_xyz(x, crate::modes::spin_stage::DECK, z).with_scale(Vec3::splat(1.6)).with_rotation(Quat::from_rotation_y(-x * 0.08));
+                kids.push(kit.avatar_playing(&cast(i * 2 + 1), at, if i == 0 { Anim::Cheer } else { Anim::Wave }, i as f32 * 0.6));
             }
-            g.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0), 2.08, 0.17, hex(0xffc93a));
-            g.sphere(Vec3::Z * 0.1, 0.42, hex(0xffc93a));
-            for i in 0..12 {
-                let d = Vec2::from_angle(i as f32 / 12.0 * TAU) * 2.08;
-                g.ball(d.extend(0.17), 0.09, Color::WHITE);
-            }
-            kids.push(kit.geo(g, &gloss, Transform::from_xyz(0.0, 2.35, -0.6)));
-            for (i, x) in [-3.0f32, 3.0].into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&cast(i * 4 + 2), Transform::from_xyz(x, 0.0, 0.6), Anim::Cheer, 0.4));
-            }
-            (Vec3::new(0.0, 2.3, 9.6), Vec3::new(0.0, 2.0, 0.0), 0.54, hex(0x7d58d8))
+            (Vec3::new(0.0, 8.2, 23.0), Vec3::new(0.0, 6.1, 0.0), 0.75, hex(0x1a1040))
         }
         Mode::Bingo => {
             ground(kit, kids, hex(0xf3b8ff));
@@ -374,29 +363,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.avatar_playing(&cast(3), Transform::from_xyz(1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(-0.4)), Anim::Wave, 0.5));
             (Vec3::new(0.0, 1.7, 7.4), Vec3::new(0.0, 1.45, 0.0), 0.5, hex(0xffc9e0))
         }
-        Mode::BalanceBoat => {
-            let mut g = Geo::new();
-            g.capsule(Vec3::NEG_Y * 2.0, Vec3::Y * 4.2, 0.16, 0.1, hex(0xb98552));
-            for (y, w) in [(0.4f32, 2.9f32), (2.4, 2.1)] {
-                g.capsule(Vec3::new(-w, y, 0.1), Vec3::new(w, y, 0.1), 0.09, 0.09, hex(0xd9a05f));
-                for s in [-1.0f32, 1.0] {
-                    g.surface(10, 6, false, |u, v| {
-                        let x = s * (0.2 + u * (w - 0.5));
-                        Vec3::new(x, y - 0.1 - v * 0.75 * (0.5 + 0.5 * (u * PI).sin()), 0.1 + 0.25 * (v * PI).sin()) 
-                    }, |_, _| hex(0xfff3dc));
-                }
-            }
-            g.prism(&[Vec2::ZERO, Vec2::new(1.0, -0.3), Vec2::new(0.0, -0.6)], 0.05, Transform::from_xyz(0.0, 4.2, 0.0), hex(0xff4f6d));
-            kids.push(kit.toy(g, Transform::from_rotation(Quat::from_rotation_z(0.07))));
-            for (i, (x, y)) in [(-2.2f32, 0.5f32), (-1.0, 0.5), (1.6, 0.5), (-1.3, 2.5), (1.1, 2.5)].into_iter().enumerate() {
-                let q = Quat::from_rotation_z(0.07);
-                kids.push(kit.avatar_playing(&cast(i), Transform::from_translation(q * Vec3::new(x, y, 0.1)).with_rotation(q).with_scale(Vec3::splat(0.85)), Anim::HoldHands, i as f32));
-            }
-            let mut sea = Geo::new();
-            sea.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0x2f9fe8));
-            kids.push(kit.geo(sea, &gloss, Transform::from_xyz(0.0, -1.5, 0.0)));
-            (Vec3::new(0.0, 1.6, 9.4), Vec3::new(0.0, 1.75, 0.0), 0.56, hex(0x58b9ff))
-        }
+        Mode::BalanceBoat => crate::modes::balance_boat::miniature(kit, kids),
         Mode::Pairs => {
             ground(kit, kids, hex(0x9fdc7c));
             for (i, (x, z)) in [(-0.8f32, 0.9f32), (0.8, 0.9)].into_iter().enumerate() {
