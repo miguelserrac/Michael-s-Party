@@ -366,12 +366,18 @@ fn board(s: &mut Studio) {
     }
 }
 
+/// Barco balancín a medias, en la travesía que se quiera ver.
+fn boat(w: &mut World, v: Voyage, aboard: usize, end: &str) {
+    w.resource_mut::<Lobby>().voyage = v;
+    w.resource_mut::<crate::modes::balance_boat::Sailing>().show(v, aboard, end);
+}
+
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
     use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::Wheel};
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 14] = [
+    let views: [(&str, Mode, fn(&mut World), &[f32]); 21] = [
         ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
@@ -380,6 +386,13 @@ fn parties(s: &mut Studio) {
         ("ct-intro", Mode::ColorTrio, |_| (), &[3.0]),
         ("ct-pick", Mode::ColorTrio, |w| w.resource_mut::<Trio>().choose_now(), &[2.6]),
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
+        ("bb-intro", Mode::BalanceBoat, |_| (), &[2.0, 6.0]),
+        ("bb-calm", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 9, ""), &[2.0]),
+        ("bb-sunset", Mode::BalanceBoat, |w| boat(w, Voyage::Sunset, 13, ""), &[2.0]),
+        ("bb-storm", Mode::BalanceBoat, |w| boat(w, Voyage::Storm, 15, ""), &[2.0]),
+        ("bb-trial", Mode::BalanceBoat, |w| boat(w, Voyage::TimeTrial, 6, ""), &[1.0]),
+        ("bb-sunk", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 10, "hundido"), &[1.4, 2.4, 5.0]),
+        ("bb-won", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 20, "puerto"), &[2.5, 6.0]),
         ("lw-intro", Mode::LuckyWheel, |_| (), &[4.6]),
         ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[2.0, 6.0, 9.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),
