@@ -460,7 +460,7 @@ impl Tailor {
         }
         match top {
             Top::Tee | Top::Band => {
-                self.collar_rib(if top == Top::Band { accent } else if self.style.bottom == Bottom::Dress { accent } else { darken(main, 0.10) });
+                self.collar_rib(if top == Top::Band || self.style.bottom == Bottom::Dress { accent } else { darken(main, 0.10) });
                 if self.style.bottom == Bottom::Dress {
                     self.peter_pan(accent);
                 } else if top == Top::Tee {

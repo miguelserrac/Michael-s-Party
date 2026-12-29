@@ -189,7 +189,7 @@ fn skull_geo() -> Geo {
     // Abierta por la nuca: cada borde se queda con su lado de la cara, sin costura a la vista.
     g.surface(48, 32, false, |u, v| {
         let p = skull(sphere_dir(0.25 + u, v));
-        if u == 0.0 { p.with_x(p.x.abs() * -1.0 - 1e-5) } else if u == 1.0 { p.with_x(p.x.abs() + 1e-5) } else { p }
+        if u == 0.0 { p.with_x(-p.x.abs() - 1e-5) } else if u == 1.0 { p.with_x(p.x.abs() + 1e-5) } else { p }
     }, |_, _| Color::WHITE);
     g.relight(|p, n| if p.z < 0.0 && p.x.abs() < 2e-5 { n.with_x(0.0).normalize_or(Vec3::NEG_Z) } else { n });
     g.map_uv(face::uv);
@@ -236,7 +236,13 @@ fn head_geo(s: &AvatarSpec) -> Geo {
         Vec3::new(p.x * k, p.y.min(from + 0.26), p.z * k)
     };
     match s.hat {
-        1 => { worn.nudge(|p| tuck(p, 0.175, 0.19)); }
+        1 => {
+            // El flequillo entero se queda bajo la piel: asomaría en motas por debajo del ala.
+            worn.nudge(|p| {
+                let k = (p / HEAD).length();
+                tuck(if p.z > 0.10 && p.y > 0.09 { p * (0.95 / k).min(1.0) } else { p }, 0.175, 0.19)
+            });
+        }
         2 => {
             worn.nudge(|p| {
                 let k = (p / BASE).length();
