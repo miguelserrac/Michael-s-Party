@@ -316,7 +316,6 @@ struct GoldBall;
 struct Bench {
     maze: Maze,
     hands: [Hand; 2],
-    board: Entity,
     want: Vec2,
     knock: f32,
     /// Último momento bueno o malo, para las caras.
@@ -616,7 +615,6 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     kit.commands.insert_resource(Bench {
         maze,
         hands: [Hand::new(lobby.difficulty, 0), Hand::new(lobby.difficulty, 1)],
-        board,
         want: Vec2::ZERO,
         knock: -1.0,
         mood: (-9.0, true),

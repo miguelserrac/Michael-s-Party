@@ -27,7 +27,7 @@ const ECHO: f32 = 0.17;
 const FALL: f32 = 2.1;
 const COMBO: u32 = 10;
 /// Ondas al unísono para A, B y C.
-const BARS: [f32; 3] = [42.0, 31.0, 20.0];
+const BARS: [f32; 3] = [43.0, 31.0, 20.0];
 
 /// Compases de 8 tiempos: velocidad y en qué medios tiempos hay onda.
 const SONG: [(f32, &str); 8] = [
@@ -144,7 +144,7 @@ impl Track {
 
 /// Desfase con el que pulsa una CPU.
 fn slip(level: Difficulty) -> f32 {
-    gauss(0.0, by_level(level, [0.125, 0.088, 0.042]))
+    gauss(0.0, by_level(level, [0.125, 0.094, 0.042]))
 }
 
 // ---------------------------------------------------------------- Escena

@@ -15,7 +15,7 @@ use crate::textures::Tex;
 // ---------------------------------------------------------------- Reglas
 
 /// Cajas bien puestas menos las equivocadas, para A, B y C.
-const BARS: [f32; 3] = [25.0, 16.0, 8.0];
+const BARS: [f32; 3] = [24.0, 16.0, 8.0];
 /// Cuánto tiempo sigue saliendo género.
 const SHIFT: f32 = 43.0;
 /// Tope por si acaso.
@@ -177,7 +177,7 @@ impl Worker {
         if self.seen != Some(p.id) {
             self.seen = Some(p.id);
             self.think = gauss(by_level(self.level, [0.5, 0.36, 0.2]), 0.1).max(0.08);
-            self.slip = rand::random::<f32>() < by_level(self.level, [0.24, 0.12, 0.025]);
+            self.slip = rand::random::<f32>() < by_level(self.level, [0.24, 0.12, 0.012]);
         }
         self.think -= dt;
         let want = wanted(p.color, gate, p.turn[0])? != self.slip;
