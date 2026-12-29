@@ -290,6 +290,11 @@ fn minigame_songs(id: MinigameId) -> &'static [Song] {
         CoopFlashlight => songs![n(40), n(52)],
         CoopTiltMaze => songs![n(67), n(38)],
         CoopSyncPress => songs![n(45), n(44)],
+        SleepingGiant => songs![n(53), n(38)],
+        RaiseTent => songs![n(69), n(71), n(29)],
+        CakeRelay => songs![n(119), n(49)],
+        PillowDuel => songs![n(55), n(35), n(110)],
+        JellySumo => songs![RAM, n(58)],
     }
 }
 

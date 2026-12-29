@@ -197,7 +197,7 @@ fn windows_are_updated_in_place() {
     }
 }
 
-/// Los 62, repartidos en ocho pruebas que corren a la vez.
+/// Los 67, repartidos en ocho pruebas que corren a la vez.
 const PARTS: usize = 8;
 
 macro_rules! podiums {

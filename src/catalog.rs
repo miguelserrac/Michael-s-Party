@@ -121,13 +121,7 @@ impl Filter {
 
 /// Minijuegos decididos que aún no se pueden jugar. Al implementar uno, sale de aquí y entra en
 /// `MinigameId`.
-pub const SOON: [(&str, Filter); 5] = [
-    ("El gigante dormilón", Filter::OneVsAll),
-    ("Sube la carpa", Filter::Teams),
-    ("Relevos con tarta", Filter::Teams),
-    ("Duelo de almohadas", Filter::Duels),
-    ("Sumo de gelatina", Filter::Duels),
-];
+pub const SOON: [(&str, Filter); 0] = [];
 
 #[cfg(test)]
 mod tests {
@@ -135,12 +129,12 @@ mod tests {
 
     #[test]
     fn catalog_is_complete() {
-        assert_eq!(MinigameId::ALL.len(), 62);
+        assert_eq!(MinigameId::ALL.len(), 67);
         let labels = Filter::ALL.map(|f| f.label());
-        assert_eq!(labels, ["Todos (62)", "Todos contra todos (33)", "1 contra Todos (8)", "Por Equipos (6)", "Duelos 1v1 (7)", "Cooperativos (8)"]);
+        assert_eq!(labels, ["Todos (67)", "Todos contra todos (33)", "1 contra Todos (9)", "Por Equipos (8)", "Duelos 1v1 (9)", "Cooperativos (8)"]);
         // Las demás pestañas se reparten todos, sin repetir ninguno.
         let split: Vec<_> = Filter::ALL[1..].iter().flat_map(|f| f.games()).collect();
-        assert_eq!(split.len(), 62);
+        assert_eq!(split.len(), 67);
         assert!(MinigameId::ALL.iter().all(|m| split.contains(m)));
         // Nada figura a la vez como listo y como pendiente.
         assert!(MinigameId::ALL.iter().all(|m| SOON.iter().all(|s| s.0 != m.info().title)));

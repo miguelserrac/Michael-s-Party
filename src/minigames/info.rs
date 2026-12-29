@@ -74,6 +74,11 @@ pub enum MinigameId {
     CoopFlashlight,
     CoopTiltMaze,
     CoopSyncPress,
+    SleepingGiant,
+    RaiseTent,
+    CakeRelay,
+    PillowDuel,
+    JellySumo,
 }
 
 pub struct Info {
@@ -112,7 +117,7 @@ pub const FOUR: [&str; 4] = ["#f5464f", "#2f9bff", "#35c065", "#ffc928"];
 
 impl MinigameId {
     /// Orden del menú y de la hoja de ruta.
-    pub const ALL: [MinigameId; 62] = {
+    pub const ALL: [MinigameId; 67] = {
         use MinigameId::*;
         [
             Barrels, MentalCount, SeismicRing, ChopVeggies, RockBaby, GiftTower, BalanceBall, PenguinSled, CowboyGallery, VineClimb,
@@ -125,6 +130,7 @@ impl MinigameId {
             MoonLanding, RedLightGreenLight, PearlPlunder, BlindAuction, MeteorDodge, TurfPaint,
             GiantBowling, BridgeTraps, LightningPong, MiniBattleship,
             CoopRiverBoat, CoopTripleShots, CoopCoasterPop, CoopTwoLevelTemple, CoopColorFactory, CoopFlashlight, CoopTiltMaze, CoopSyncPress,
+            SleepingGiant, RaiseTent, CakeRelay, PillowDuel, JellySumo,
         ]
     };
 
@@ -193,15 +199,20 @@ impl MinigameId {
             MinigameId::CoopFlashlight => "coop_flashlight",
             MinigameId::CoopTiltMaze => "coop_tilt_maze",
             MinigameId::CoopSyncPress => "coop_sync_press",
+            MinigameId::SleepingGiant => "sleeping_giant",
+            MinigameId::RaiseTent => "raise_tent",
+            MinigameId::CakeRelay => "cake_relay",
+            MinigameId::PillowDuel => "pillow_duel",
+            MinigameId::JellySumo => "jelly_sumo",
         }
     }
 
     pub fn family(self) -> Filter {
         use MinigameId::*;
         match self {
-            HideAndPeek | SpotlightHunter | TrapRain | ColossalTug | PoseMaster | SuperKeeper | GiantBowling | BridgeTraps => Filter::OneVsAll,
-            SequenceTug | SyncRowing | PizzaTower | JumpRope | MinecartPump | HotBombTeam => Filter::Teams,
-            WildWestDuel | DontLook | LogDuel | DeliveryDuel | VaultRush | LightningPong | MiniBattleship => Filter::Duels,
+            HideAndPeek | SpotlightHunter | TrapRain | ColossalTug | PoseMaster | SuperKeeper | GiantBowling | BridgeTraps | SleepingGiant => Filter::OneVsAll,
+            SequenceTug | SyncRowing | PizzaTower | JumpRope | MinecartPump | HotBombTeam | RaiseTent | CakeRelay => Filter::Teams,
+            WildWestDuel | DontLook | LogDuel | DeliveryDuel | VaultRush | LightningPong | MiniBattleship | PillowDuel | JellySumo => Filter::Duels,
             CoopRiverBoat | CoopTripleShots | CoopCoasterPop | CoopTwoLevelTemple | CoopColorFactory | CoopFlashlight | CoopTiltMaze | CoopSyncPress => Filter::Coop,
             _ => Filter::Everyone,
         }
@@ -287,6 +298,11 @@ impl MinigameId {
             MinigameId::CoopColorFactory => m("caja", "cajas", 0, false),
             MinigameId::CoopFlashlight => m("fantasma", "fantasmas", 0, false),
             MinigameId::CoopSyncPress => m("al unísono", "al unísono", 0, false),
+            MinigameId::SleepingGiant => m("moneda", "monedas", 0, false),
+            MinigameId::RaiseTent => m("s", "s", 1, true),
+            MinigameId::CakeRelay => m("piso", "pisos", 0, false),
+            MinigameId::PillowDuel => m("golpe limpio", "golpes limpios", 0, false),
+            MinigameId::JellySumo => m("s", "s", 1, true),
             _ => m("s", "s", 2, true),
         }
     }
@@ -308,6 +324,11 @@ impl MinigameId {
             MinigameId::WildWestDuel => super::wild_west_duel::LOOK,
             MinigameId::DeliveryDuel => super::delivery_duel::LOOK,
             MinigameId::VaultRush => super::vault_rush::LOOK,
+            MinigameId::SleepingGiant => super::sleeping_giant::LOOK,
+            MinigameId::RaiseTent => super::raise_tent::LOOK,
+            MinigameId::CakeRelay => super::cake_relay::LOOK,
+            MinigameId::PillowDuel => super::pillow_duel::LOOK,
+            MinigameId::JellySumo => super::jelly_sumo::LOOK,
             MinigameId::ChopVeggies | MinigameId::PerfectPhoto | MinigameId::BookSquirm | MinigameId::PizzaTower => Look::INDOOR,
             MinigameId::RockBaby | MinigameId::ZombieTag | MinigameId::SpotlightHunter | MinigameId::CoopFlashlight => Look::NIGHT,
             MinigameId::MoonLanding | MinigameId::MeteorDodge => Look::SPACE,
@@ -372,6 +393,11 @@ impl MinigameId {
             MinigameId::CoopFlashlight => Pad::Aim { action: None },
             MinigameId::CoopTiltMaze => Pad::Tilt { flat: true },
             MinigameId::CoopSyncPress => Pad::Shake { rhythm: None },
+            MinigameId::SleepingGiant => Pad::Joystick { action: None, ready: true },
+            MinigameId::RaiseTent => Pad::Shake { rhythm: None },
+            MinigameId::CakeRelay => Pad::Steer { action: Some(info.button.into()), ready: true, hold: true, flat: true, gauge: None },
+            MinigameId::PillowDuel => Pad::Dirs { picked: None },
+            MinigameId::JellySumo => Pad::Joystick { action: Some(info.button.into()), ready: true },
             // Las opciones dependen de cuántos juegan: salen al empezar.
             _ => return play_view(self, info.how, false),
         };
@@ -918,6 +944,46 @@ impl MinigameId {
                 how: "Sacude el móvil, o toca, justo cuando lo haga tu pareja.",
                 pc: "Jugador 1: Espacio. Jugador 2: L. ¡A la vez!",
                 button: "¡AHORA!",
+            },
+            MinigameId::SleepingGiant => Info {
+                title: "El gigante dormilón",
+                text: "Ronca como un trueno y duerme encima de un dineral.",
+                rules: "Corretead sobre el gigante, coged monedas y llevadlas al saco. Quien va solo es el gigante: da manotazos, patadas y soplidos en sueños. ¡Gana el grupo si llena el saco antes de que despierte!",
+                how: "Corre con la palanca. Si eres el gigante, toca la sacudida que quieras soltar.",
+                pc: "Para correr, flechas o WASD. El gigante, teclas 1 a 4.",
+                button: "",
+            },
+            MinigameId::RaiseTent => Info {
+                title: "Sube la carpa",
+                text: "Dos circos, dos carpas y un viento con muy mala idea.",
+                rules: "Tirad de las cuerdas al compás y todos a una. Si un lado tira más que el otro, el mástil se inclina y la lona resbala. Cuando sople el viento, ¡aguantad! Gana quien ice antes su bandera.",
+                how: "Da un tirón con el móvil en cada golpe de tambor, o toca la pantalla.",
+                pc: "Pulsa tu tecla en cada golpe de tambor. El jugador 1, con Espacio.",
+                button: "¡TIRA!",
+            },
+            MinigameId::CakeRelay => Info {
+                title: "Relevos con tarta",
+                text: "Cinco pisos de tarta y muy pocas ganas de ir despacio.",
+                rules: "Llevad la tarta por turnos hasta la mesa de la fiesta. Correr la hace tambalearse: si se cae un piso, se pierde; si se cae entera, se repite el tramo. ¡Cuenta llegar antes y con más pisos!",
+                how: "Inclina el móvil para equilibrar la tarta y mantén el botón para correr.",
+                pc: "Jugador 1: flechas y Espacio. Jugador 2: J y L, y su tecla.",
+                button: "¡CORRE!",
+            },
+            MinigameId::PillowDuel => Info {
+                title: "Duelo de almohadas",
+                text: "Dos camas, dos almohadas y nadie con sueño.",
+                rules: "Golpe alto, golpe bajo, bloqueo o esquiva: los golpes se ven venir, así que responde a tiempo. Si aporreas sin pensar, te cansas. ¡Al tercer golpe limpio, el rival se cae de la cama!",
+                how: "Toca el golpe o la defensa que quieras. También puedes dar el golpe con el móvil.",
+                pc: "Jugador 1: flechas o WASD. Jugador 2: IJKL.",
+                button: "¡ZAS!",
+            },
+            MinigameId::JellySumo => Info {
+                title: "Sumo de gelatina",
+                text: "Dos luchadores, una tarta que tiembla y ningún sitio firme.",
+                rules: "Empuja al rival fuera de la gelatina. Embiste para lanzarlo o bota para mandar una onda que lo desequilibre. El suelo se hunde con el peso y cada vez queda menos. ¡Al mejor de tres!",
+                how: "Muévete con la palanca, toca para embestir y agita el móvil para botar.",
+                pc: "Jugador 1: flechas o WASD, y Espacio. Jugador 2: IJKL y su tecla.",
+                button: "¡EMBISTE!",
             },
         }
     }

@@ -77,6 +77,11 @@ mod vine_climb;
 mod vote;
 mod wild_west_duel;
 mod zombie_tag;
+mod sleeping_giant;
+mod raise_tent;
+mod cake_relay;
+mod pillow_duel;
+mod jelly_sumo;
 
 pub use info::MinigameId;
 
@@ -373,6 +378,11 @@ impl Plugin for MinigamePlugin {
         coop_flashlight::plugin(app);
         coop_tilt_maze::plugin(app);
         coop_sync_press::plugin(app);
+        sleeping_giant::plugin(app);
+        raise_tent::plugin(app);
+        cake_relay::plugin(app);
+        pillow_duel::plugin(app);
+        jelly_sumo::plugin(app);
         table::plugin(app);
         shared::plugin(app);
     }
@@ -450,6 +460,11 @@ pub fn miniature(kit: &mut Kit, id: MinigameId, kids: &mut Vec<Entity>) -> (Vec3
         MinigameId::Barrels => barrels::miniature,
         MinigameId::MentalCount => mental_count::miniature,
         MinigameId::SeismicRing => seismic_ring::miniature,
+        MinigameId::SleepingGiant => sleeping_giant::miniature,
+        MinigameId::RaiseTent => raise_tent::miniature,
+        MinigameId::CakeRelay => cake_relay::miniature,
+        MinigameId::PillowDuel => pillow_duel::miniature,
+        MinigameId::JellySumo => jelly_sumo::miniature,
     };
     make(kit, kids)
 }
