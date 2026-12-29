@@ -62,7 +62,7 @@ pub struct Bones {
 impl Bones {
     pub fn new(girl: bool) -> Self {
         let shoulder = if girl { Vec3::new(0.143, 1.112, 0.0) } else { Vec3::new(0.176, 1.112, 0.0) };
-        let hip = Vec3::new(if girl { 0.084 } else { 0.090 }, HIP, 0.0);
+        let hip = Vec3::new(if girl { 0.082 } else { 0.085 }, HIP, 0.0);
         let mut b = Self { shoulder, hip, at: [Transform::IDENTITY; BONES] };
         for i in 1..BONES {
             b.at[i] = b.at[PARENT[i]] * b.local(i);

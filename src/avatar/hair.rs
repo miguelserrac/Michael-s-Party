@@ -183,7 +183,7 @@ pub fn hair(g: &mut Geo, s: &AvatarSpec) {
     let tone = |i: usize| [c, dark, light, c, dark][i % 5];
     // Con chistera, gorra, corona o paja se quita lo que atravesaría el sombrero.
     let covered = matches!(s.hat, 1..=3 | 8);
-    let cap = s.hat == 2;
+    let cap = matches!(s.hat, 1 | 2);
     let tie = hex(OUTFITS[s.outfit as usize]);
     let v = Vec3::new;
     match s.hair {
@@ -388,7 +388,7 @@ pub fn hair(g: &mut Geo, s: &AvatarSpec) {
             shell(g, dark, |_| 0.04, |d| hairline(d, 0.42, -0.5));
             for i in 0..8 {
                 let x = -0.70 + i as f32 * 0.20;
-                comb(g, v(x, 0.66, 0.75), v(x - 0.14, 0.32 + 0.04 * jitter(i), 0.90), 0.075, 0.072, tone(i));
+                comb(g, v(x, 0.50, 0.80), v(x - 0.14, 0.32 + 0.04 * jitter(i), 0.90), 0.035, 0.072, tone(i));
             }
             for sx in [-1.0f32, 1.0] {
                 comb(g, v(sx, 0.30, 0.25), v(sx, -0.26, 0.30), 0.06, 0.062, dark);

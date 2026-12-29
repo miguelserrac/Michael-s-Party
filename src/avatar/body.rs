@@ -294,17 +294,17 @@ impl Tailor {
 
         let floor = HIP;
         let (leg, hem) = match (style.bottom, girl) {
-            (Bottom::Long, false) => (vec![(0.0, 0.086), (0.20, 0.080), (THIGH, 0.071), (0.52, 0.066), (0.70, 0.064)], floor - 0.070),
-            (Bottom::Long, true) => (vec![(0.0, 0.079), (0.18, 0.071), (THIGH, 0.056), (0.48, 0.053), (0.70, 0.060)], floor - 0.105),
-            (Bottom::Shorts, false) => (vec![(0.0, 0.086), (0.15, 0.086), (0.30, 0.089)], 0.285),
-            (Bottom::Shorts, true) => (vec![(0.0, 0.080), (0.12, 0.081), (0.22, 0.084)], 0.185),
+            (Bottom::Long, false) => (vec![(0.0, 0.078), (0.20, 0.079), (THIGH, 0.071), (0.52, 0.066), (0.70, 0.064)], floor - 0.070),
+            (Bottom::Long, true) => (vec![(0.0, 0.075), (0.18, 0.071), (THIGH, 0.056), (0.48, 0.053), (0.70, 0.060)], floor - 0.105),
+            (Bottom::Shorts, false) => (vec![(0.0, 0.079), (0.15, 0.085), (0.30, 0.089)], 0.285),
+            (Bottom::Shorts, true) => (vec![(0.0, 0.075), (0.12, 0.081), (0.22, 0.084)], 0.185),
             _ => (vec![(0.0, 0.074), (0.16, 0.071)], 0.150),
         };
         let limb = |i: usize| leg.iter().map(|(t, r)| (b.at[LEG + i].transform_point(Vec3::NEG_Y * *t), *r)).collect();
         let rows = if girl {
             vec![[0.695, 0.105, 0.085], [0.735, 0.150, 0.112], [0.775, 0.156, 0.117], [0.83, 0.141, 0.107], [0.895, 0.120, 0.095], [0.93, 0.118, 0.094]]
         } else {
-            vec![[0.690, 0.110, 0.088], [0.735, 0.158, 0.114], [0.79, 0.161, 0.117], [0.86, 0.157, 0.113], [0.90, 0.150, 0.108]]
+            vec![[0.690, 0.110, 0.088], [0.735, 0.156, 0.114], [0.775, 0.154, 0.112], [0.81, 0.147, 0.106], [0.86, 0.142, 0.101], [0.90, 0.138, 0.098]]
         };
         let pants = Shape { rows, limbs: vec![limb(0), limb(1)], melt: 0.035 };
         // Ellas llevan la camiseta por dentro; las sudaderas, por fuera del pantalón.
@@ -738,7 +738,7 @@ impl Tailor {
             let rows = if long { 16 } else { 8 };
             self.cloth(Part::Leg(i), true, [20, rows], true, c, |t, u, v| {
                 let k = v * 1.22;
-                t.on_leg(i, if k < 1.0 { hem * (1.0 - k) } else { -(k - 1.0) / 0.22 * 0.9 }, u * TAU, 0.0)
+                t.on_leg(i, if k < 1.0 { hem * (1.0 - k) } else { -(k - 1.0) / 0.22 * 0.30 }, u * TAU, 0.0)
             });
             let r = self.leg.iter().rev().find(|l| l.0 <= hem).unwrap().1;
             self.lining(Part::Leg(i), self.rig.bones.at[LEG + i], hem - 0.003, r + 0.003, darken(c, 0.42));

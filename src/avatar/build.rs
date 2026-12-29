@@ -173,7 +173,7 @@ fn hat(g: &mut Geo, s: &AvatarSpec) {
             let band: Vec<Vec3> = (0..=20)
                 .map(|i| {
                     let a = i as f32 / 20.0 * PI;
-                    Vec3::new(a.cos() * 0.385, 0.03 + a.sin() * 0.41, 0.06 + 0.05 * a.sin()) * if s.hair == 12 { 1.36 } else if s.hair == 4 { 1.16 } else { 1.05 }
+                    Vec3::new(a.cos() * 0.385, 0.03 + a.sin() * 0.41, 0.06 + 0.05 * a.sin()) * if s.hair == 12 { 1.22 } else if s.hair == 4 { 1.16 } else { 1.05 }
                 })
                 .collect();
             h.tube(&band, 0.034, accent);
@@ -236,7 +236,7 @@ fn head_geo(s: &AvatarSpec) -> Geo {
         Vec3::new(p.x * k, p.y.min(from + 0.26), p.z * k)
     };
     match s.hat {
-        1 => { worn.nudge(|p| tuck(p, 0.175, 0.235)); }
+        1 => { worn.nudge(|p| tuck(p, 0.175, 0.19)); }
         2 => {
             worn.nudge(|p| {
                 let k = (p / BASE).length();
