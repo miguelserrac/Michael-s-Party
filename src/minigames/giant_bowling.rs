@@ -428,7 +428,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
     kids.push(neon(kit, "BOLERA MICHAEL", Vec2::new(7.0, 1.2), hot(0), xyz(0.0, 3.55, -4.92)));
-    kids.push(neon(kit, "¡PLENO!", Vec2::new(3.4, 0.95), hot(3), xyz(0.0, 4.8, -4.92)));
+    kids.push(neon(kit, "¡PLENO!", Vec2::new(3.4, 0.95), hot(3), xyz(0.0, 5.4, -4.92)));
     // Bola de espejos y haces de colores.
     let mut d = Geo::new();
     d.tex(Tex::Metal).surface(22, 14, true, |u, v| sphere_dir(u, v) * 0.75, |p, _| lighten(hot(((p.x * 9.0).floor() + (p.y * 9.0).floor() + (p.z * 9.0).floor()).abs() as usize), 0.55));
@@ -464,7 +464,7 @@ fn bench_spot(k: usize) -> Transform {
 
 fn aim_camera(rig: &mut CameraRig) -> (Vec3, Vec3, f32) {
     rig.speed = 2.2;
-    (Vec3::new(0.0, 6.6, LINE + 6.4), Vec3::new(0.0, 0.2, 3.0), 0.62)
+    (Vec3::new(0.0, 6.2, LINE + 9.8), Vec3::new(0.0, 0.8, 8.8), 0.58)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
@@ -473,7 +473,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let (solo, r) = (alley.solo, alley.r);
     let mut kids = scenery(&mut kit);
     for (i, m) in alley.all.iter().enumerate() {
-        let at = if i == solo { put(0.0, 0.0, LINE + r + 0.62, PI, 1.0) } else { put(m.at.x, 0.0, m.at.y, 0.0, 1.0) };
+        let at = if i == solo { put(r + 0.75, 0.0, LINE + 0.35, PI, 1.0) } else { put(m.at.x, 0.0, m.at.y, 0.0, 1.0) };
         let e = player(&mut kit, &session, i, at, Anim::Idle);
         name_over(&mut kit, e, i, &session, 2.15);
         if i != solo {
@@ -667,8 +667,10 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut actors: Query<(
     for (a, mut p, mut anim) in &mut actors {
         let i = a.0;
         if i == solo {
+            // Al lado de la bola, por donde quepa, para no tapar la pista.
+            let beside = ball.x + (r + 0.75) * if ball.x > LANE - 2.0 * r - 0.9 { -1.0 } else { 1.0 };
             // Al acabar se planta en la pista para celebrarlo o lamentarse.
-            let home = if ended.is_some() { Vec3::new(0.0, 0.0, 4.9) } else { Vec3::new(if aiming { ball.x } else { p.translation.x }, 0.0, LINE + r + 0.62) };
+            let home = if ended.is_some() { Vec3::new(0.0, 0.0, 4.9) } else { Vec3::new(if aiming { beside } else { p.translation.x }, 0.0, LINE + 0.35) };
             p.translation = home;
             p.rotation = Quat::from_rotation_y(if ended.is_some() { 0.0 } else { PI });
             anim.play(match (ended, stage) {

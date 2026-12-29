@@ -246,12 +246,12 @@ fn tower(g: &mut Geo, x: f32, z: f32, half: f32, top: f32, seed: usize) {
     let c = mix(hex(0x2a2068), hex(0x46318f), dice(seed));
     let h = 17.0;
     g.tex(Tex::Metal).block(Vec3::new(x, top - h, z), Vec3::new(half, h, half), c);
-    let light = hot(seed);
+    let light = darken(hot(seed), 0.35);
     g.tex(Tex::Lamp);
     for k in 0..11usize {
         let y = top - 0.7 - 1.0 * k as f32;
         for j in 0..3usize {
-            let lit = |q: usize| if dice(seed * 31 + k * 7 + j * 3 + q) > 0.42 { mix(hex(0xffd98a), light, dice(seed + k + q)) } else { hex(0x3a2c78) };
+            let lit = |q: usize| if dice(seed * 31 + k * 7 + j * 3 + q) > 0.62 { darken(mix(hex(0xffd98a), light, dice(seed + k + q)), 0.42) } else { hex(0x2c2160) };
             let o = (j as f32 - 1.0) * half * 0.6;
             g.block(Vec3::new(x + o, y, z + half), Vec3::new(half * 0.2, 0.24, 0.02), lit(0));
             g.block(Vec3::new(x - x.signum() * half, y, z + o), Vec3::new(0.02, 0.24, half * 0.2), lit(1));
@@ -393,7 +393,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let trails = [0, 1].map(|k| {
         let mesh = kit.cached_kind("pong: estela", pair[k], || {
             let mut g = Geo::new();
-            g.ellipsoid_res(Vec3::ZERO, Vec3::splat(R), darken(c[k], 0.45), 14, 10);
+            g.ellipsoid_res(Vec3::ZERO, Vec3::splat(R), darken(c[k], 0.2), 14, 10);
             g
         });
         (0..14).map(|_| kit.commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(add.clone()), Transform::from_scale(HIDDEN), NotShadowCaster)).id()).collect::<Vec<_>>()
@@ -432,10 +432,10 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
 }
 
 const EYE: Vec3 = Vec3::new(0.0, 11.2, 13.6);
-const LOOK: Vec3 = Vec3::new(0.0, 0.0, 0.75);
-const FOV: f32 = 0.56;
+const LOOK: Vec3 = Vec3::new(0.0, 0.0, 0.55);
+const FOV: f32 = 0.69;
 /// Lo que se separa cada cual de su pala.
-const STAND: f32 = 1.0;
+const STAND: f32 = 1.45;
 
 fn stand_at(k: usize, x: f32) -> Transform {
     let s = end(k).signum();
@@ -627,7 +627,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
         g.ellipsoid_res(Vec3::new(0.55 - 1.35 * q, FLY, 0.9 - 4.6 * q), Vec3::splat(R * (1.9 - 1.5 * q)), darken(c[1], 0.5 + 0.3 * q), 14, 10);
     }
     kids.push(kit.geo(g, &add, Transform::IDENTITY));
-    (Vec3::new(4.6, 5.0, 8.4), Vec3::new(-0.2, 0.9, -0.9), 0.6, hex(0x3a1a78))
+    (Vec3::new(5.4, 4.9, 11.4), Vec3::new(0.3, 1.0, -0.4), 0.56, hex(0x3a1a78))
 }
 
 #[cfg(test)]

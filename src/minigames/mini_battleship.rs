@@ -258,11 +258,11 @@ fn cell_at(k: usize, cell: usize) -> Vec3 {
 
 /// Islote de cada duelista, por fuera de su mar.
 fn islet(k: usize) -> Vec3 {
-    Vec3::new(if k == 0 { -7.7 } else { 7.7 }, 0.55, 0.9)
+    Vec3::new(if k == 0 { -7.6 } else { 7.6 }, 0.55, 0.9)
 }
 
 fn muzzle(k: usize) -> Vec3 {
-    islet(k) + Vec3::new(if k == 0 { 1.0 } else { -1.0 }, 1.2, 0.7)
+    islet(k) + Vec3::new(if k == 0 { 0.8 } else { -0.8 }, 1.1, 1.5)
 }
 
 #[derive(Resource)]
@@ -305,7 +305,7 @@ fn boat(size: usize, c: Color) -> Geo {
         },
         |p, _| if p.y > 0.2 { CREAM } else { c },
     );
-    g.tex(Tex::Wood).block(Vec3::new(-l * 0.12, 0.25, 0.0), Vec3::new(l * 0.8, 0.03, w * 0.72), OAK);
+    g.tex(Tex::Wood).block(Vec3::new(-l * 0.22, 0.25, 0.0), Vec3::new(l * 0.62, 0.03, w * 0.72), OAK);
     // Cabina con ventanas, chimenea y bandera.
     let cab = -l * 0.3;
     g.tex(Tex::Plain).rounded_box(Vec3::new(cab, 0.45, 0.0), Vec3::new(0.2, 0.19, 0.2), 0.05, hex(0xfffaf0));
@@ -417,14 +417,14 @@ fn scenery(kit: &mut Kit, c: [Color; 2]) -> Vec<Entity> {
         g.append(&props::rock(hex(0x9a9690), k as f32), put(s * (10.5 + 3.0 * dice(k)), -0.15, -6.5 + 1.6 * k as f32, k as f32, 0.6 + 0.4 * dice(k + 3)));
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.push(water(kit, -0.02, Vec2::new(80.0, 60.0), 30.0));
+    kids.push(water(kit, -0.02, Vec2::new(80.0, 60.0), 1.0));
     // Fondo de cada mar: un azul más claro, para que la cuadrícula se lea de lejos.
     for k in 0..2 {
-        let tint = kit.material("batalla: fondo", hex(0x57d3e8), |c| StandardMaterial { base_color: c.with_alpha(0.42), perceptual_roughness: 0.9, alpha_mode: AlphaMode::Blend, ..default() });
+        let tint = kit.material("batalla: fondo", Color::WHITE, |c| StandardMaterial { base_color: c.with_alpha(0.78), perceptual_roughness: 0.9, alpha_mode: AlphaMode::Blend, ..default() });
         let mut f = Geo::new();
         for c in 0..CELLS {
             let p = cell_at(k, c);
-            let shade = if (c / SIDE + c % SIDE).is_multiple_of(2) { Color::WHITE } else { hex(0x8fc4e8) };
+            let shade = if (c / SIDE + c % SIDE).is_multiple_of(2) { hex(0x3fb4e4) } else { hex(0x2a92cf) };
             f.block(Vec3::new(p.x, 0.012, p.z), Vec3::new(STEP / 2.0, 0.004, STEP / 2.0), shade);
         }
         let e = kit.geo(f, &tint, Transform::IDENTITY);
@@ -478,7 +478,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     for (k, i) in pair.into_iter().enumerate() {
         let s = if k == 0 { -1.0f32 } else { 1.0 };
         let at = islet(k);
-        let e = player(&mut kit, &session, i, put(at.x + s * 0.15, 0.0, 0.35, -s * 1.0, 1.05), Anim::Idle);
+        let e = player(&mut kit, &session, i, put(at.x - s * 0.2, 0.0, -0.05, -s * 0.8, 1.15), Anim::Idle);
         name_over(&mut kit, e, i, &session, 2.15);
         kids.push(e);
     }
@@ -496,10 +496,10 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
         e
     });
     // Niebla de guerra mientras se colocan los barcos.
-    let mist = kit.material("batalla: niebla", Color::WHITE, |c| StandardMaterial { base_color: c.with_alpha(0.62), perceptual_roughness: 1.0, alpha_mode: AlphaMode::Blend, ..default() });
+    let mist = kit.material("batalla: niebla", Color::WHITE, |c| StandardMaterial { base_color: c.with_alpha(0.75), perceptual_roughness: 1.0, alpha_mode: AlphaMode::Blend, ..default() });
     let puff = kit.cached("batalla: niebla", || {
         let mut g = Geo::new();
-        g.ellipsoid_res(Vec3::ZERO, Vec3::new(1.15, 0.5, 0.95), Color::WHITE, 18, 12);
+        g.ellipsoid_res(Vec3::ZERO, Vec3::new(1.3, 0.55, 1.15), Color::WHITE, 18, 12);
         g
     });
     let fog: Vec<(Entity, Vec3, f32)> = (0..2usize)
@@ -521,8 +521,8 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
 }
 
 const EYE: Vec3 = Vec3::new(0.0, 11.4, 12.4);
-const LOOK: Vec3 = Vec3::new(0.0, 0.0, 0.35);
-const FOV: f32 = 0.62;
+const LOOK: Vec3 = Vec3::new(0.0, 0.0, -0.75);
+const FOV: f32 = 0.65;
 
 /// `kick`: segundos desde el último disparo.
 fn gun_pose(k: usize, kick: f32) -> Transform {
