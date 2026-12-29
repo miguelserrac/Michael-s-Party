@@ -639,9 +639,9 @@ pub fn shaded(side: usize, tiled: bool, f: impl Fn(Vec2) -> Vec4 + Sync) -> Imag
         for (k, part) in data.chunks_mut(rows * side * 4).enumerate() {
             let f = &f;
             s.spawn(move || {
-                for (i, px) in part.chunks_exact_mut(4).enumerate() {
+                for (i, px) in part.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     let at = Vec2::new((i % side) as f32 + 0.5, (k * rows + i / side) as f32 + 0.5) / side as f32;
-                    px.copy_from_slice(&f(at).to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
+                    *px = f(at).to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
                 }
             });
         }

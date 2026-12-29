@@ -332,7 +332,7 @@ pub struct Wheel {
 
 impl Wheel {
     fn new(n: usize) -> Self {
-        Self { money: Money::new(n), round: 1, sectors: wheel(0), ..default() }
+        Self { money: Money::new(n), round: 1, sectors: wheel(0), angle: TAU / SECTORS as f32 / 2.0, small: TAU / LUCKY_SECTORS as f32 / 2.0, ..default() }
     }
 
     fn go(&mut self, s: Step) {
@@ -401,8 +401,8 @@ fn spot(i: usize, turn: usize, n: usize) -> Vec3 {
     // Puesto entre los que esperan, siempre en el mismo orden.
     let k = (i + n - turn - 1) % n;
     let (side, wing) = if k.is_multiple_of(2) { (-1.0, n / 2) } else { (1.0, (n - 1) / 2) };
-    let a = side * (1.35 + 1.4 * ((k / 2) as f32 + 0.5) / wing as f32);
-    Vec3::new(a.sin() * 3.25, DECK, a.cos() * 3.25)
+    let a = side * (1.25 + 1.5 * ((k / 2) as f32 + 0.5) / wing as f32);
+    Vec3::new(a.sin() * 3.5, DECK, a.cos() * 3.4)
 }
 
 fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: ResMut<Mood>, mut painted: Local<usize>) {
@@ -487,7 +487,7 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
     match g.step {
         Step::Intro => {
             if first {
-                s.say(None, "La rueda de la suerte", "Llena el banco, gánalo en los minijuegos y acaba con más medallas que nadie", hex(0xd8248c), 6.8);
+                s.say(None, "La rueda de la suerte", "Llena el bote, llévatelo y acaba con más medallas", hex(0xd8248c), 6.8);
             }
             // De los rascacielos a la puerta del plató.
             let (eye, look) = spin_stage::flight(g.t / 7.2);
@@ -550,7 +550,7 @@ s.hush();
             if k < 0.42 {
                 // Lanzada: la cámara barre el tambor desde un lado.
                 s.rig.speed = 1.3;
-                s.rig.aim(Vec3::new(3.6 - 6.0 * k, 7.0, 19.0), Vec3::new(0.0, 4.5, 1.0), 0.64);
+                s.rig.aim(Vec3::new(3.6 - 6.0 * k, 7.8, 21.6), Vec3::new(0.0, 5.0, 1.0), 0.7);
             } else {
                 // Y luego se va pegando al puntero, para ver si salta la última clavija.
                 s.rig.speed = 1.0;
@@ -676,6 +676,7 @@ s.hush();
         Step::Luck if stopped => Some(g.luck),
         _ => None,
     };
+    show.big = g.step == Step::Result || g.step == Step::Luck && stopped;
     show.party = matches!(g.step, Step::After | Step::Over) || g.step == Step::Result && g.sector() == Lucky;
 }
 
@@ -883,20 +884,20 @@ fn alive(
 #[derive(Component)]
 struct NameTag;
 
-/// Los nombres sobre las cabezas, menos en los planos de presentación, donde estorban.
-fn names(mut kit: Kit, g: Res<Wheel>, session: Res<Session>, actors: Query<(Entity, &crate::minigames::Actor)>, tags: Query<Entity, With<NameTag>>) {
-    let show = !matches!(g.step, Step::Intro | Step::Round | Step::Change);
-    if show != tags.is_empty() {
+/// Los nombres sobre las cabezas, menos en los planos cortos y de presentación. Si son muchos,
+/// solo el de quien gira: los demás se reconocen por el color de su peana.
+fn names(mut kit: Kit, g: Res<Wheel>, session: Res<Session>, actors: Query<(Entity, &crate::minigames::Actor)>, tags: Query<Entity, With<NameTag>>, mut last: Local<usize>) {
+    let show = matches!(g.step, Step::Turn | Step::Spinning | Step::Lucky | Step::Rival | Step::After | Step::Over);
+    if show != tags.is_empty() && (!show || *last == g.turn) {
         return;
     }
-    if !show {
-        tags.iter().for_each(|e| kit.commands.entity(e).despawn());
-        return;
-    }
-    for (e, a) in &actors {
+    *last = g.turn;
+    tags.iter().for_each(|e| kit.commands.entity(e).despawn());
+    let crowded = session.len() > 4;
+    for (e, a) in actors.iter().filter(|(_, a)| show && (!crowded || a.0 == g.turn)) {
         let spec = &session.players[a.0].spec;
-        let at = WorldLabel::over(e, 2.1 * SIZE * spec.scale() + 0.12);
-        let tag = sign(&mut kit, at, &spec.name, if session.len() > 4 { 18.0 } else { 21.0 }, Color::WHITE, darken(PLAYER_COLORS[a.0], 0.35));
+        let at = WorldLabel::over(e, 2.1 * SIZE * spec.scale() + 0.12 + 0.42 * (a.0 / 2 % 2) as f32);
+        let tag = sign(&mut kit, at, &spec.name, 21.0, Color::WHITE, darken(PLAYER_COLORS[a.0], 0.35));
         kit.commands.entity(tag).insert(NameTag);
     }
 }

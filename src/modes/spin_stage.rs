@@ -50,11 +50,11 @@ pub const GALA: Look = Look {
 };
 
 /// Plano general, con el tambor entero y el marcador del fondo.
-pub const WIDE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 8.8, 23.4), Vec3::new(0.0, 5.75, 0.0), 0.7);
+pub const WIDE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 8.8, 23.4), Vec3::new(0.0, 5.75, 0.0), 0.745);
 /// Desde abajo y de frente: la corona, los arcos y el tambor.
 pub const FACADE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 3.4, 26.0), Vec3::new(0.0, 6.6, 0.0), 0.62);
 /// Pegado al puntero.
-pub const CLOSE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 6.4, 16.2), Vec3::new(0.0, 2.95, 5.0), 0.56);
+pub const CLOSE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 6.9, 17.6), Vec3::new(0.0, 2.95, 5.0), 0.58);
 
 /// Descenso de la presentación, de los rascacielos a la puerta del plató.
 const FLIGHT: [(Vec3, Vec3); 5] = [
@@ -114,6 +114,8 @@ pub struct Show {
     counted: f32,
     /// Fiesta: las luces corren más.
     pub party: bool,
+    /// El bote, también en la pantalla del fondo: cuando la marquesina queda fuera de plano.
+    pub big: bool,
     /// Lengüeta del puntero: ángulo y velocidad.
     tongue: (f32, f32),
     /// Lo que ha corrido el dibujo de la pantalla del fondo.
@@ -128,7 +130,7 @@ impl Default for Show {
 
 impl Show {
     pub fn new(drum: usize, pot: i64) -> Self {
-        Self { drum, shown: drum, squash: 1.0, angle: 0.0, small: 0.0, spinning: false, flash: None, pot, counted: pot as f32, party: false, tongue: (0.0, 0.0), scroll: 0.0 }
+        Self { drum, shown: drum, squash: 1.0, angle: 0.0, small: 0.0, spinning: false, flash: None, pot, counted: pot as f32, party: false, big: false, tongue: (0.0, 0.0), scroll: 0.0 }
     }
 
     fn now(&self) -> f32 {
@@ -150,6 +152,8 @@ pub enum Piece {
     Digit(usize, bool),
     /// «Bote:».
     Label(bool),
+    /// Hueco oscuro del bote en la pantalla del fondo.
+    Shade,
     /// Foco que barre el cielo.
     Beam(f32),
     Turn(Vec3, f32),
@@ -356,7 +360,7 @@ fn glyphs(kit: &mut Kit) {
         (tint[0].lerp(tint[1], tone.clamp(0.0, 1.0)) * on * (0.35 + 0.65 * smooth(0.52, 0.34, r))).extend(1.0)
     });
     kit.images.insert(&GLYPHS_IMAGE, image).ok();
-    let m = StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(4.2, 4.2, 4.2)), base_color_texture: Some(GLYPHS_IMAGE), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Add, ..default() };
+    let m = StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(4.2, 4.2, 4.2)), base_color_texture: Some(GLYPHS_IMAGE), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Add, depth_bias: 60.0, ..default() };
     kit.materials.insert(&GLYPHS, m).ok();
 }
 
@@ -632,12 +636,12 @@ fn crown() -> Geo {
         around(a, 1.62 + 0.2 * y * y * 0.55 - inset, y)
     };
     g.surface(TIPS * 16, 8, true, |u, v| wall(u * TAU, v, 0.0), |_, _| Color::WHITE);
-    g.surface(TIPS * 16, 8, true, |u, v| wall(-u * TAU, v, 0.07), |_, _| Color::WHITE);
+    g.surface(TIPS * 16, 8, true, |u, v| wall(-u * TAU, v, 0.17), |_, _| Color::WHITE);
     for (y, r) in [(0.05, 1.68), (0.62, 1.7)] {
         g.torus(Vec3::Y * y, r, 0.09, Color::WHITE);
     }
     for k in 0..TIPS {
-        let p = wall(k as f32 / TIPS as f32 * TAU, 1.0, 0.03);
+        let p = wall(k as f32 / TIPS as f32 * TAU, 1.0, 0.09);
         g.sphere(p + Vec3::Y * 0.1, 0.19, Color::WHITE);
     }
     gilded(g)
@@ -671,6 +675,9 @@ fn hub_bulbs(part: usize) -> Geo {
         for y in [-0.94, 0.94] {
             g.ball(around(k as f32 / 64.0 * TAU, HUB_R + 0.27, HUB_Y + y), 0.075, if part == 0 { hex(0xfff2b8) } else { hex(0xff9ad8) });
         }
+        // Por debajo, dos coronas de bombillas en la panza.
+        g.ball(around(k as f32 / 64.0 * TAU, 3.5, HUB_Y - 1.24), 0.07, hex(0xffe9b0));
+        g.ball(around(k as f32 / 64.0 * TAU, 2.3, HUB_Y - 1.42), 0.06, hex(0xffb0e0));
     }
     g
 }
@@ -736,7 +743,7 @@ fn pointer() -> (Geo, Geo) {
     gold.prism(&drop(0.6, 1.42), 0.16, Transform::IDENTITY, Color::WHITE);
     gold.sphere(Vec3::Z * 0.16, 0.2, Color::WHITE);
     let mut white = Geo::new();
-    white.tex(Tex::Lamp).prism(&drop(0.45, 1.13), 0.24, Transform::IDENTITY, Color::WHITE);
+    white.tex(Tex::Lamp).prism(&drop(0.47, 1.27), 0.24, Transform::IDENTITY, Color::WHITE);
     white.tex(Tex::Plain).prism(&drop(0.72, 1.66), 0.08, Transform::from_xyz(0.0, 0.0, -0.05), hex(0x3a0f66));
     (gilded(gold), white)
 }
@@ -996,14 +1003,14 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
     // Detrás de las cifras la pantalla se apaga, para que se lean.
     let shade = kit.material("sombra de pantalla", hex(0x0a0624), |c| StandardMaterial { base_color: c.with_alpha(0.86), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Blend, ..default() });
     let back = kit.cached("plató: hueco del bote", || curved(-BAND_R + 0.05, 0.5, (BAND.0 + 0.25, BAND.1 - 0.25), 20, |p| p));
-    tag!(put!(back, shade, id), NotShadowCaster);
+    tag!(put!(back, shade, id), NotShadowCaster, Piece::Shade, Visibility::Hidden);
     for (hub, label) in [(false, label), (true, near)] {
-        tag!(put!(label, GLYPHS, Transform::from_rotation(label_turn(show.pot, hub))), NotShadowCaster, Piece::Label(hub));
+        tag!(put!(label, GLYPHS, Transform::from_rotation(label_turn(show.pot, hub))), NotShadowCaster, Piece::Label(hub), if hub { Visibility::Inherited } else { Visibility::Hidden });
         for slot in 0..5 {
             let d = digit(show.pot, slot, LABEL_CELLS);
             let m = digit_mesh(kit, d.map_or(0, |x| x.0), hub);
             let at = Transform::from_rotation(digit_turn(d.map_or(0.0, |x| x.1), hub));
-            tag!(put!(m, GLYPHS, at), NotShadowCaster, Piece::Digit(slot, hub), if d.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+            tag!(put!(m, GLYPHS, at), NotShadowCaster, Piece::Digit(slot, hub), if hub && d.is_some() { Visibility::Inherited } else { Visibility::Hidden });
         }
     }
 
@@ -1179,7 +1186,7 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
             }
             Piece::Digit(slot, hub) => {
                 let d = digit(pot, slot, LABEL_CELLS);
-                seen.set_if_neq(if d.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+                seen.set_if_neq(if d.is_some() && (hub || g.big) { Visibility::Inherited } else { Visibility::Hidden });
                 if let (Some((d, x)), Some(mut m)) = (d, mesh) {
                     at.rotation = digit_turn(x, hub);
                     let want = digit_mesh(&mut kit, d, hub);
@@ -1188,7 +1195,13 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
                     }
                 }
             }
-            Piece::Label(hub) => at.rotation = label_turn(pot, hub),
+            Piece::Label(hub) => {
+                at.rotation = label_turn(pot, hub);
+                seen.set_if_neq(if hub || g.big { Visibility::Inherited } else { Visibility::Hidden });
+            }
+            Piece::Shade => {
+                seen.set_if_neq(if g.big { Visibility::Inherited } else { Visibility::Hidden });
+            }
             Piece::Beam(k) => {
                 let s = if g.party { 2.2 } else { 1.0 };
                 at.rotation = Quat::from_euler(EulerRot::XYZ, 0.16 * (t * 0.31 * s + k * 1.9).sin() - 0.06, 0.0, 0.2 * (t * 0.27 * s + k * 2.7).sin());

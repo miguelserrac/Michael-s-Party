@@ -326,7 +326,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
                 let at = Transform::from_xyz(x, crate::modes::spin_stage::DECK, z).with_scale(Vec3::splat(1.6)).with_rotation(Quat::from_rotation_y(-x * 0.08));
                 kids.push(kit.avatar_playing(&cast(i * 2 + 1), at, if i == 0 { Anim::Cheer } else { Anim::Wave }, i as f32 * 0.6));
             }
-            (Vec3::new(0.0, 8.2, 23.0), Vec3::new(0.0, 6.15, 0.0), 0.63, hex(0x1a1040))
+            (Vec3::new(0.0, 8.2, 23.0), Vec3::new(0.0, 6.1, 0.0), 0.75, hex(0x1a1040))
         }
         Mode::Bingo => {
             ground(kit, kids, hex(0xf3b8ff));
