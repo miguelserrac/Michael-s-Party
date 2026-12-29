@@ -595,7 +595,7 @@ impl Game {
 const SCALE: f32 = 0.62;
 const FOV: f32 = 0.6;
 /// El mundo entero, por encima de la barra del marcador.
-const WIDE: (Vec3, Vec3) = (Vec3::new(0.0, 58.5, 36.0), Vec3::new(0.0, 0.0, 2.3));
+const WIDE: (Vec3, Vec3) = (Vec3::new(1.5, 59.5, 36.6), Vec3::new(1.5, 0.0, 2.3));
 /// Lo que dura el vuelo de presentación, y cuándo deja paso al plano general.
 const INTRO: (f32, f32) = (10.0, 7.6);
 
