@@ -273,8 +273,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 fn foreground(half: f32) -> Geo {
     let mut g = Geo::new();
     for s in [-1.0f32, 1.0] {
-        g.append(&planter((s > 0.0) as usize * 5), put(s * half, 0.0, 2.7, -0.25 * s, 1.0));
-        g.append(&gift(Vec3::new(0.34, 0.24, 0.34), if s < 0.0 { hex(0xffb52e) } else { hex(0x4f9df0) }, CREAM), put(s * (half - 1.45), 0.0, 2.75, 0.5, 1.0));
+        g.append(&planter((s > 0.0) as usize * 5), put(s * (half + 0.35), 0.0, 2.7, -0.3 * s, 0.72));
+        g.append(&gift(Vec3::new(0.34, 0.24, 0.34), if s < 0.0 { hex(0xffb52e) } else { hex(0x4f9df0) }, CREAM), put(s * (half - 0.75), 0.0, 2.9, 0.5, 0.8));
     }
     g
 }
@@ -350,7 +350,7 @@ fn ride(kit: &mut Kit, dir: f32) {
         kit.commands.entity(w).insert(Spin(Vec3::NEG_Z * PEDAL / 0.36));
         kit.adopt(bike, &[w]);
     }
-    let rider = kit.avatar_playing(&dressed(6, 3), xyz(-0.3, 0.02, 0.0).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), Anim::Sit, 0.0);
+    let rider = kit.avatar_playing(&dressed(6, 3), xyz(-0.3, 0.17, 0.0).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), Anim::Sit, 0.0);
     kit.adopt(bike, &[rider]);
     kit.commands.entity(bike).insert((Cross { velocity: Vec3::X * dir * PEDAL, limit: 99.0 }, Ttl(5.6)));
     loose(kit, bike);

@@ -296,7 +296,7 @@ impl MinigameId {
             // Anochecer de cuento, con el cielo entre rosa y añil.
             MinigameId::MentalCount => Look { sun: hex(0xffe2f0), lux: 7_400.0, ambient: hex(0xd3c4ff), brightness: 1_000.0, haze: hex(0xc79af0), fog: (32.0, 120.0), tint: Color::WHITE, graded: true },
             // En las alturas: la bruma azul aleja el valle.
-            MinigameId::BalanceBall => Look { sun: hex(0xffecc8), lux: 11_800.0, ambient: hex(0xdde9ff), brightness: 780.0, haze: hex(0xbfe0ff), fog: (30.0, 105.0), tint: Color::srgb(1.05, 1.15, 1.3), graded: true },
+            MinigameId::BalanceBall => Look { sun: hex(0xffecc8), lux: 11_800.0, ambient: hex(0xdde9ff), brightness: 780.0, haze: hex(0xbfe0ff), fog: (44.0, 190.0), tint: Color::srgb(1.05, 1.15, 1.3), graded: true },
             // Laguna volcánica: sol de tarde y bruma rosada.
             MinigameId::SeismicRing => Look { sun: hex(0xffe0b0), lux: 12_000.0, ambient: hex(0xffe4dc), brightness: 780.0, haze: hex(0xffc4a8), fog: (34.0, 120.0), tint: Color::srgb(1.1, 1.1, 1.2), graded: true },
             // La granja, a media tarde.

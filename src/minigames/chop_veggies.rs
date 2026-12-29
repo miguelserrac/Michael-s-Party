@@ -227,9 +227,9 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     }
     for s in [-1.0f32, 1.0] {
         // Cestas y sacos en primer plano, en las esquinas de la imagen.
-        let x = s * (half + 0.55);
-        g.append(&basket((s > 0.0) as usize * 2), put(x + s * 0.1, 0.0, 2.35, 0.5 * s, 1.25));
-        g.append(&basket(1), put(x + s * 1.35, 0.0, 1.7, -0.5 * s, 1.1));
+        let x = s * ((((n as f32 * GAP + 1.4) / 1.1).max(8.4) - 2.35) * 0.55 - 0.3);
+        g.append(&basket((s > 0.0) as usize * 2), put(x, 0.0, 2.35, 0.5 * s, 0.85));
+        g.append(&basket(1), put(s * (half + 1.3), 0.0, 1.7, -0.5 * s, 1.1));
     }
     let ginger = hex(0xf0a050);
     let perch = Vec3::new(half + 0.62, 1.34, -1.5);

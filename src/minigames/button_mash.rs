@@ -2,6 +2,7 @@
 
 use super::decor::*;
 use super::race::{Race, Tapper};
+use super::shared::flurry;
 use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
@@ -40,12 +41,59 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Estadio en fiestas: gradas llenas, pista de carriles, banderines, focos y marcador.
+/// Muñeco de aire de los que bailan en las ferias; se balancea desde la base.
+fn airman(c: Color, trim: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Metal).cylinder(Vec3::ZERO, 0.5, 0.4, 0.08, hex(0x59616f));
+    let spine: Vec<Vec3> = (0..=12).map(|k| { let v = k as f32 / 12.0; Vec3::new(0.24 * (v * 5.0).sin(), 0.35 + 4.3 * v, 0.0) }).collect();
+    let tip = spine[12];
+    g.tex(Tex::Cloth).tube_tapered(&spine, |v| 0.42 - 0.1 * v, c);
+    for k in 0..4 {
+        g.torus(spine[2 + k * 2], 0.4 - 0.02 * k as f32, 0.05, trim);
+    }
+    g.ellipsoid(tip, Vec3::new(0.38, 0.45, 0.36), c);
+    for s in [-1.0f32, 1.0] {
+        let sh = spine[8];
+        g.tube_tapered(&[sh, sh + Vec3::new(s * 0.7, 0.35, 0.0), sh + Vec3::new(s * 1.1, 0.95, 0.05), sh + Vec3::new(s * 1.0, 1.5, 0.1)], |v| 0.17 - 0.06 * v, c);
+        for j in 0..3 {
+            g.capsule(sh + Vec3::new(s * 1.0, 1.5, 0.1), sh + Vec3::new(s * 1.0 + 0.16 * (j as f32 - 1.0), 1.85, 0.1), 0.045, 0.02, trim);
+        }
+        g.tex(Tex::Plain).ellipsoid_res(tip + Vec3::new(s * 0.14, 0.08, 0.31), Vec3::new(0.09, 0.12, 0.05), Color::WHITE, 14, 9).ball(tip + Vec3::new(s * 0.13, 0.07, 0.36), 0.045, COAL).tex(Tex::Cloth);
+    }
+    for k in 0..7 {
+        let a = k as f32 * 0.9;
+        g.capsule(tip + Vec3::Y * 0.36, tip + Vec3::new(a.cos() * 0.34, 0.9, a.sin() * 0.2), 0.05, 0.02, trim);
+    }
+    let grin: Vec<Vec3> = (0..=8).map(|k| { let v = k as f32 / 4.0 - 1.0; tip + Vec3::new(v * 0.19, -0.2 + 0.09 * v * v, 0.345 - 0.05 * v * v) }).collect();
+    g.tex(Tex::Plain).tube(&grin, 0.032, hex(0x6a2438));
+    g
+}
+
+/// Cañón de confeti sobre sus ruedas, apuntando hacia arriba y hacia +X.
+fn cannon(c: Color) -> Geo {
+    let mut g = Geo::new();
+    let d = Vec3::new(0.62, 0.78, -0.1);
+    g.tex(Tex::Metal).capsule(Vec3::Y * 0.42, Vec3::Y * 0.42 + d * 0.9, 0.24, 0.27, c);
+    for k in 0..3 {
+        g.ball(Vec3::Y * 0.42 + d * (0.15 + 0.35 * k as f32) + Vec3::Z * 0.2, 0.09, hex(0xffd54a));
+    }
+    g.torus_oriented(Vec3::Y * 0.42 + d * 1.05, Quat::from_rotation_arc(Vec3::Y, d.normalize()), 0.26, 0.06, hex(0xffd54a));
+    for z in [-0.34f32, 0.34] {
+        g.append(&wheel(), xyz(0.0, 0.36, z).with_scale(Vec3::splat(1.0)));
+    }
+    for k in 0..9usize {
+        let a = Vec2::from_angle(k as f32 * 2.4) * 0.16;
+        g.tex(Tex::Cloth).ball(Vec3::Y * 0.42 + d * 1.12 + Vec3::new(a.x, 0.06, a.y), 0.07, PLAYER_COLORS[k % 8]);
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     ground(&mut g, Tex::Grass, -0.02, 70.0, hex(0xc4e08e));
     // Pista: un carril de color por jugador posible, separados por cal.
     for (i, x) in row(8, GAP).into_iter().enumerate() {
-        g.tex(Tex::Sand).block(Vec3::new(x, 0.0, 1.0), Vec3::new(GAP / 2.0, 0.03, 5.6), mix(PLAYER_COLORS[i], hex(0xf2a27c), 0.6));
+        g.tex(Tex::Sand).block(Vec3::new(x, 0.0, 1.0), Vec3::new(GAP / 2.0, 0.03, 5.6), mix(PLAYER_COLORS[i], hex(0xffb48c), 0.42));
         g.tex(Tex::Concrete).block(Vec3::new(x + GAP / 2.0, 0.012, 1.0), Vec3::new(0.045, 0.03, 5.6), Color::WHITE);
     }
     g.tex(Tex::Concrete).block(Vec3::new(-GAP * 4.0, 0.012, 1.0), Vec3::new(0.045, 0.03, 5.6), Color::WHITE);
@@ -89,7 +137,32 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
         g.tex(Tex::Metal).cylinder(Vec3::new(s * 3.4, 0.0, -15.9), 0.18, 8.2, 0.02, hex(0xd6dce6));
     }
+    // Guirnaldas de luces a lo largo de la valla de publicidad.
+    for k in 0..56usize {
+        g.tex(Tex::Lamp).ball(Vec3::new(-13.9 + 0.505 * k as f32, 1.76, -7.68), 0.085, [hex(0xffe58a), hex(0xff8fb0), hex(0x8fe0ff)][k % 3]);
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // Forofos con pompones que botan, delante de la grada.
+    for k in 0..12usize {
+        let x = -12.1 + 2.2 * k as f32;
+        let c = PLAYER_COLORS[(k * 3 + 2) % 8];
+        let mut f = Geo::new();
+        f.tex(Tex::Cloth).ellipsoid(Vec3::Y * 0.5, Vec3::new(0.27, 0.42, 0.22), c);
+        f.tex(Tex::Skin).ellipsoid(Vec3::Y * 1.1, Vec3::new(0.21, 0.24, 0.2), hex(crate::avatar::spec::SKINS[k % 6]));
+        f.tex(Tex::Hair).ellipsoid(Vec3::new(0.0, 1.2, -0.05), Vec3::new(0.23, 0.2, 0.2), [hex(0x4a3024), hex(0xd8883a), hex(0x2c2830)][k % 3]);
+        for s in [-1.0f32, 1.0] {
+            f.tex(Tex::Skin).capsule(Vec3::new(s * 0.22, 0.75, 0.0), Vec3::new(s * 0.42, 1.35, 0.08), 0.065, 0.05, hex(crate::avatar::spec::SKINS[k % 6]));
+            f.tex(Tex::Hair).sphere(Vec3::new(s * 0.45, 1.48, 0.1), 0.19, if s < 0.0 { c } else { Color::WHITE });
+            f.tex(Tex::Plain).ball(Vec3::new(s * 0.075, 1.12, 0.185), 0.03, COAL);
+        }
+        let base = Vec3::new(x, 0.12, -6.6 + 0.3 * (k % 2) as f32);
+        let e = kit.toy(f, Transform::from_translation(base));
+        kit.commands.entity(e).insert(Bob { base: base + Vec3::Y * 0.16, amp: 0.16, speed: 7.0 + 1.6 * dice(k), phase: k as f32 * 0.9 });
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 26, hex(0xffd54a), Vec3::new(10.0, 8.0, 5.0), 0.7, 0.04));
+    kids.extend(flurry(kit, 26, hex(0xff7fb0), Vec3::new(10.0, 8.0, 4.0), 0.9, 0.036));
+    kids.extend(flurry(kit, 26, hex(0x7fd8ff), Vec3::new(9.0, 8.0, 5.0), 0.8, 0.038));
     kids.extend(crate::sky::spawn(kit, hex(0xeaf7ff), hex(0x3f9ff0)));
     // Dirigible de fiesta.
     let mut z = Geo::new();
@@ -149,6 +222,21 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     }
     kit.adopt(root, &kids);
     front_camera(&mut rig, n as f32 * GAP + 1.2, 11.5, Vec3::new(0.0, 2.35, 0.0), 1.3);
+    // Muñecos de aire a los lados y cañones de confeti en las esquinas del encuadre.
+    let (side, near) = ((rig.eye.z + 3.6) * 0.55 - 1.3, (rig.eye.z - 3.0) * 0.55 - 0.2);
+    let mut decor = vec![];
+    for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let e = kit.toy(airman([hex(0xff7a3a), hex(0x3fc0b0)][k], [hex(0xffe08a), hex(0xfff0f4)][k]), xyz(s * side, 0.0, -3.6));
+        kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::new(0.25, 0.0, 1.0).normalize(), amp: 0.2, speed: 3.1 + 0.5 * s, phase: s });
+        decor.push(e);
+        decor.push(kit.toy(cannon([hex(0xe8402f), hex(0x4f7fe8)][k]), put(s * near, 0.03, 3.0, if s > 0.0 { std::f32::consts::PI } else { 0.0 }, 0.85)));
+    }
+    kit.adopt(root, &decor);
+    // De la grada a la pista.
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(-7.0, 1.5, -2.4), Vec3::new(3.0, 3.4, -9.0), 0.85),
+        (Vec3::new(-5.0, 2.4, 6.6), Vec3::new(0.0, 2.2, 0.0), 0.72),
+    ], 0.012);
     let rate = by_level(lobby.difficulty, [4.8, 6.1, 7.6]);
     kit.commands.insert_resource(Pumps { race: Race::new(n, FULL, 30.0), bots: (0..n).map(|_| Tapper::new(rate)).collect(), last: vec![-9.0; n], size: vec![swell(0.0); n], sound: 0.0 });
 }

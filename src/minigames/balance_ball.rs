@@ -288,8 +288,8 @@ const FLOOR: f32 = -27.0;
 fn valley() -> Geo {
     let mut g = Geo::new();
     let river = |z: f32| 5.0 * (z * 0.12).sin() + 2.0 * (z * 0.31).cos();
-    let crops = [hex(0xa8d468), hex(0xe9d56e), hex(0x7fc05a), hex(0xd8b85c), hex(0xc4e07c), hex(0x8fcf74), hex(0xf0a86c)];
-    g.tex(Tex::Grass).surface(90, 70, false, |u, v| {
+    let crops = [hex(0x6fae3c), hex(0xc9a63a), hex(0x4b9440), hex(0xb8893a), hex(0x8cbc48), hex(0x589f4c), hex(0xc87a48)];
+    g.tex(Tex::Plain).surface(190, 140, false, |u, v| {
         let p = Vec2::new((u - 0.5) * 130.0, 26.0 - v * 96.0);
         let far = ((-p.y - 34.0) / 30.0).clamp(0.0, 1.0);
         let bed = 1.0 - ((p.x - river(p.y)).abs() / 4.2).min(1.0);
@@ -297,18 +297,18 @@ fn valley() -> Geo {
     }, move |p, _| {
         let d = (p.x - river(p.z)).abs();
         if d < 3.4 {
-            return hex(0xf2deac);
+            return hex(0xd8bc7c);
         }
         // Parcelas torcidas, cada una con su cultivo a surcos.
         let q = Vec2::from_angle(0.32).rotate(Vec2::new(p.x, p.z)) / Vec2::new(8.5, 6.4);
         let id = (q.x.floor() * 7.0 + q.y.floor() * 13.0) as i32;
         let c = crops[id.rem_euclid(7) as usize];
-        if (q.x * if id % 2 == 0 { 6.0 } else { 0.0 } + q.y * if id % 2 == 0 { 0.0 } else { 5.0 }).fract().abs() < 0.5 { c } else { darken(c, 0.12) }
+        if (q.x * if id % 2 == 0 { 3.0 } else { 0.0 } + q.y * if id % 2 == 0 { 0.0 } else { 3.0 }).fract().abs() < 0.5 { c } else { darken(c, 0.12) }
     });
     g.tex(Tex::Plain).surface(4, 60, false, |u, v| {
         let z = 26.0 - v * 90.0;
         Vec3::new(river(z) + (u - 0.5) * 4.6, FLOOR - 0.35, z)
-    }, |_, _| hex(0x4fb8e0));
+    }, |_, _| hex(0x2f96cc));
     for k in 0..150usize {
         let p = Vec2::new((dice(k) - 0.5) * 92.0, 16.0 - 62.0 * dice(k + 500));
         // A corros, y lejos del río.
@@ -609,7 +609,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
         kids.push(kit.avatar_playing(&dressed(i + 2, [0, 5, 1][i]), put(x, 0.04, z, 1.2, INSIDE), Anim::Run, i as f32 * 0.3));
         kids.push(shell(kit, PLAYER_COLORS[i], xyz(x, R, z).with_rotation(Quat::from_rotation_z(i as f32))));
     }
-    (Vec3::new(1.6, 5.2, 13.6), Vec3::new(0.9, -0.1, 2.4), 0.62, hex(0x9fd6ff))
+    (Vec3::new(1.6, 8.4, 12.4), Vec3::new(0.9, -0.6, 1.5), 0.62, hex(0x9fd6ff))
 }
 
 #[cfg(test)]
