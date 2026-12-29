@@ -43,7 +43,7 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `kit.rs` | `Kit`: atajo de sistema para crear objetos y avatares, con mallas y materiales guardados por nombre; fuentes incrustadas |
 | `booth.rs` | `Photos`: retratos de avatares y miniaturas de las tarjetas, renderizados a textura |
 | `podium.rs` | Podio, confeti y tabla de resultados, comunes a minijuegos y tablero |
-| `avatar/` | `spec` (rasgos y validación), `build` (modelo 3D de 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
+| `avatar/` | `spec` (rasgos y validación), `rig` (los 23 huesos y el cosido de la malla), `body` (cuerpo, ropa y calzado en una sola malla), `hair` (peinados), `build` (cabeza, sombreros y montaje; 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
 | `network/` | `server` (axum + tokio en su propio hilo, por HTTP y HTTPS), `tls` (certificado autofirmado en memoria), `protocol` (mensajes), `outbox` (buzón de salida de cada móvil), `menu` (botones de cada pantalla para el móvil 1), `sync` (asientos, vistas, acciones, reacciones y vibración), `web/index.html` (mando) |
 | `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `shared` (papeles, equipos, duelos, movimiento con palanca, partículas y piezas de decorado), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
@@ -107,7 +107,7 @@ Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran
 ## Estilo visual
 
 - **Aventura luminosa**: formas redondeadas, colores vivos, sombras suaves y mucho aire. Todo es **mate y con textura**: prohibido el brillo de plástico (rugosidad de 0,72 para arriba, salvo el agua y el oro).
-- **Avatares** de proporción humana estilizada, con cuello, manos y zapatillas, y la cara pintada, con iris y brillo. Cada uno es `Chico` o `Chica` (Trío de colores lo necesita) y tiene más de 15 peinados, 8 colores de ojos, vello o pecas, gafas y sombreros. La lista vive en `avatar/spec.rs`; el móvil la recibe en `welcome`.
+- **Avatares** de proporción humana estilizada, con cuello, manos y zapatillas, y la cara pintada, con iris y brillo. Cada uno es `Chico` o `Chica` (lo primero del Estudio; Trío de colores lo necesita), con cuerpo y ropa propios, y una `Prenda` (`cut`): a juego, pantalón largo o corto y, solo Chica, falda o vestido. `AvatarSpec::sanitize` corrige lo que no cuadre y un `avatars.json` antiguo se carga igual. Tiene más de 15 peinados, 8 colores de ojos, vello o pecas, gafas y sombreros. La lista vive en `avatar/spec.rs`; el móvil la recibe en `welcome`.
 - **Luz**: sol cálido con sombras, azul por arriba y rebote cálido por abajo; bruma en el horizonte.
 - **Paleta** en `geo.rs`. Cada zona tiene su color: coral (fiesta), ámbar (pareja), menta (casa), rosa (acciones principales), morado (cabeceras).
 - **Colores de jugador**: azul, rojo, verde, amarillo, morado, naranja, turquesa y rosa. El color siempre va acompañado de nombre o número.
@@ -153,7 +153,7 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 
 | `t` | Campos | Uso |
 | --- | --- | --- |
-| `welcome` | `seat` `color` `token` `fields` `look` `secure` | Asiento, puerto HTTPS (`secure`), rasgos editables y aspecto de prendas e iris. El editor y el dibujo del avatar salen de aquí: la web no lleva listas propias |
+| `welcome` | `seat` `color` `token` `fields` `look` `secure` | Asiento, puerto HTTPS (`secure`), rasgos editables y aspecto de prendas e iris. El editor y el dibujo del avatar salen de aquí: la web no lleva listas propias. La prenda es `look.cuts[cut]`; con `cut` 0, la de su ropa: `outfits[].bottom` para Chico y `outfits[].girl` para Chica. Un Chico solo puede llevar las `look.boy_cuts` primeras |
 | `avatars` | `mine` `library` | Avatar actual y biblioteca; se reenvía a todos en cuanto cambia |
 | `view` | `view` `tools` `board` `cheer` | Qué pantalla mostrar, atajos del anfitrión en partida (ver isla, pausa), si se está en la isla y si se está animando un duelo |
 | `board_map` | `isle` `under` `exit` `kinds` | Trazado del minimapa y qué es cada tipo de casilla |

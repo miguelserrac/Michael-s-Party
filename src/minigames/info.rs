@@ -812,7 +812,7 @@ impl MinigameId {
             MinigameId::BridgeTraps => Info {
                 title: "Puente de Trampillas",
                 text: "Las tablas crujen, y no es por el peso: hay alguien con los botones.",
-                rules: "Cruzad el puente eligiendo carril en cada tramo. Uno guarda los botones de las trampillas e intenta abrirlas bajo vuestros pies. Si alguien llega al otro lado, gana el grupo.",
+                rules: "Cruzad el puente mientras uno abre las trampillas con sus botones. Si el suelo tiembla, ¡cambiad de carril! Caer cuesta una vida. Si alguien llega al otro lado en 30 s, gana el grupo.",
                 how: "Corre con la palanca. Si llevas las trampillas, toca la que quieras abrir.",
                 pc: "Para correr, flechas o WASD. Las trampillas, teclas 1 a 9 o el ratón.",
                 button: "",

@@ -16,6 +16,7 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
 
 use crate::avatar::{AvatarSpec, spec};
+use crate::catalog::Filter;
 use crate::geo::Geo;
 use crate::kit::Kit;
 use crate::state::*;
@@ -57,7 +58,7 @@ impl Studio {
         std::fs::create_dir_all(&folder).unwrap();
         let only = std::env::var("ONLY").ok();
         // Las fotos de las tarjetas tardan casi un minuto: solo se hacen si se van a ver.
-        let cards = ["title", "menu", "home", "select", "tips", "records", "lobby", "ov-"];
+        let cards = ["title", "menu", "home", "select", "tips", "records", "lobby", "ov-", "tab-"];
         if only.as_ref().is_some_and(|o| !o.split(',').any(|o| cards.iter().any(|c| o.contains(c) || c.contains(o)))) {
             crate::booth::skip_cards(app.world_mut());
         }
@@ -158,18 +159,36 @@ fn avatars(s: &mut Studio) {
         }
         v
     });
+    // La segunda mitad del reparto, delante; y las prendas de cada ropa, en Chico y en Chica.
+    s.stage("cast-b", eye, Vec3::Y * 0.95, 0.42, |kit| {
+        let mut v = vec![floor(kit, Tex::Grass)];
+        for (i, p) in spec::presets()[8..].iter().enumerate() {
+            v.push(kit.avatar(p, Transform::from_xyz((i as f32 - 3.5) * 0.66, 0.0, 0.6)));
+        }
+        v
+    });
+    s.stage("cast-wear", Vec3::new(0.0, 1.25, 7.0), Vec3::new(0.0, 0.92, 0.0), 0.40, |kit| {
+        let mut v = vec![floor(kit, Tex::Sand)];
+        for i in 0..8u8 {
+            let girl = i >= 4;
+            let p = AvatarSpec { skin: i % 6, hair: if girl { [7, 10, 11, 5][i as usize - 4] } else { [1, 9, 2, 16][i as usize] }, hair_color: i, body: girl.into(), outfit: [0, 1, 2, 10, 3, 9, 8, 4][i as usize], cut: [0, 0, 2, 1, 4, 3, 3, 1][i as usize], height: 3, ..default() };
+            v.push(kit.avatar(&p, Transform::from_xyz((i as f32 - 3.5) * 0.66, 0.0, 0.6).with_rotation(Quat::from_rotation_y([0.0, 0.6, -0.5, 2.7][i as usize % 4]))));
+        }
+        v
+    });
     s.stage("faces", Vec3::new(0.0, 1.55, 3.0), Vec3::Y * 1.5, 0.42, |kit| {
-        [AvatarSpec::michael()].iter().chain(&spec::presets()[8..12]).enumerate()
+        [AvatarSpec::michael()].iter().chain(&[1, 3, 9, 10].map(|i| spec::presets()[i].clone())).enumerate()
             .map(|(i, p)| kit.avatar(&AvatarSpec { height: 2, ..p.clone() }, Transform::from_xyz((i as f32 - 2.0) * 0.5, 0.0, 0.0).with_rotation(Quat::from_rotation_y((i as f32 - 2.0) * 0.25))))
             .collect()
     });
+    // Los gestos más forzados, con pantalón y con falda.
     s.stage("poses", eye + Vec3::Y * 0.6, Vec3::Y * 1.3, 0.62, |kit| {
         use crate::avatar::Anim::*;
         let mut v = vec![floor(kit, Tex::Sand)];
-        for (i, a) in [Run, Run, Jump, Slam, Wave, Cheer, Sad, LookUp, Think, HoldHands, Present].into_iter().enumerate() {
-            let q = Quat::from_rotation_y(if i < 4 { 1.0 } else { 0.0 });
+        for (i, a) in [Run, Run, Jump, Sit, Wave, Cheer, Climb, Sit, Think, Carry, Slam, Run].into_iter().enumerate() {
+            let q = Quat::from_rotation_y(if [0, 1, 2, 3, 6, 7, 10].contains(&i) { 1.0 } else { 0.0 });
             let at = Transform::from_xyz((i % 6) as f32 * 1.15 - 2.9, 0.0, if i < 6 { 0.0 } else { -2.5 }).with_rotation(q);
-            v.push(kit.avatar_playing(&spec::presets()[i % 8], at, a, 0.33));
+            v.push(kit.avatar_playing(&spec::presets()[[0, 3, 5, 1, 2, 7, 11, 6, 9, 4, 13, 15][i]], at, a, 0.33));
         }
         v
     });
@@ -241,7 +260,25 @@ fn lobby(s: &mut Studio) {
         seats.leave(2);
         s.act(UiAction::Goto(Screen::MainMenu));
     }
-    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-music", Overlay::Music), ("ov-ask", Overlay::MusicPrompt), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
+    if s.wants("boat-config") {
+        s.act(UiAction::AcceptGame(Game::Mode(crate::catalog::Mode::BalanceBoat)));
+        s.act(UiAction::Goto(Screen::Config));
+        s.run(2.5);
+        s.snap("boat-config");
+        s.act(UiAction::Goto(Screen::MainMenu));
+    }
+    // Las pestañas pequeñas del catálogo.
+    for (name, filter) in [("tab-versus", Filter::OneVsAll), ("tab-teams", Filter::Teams), ("tab-coop", Filter::Coop)] {
+        if s.wants(name) {
+            s.act(UiAction::Goto(Screen::MinigameSelect));
+            s.act(UiAction::PickFilter(filter));
+            s.run(1.0);
+            s.snap(name);
+            s.act(UiAction::PickFilter(Filter::All));
+            s.act(UiAction::Goto(Screen::MainMenu));
+        }
+    }
+    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-music", Overlay::Music), ("ov-ask", Overlay::MusicPrompt), ("ov-two", Overlay::NeedTwo), ("ov-soon", Overlay::Soon), ("ov-avatar", Overlay::PickAvatar(0)), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
         if s.wants(name) {
             s.act(UiAction::Open(overlay));
             s.run(1.2);
@@ -282,11 +319,18 @@ fn minigames(s: &mut Studio) {
             now = *t;
             s.snap(&format!("{name}-{}", k + 1));
         }
+        if id == MinigameId::CoopTiltMaze {
+            s.app.world_mut().resource_mut::<Run>().finish_coop(crate::minigames::Rank::A, 2, "Meta en 21,4 s y 5 monedas".into());
+            s.run(4.5);
+            s.snap(&format!("{name}-podium"));
+        }
         if id == MinigameId::Barrels {
             let o = (0..people).map(|k| Outcome { place: k + 1, detail: "9 puntos · mejor: 12,3 cm".into() }).collect();
             s.app.world_mut().resource_mut::<Run>().finish(o);
-            s.run(1.0);
-            s.snap(&format!("{name}-podium"));
+            for (k, wait) in [0.9, 0.9, 2.6].into_iter().enumerate() {
+                s.run(wait);
+                s.snap(&format!("{name}-podium{k}"));
+            }
             s.act(UiAction::Open(Overlay::Pause));
             s.run(1.0);
             s.snap(&format!("{name}-pause"));
@@ -366,13 +410,37 @@ fn board(s: &mut Studio) {
     }
 }
 
+/// Barco balancín a medias, en la travesía que se quiera ver.
+fn boat(w: &mut World, v: Voyage, aboard: usize, end: &str) {
+    w.resource_mut::<Lobby>().voyage = v;
+    w.resource_mut::<crate::modes::balance_boat::Sailing>().show(v, aboard, end);
+}
+
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
-    use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::Wheel};
+    use crate::modes::{bingo::Bingo, color_trio::Trio, friend_connection::Friends, globe_trot, match_up::Plaza, spin_off::{Sector, Wheel}};
+    if s.wants("wt-sights") {
+        for (k, name) in ["wt-sights-a", "wt-sights-b"].into_iter().enumerate() {
+            s.stage(name, Vec3::new(0.0, 4.6, 11.6), Vec3::new(0.0, 0.5, 0.2), 0.52, move |kit| {
+                let mut v = vec![floor(kit, Tex::Grass)];
+                for i in 0..6usize {
+                    let at = Transform::from_xyz((i % 3) as f32 * 3.2 - 3.2, 0.0, if i < 3 { -2.4 } else { 1.7 });
+                    v.push(kit.toy(crate::modes::globe_sights::monument(k * 6 + i), at));
+                }
+                v
+            });
+        }
+    }
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 14] = [
-        ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
+    let views: &[(&str, Mode, fn(&mut World), &[f32])] = &[
+        ("wt-intro", Mode::WorldTour, |_| (), &[1.2, 3.4, 5.6, 9.6]),
+        ("wt-fly", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(4), &[1.2, 2.6]),
+        ("wt-sail", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(5), &[2.4]),
+        ("wt-ride-balloon", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(6), &[2.6]),
+        ("wt-ride-train", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(7), &[2.6]),
+        ("wt-ride-copter", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(8), &[2.6]),
+        ("wt-ride-taxi", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(9), &[2.6]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
         ("wt-photo", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(2), &[1.8, 4.4]),
@@ -380,18 +448,38 @@ fn parties(s: &mut Studio) {
         ("ct-intro", Mode::ColorTrio, |_| (), &[3.0]),
         ("ct-pick", Mode::ColorTrio, |w| w.resource_mut::<Trio>().choose_now(), &[2.6]),
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
-        ("lw-intro", Mode::LuckyWheel, |_| (), &[4.6]),
-        ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[2.0, 6.0, 9.0]),
+        ("fr-intro", Mode::Friendship, |_| (), &[0.6, 5.6]),
+        ("fr-ask", Mode::Friendship, |w| w.resource_mut::<Friends>().show(0), &[2.6]),
+        ("fr-reveal", Mode::Friendship, |w| w.resource_mut::<Friends>().show(1), &[2.2, 4.2]),
+        ("fr-title", Mode::Friendship, |w| w.resource_mut::<Friends>().show(2), &[4.4, 9.4]),
+        ("mu-intro", Mode::Pairs, |_| (), &[0.4, 5.6]),
+        ("mu-pick", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(0), &[2.0]),
+        ("mu-pair", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(1), &[0.8, 2.2, 5.4]),
+        ("mu-end", Mode::Pairs, |w| w.resource_mut::<Plaza>().show(2), &[3.4]),
+        ("lw-intro", Mode::LuckyWheel, |_| (), &[0.8, 3.4, 5.0]),
+        ("lw-round", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_round(5), &[1.6]),
+        ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[1.0]),
+        ("lw-spin", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(6, Sector::Lucky), &[1.4, 5.9, 8.0]),
+        ("lw-bank", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(3, Sector::Bank(500)), &[8.0]),
+        ("bb-intro", Mode::BalanceBoat, |_| (), &[0.6, 3.2]),
+        ("bb-calm", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 9, ""), &[2.0]),
+        ("bb-sunset", Mode::BalanceBoat, |w| boat(w, Voyage::Sunset, 13, ""), &[2.0]),
+        ("bb-storm", Mode::BalanceBoat, |w| boat(w, Voyage::Storm, 15, ""), &[1.6, 2.2]),
+        ("bb-trial", Mode::BalanceBoat, |w| boat(w, Voyage::TimeTrial, 6, ""), &[1.0]),
+        ("bb-sunk", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 10, "hundido"), &[1.4, 2.4, 4.4]),
+        ("bb-won", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 20, "puerto"), &[2.5, 6.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),
         ("bg-pick", Mode::Bingo, |_| (), &[4.0, 8.0]),
         ("bg-ball", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[1.2, 3.4]),
         ("bg-won", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[7.5]),
     ];
-    for (name, mode, prepare, at) in views {
+    for &(name, mode, prepare, at) in views {
         if !s.wants(name) {
             continue;
         }
         s.act(UiAction::AcceptGame(Game::Mode(mode)));
+        // El Test de la amistad exige dos personas.
+        s.app.world_mut().resource_mut::<Seats>().0[1].keyboard = mode == Mode::Friendship;
         s.act(UiAction::SetPlayers(people));
         s.act(UiAction::Start);
         if !name.contains("intro") && name != "bg-pick" {

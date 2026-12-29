@@ -36,7 +36,7 @@ fn enter(
     old: Query<Entity, With<SceneRoot>>,
 ) {
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
-    mood.cut(Look::MENU);
+    mood.cut(Look::STAGE);
     let root = kit.root(Transform::IDENTITY);
     kit.commands.entity(root).insert((SceneRoot, DespawnOnExit(Screen::Ceremony)));
     let finale = party.finale.as_ref();

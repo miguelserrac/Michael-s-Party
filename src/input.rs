@@ -143,7 +143,7 @@ pub fn keyboard(
             nav.write(Nav::Ok);
         }
         // En la sala, pulsar tu tecla te reserva el sitio; otra vez, lo suelta.
-        if matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) && modal.is_none() {
+        if matches!(screen.get(), Screen::Players | Screen::Avatars | Screen::Config) && matches!(modal.0, None | Some(Overlay::NeedTwo)) {
             for i in 1..MAX_PLAYERS {
                 if keys.just_pressed(KEYS[i].0) && !seats.0[i].online() {
                     seats.0[i].keyboard ^= true;

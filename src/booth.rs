@@ -4,7 +4,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::f32::consts::{PI, TAU};
 
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -23,7 +22,7 @@ use crate::state::{PLAYER_COLORS, Screen};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
-    Portrait([u8; 13], bool),
+    Portrait(crate::avatar::spec::Look, bool),
     Mode(Mode),
     Minigame(MinigameId),
 }
@@ -50,6 +49,9 @@ struct HomeParty {
     image: Handle<Image>,
 }
 
+/// Tamaño de las fotos de las tarjetas: 8:5, con margen para una tele grande.
+pub const CARD: UVec2 = UVec2::new(480, 300);
+
 /// Acceso a las imágenes del fotomatón. Pedir una que no existe la encarga.
 #[derive(SystemParam)]
 pub struct Photos<'w> {
@@ -65,11 +67,11 @@ impl Photos<'_> {
     }
 
     pub fn mode(&mut self, m: Mode) -> Handle<Image> {
-        self.get(Key::Mode(m), None, UVec2::new(400, 250))
+        self.get(Key::Mode(m), None, CARD)
     }
 
     pub fn minigame(&mut self, m: MinigameId) -> Handle<Image> {
-        self.get(Key::Minigame(m), None, UVec2::new(400, 250))
+        self.get(Key::Minigame(m), None, CARD)
     }
 
     pub fn home_party(&self) -> Handle<Image> {
@@ -284,29 +286,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             crate::board::scene::spawn_island(kit, kids, None);
             (Vec3::new(2.0, 26.0, 52.0), Vec3::new(-8.0, 3.0, 4.0), 0.72, blue_sky)
         }
-        Mode::WorldTour => {
-            let mut g = Geo::new();
-            g.surface(64, 40, true, |u, v| sphere_dir(u, v) * 3.0, |p, _| {
-                let d = p / 3.0;
-                let land = (d.x * 3.1 + 1.0).sin() * (d.y * 4.0).cos() + (d.z * 3.7 + d.y * 2.0).sin() * 0.8;
-                if land > 0.25 { hex(0x6fd06a) } else { hex(0x3aa8f0) }
-            });
-            let mut marks = Geo::new();
-            for i in 0..7usize {
-                let a = -1.2 + i as f32 * 0.4;
-                let d = Vec3::new(a.sin(), 0.72 + 0.12 * (i as f32).sin(), a.cos() * 0.6).normalize();
-                marks.append(
-                    &props::pedestal(0.32, 0.12, PLAYER_COLORS[i]),
-                    Transform::from_translation(d * 2.97).with_rotation(Quat::from_rotation_arc(Vec3::Y, d)),
-                );
-            }
-            kids.push(kit.geo(g, &gloss, Transform::from_xyz(0.0, -1.6, 0.0)));
-            kids.push(kit.toy(marks, Transform::from_xyz(0.0, -1.6, 0.0)));
-            kids.push(kit.avatar_playing(&cast(1), Transform::from_xyz(0.0, 1.05, 1.4).with_scale(Vec3::splat(0.95)), Anim::Wave, 0.3));
-            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(-3.0, 1.9, -1.0).with_scale(Vec3::splat(0.6))));
-            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(3.1, 1.3, -0.5).with_scale(Vec3::splat(0.5))));
-            (Vec3::new(0.0, 2.4, 8.0), Vec3::new(0.0, 1.1, 0.0), 0.56, blue_sky)
-        }
+        Mode::WorldTour => crate::modes::globe_trot::miniature(kit, kids),
         Mode::ColorTrio => {
             ground(kit, kids, hex(0xf6cfa8));
             for (k, c) in [(0usize, 0usize), (1, 1), (2, 2), (3, 3)] {
@@ -321,25 +301,12 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             (Vec3::new(0.0, 6.2, 8.6), Vec3::new(0.0, 0.5, 0.1), 0.6, hex(0xffe6cf))
         }
         Mode::LuckyWheel => {
-            ground(kit, kids, hex(0x5b3fa8));
-            let mut g = Geo::new();
-            for i in 0..12usize {
-                let (a, b) = (i as f32 / 12.0 * TAU, (i + 1) as f32 / 12.0 * TAU);
-                let mut o = vec![Vec2::ZERO];
-                o.extend((0..=5).map(|k| Vec2::from_angle(a + (b - a) * k as f32 / 5.0) * 2.0));
-                g.prism(&o, 0.3, Transform::IDENTITY, if i % 6 == 0 { hex(0xffe04a) } else { PLAYER_COLORS[i % 8] });
+            kids.extend(crate::modes::spin_stage::miniature(kit));
+            for (i, (x, z)) in [(0.0f32, 2.6f32), (-2.8, 0.6), (2.8, 0.6), (-1.6, -2.2), (1.6, -2.2)].into_iter().enumerate() {
+                let at = Transform::from_xyz(x, crate::modes::spin_stage::DECK, z).with_scale(Vec3::splat(1.6)).with_rotation(Quat::from_rotation_y(-x * 0.08));
+                kids.push(kit.avatar_playing(&cast(i * 2 + 1), at, if i == 0 { Anim::Cheer } else { Anim::Wave }, i as f32 * 0.6));
             }
-            g.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0), 2.08, 0.17, hex(0xffc93a));
-            g.sphere(Vec3::Z * 0.1, 0.42, hex(0xffc93a));
-            for i in 0..12 {
-                let d = Vec2::from_angle(i as f32 / 12.0 * TAU) * 2.08;
-                g.ball(d.extend(0.17), 0.09, Color::WHITE);
-            }
-            kids.push(kit.geo(g, &gloss, Transform::from_xyz(0.0, 2.35, -0.6)));
-            for (i, x) in [-3.0f32, 3.0].into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&cast(i * 4 + 2), Transform::from_xyz(x, 0.0, 0.6), Anim::Cheer, 0.4));
-            }
-            (Vec3::new(0.0, 2.3, 9.6), Vec3::new(0.0, 2.0, 0.0), 0.54, hex(0x7d58d8))
+            (Vec3::new(0.0, 8.2, 23.0), Vec3::new(0.0, 6.1, 0.0), 0.75, hex(0x1a1040))
         }
         Mode::Bingo => {
             ground(kit, kids, hex(0xf3b8ff));
@@ -367,50 +334,9 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.geo(s, &glass, Transform::IDENTITY));
             (Vec3::new(0.0, 2.3, 8.6), Vec3::new(0.0, 1.9, 0.0), 0.56, hex(0xc78bff))
         }
-        Mode::Friendship => {
-            ground(kit, kids, hex(0xa6e58a));
-            kids.push(kit.geo(props::heart(hex(0xff7fc0)), &gloss, Transform::from_xyz(0.0, 2.0, -1.4).with_scale(Vec3::splat(2.0))));
-            kids.push(kit.avatar_playing(&cast(0), Transform::from_xyz(-1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(0.4)), Anim::HoldHands, 0.2));
-            kids.push(kit.avatar_playing(&cast(3), Transform::from_xyz(1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(-0.4)), Anim::Wave, 0.5));
-            (Vec3::new(0.0, 1.7, 7.4), Vec3::new(0.0, 1.45, 0.0), 0.5, hex(0xffc9e0))
-        }
-        Mode::BalanceBoat => {
-            let mut g = Geo::new();
-            g.capsule(Vec3::NEG_Y * 2.0, Vec3::Y * 4.2, 0.16, 0.1, hex(0xb98552));
-            for (y, w) in [(0.4f32, 2.9f32), (2.4, 2.1)] {
-                g.capsule(Vec3::new(-w, y, 0.1), Vec3::new(w, y, 0.1), 0.09, 0.09, hex(0xd9a05f));
-                for s in [-1.0f32, 1.0] {
-                    g.surface(10, 6, false, |u, v| {
-                        let x = s * (0.2 + u * (w - 0.5));
-                        Vec3::new(x, y - 0.1 - v * 0.75 * (0.5 + 0.5 * (u * PI).sin()), 0.1 + 0.25 * (v * PI).sin()) 
-                    }, |_, _| hex(0xfff3dc));
-                }
-            }
-            g.prism(&[Vec2::ZERO, Vec2::new(1.0, -0.3), Vec2::new(0.0, -0.6)], 0.05, Transform::from_xyz(0.0, 4.2, 0.0), hex(0xff4f6d));
-            kids.push(kit.toy(g, Transform::from_rotation(Quat::from_rotation_z(0.07))));
-            for (i, (x, y)) in [(-2.2f32, 0.5f32), (-1.0, 0.5), (1.6, 0.5), (-1.3, 2.5), (1.1, 2.5)].into_iter().enumerate() {
-                let q = Quat::from_rotation_z(0.07);
-                kids.push(kit.avatar_playing(&cast(i), Transform::from_translation(q * Vec3::new(x, y, 0.1)).with_rotation(q).with_scale(Vec3::splat(0.85)), Anim::HoldHands, i as f32));
-            }
-            let mut sea = Geo::new();
-            sea.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0x2f9fe8));
-            kids.push(kit.geo(sea, &gloss, Transform::from_xyz(0.0, -1.5, 0.0)));
-            (Vec3::new(0.0, 1.6, 9.4), Vec3::new(0.0, 1.75, 0.0), 0.56, hex(0x58b9ff))
-        }
-        Mode::Pairs => {
-            ground(kit, kids, hex(0x9fdc7c));
-            for (i, (x, z)) in [(-0.8f32, 0.9f32), (0.8, 0.9)].into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&dressed(i * 2, 1), Transform::from_xyz(x, 0.0, z), Anim::Cheer, 0.35));
-            }
-            for (i, x) in [-3.0f32, -1.5, 0.0, 1.5, 3.0].into_iter().enumerate() {
-                let mut c = Geo::new();
-                c.rounded_box(Vec3::Y * 0.85, Vec3::new(0.58, 0.8, 0.06), 0.06, Color::WHITE);
-                c.rounded_box(Vec3::new(0.0, 0.85, 0.03), Vec3::new(0.48, 0.7, 0.05), 0.04, PLAYER_COLORS[[4, 2, 0, 3, 5][i]]);
-                c.prism(&star_outline(5, 0.3, 0.14), 0.05, Transform::from_xyz(0.0, 0.85, 0.1), Color::WHITE);
-                kids.push(kit.toy(c, Transform::from_xyz(x, 0.0, -1.6).with_rotation(Quat::from_rotation_y(-x * 0.1))));
-            }
-            (Vec3::new(0.0, 2.2, 7.6), Vec3::new(0.0, 1.1, 0.0), 0.52, hex(0xbdeaff))
-        }
+        Mode::Friendship => crate::modes::friend_connection::miniature(kit, kids),
+        Mode::BalanceBoat => crate::modes::balance_boat::miniature(kit, kids),
+        Mode::Pairs => crate::modes::match_up::miniature(kit, kids),
         Mode::OddPets => {
             ground(kit, kids, hex(0xe9f1ff));
             for i in 0..4usize {
