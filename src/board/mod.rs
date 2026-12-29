@@ -553,8 +553,8 @@ fn portrait_of(t: Tile) -> Option<(Vec3, Vec3)> {
         // De frente a las fauces, con quien las desafía a sus pies.
         Tile::Dragon => {
             let (den, aim) = terrain::dragon_den();
-            let look = den.lerp(isle(DRAGON as f32), 0.5) + Vec3::Y * 2.6;
-            (look + (aim + outward(den) * 0.35).normalize() * 12.5 + Vec3::Y * 2.6, look)
+            let look = den.lerp(isle(DRAGON as f32), 0.55) + Vec3::Y * 1.9;
+            (look + (aim + outward(den) * 0.45).normalize() * 14.0 + Vec3::Y * 4.2, look)
         }
         _ => return None,
     })
@@ -577,7 +577,9 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
         go(&mut rig, terrain::CRATER + Vec3::new(-7.0, 7.0, 34.0), terrain::CRATER + Vec3::new(-2.0, 0.0, 0.0));
         return;
     }
-    if let Some(at) = boulder.iter().next() {
+    // Hasta que la bola echa a rodar, se sigue de frente a las fauces.
+    let den = terrain::dragon_den().0;
+    if let Some(at) = boulder.iter().next().filter(|b| b.translation.distance(den) > 7.0) {
         // La bola del dragón se sigue cuesta abajo, con quien va llevándose por delante.
         let look = at.translation;
         let out = outward(look);
@@ -617,17 +619,18 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
         (_, Some(b)) if board.phase == Phase::Outcome => Some(b.tile),
         _ => None,
     };
-    if let Some((e, l)) = trial.filter(|_| board.focus.len() == 1).and_then(portrait_of) && points[0].distance(l) < 5.5 {
+    if let Some((e, l)) = trial.filter(|t| board.focus.len() == 1 || *t == Tile::Dragon).and_then(portrait_of) && points.iter().any(|p| p.distance(l) < 5.5) {
         (eye, look) = (e, l);
     }
     if board.focus.len() == 1 && matches!(board.phase, Phase::Roll | Phase::Show) {
         // Un poco más cerca mientras rueda el dado.
         eye = look + (eye - look) * 0.84;
     }
-    if board.focus.len() == 1 && board.banner.is_some() {
+    if board.banner.is_some() && !all {
         // Se baja el encuadre para que el cartel no tape ni la cabeza ni el dado.
-        eye.y += 0.9;
-        look.y += 0.9;
+        let lift = eye.distance(look) * 0.085;
+        eye.y += lift;
+        look.y += lift;
     }
     if board.phase == Phase::Victory {
         // Vuelta de honor alrededor del ganador.

@@ -74,7 +74,7 @@ impl Plant {
             Plant::Broad => fern(mix(green, hex(0x2f8a4a), 0.4), s, 0.34, 8),
             Plant::Flowers => flowers([hex(0xff5f8f), hex(0xffd23a), hex(0xfff6ee), hex(0xb984ff)][k % 4], s),
             Plant::Tuft => tuft(mix(green, hex(0xb5d84e), 0.4), s),
-            Plant::Rock => boulder(hex(0x978b7e), s),
+            Plant::Rock => boulder(hex(0x80766a), s),
             Plant::Ember => boulder(hex(0x6a5a5c), s),
             Plant::Coral => coral([hex(0xff8f7a), hex(0xffc46a), hex(0xd98ae0), hex(0x7fd6c0)][k % 4], s),
         }

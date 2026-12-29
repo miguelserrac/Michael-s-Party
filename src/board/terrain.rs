@@ -401,7 +401,7 @@ fn sculpt(p: Vec2, mold: &Mold) -> (f32, f32) {
     for (x, z, rad, top) in STACKS {
         let d = p.distance(Vec2::new(x, z)) + rad * (0.9 * wobble(p * 1.6, 41) + 0.4 * wobble(p * 4.0, 42));
         // Paredes casi a plomo con la cima llana, sobre un zócalo de bajío.
-        let s = (-0.5 + (top + 0.5) * smooth(rad * 1.25, rad * 0.86, d)).min(SEABED + (SEABED * -1.0 + top) * smooth(rad * 4.0, rad * 0.9, d));
+        let s = (-0.5 + (top + 0.5) * smooth(rad * 1.25, rad * 0.86, d)).min(SEABED + (top - SEABED) * smooth(rad * 4.0, rad * 0.9, d));
         if s > h {
             (h, shore) = (s, smooth(0.6, -0.4, s));
         }
