@@ -182,8 +182,8 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
     let filter = d.prefs.filter;
     for (i, c) in Filter::ALL.into_iter().enumerate() {
         let on = filter == c;
-        btn(c.label(), if on { PINK } else { AMBER }, UiAction::PickFilter(c), at(40.0, 104.0 + i as f32 * 84.0, 208.0, 72.0))
-            .size(if c == Filter::Everyone { 17.0 } else { 23.0 })
+        btn(c.label(), if on { PINK } else { AMBER }, UiAction::PickFilter(c), at(40.0, 100.0 + i as f32 * 73.0, 208.0, 64.0))
+            .size(if c == Filter::Everyone { 17.0 } else { 21.0 })
             .round()
             .selected(on)
             .spawn(p);
@@ -241,7 +241,7 @@ fn pager(p: &mut Ui, x: f32, y: f32, page: usize, pages: usize, ink: Color) {
 pub fn pages(screen: Screen, filter: Filter) -> usize {
     match screen {
         Screen::MinigameSelect => filter.games().count().div_ceil(PER_PAGE),
-        Screen::Records => (MinigameId::ALL.len() + 1).div_ceil(MARKS),
+        Screen::Records => (MinigameId::ALL.len() + 4).div_ceil(MARKS),
         _ => 1,
     }
 }
@@ -319,6 +319,12 @@ fn records(p: &mut Ui, d: &mut Data) {
             None => ("—".into(), String::new()),
         };
         let mut marks = vec![("Isla Aventura", rounds)];
+        for (title, best, unit) in [("Test de la amistad", &r.friendship, "puntos"), ("Barco balancín", &r.boat_time, "s"), ("Emparejados", &r.pairs, "puntos")] {
+            marks.push((title, match best {
+                Some(b) => (format!("{} {unit}", crate::minigames::decimal(b.value, if unit == "s" { 1 } else { 0 })), b.name.clone()),
+                None => ("—".into(), String::new()),
+            }));
+        }
         marks.extend(MinigameId::ALL.map(|id| {
             let m = id.mark();
             (id.info().title, match r.best(id) {
@@ -454,7 +460,7 @@ fn players(p: &mut Ui, d: &mut Data) {
         let (x, y) = (70.0 + (i % 4) as f32 * 156.0, 150.0 + (i / 4) as f32 * 166.0);
         let on = n == d.lobby.players;
         let node = Node { flex_direction: FlexDirection::Column, ..at(x, y, 142.0, 152.0) };
-        btn("", if on { PINK } else { hex(0x9b8bf0) }, UiAction::SetPlayers(n), node).selected(on).enabled(n >= least).spawn(p);
+        btn("", if on { PINK } else { hex(0x9b8bf0) }, UiAction::SetPlayers(n), node).selected(on).enabled(n >= least && n <= d.lobby.game.max_players()).spawn(p);
         p.spawn(Node { flex_direction: FlexDirection::Column, ..centered(at(x, y, 142.0, 152.0)) }).with_children(|p| {
             let ink = PLUM;
             stroked(p, &n.to_string(), Stroke::light(70.0, ink));
@@ -558,6 +564,7 @@ fn config(p: &mut Ui, d: &mut Data) {
     summary(p, d, 340.0, 138.0, 600.0);
     let island = d.lobby.game == Game::Mode(Mode::Island);
     let trio = d.lobby.game == Game::Mode(Mode::ColorTrio);
+    let boat = d.lobby.game == Game::Mode(Mode::BalanceBoat);
     let rows = 1 + (island || trio) as usize;
     let h = 26.0 + rows as f32 * 134.0;
     let top = 142.0 + (430.0 - h) / 2.0;
@@ -580,7 +587,13 @@ fn config(p: &mut Ui, d: &mut Data) {
             }
             y += 134.0;
         };
-        row(p, "Nivel de habilidad de los rivales", Difficulty::ALL.map(|x| (x.label().into(), d.lobby.difficulty == x, UiAction::SetDifficulty(x))).into());
+        if boat {
+            // El compañero es siempre una CPU experta: aquí se elige la mar.
+            let options = Voyage::ALL.into_iter().filter(|v| *v != Voyage::TimeTrial || d.records.boat_expert);
+            row(p, if d.records.boat_expert { "¿Qué travesía hacéis?" } else { "¿Qué travesía hacéis? Superad Experto y se abre Contrarreloj" }, options.map(|v| (v.label().into(), d.lobby.voyage == v, UiAction::SetVoyage(v))).collect());
+            return;
+        }
+        row(p, if d.lobby.game.max_players() == 2 { "Nivel de la CPU" } else { "Nivel de habilidad de los rivales" }, Difficulty::ALL.map(|x| (x.label().into(), d.lobby.difficulty == x, UiAction::SetDifficulty(x))).into());
         if island {
             let best = Movement::recommended(d.lobby.players);
             let option = |m: Movement, t: &str| {

@@ -121,6 +121,12 @@ impl Plugin for BoothPlugin {
     }
 }
 
+/// Deja solo los retratos: las capturas que no enseñan tarjetas no las esperan.
+#[cfg(test)]
+pub fn skip_cards(world: &mut World) {
+    world.resource_mut::<Shots>().queue.retain(|j| matches!(j.key, Key::Portrait(..)));
+}
+
 /// Fotogramas que se deja encendida cada cámara: margen para subir mallas a la GPU.
 const EXPOSURE: u32 = 5;
 const PARALLEL: usize = 3;
@@ -211,7 +217,7 @@ fn home_party(mut kit: Kit, home: Res<HomeParty>) {
     }
 }
 
-type View = (Vec3, Vec3, f32, Color);
+pub type View = (Vec3, Vec3, f32, Color);
 
 pub fn cast(i: usize) -> AvatarSpec {
     let mut p = spec::presets();
@@ -230,7 +236,7 @@ fn ground(kit: &mut Kit, kids: &mut Vec<Entity>, c: Color) {
     kids.push(kit.geo(g, &m, Transform::IDENTITY));
 }
 
-fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> View {
+pub fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> View {
     match m {
         MinigameId::Barrels => {
             ground(kit, kids, hex(0xffe2a8));
@@ -269,7 +275,7 @@ fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> Vie
     }
 }
 
-fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
+pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
     let blue_sky = hex(0x9fe0ff);
     let glow = kit.mats.glow.clone();
     let gloss = kit.mats.satin.clone();

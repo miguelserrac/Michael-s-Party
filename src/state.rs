@@ -68,6 +68,25 @@ impl Game {
             Game::Minigame(m) => m.min_players(),
         }
     }
+
+    /// Los juegos en pareja son cosa de dos: quien sobre, anima.
+    pub fn max_players(self) -> usize {
+        match self {
+            Game::Mode(m) if Mode::PAIR.contains(&m) => 2,
+            Game::Mode(_) => MAX_PLAYERS,
+            Game::Minigame(m) => m.max_players(),
+        }
+    }
+
+    /// Personas de verdad que hacen falta: el Test de la amistad no se hace con una máquina.
+    pub fn min_humans(self) -> usize {
+        if self == Game::Mode(Mode::Friendship) { 2 } else { 1 }
+    }
+
+    /// ¿Hay algo que ajustar antes de empezar?
+    pub fn has_settings(self) -> bool {
+        self != Game::Mode(Mode::Friendship)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,6 +102,8 @@ pub enum Overlay {
     Music,
     /// La primera vez: ¿quieres añadir música?
     MusicPrompt,
+    /// Hace falta otra persona para este modo.
+    NeedTwo,
 }
 
 /// Ventana superpuesta activa, si la hay.
@@ -291,6 +312,30 @@ impl Movement {
     }
 }
 
+/// Travesías de Barco balancín.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Voyage {
+    #[default]
+    Calm,
+    Sunset,
+    Storm,
+    /// Contrarreloj: se abre al superar la tormenta.
+    TimeTrial,
+}
+
+impl Voyage {
+    pub const ALL: [Voyage; 4] = [Voyage::Calm, Voyage::Sunset, Voyage::Storm, Voyage::TimeTrial];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Voyage::Calm => "Principiante",
+            Voyage::Sunset => "Intermedio",
+            Voyage::Storm => "Experto",
+            Voyage::TimeTrial => "Contrarreloj",
+        }
+    }
+}
+
 /// Lo que se decide en la sala antes de jugar.
 #[derive(Resource, Clone, Debug)]
 pub struct Lobby {
@@ -302,6 +347,8 @@ pub struct Lobby {
     pub movement: Option<Movement>,
     /// Series de Trío de colores: 3 o 5.
     pub series: usize,
+    /// Travesía de Barco balancín.
+    pub voyage: Voyage,
 }
 
 impl Default for Lobby {
@@ -312,6 +359,7 @@ impl Default for Lobby {
             difficulty: Difficulty::Medium,
             movement: None,
             series: 3,
+            voyage: Voyage::Calm,
         }
     }
 }
@@ -324,12 +372,13 @@ impl Lobby {
 
     /// El total más pequeño que se puede elegir: caben todas las personas y el juego.
     pub fn least(&self, seats: &Seats) -> usize {
-        seats.humans().max(self.game.min_players())
+        seats.humans().max(self.game.min_players()).min(self.game.max_players())
     }
 
     /// Cuántos jugarían ahora mismo a otro juego.
     pub fn total_for(&self, game: Game, seats: &Seats) -> usize {
-        self.players.clamp(seats.humans().max(game.min_players()), MAX_PLAYERS)
+        let most = game.max_players();
+        self.players.clamp(seats.humans().max(game.min_players()).min(most), most)
     }
 
     /// Ajusta el total a la gente que hay y, si no caben donde están, los junta. Sin
@@ -339,7 +388,8 @@ impl Lobby {
         if n != lobby.players {
             lobby.players = n;
         }
-        if seats.span() > n {
+        // En un juego de dos puede haber más gente que sitios: esos miran.
+        if seats.span() > n.max(seats.humans()) {
             seats.compact();
         }
     }

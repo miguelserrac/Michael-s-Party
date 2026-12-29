@@ -55,7 +55,13 @@ impl Studio {
         world.entity_mut(cam).insert(RenderTarget::Image(target.clone().into()));
         let folder = PathBuf::from(std::env::var("SHOTS").unwrap_or("target/shots".into()));
         std::fs::create_dir_all(&folder).unwrap();
-        Self { app, target, folder, only: std::env::var("ONLY").ok() }
+        let only = std::env::var("ONLY").ok();
+        // Las fotos de las tarjetas tardan casi un minuto: solo se hacen si se van a ver.
+        let cards = ["title", "menu", "home", "select", "tips", "records", "lobby", "ov-"];
+        if only.as_ref().is_some_and(|o| !o.split(',').any(|o| cards.iter().any(|c| o.contains(c) || c.contains(o)))) {
+            crate::booth::skip_cards(app.world_mut());
+        }
+        Self { app, target, folder, only }
     }
 
     pub fn wants(&self, name: &str) -> bool {
@@ -63,11 +69,14 @@ impl Studio {
     }
 
     pub fn run(&mut self, seconds: f32) {
-        // Dibujar por software es lento: solo se encienden las cámaras al final.
-        let frames = (seconds * 20.0) as usize;
-        for i in 0..frames {
-            let on = i + 3 >= frames;
-            self.app.world_mut().run_system_once(move |mut q: Query<&mut Camera, Without<Off>>| q.iter_mut().for_each(|mut c| c.is_active = on)).unwrap();
+        // Dibujar por software es lento: las cámaras solo se encienden al hacer la foto.
+        // Las del fotomatón, que van por debajo de cero, siguen a lo suyo.
+        self.frames((seconds * 20.0) as usize, false);
+    }
+
+    fn frames(&mut self, n: usize, on: bool) {
+        for _ in 0..n {
+            self.app.world_mut().run_system_once(move |mut q: Query<&mut Camera, Without<Off>>| q.iter_mut().filter(|c| c.order >= 0).for_each(|mut c| c.is_active = on)).unwrap();
             self.app.update();
         }
     }
@@ -80,6 +89,7 @@ impl Studio {
     pub fn snap(&mut self, name: &str) {
         let path = self.folder.join(format!("{name}.png"));
         std::fs::remove_file(&path).ok();
+        self.frames(3, true);
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(save_to_disk(path.clone()));
         for _ in 0..200 {
             self.app.update();
@@ -95,6 +105,12 @@ impl Studio {
 impl Studio {
     /// Monta algo lejos de la escena y lo fotografía con su propia cámara.
     pub fn stage(&mut self, name: &str, eye: Vec3, look: Vec3, fov: f32, build: impl Fn(&mut Kit) -> Vec<Entity> + Send + Sync + 'static) {
+        let sky = Color::srgb(0.75, 0.86, 0.95);
+        self.diorama(name, move |kit| (build(kit), (eye, look, fov, sky)));
+    }
+
+    /// Lo mismo, pero el decorado trae puesta su propia cámara, como las miniaturas.
+    pub fn diorama(&mut self, name: &str, build: impl Fn(&mut Kit) -> (Vec<Entity>, crate::booth::View) + Send + Sync + 'static) {
         if !self.wants(name) {
             return;
         }
@@ -105,12 +121,12 @@ impl Studio {
             .run_system_once(move |mut kit: Kit, mut main: Single<(Entity, &mut Camera), With<MainCamera>>| {
                 main.1.is_active = false;
                 kit.commands.entity(main.0).insert(Off);
-                let kids = build(&mut kit);
+                let (kids, (eye, look, fov, sky)) = build(&mut kit);
                 let root = kit.root(Transform::from_translation(far));
                 kit.adopt(root, &kids);
                 let cam = kit.commands.spawn((
                     Camera3d::default(),
-                    Camera { clear_color: ClearColorConfig::Custom(Color::srgb(0.75, 0.86, 0.95)), ..default() },
+                    Camera { clear_color: ClearColorConfig::Custom(sky), ..default() },
                     RenderTarget::Image(target.clone().into()),
                     Projection::Perspective(PerspectiveProjection { fov, ..default() }),
                     Tonemapping::AcesFitted,
@@ -165,6 +181,7 @@ fn shots() {
     let mut s = Studio::new();
     s.run(0.5);
     avatars(&mut s);
+    miniatures(&mut s);
     for (name, screen) in [
         ("title", Screen::Title), ("menu", Screen::MainMenu), ("home", Screen::HomeParty), ("select", Screen::MinigameSelect),
         ("tips", Screen::Tips), ("studio", Screen::Studio), ("players", Screen::Players), ("avatars", Screen::Avatars), ("config", Screen::Config), ("records", Screen::Records),
@@ -186,6 +203,24 @@ fn shots() {
     minigames(&mut s);
     board(&mut s);
     parties(&mut s);
+}
+
+/// Las fotos de las tarjetas, en grande: `mini-<slug>` y `mini-<modo>`.
+fn miniatures(s: &mut Studio) {
+    for m in crate::minigames::MinigameId::ALL {
+        s.diorama(&format!("mini-{}", m.slug()), move |kit| {
+            let mut kids = vec![];
+            let view = crate::booth::minigame_diorama(kit, m, &mut kids);
+            (kids, view)
+        });
+    }
+    for m in crate::catalog::Mode::all() {
+        s.diorama(&format!("mini-{m:?}"), move |kit| {
+            let mut kids = vec![];
+            let view = crate::booth::mode_diorama(kit, m, &mut kids);
+            (kids, view)
+        });
+    }
 }
 
 /// Dos móviles y tres jugadores, y las ventanas que se abren desde los menús.

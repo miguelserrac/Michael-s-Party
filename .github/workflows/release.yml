@@ -1,9 +1,10 @@
 name: Windows portable
 
+# Publicar una Release en GitHub (que ya crea su tag) compila una sola vez y le adjunta el
+# zip. Por eso no se escuchan también los tags: harían el mismo trabajo por duplicado.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   release:
     types: [published]
   workflow_dispatch:
@@ -69,8 +70,8 @@ jobs:
           if-no-files-found: error
 
       - name: Adjuntar a la Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ env.ZIP }}
-          generate_release_notes: ${{ github.event_name == 'push' }}
+          fail_on_unmatched_files: true

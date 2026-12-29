@@ -45,6 +45,7 @@ pub enum UiAction {
     SetDifficulty(Difficulty),
     SetMovement(Movement),
     SetSeries(usize),
+    SetVoyage(Voyage),
     Start,
     NextNetwork,
     /// Conexión de los móviles: normal o cifrada, que es la que da acceso a sus sensores.
@@ -274,6 +275,7 @@ struct Flow<'w> {
     board: ResMut<'w, Board>,
     party: ResMut<'w, Party>,
     settings: ResMut<'w, Settings>,
+    records: Res<'w, Records>,
 }
 
 impl Flow<'_> {
@@ -323,7 +325,11 @@ impl Flow<'_> {
                 let to = self.origin();
                 self.go(to);
             }
-            Screen::Avatars => self.go(Screen::Players),
+            // Con un solo total posible no hay nada que elegir en la primera pantalla.
+            Screen::Avatars => {
+                let to = if self.lobby.game.max_players() == 2 { self.origin() } else { Screen::Players };
+                self.go(to);
+            }
             Screen::Config => self.go(Screen::Avatars),
             Screen::Board | Screen::Party | Screen::Minigame | Screen::Ceremony => self.modal.0 = Some(Overlay::Pause),
         }
@@ -339,6 +345,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 (_, Some(_)) => f.close(),
                 (Screen::Title, _) => f.go(Screen::MainMenu),
                 (Screen::Players, _) => f.go(Screen::Avatars),
+                (Screen::Avatars, _) if !f.lobby.game.has_settings() => start(&mut f),
                 (Screen::Avatars, _) => f.go(Screen::Config),
                 (Screen::Config, _) => start(&mut f),
                 (s, _) if !s.in_game() => f.focus.first = true,
@@ -350,6 +357,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 *f.studio = Studio { draft: first, seat: None, ..default() };
                 f.go(Screen::Studio);
             }
+            UiAction::Goto(Screen::Config) if !f.lobby.game.has_settings() => start(&mut f),
             UiAction::Goto(s) => f.go(s),
             UiAction::Open(o) => f.modal.0 = Some(o),
             UiAction::CloseOverlay => f.close(),
@@ -377,6 +385,11 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             UiAction::SetDifficulty(d) => f.lobby.difficulty = d,
             UiAction::SetMovement(m) => f.lobby.movement = Some(m),
             UiAction::SetSeries(n) => f.lobby.series = n,
+            UiAction::SetVoyage(v) => {
+                if v != Voyage::TimeTrial || f.records.boat_expert {
+                    f.lobby.voyage = v;
+                }
+            }
             UiAction::Start => start(&mut f),
             UiAction::NextNetwork => {
                 f.net.selected = (f.net.selected + 1) % f.net.ips.len().max(1);
@@ -457,11 +470,15 @@ fn accept(f: &mut Flow, game: Game) {
     }
     f.lobby.game = game;
     f.fit();
-    f.go(Screen::Players);
+    f.go(if game.max_players() == 2 { Screen::Avatars } else { Screen::Players });
 }
 
 fn start(f: &mut Flow) {
     f.fit();
+    if f.seats.humans() < f.lobby.game.min_humans() {
+        f.modal.0 = Some(Overlay::NeedTwo);
+        return;
+    }
     *f.session = Session::start(&f.lobby, &f.seats);
     match f.lobby.game {
         Game::Mode(Mode::Island) => {
@@ -527,6 +544,7 @@ mod tests {
             .init_resource::<Board>()
             .init_resource::<Party>()
             .init_resource::<Settings>()
+            .init_resource::<Records>()
             .add_message::<Activate>()
             .add_systems(Update, flow);
         let mut go = |a: UiAction, expected: Screen| {
@@ -538,8 +556,17 @@ mod tests {
         let island = Game::Mode(Mode::Island);
         go(UiAction::Default, Screen::MainMenu);
         go(UiAction::Default, Screen::MainMenu); // solo enfoca
-        go(UiAction::AcceptGame(Game::Mode(Mode::Friendship)), Screen::MainMenu); // próximamente
+        go(UiAction::AcceptGame(Game::Mode(Mode::OddPets)), Screen::MainMenu); // próximamente
         go(UiAction::Back, Screen::MainMenu); // cierra el aviso
+        // En pareja no se elige cuántos sois, y el test pide dos personas de verdad.
+        go(UiAction::AcceptGame(Game::Mode(Mode::Friendship)), Screen::Avatars);
+        go(UiAction::Default, Screen::Avatars); // falta alguien
+        go(UiAction::Back, Screen::Avatars); // cierra el aviso
+        go(UiAction::Back, Screen::MainMenu);
+        go(UiAction::AcceptGame(Game::Mode(Mode::Pairs)), Screen::Avatars);
+        go(UiAction::Default, Screen::Config);
+        go(UiAction::Start, Screen::Party);
+        go(UiAction::ExitToMenu, Screen::MainMenu);
         // Un minijuego, en dos toques.
         go(UiAction::Goto(Screen::MinigameSelect), Screen::MinigameSelect);
         let barrels = Game::Minigame(MinigameId::Barrels);

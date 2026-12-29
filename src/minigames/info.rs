@@ -1,7 +1,7 @@
 //! Ficha de cada minijuego: textos, categoría, marca que se guarda, ambiente y mando.
 
 use crate::catalog::Filter;
-use crate::network::{Choice, Pad, PhoneView};
+use crate::network::{Choice, Pad, PhoneView, Square};
 use crate::sky::Look;
 
 use super::{decimal, play_view};
@@ -53,6 +53,24 @@ pub enum MinigameId {
     LogDuel,
     DeliveryDuel,
     VaultRush,
+    MoonLanding,
+    RedLightGreenLight,
+    PearlPlunder,
+    BlindAuction,
+    MeteorDodge,
+    TurfPaint,
+    GiantBowling,
+    BridgeTraps,
+    LightningPong,
+    MiniBattleship,
+    CoopRiverBoat,
+    CoopTripleShots,
+    CoopCoasterPop,
+    CoopTwoLevelTemple,
+    CoopColorFactory,
+    CoopFlashlight,
+    CoopTiltMaze,
+    CoopSyncPress,
 }
 
 pub struct Info {
@@ -91,7 +109,7 @@ pub const FOUR: [&str; 4] = ["#f5464f", "#2f9bff", "#35c065", "#ffc928"];
 
 impl MinigameId {
     /// Orden del menú y de la hoja de ruta.
-    pub const ALL: [MinigameId; 44] = {
+    pub const ALL: [MinigameId; 62] = {
         use MinigameId::*;
         [
             Barrels, MentalCount, SeismicRing, ChopVeggies, RockBaby, GiftTower, BalanceBall, PenguinSled, CowboyGallery, VineClimb,
@@ -101,6 +119,9 @@ impl MinigameId {
             PoseMaster, SuperKeeper, SequenceTug, SyncRowing, PizzaTower, JumpRope,
             MinecartPump, HotBombTeam, WildWestDuel, DontLook, LogDuel, DeliveryDuel,
             VaultRush,
+            MoonLanding, RedLightGreenLight, PearlPlunder, BlindAuction, MeteorDodge, TurfPaint,
+            GiantBowling, BridgeTraps, LightningPong, MiniBattleship,
+            CoopRiverBoat, CoopTripleShots, CoopCoasterPop, CoopTwoLevelTemple, CoopColorFactory, CoopFlashlight, CoopTiltMaze, CoopSyncPress,
         ]
     };
 
@@ -151,15 +172,34 @@ impl MinigameId {
             MinigameId::LogDuel => "log_duel",
             MinigameId::DeliveryDuel => "delivery_duel",
             MinigameId::VaultRush => "vault_rush",
+            MinigameId::MoonLanding => "moon_landing",
+            MinigameId::RedLightGreenLight => "red_light_green_light",
+            MinigameId::PearlPlunder => "pearl_plunder",
+            MinigameId::BlindAuction => "blind_auction",
+            MinigameId::MeteorDodge => "meteor_dodge",
+            MinigameId::TurfPaint => "turf_paint",
+            MinigameId::GiantBowling => "giant_bowling",
+            MinigameId::BridgeTraps => "bridge_traps",
+            MinigameId::LightningPong => "lightning_pong",
+            MinigameId::MiniBattleship => "mini_battleship",
+            MinigameId::CoopRiverBoat => "coop_river_boat",
+            MinigameId::CoopTripleShots => "coop_triple_shots",
+            MinigameId::CoopCoasterPop => "coop_coaster_pop",
+            MinigameId::CoopTwoLevelTemple => "coop_two_level_temple",
+            MinigameId::CoopColorFactory => "coop_color_factory",
+            MinigameId::CoopFlashlight => "coop_flashlight",
+            MinigameId::CoopTiltMaze => "coop_tilt_maze",
+            MinigameId::CoopSyncPress => "coop_sync_press",
         }
     }
 
     pub fn family(self) -> Filter {
         use MinigameId::*;
         match self {
-            HideAndPeek | SpotlightHunter | TrapRain | ColossalTug | PoseMaster | SuperKeeper => Filter::OneVsAll,
+            HideAndPeek | SpotlightHunter | TrapRain | ColossalTug | PoseMaster | SuperKeeper | GiantBowling | BridgeTraps => Filter::OneVsAll,
             SequenceTug | SyncRowing | PizzaTower | JumpRope | MinecartPump | HotBombTeam => Filter::Teams,
-            WildWestDuel | DontLook | LogDuel | DeliveryDuel | VaultRush => Filter::Duels,
+            WildWestDuel | DontLook | LogDuel | DeliveryDuel | VaultRush | LightningPong | MiniBattleship => Filter::Duels,
+            CoopRiverBoat | CoopTripleShots | CoopCoasterPop | CoopTwoLevelTemple | CoopColorFactory | CoopFlashlight | CoopTiltMaze | CoopSyncPress => Filter::Coop,
             _ => Filter::Everyone,
         }
     }
@@ -167,10 +207,27 @@ impl MinigameId {
     /// Con uno solo no hay con quién coincidir ni a quién ganar.
     pub fn min_players(self) -> usize {
         match self {
-            MinigameId::StrategySteps | MinigameId::RocketPick | MinigameId::ForbiddenNumber | MinigameId::BumperBalls | MinigameId::BombDetonator => 2,
+            MinigameId::StrategySteps | MinigameId::RocketPick | MinigameId::ForbiddenNumber | MinigameId::BumperBalls | MinigameId::BombDetonator | MinigameId::BlindAuction | MinigameId::TurfPaint => 2,
             _ if self.family() != Filter::Everyone => 2,
             _ => 1,
         }
+    }
+
+    /// Los cooperativos son cosa de dos; en los demás cabe todo el mundo.
+    pub fn max_players(self) -> usize {
+        if self.family() == Filter::Coop { 2 } else { crate::state::MAX_PLAYERS }
+    }
+
+    /// Qué hace cada uno de la pareja, en dos o tres palabras.
+    pub fn coop_role(self, i: usize) -> &'static str {
+        let pair = match self {
+            MinigameId::CoopRiverBoat => ["Remo izquierdo", "Remo derecho"],
+            MinigameId::CoopTwoLevelTemple => ["Piso de arriba", "Piso de abajo"],
+            MinigameId::CoopTiltMaze => ["Izquierda y derecha", "Arriba y abajo"],
+            MinigameId::CoopColorFactory => ["Primeras compuertas", "Últimas compuertas"],
+            _ => ["En pareja", "En pareja"],
+        };
+        pair[i.min(1)]
     }
 
     pub fn mark(self) -> Mark {
@@ -212,6 +269,21 @@ impl MinigameId {
             MinigameId::LogDuel => m("asalto", "asaltos", 0, false),
             MinigameId::DeliveryDuel => m("s", "s", 1, true),
             MinigameId::VaultRush => m("s", "s", 1, true),
+            MinigameId::MoonLanding => m("m/s al posarse", "m/s al posarse", 2, true),
+            MinigameId::RedLightGreenLight => m("s", "s", 1, true),
+            MinigameId::PearlPlunder | MinigameId::BlindAuction => m("punto", "puntos", 0, false),
+            MinigameId::MeteorDodge => m("s en pie", "s en pie", 1, false),
+            MinigameId::TurfPaint => m("% del suelo", "% del suelo", 0, false),
+            MinigameId::GiantBowling => m("bolo", "bolos", 0, false),
+            MinigameId::BridgeTraps => m("s", "s", 1, true),
+            MinigameId::LightningPong => m("golpe seguido", "golpes seguidos", 0, false),
+            MinigameId::MiniBattleship => m("disparo", "disparos", 0, true),
+            MinigameId::CoopRiverBoat | MinigameId::CoopTwoLevelTemple | MinigameId::CoopTiltMaze => m("s", "s", 1, true),
+            MinigameId::CoopTripleShots => m("triple", "triples", 0, false),
+            MinigameId::CoopCoasterPop => m("punto", "puntos", 0, false),
+            MinigameId::CoopColorFactory => m("caja", "cajas", 0, false),
+            MinigameId::CoopFlashlight => m("fantasma", "fantasmas", 0, false),
+            MinigameId::CoopSyncPress => m("al unísono", "al unísono", 0, false),
             _ => m("s", "s", 2, true),
         }
     }
@@ -220,7 +292,12 @@ impl MinigameId {
         match self {
             MinigameId::MentalCount => Look::MENU,
             MinigameId::ChopVeggies | MinigameId::PerfectPhoto | MinigameId::BookSquirm | MinigameId::PizzaTower => Look::INDOOR,
-            MinigameId::RockBaby | MinigameId::ZombieTag | MinigameId::SpotlightHunter | MinigameId::MinecartPump | MinigameId::VaultRush => Look::NIGHT,
+            MinigameId::RockBaby | MinigameId::ZombieTag | MinigameId::SpotlightHunter | MinigameId::MinecartPump | MinigameId::VaultRush | MinigameId::CoopFlashlight => Look::NIGHT,
+            MinigameId::MoonLanding | MinigameId::MeteorDodge => Look::SPACE,
+            MinigameId::BlindAuction | MinigameId::CoopColorFactory | MinigameId::CoopTiltMaze => Look::INDOOR,
+            MinigameId::GiantBowling | MinigameId::LightningPong | MinigameId::CoopSyncPress => Look::STAGE,
+            MinigameId::BridgeTraps => Look::SUNSET,
+            MinigameId::CoopRiverBoat | MinigameId::CoopTwoLevelTemple => Look::JUNGLE,
             MinigameId::PenguinSled | MinigameId::SkiJump | MinigameId::PenguinStampede => Look::ARCTIC,
             MinigameId::CowboyGallery | MinigameId::TrainCount | MinigameId::BombDetonator | MinigameId::ColossalTug | MinigameId::WildWestDuel => Look::SUNSET,
             MinigameId::VineClimb | MinigameId::SyncRowing | MinigameId::LogDuel => Look::JUNGLE,
@@ -263,6 +340,21 @@ impl MinigameId {
             MinigameId::DontLook => Pad::Dirs { picked: None },
             MinigameId::DeliveryDuel => Pad::Hold { label: info.button.into() },
             MinigameId::VaultRush => Pad::Colors { lit: None },
+            MinigameId::MoonLanding => Pad::Steer { action: Some(info.button.into()), ready: true, hold: true, flat: true, gauge: Some(100) },
+            MinigameId::RedLightGreenLight => Pad::Dash { label: info.button.into(), stop: false },
+            MinigameId::PearlPlunder | MinigameId::MeteorDodge | MinigameId::TurfPaint => Pad::Steer { action: Some(info.button.into()), ready: true, hold: false, flat: false, gauge: None },
+            MinigameId::BlindAuction => Pad::Bid { max: 50, money: 100, picked: None },
+            MinigameId::GiantBowling | MinigameId::BridgeTraps => Pad::Joystick { action: None, ready: true },
+            MinigameId::LightningPong => Pad::Tilt { flat: true },
+            MinigameId::MiniBattleship => Pad::Grid { cols: 4, cells: vec![Square::default(); 16], hint: String::new() },
+            MinigameId::CoopRiverBoat => Pad::Shake { rhythm: None },
+            MinigameId::CoopTripleShots => Pad::Flick { label: info.button.into(), balance: false },
+            MinigameId::CoopCoasterPop => Pad::Aim { action: Some(info.button.into()) },
+            MinigameId::CoopTwoLevelTemple => Pad::Joystick { action: Some(info.button.into()), ready: true },
+            MinigameId::CoopColorFactory => Pad::Sides,
+            MinigameId::CoopFlashlight => Pad::Aim { action: None },
+            MinigameId::CoopTiltMaze => Pad::Tilt { flat: true },
+            MinigameId::CoopSyncPress => Pad::Shake { rhythm: None },
             // Las opciones dependen de cuántos juegan: salen al empezar.
             _ => return play_view(self, info.how, false),
         };
@@ -277,6 +369,15 @@ impl MinigameId {
                 let pad = Pad::Arena { round: false, hint: String::new(), marks: vec![] };
                 PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
             }
+            MinigameId::GiantBowling | MinigameId::BridgeTraps if solo => {
+                let info = self.info();
+                let pad = if self == MinigameId::GiantBowling {
+                    Pad::Flick { label: "¡LANZA!".into(), balance: true }
+                } else {
+                    Pad::Grid { cols: 2, cells: vec![Square::default(); 10], hint: String::new() }
+                };
+                PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
+            }
             _ => self.resting_view(),
         }
     }
@@ -284,8 +385,8 @@ impl MinigameId {
     /// Personas que caben ante un mismo teclado. Los mandos de varias teclas no dan para más.
     pub fn keyboard_seats(self) -> usize {
         match self.resting_view() {
-            PhoneView::Pad { pad: Pad::Targets { .. }, .. } => 1,
-            PhoneView::Pad { pad: Pad::Colors { .. } | Pad::Sides | Pad::Dirs { .. } | Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Flick { balance: true, .. }, .. } => 2,
+            PhoneView::Pad { pad: Pad::Targets { .. } | Pad::Grid { .. } | Pad::Bid { .. } | Pad::Aim { .. }, .. } => 1,
+            PhoneView::Pad { pad: Pad::Colors { .. } | Pad::Sides | Pad::Dirs { .. } | Pad::Tilt { .. } | Pad::Upright | Pad::Steer { .. } | Pad::Joystick { .. } | Pad::Flick { balance: true, .. }, .. } => 2,
             _ => 8,
         }
     }
@@ -651,6 +752,150 @@ impl MinigameId {
                 how: "Pulsa los símbolos en el orden que ves en tu cofre.",
                 pc: COLORS,
                 button: "",
+            },
+            MinigameId::MoonLanding => Info {
+                title: "Aterrizaje Lunar",
+                text: "Un pequeño frenazo para un módulo y un gran susto para su piloto.",
+                rules: "Tu módulo cae hacia la Luna y el combustible es limitado. Céntrate sobre tu plataforma y frena a tiempo: si llegas muy rápido, te estrellas. ¡Gana el aterrizaje más suave!",
+                how: "Inclina el móvil para moverte y mantén pulsado el propulsor.",
+                pc: "Flechas o A y D, y mantén tu tecla (Espacio) para el propulsor. Jugador 2: J y L, y la I.",
+                button: "PROPULSOR",
+            },
+            MinigameId::RedLightGreenLight => Info {
+                title: "¡Luz Verde, Luz Roja!",
+                text: "Un robot gigante, un jardín de muñecos y prohibido hasta pestañear.",
+                rules: "Corre a la meta mientras el robot no mira. Cuando se gire con los ojos rojos, quédate quieto del todo: si te ve moverte, te manda hacia atrás. ¡Gana quien llegue antes!",
+                how: "Agita el móvil para correr, o mantén el botón. En rojo, ¡ni respires!",
+                pc: "Mantén pulsada tu tecla para correr y suéltala en cuanto se gire.",
+                button: "¡CORRE!",
+            },
+            MinigameId::PearlPlunder => Info {
+                title: "Caza de Perlas",
+                text: "Las almejas abren la boca, enseñan su tesoro… y muerden.",
+                rules: "Bucea por el arrecife y coge perlas de las almejas abiertas: blanca, 1 punto; dorada, 3. Si te pilla un cangrejo, pierdes 2 y te quedas aturdido. ¡Tienes 30 segundos!",
+                how: "Inclina el móvil para bucear y toca para coger la perla.",
+                pc: "Jugador 1: flechas o WASD, y Espacio para coger. Jugador 2: IJKL y su tecla.",
+                button: "¡COGE!",
+            },
+            MinigameId::BlindAuction => Info {
+                title: "Subasta a Ciegas",
+                text: "Cofres cerrados, sonrisas falsas y Michael con el mazo en la mano.",
+                rules: "Salen 5 cofres y todos empezáis con 100 monedas. Pujad en secreto: la puja más alta paga y se lo lleva. Ojo, que alguno es una trampa y quita 15 puntos.",
+                how: "Elige cuánto pujas, de 0 a 50, y confirma: nadie más lo ve.",
+                pc: "Clic en la puja, o números del 1 al 9 (de 5 a 45). Tu tecla, para no pujar.",
+                button: "¡PUJO!",
+            },
+            MinigameId::MeteorDodge => Info {
+                title: "Lluvia de Meteoritos",
+                text: "Bonitas vistas, poca gravedad y un tiempo francamente malo.",
+                rules: "Los meteoritos avisan con su sombra y rompen el suelo donde caen. Esquívalos y salta los agujeros, que aquí se flota. ¡Gana el último que quede en pie!",
+                how: "Inclina el móvil para moverte y toca para saltar.",
+                pc: "Jugador 1: flechas o WASD, y Espacio para saltar. Jugador 2: IJKL y su tecla.",
+                button: "¡SALTA!",
+            },
+            MinigameId::TurfPaint => Info {
+                title: "Pinta el Suelo",
+                text: "Cada zapatilla, un color. Y el suelo, recién fregado.",
+                rules: "Pintas con tu color cada baldosa que pisas, también las de los demás. Da un acelerón para robar más deprisa. A los 30 segundos, ¡gana quien tenga más suelo pintado!",
+                how: "Inclina el móvil para correr y toca para acelerar.",
+                pc: "Jugador 1: flechas o WASD, y Espacio para acelerar. Jugador 2: IJKL y su tecla.",
+                button: "¡ACELERA!",
+            },
+            MinigameId::GiantBowling => Info {
+                title: "Bolera Humana",
+                text: "Una bola enorme, una pista brillante y vosotros haciendo de bolos.",
+                rules: "Uno lanza bolas gigantes y los demás son los bolos: esquivad al fondo de la pista. Quien lanza tiene 4 tiros. Si queda alguien en pie, gana el grupo.",
+                how: "Para lanzar, apunta inclinando y haz el gesto. Los bolos usan la palanca.",
+                pc: "Si lanzas, flechas para apuntar y arriba o Espacio para lanzar. Los bolos, flechas o IJKL.",
+                button: "¡LANZA!",
+            },
+            MinigameId::BridgeTraps => Info {
+                title: "Puente de Trampillas",
+                text: "Las tablas crujen, y no es por el peso: hay alguien con los botones.",
+                rules: "Cruzad el puente eligiendo carril en cada tramo. Uno guarda los botones de las trampillas e intenta abrirlas bajo vuestros pies. Si alguien llega al otro lado, gana el grupo.",
+                how: "Corre con la palanca. Si llevas las trampillas, toca la que quieras abrir.",
+                pc: "Para correr, flechas o WASD. Las trampillas, teclas 1 a 9 o el ratón.",
+                button: "",
+            },
+            MinigameId::LightningPong => Info {
+                title: "Ping-Pong Relámpago",
+                text: "Una bola de energía que cada vez tiene más prisa.",
+                rules: "Mueve tu pala para devolver la esfera. Con cada golpe va más rápida, y según dónde le des sale con más ángulo. ¡Gana quien llegue antes a 5 puntos!",
+                how: "Inclina el móvil a los lados, o desliza el dedo, para mover la pala.",
+                pc: "Jugador 1: flechas o A y D. Jugador 2: J y L.",
+                button: "",
+            },
+            MinigameId::MiniBattleship => Info {
+                title: "Batalla Naval Exprés",
+                text: "Tres barquitos, dieciséis casillas y muy mala puntería.",
+                rules: "Coloca en secreto tus 3 barcos en la cuadrícula: tienes 8 segundos. Después disparáis por turnos, y si das repites. ¡Gana quien hunda antes la flota rival!",
+                how: "Toca las casillas para colocar tus barcos y para disparar.",
+                pc: "Con el ratón, sobre la cuadrícula. También con las teclas 1 a 9.",
+                button: "",
+            },
+            MinigameId::CoopRiverBoat => Info {
+                title: "Barca Remadora",
+                text: "Dos remos, un río con mal genio y una sola barca.",
+                rules: "Cada uno rema por su lado: si solo rema uno, la barca gira hacia el lado contrario. Esquivad rocas, troncos y remolinos. ¡Cruzad la meta cuanto antes!",
+                how: "Haz el gesto de remar con el móvil, o toca la pantalla.",
+                pc: "Jugador 1: Espacio. Jugador 2: L.",
+                button: "¡REMA!",
+            },
+            MinigameId::CoopTripleShots => Info {
+                title: "Triples en Pareja",
+                text: "Una canasta, dos balones y muy poca coordinación.",
+                rules: "Los dos tiráis triples al mismo aro. Si tiráis a la vez, los balones chocan en el aire y no entra ninguno. Alternaos y encestad todo lo que podáis en 30 segundos.",
+                how: "Levanta el móvil como si tiraras a canasta, o desliza hacia arriba.",
+                pc: "Jugador 1: Espacio. Jugador 2: L. ¡Nunca a la vez!",
+                button: "¡TIRA!",
+            },
+            MinigameId::CoopCoasterPop => Info {
+                title: "Montaña Rusa de Globos",
+                text: "Manos arriba, no: manos al mando, que vienen globos.",
+                rules: "Viajáis en el mismo vagón y salen globos por todas partes. Apuntad y reventadlos antes de pasar de largo. Los dorados valen mucho más, ¡y hay que llegar a la estación con botín!",
+                how: "Mueve el móvil para apuntar, o arrastra el dedo, y toca para disparar.",
+                pc: "Jugador 1: mueve el ratón y haz clic, o flechas y Espacio.",
+                button: "¡DISPARA!",
+            },
+            MinigameId::CoopTwoLevelTemple => Info {
+                title: "Templo en Dos Niveles",
+                text: "Lo que pisa uno arriba le cambia la vida al otro abajo.",
+                rules: "Uno recorre el piso de arriba y otro el de abajo. Los interruptores, rocas y palancas de un piso abren el camino en el otro. Superad las 3 salas y abrid el gran cofre.",
+                how: "Muévete con la palanca y usa lo que tengas al lado con el botón.",
+                pc: "Jugador 1: flechas o WASD y Espacio. Jugador 2: IJKL y su tecla.",
+                button: "¡USAR!",
+            },
+            MinigameId::CoopColorFactory => Info {
+                title: "Fábrica de Colores",
+                text: "Cajas rojas, azules y doradas. Y una cinta sin botón de parar.",
+                rules: "Las cajas bajan por la cinta y cada uno mueve sus compuertas. Mandad cada caja a la tolva de su color. Si se cuela donde no es, resta. ¡Aguantad el ritmo hasta el final!",
+                how: "Inclina el móvil o toca un lado para mover tus compuertas.",
+                pc: "Jugador 1: flechas o A y D. Jugador 2: J y L.",
+                button: "",
+            },
+            MinigameId::CoopFlashlight => Info {
+                title: "Linternas contra Fantasmas",
+                text: "Os quieren abrazar. A los dos. Muy fuerte.",
+                rules: "Los fantasmas se acercan al centro del patio: apuntadles con la linterna hasta que se esfumen. Los grandes solo se van si los alumbráis los dos a la vez.",
+                how: "Mueve el móvil para apuntar la linterna, o arrastra el dedo.",
+                pc: "Jugador 1: el ratón o las flechas. El compañero, mejor con móvil.",
+                button: "",
+            },
+            MinigameId::CoopTiltMaze => Info {
+                title: "Laberinto Inclinado",
+                text: "Un tablero, una bola dorada y dos cabezas que no se ponen de acuerdo.",
+                rules: "Uno inclina el tablero a izquierda y derecha; el otro, arriba y abajo. Guiad la bola hasta la meta sin que caiga por los agujeros. ¡Las monedas suben la nota!",
+                how: "Inclina el móvil en tu dirección, o usa el deslizador.",
+                pc: "Jugador 1: flechas izquierda y derecha. Jugador 2: I y K.",
+                button: "",
+            },
+            MinigameId::CoopSyncPress => Info {
+                title: "Pulso Sincronizado",
+                text: "Dos corazones, un ritmo y una zona dorada muy estrecha.",
+                rules: "Las ondas bajan al compás. Sacudid o pulsad los dos a la vez cuando lleguen a la zona dorada. Cada acierto al unísono alarga vuestro combo. ¡No perdáis el ritmo!",
+                how: "Sacude el móvil, o toca, justo cuando lo haga tu pareja.",
+                pc: "Jugador 1: Espacio. Jugador 2: L. ¡A la vez!",
+                button: "¡AHORA!",
             },
         }
     }

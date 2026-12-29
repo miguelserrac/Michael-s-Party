@@ -21,6 +21,24 @@ mod colossal_tug;
 mod cowboy_gallery;
 pub mod decor;
 mod delivery_duel;
+mod moon_landing;
+mod red_light_green_light;
+mod pearl_plunder;
+mod blind_auction;
+mod meteor_dodge;
+mod turf_paint;
+mod giant_bowling;
+mod bridge_traps;
+mod lightning_pong;
+mod mini_battleship;
+mod coop_river_boat;
+mod coop_triple_shots;
+mod coop_coaster_pop;
+mod coop_two_level_temple;
+mod coop_color_factory;
+mod coop_flashlight;
+mod coop_tilt_maze;
+mod coop_sync_press;
 mod dont_look;
 mod fifty_fifty;
 mod forbidden_number;
@@ -108,6 +126,42 @@ pub struct Outcome {
     pub detail: String,
 }
 
+/// Nota de un minijuego cooperativo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Rank {
+    A,
+    B,
+    C,
+    D,
+}
+
+impl Rank {
+    /// Más es mejor: los tres listones, del más alto al más bajo.
+    pub fn above(value: f32, [a, b, c]: [f32; 3]) -> Self {
+        if value >= a { Rank::A } else if value >= b { Rank::B } else if value >= c { Rank::C } else { Rank::D }
+    }
+
+    /// Menos es mejor, como un tiempo.
+    pub fn below(value: f32, limits: [f32; 3]) -> Self {
+        Self::above(-value, limits.map(|v| -v))
+    }
+
+    pub fn label(self) -> &'static str {
+        ["A", "B", "C", "D"][self as usize]
+    }
+
+    pub fn color(self) -> Color {
+        [hex(0xf0a000), hex(0x2fbf62), hex(0x2f9bff), hex(0x8f93a8)][self as usize]
+    }
+}
+
+/// Lo que se lleva una pareja: su rango y si ha superado la prueba.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Coop {
+    pub rank: Rank,
+    pub cleared: bool,
+}
+
 /// Minijuego en curso.
 #[derive(Resource, Default)]
 pub struct Run {
@@ -121,6 +175,8 @@ pub struct Run {
     pub roles: Option<(usize, usize)>,
     /// Es el reto de una casilla de la isla: los papeles no se tocan y no hay dados de premio.
     pub challenge: bool,
+    /// Resultado de un cooperativo.
+    pub coop: Option<Coop>,
 }
 
 impl Run {
@@ -177,6 +233,13 @@ impl Run {
             Filter::Teams => Some("Otros equipos"),
             _ => None,
         }
+    }
+
+    /// Fin de un cooperativo: todo menos una D es haberlo superado.
+    pub fn finish_coop(&mut self, rank: Rank, n: usize, detail: String) {
+        let cleared = rank != Rank::D;
+        self.coop = Some(Coop { rank, cleared });
+        self.finish(vec![Outcome { place: if cleared { 1 } else { 2 }, detail }; n]);
     }
 
     pub fn finish(&mut self, outcomes: Vec<Outcome>) {
@@ -292,6 +355,24 @@ impl Plugin for MinigamePlugin {
         log_duel::plugin(app);
         delivery_duel::plugin(app);
         vault_rush::plugin(app);
+        moon_landing::plugin(app);
+        red_light_green_light::plugin(app);
+        pearl_plunder::plugin(app);
+        blind_auction::plugin(app);
+        meteor_dodge::plugin(app);
+        turf_paint::plugin(app);
+        giant_bowling::plugin(app);
+        bridge_traps::plugin(app);
+        lightning_pong::plugin(app);
+        mini_battleship::plugin(app);
+        coop_river_boat::plugin(app);
+        coop_triple_shots::plugin(app);
+        coop_coaster_pop::plugin(app);
+        coop_two_level_temple::plugin(app);
+        coop_color_factory::plugin(app);
+        coop_flashlight::plugin(app);
+        coop_tilt_maze::plugin(app);
+        coop_sync_press::plugin(app);
         table::plugin(app);
         shared::plugin(app);
     }
@@ -348,6 +429,24 @@ pub fn miniature(kit: &mut Kit, id: MinigameId, kids: &mut Vec<Entity>) -> (Vec3
         MinigameId::LogDuel => log_duel::miniature,
         MinigameId::DeliveryDuel => delivery_duel::miniature,
         MinigameId::VaultRush => vault_rush::miniature,
+        MinigameId::MoonLanding => moon_landing::miniature,
+        MinigameId::RedLightGreenLight => red_light_green_light::miniature,
+        MinigameId::PearlPlunder => pearl_plunder::miniature,
+        MinigameId::BlindAuction => blind_auction::miniature,
+        MinigameId::MeteorDodge => meteor_dodge::miniature,
+        MinigameId::TurfPaint => turf_paint::miniature,
+        MinigameId::GiantBowling => giant_bowling::miniature,
+        MinigameId::BridgeTraps => bridge_traps::miniature,
+        MinigameId::LightningPong => lightning_pong::miniature,
+        MinigameId::MiniBattleship => mini_battleship::miniature,
+        MinigameId::CoopRiverBoat => coop_river_boat::miniature,
+        MinigameId::CoopTripleShots => coop_triple_shots::miniature,
+        MinigameId::CoopCoasterPop => coop_coaster_pop::miniature,
+        MinigameId::CoopTwoLevelTemple => coop_two_level_temple::miniature,
+        MinigameId::CoopColorFactory => coop_color_factory::miniature,
+        MinigameId::CoopFlashlight => coop_flashlight::miniature,
+        MinigameId::CoopTiltMaze => coop_tilt_maze::miniature,
+        MinigameId::CoopSyncPress => coop_sync_press::miniature,
         // Estos tres llevan su propia maqueta en `booth`.
         MinigameId::Barrels | MinigameId::MentalCount | MinigameId::SeismicRing => forbidden_number::miniature,
     };
@@ -643,13 +742,18 @@ fn results(
             .map(|&i| podium::Row {
                 player: i,
                 place: run.outcomes[i].place,
+                rank: run.coop.map(|c| c.rank),
                 detail: run.outcomes[i].detail.clone(),
                 extra: if run.from_board && !run.challenge && lobby.on_island() { Medal::for_place(run.outcomes[i].place).label().into() } else { String::new() },
             })
             .collect::<Vec<_>>();
-        let title = run.id.info().title;
+        let title = match run.coop {
+            Some(Coop { cleared: true, rank }) => format!("¡Superado! Rango {}", rank.label()),
+            Some(_) => "No ha podido ser…".into(),
+            None => run.id.info().title.to_string(),
+        };
         let e = canvas(&mut kit.commands, 10, |p| {
-            podium::table(p, title, &rows, &session, &mut photos);
+            podium::table(p, &title, &rows, &session, &mut photos);
             if run.from_board {
                 btn("Continuar", SKY, UiAction::Continue, at(910.0, 628.0, 260.0, 72.0)).size(30.0).round().spawn(p);
             } else {
@@ -675,7 +779,7 @@ fn results(
     if run.from_board {
         if live && (go_on || run.t > RESULTS) {
             if !lobby.on_island() {
-                party.minigame_done(&run.outcomes);
+                party.minigame_done(&run.outcomes, run.coop);
             } else if run.challenge {
                 board.challenge_done(&run.outcomes);
             } else {
@@ -722,7 +826,7 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
             Phase::Results => {
                 let o = &run.outcomes[i];
                 PhoneView::Result {
-                    title: if o.place == 1 { "¡Has ganado!".into() } else { format!("Puesto {}", o.place) },
+                    title: if let Some(c) = run.coop { format!("Rango {}", c.rank.label()) } else if o.place == 1 { "¡Has ganado!".into() } else { format!("Puesto {}", o.place) },
                     place: o.place,
                     text: o.detail.clone(),
                     buttons: match boss {
@@ -792,6 +896,17 @@ mod tests {
     }
 
     #[test]
+    fn coop_ranks_have_three_bars() {
+        assert_eq!([31.0, 30.0, 20.0, 10.0, 9.0].map(|v| Rank::above(v, [30.0, 20.0, 10.0])), [Rank::A, Rank::A, Rank::B, Rank::C, Rank::D]);
+        assert_eq!([20.0, 25.0, 40.0, 41.0].map(|v| Rank::below(v, [20.0, 30.0, 40.0])), [Rank::A, Rank::B, Rank::C, Rank::D]);
+        let mut r = Run::new(MinigameId::CoopTiltMaze, false);
+        for (rank, place, cleared) in [(Rank::A, 1, true), (Rank::C, 1, true), (Rank::D, 2, false)] {
+            r.finish_coop(rank, 2, "x".into());
+            assert_eq!((r.coop, r.outcomes.len(), r.outcomes[0].place), (Some(Coop { rank, cleared }), 2, place));
+        }
+    }
+
+    #[test]
     fn countdown_says_three_two_one_go_in_2_6_seconds() {
         assert_eq!([0.0, 0.8, 0.9, 1.7, 1.8, 2.5, 2.61].map(beat), [0, 0, 1, 1, 2, 2, 3]);
         assert!((3.0 * BEAT - 2.6).abs() < 0.01);
@@ -817,6 +932,7 @@ mod tests {
         assert_eq!(slugs.len(), MinigameId::ALL.len());
         for id in MinigameId::ALL {
             let i = id.info();
+            assert!(id.max_players() == if id.family() == Filter::Coop { 2 } else { MAX_PLAYERS });
             // Todo cabe en los recuadros de las instrucciones.
             assert!(i.how.chars().count() < 90 && i.pc.chars().count() < 100, "{id:?}");
             assert!(id.min_players() <= 2 && id.keyboard_seats() >= 1 && id.min_players() == if id.family() == Filter::Everyone { id.min_players() } else { 2 });
