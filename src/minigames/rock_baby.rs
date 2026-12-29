@@ -208,11 +208,13 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     g.append(&teddy(hex(0xe8c08a)), put(w * 0.115, 3.05, -2.25, -0.3, 0.6));
     string_lights(&mut g, Vec3::new(-w / 2.0, 5.6, -2.2), Vec3::new(0.0, 5.7, -2.2), 0.45);
     string_lights(&mut g, Vec3::new(0.0, 5.7, -2.2), Vec3::new(w / 2.0, 5.6, -2.2), 0.45);
-    // Caballitos de madera en primer plano, que se mecen solos.
+    // Caballitos de madera en primer plano, que se mecen solos; con mucha gente, más cerca de la
+    // cámara, para no tapar las cunas de las puntas.
+    let (front, near) = if n > 5 { (5.2, 0.6) } else { (3.1, 0.8) };
     for s in [-1.0f32, 1.0] {
-        let (x, yaw) = (s * ((n as f32 * GAP + 1.4) / 2.0).max(5.2) * 0.8, if s < 0.0 { -0.45 } else { 3.6 });
+        let (x, yaw) = (s * ((n as f32 * GAP + 1.4) / 2.0).max(5.2) * near, if s < 0.0 { -0.45 } else { 3.6 });
         let base = Quat::from_rotation_y(yaw);
-        let e = kit.toy(pony(if s < 0.0 { hex(0xff8fb0) } else { hex(0x7fd0c0) }), Transform::from_xyz(x, 0.0, 3.1).with_rotation(base).with_scale(Vec3::splat(0.95)));
+        let e = kit.toy(pony(if s < 0.0 { hex(0xff8fb0) } else { hex(0x7fd0c0) }), Transform::from_xyz(x, 0.0, front).with_rotation(base).with_scale(Vec3::splat(0.95)));
         kit.commands.entity(e).insert(Sway { base, axis: base * Vec3::Z, amp: 0.11, speed: 1.7, phase: s });
         kids.push(e);
     }
