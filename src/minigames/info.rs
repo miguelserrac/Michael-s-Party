@@ -780,7 +780,7 @@ impl MinigameId {
             MinigameId::BlindAuction => Info {
                 title: "Subasta a Ciegas",
                 text: "Cofres cerrados, sonrisas falsas y Michael con el mazo en la mano.",
-                rules: "Salen 5 cofres y todos empezáis con 100 monedas. Pujad en secreto: la puja más alta paga y se lo lleva. Ojo, que alguno es una trampa y quita 15 puntos.",
+                rules: "Salen 5 cofres y tenéis 100 monedas cada uno. Pujad en secreto: la puja más alta paga y se lo lleva, pero si hay empate arriba, se anula. Ojo: alguno es una trampa de 15 puntos menos.",
                 how: "Elige cuánto pujas, de 0 a 50, y confirma: nadie más lo ve.",
                 pc: "Clic en la puja, o números del 1 al 9 (de 5 a 45). Tu tecla, para no pujar.",
                 button: "¡PUJO!",
