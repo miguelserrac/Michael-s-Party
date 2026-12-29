@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn bots_reach_the_finish() {
-        let [easy, medium, hard] = [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard].map(race);
+        let [easy, medium, hard] = [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard].map(|l| (0..5).map(|_| race(l)).sum::<f32>() / 5.0);
         assert!(hard < medium && medium < easy, "{hard} {medium} {easy}");
         assert!(hard > 12.0, "{hard}");
     }
