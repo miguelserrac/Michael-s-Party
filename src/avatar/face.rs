@@ -2,9 +2,11 @@
 
 use std::collections::HashMap;
 
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 
 use super::build::HEAD;
+use super::rig::Bones;
 use super::spec::*;
 use crate::geo::*;
 use crate::kit::Kit;
@@ -229,16 +231,46 @@ fn paint(s: &AvatarSpec, side: usize) -> [Painter; 2] {
 /// Materiales de una cara: ojos abiertos y cerrados.
 pub type Blink = [Handle<Surface>; 2];
 
-/// Caras ya pintadas: los mismos rasgos comparten material.
-#[derive(Resource, Default)]
+/// Caras ya pintadas y mallas ya cosidas: los mismos rasgos comparten material y malla.
+#[derive(Resource)]
 pub struct FaceCache {
     paint: HashMap<([u8; 8], bool), Blink>,
-    /// Mallas de cada aspecto: un avatar repetido no vuelve a construirse ni ocupa más.
-    pub(super) bodies: HashMap<([u8; 13], bool), [Handle<Mesh>; 8]>,
+    /// Un cuerpo depende del sexo, la piel y la ropa; una cabeza, de lo demás.
+    bodies: HashMap<([u8; 4], bool), Handle<Mesh>>,
+    heads: HashMap<([u8; 7], bool), Handle<Mesh>>,
+    skull: Option<Handle<Mesh>>,
+    /// Postura de los huesos en el patrón, para Chico y para Chica.
+    pub(super) binds: [Handle<SkinnedMeshInverseBindposes>; 2],
+}
+
+impl FromWorld for FaceCache {
+    fn from_world(world: &mut World) -> Self {
+        let mut poses = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
+        let binds = [false, true].map(|girl| poses.add(Bones::new(girl).at.map(|t| t.to_matrix().inverse()).to_vec()));
+        Self { paint: default(), bodies: default(), heads: default(), skull: None, binds }
+    }
+}
+
+/// Mallas de un avatar (cuerpo, cabeza y cráneo): solo se construyen si nadie las lleva ya.
+pub(super) fn meshes(kit: &mut Kit, s: &AvatarSpec, body: impl FnOnce() -> Mesh, head: impl FnOnce() -> Mesh, skull: impl FnOnce() -> Mesh) -> [Handle<Mesh>; 3] {
+    let (faces, meshes) = (&mut *kit.faces, &mut *kit.meshes);
+    if faces.bodies.len() >= KEEP {
+        faces.bodies.clear();
+    }
+    if faces.heads.len() >= KEEP {
+        faces.heads.clear();
+    }
+    let him = s.is_michael();
+    [
+        faces.bodies.entry(([s.body, s.skin, s.outfit, s.cut], him)).or_insert_with(|| meshes.add(body())).clone(),
+        // El color de ropa tiñe gomas, gorras y diademas.
+        faces.heads.entry(([s.skin, s.hair, s.hair_color, s.nose, s.hat, s.outfit, u8::from(s.detail == 3)], him)).or_insert_with(|| meshes.add(head())).clone(),
+        faces.skull.get_or_insert_with(|| meshes.add(skull())).clone(),
+    ]
 }
 
 /// Tope de caras y cuerpos en memoria; quien ya use uno lo conserva aunque se olvide aquí.
-pub(super) const KEEP: usize = 200;
+const KEEP: usize = 200;
 
 pub fn materials(kit: &mut Kit, s: &AvatarSpec, mirrored: bool) -> Blink {
     let key = ([s.skin, s.hair_color, s.eyes, s.brows, s.mouth, s.eye_color, s.detail, s.body], mirrored);

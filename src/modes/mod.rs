@@ -460,7 +460,7 @@ pub fn crowd(first: &[AvatarSpec], n: usize, rng: &mut impl Rng) -> Vec<AvatarSp
     let mut all: Vec<AvatarSpec> = Vec::with_capacity(n);
     let fits = |all: &[AvatarSpec], a: &AvatarSpec| {
         // La ropa y la altura no cuentan: en un retrato no se distinguen.
-        let face = |s: &AvatarSpec| AvatarSpec { outfit: 0, height: 0, ..s.clone() }.look_key();
+        let face = |s: &AvatarSpec| AvatarSpec { outfit: 0, cut: 0, height: 0, ..s.clone() }.look_key();
         all.iter().all(|b| b.name != a.name && face(b) != face(a))
     };
     for a in first.iter().cloned().chain(spec::presets()) {
@@ -472,11 +472,7 @@ pub fn crowd(first: &[AvatarSpec], n: usize, rng: &mut impl Rng) -> Vec<AvatarSp
     names.shuffle(rng);
     while all.len() < n {
         let Some((name, body)) = names.pop() else { break };
-        let mut a = AvatarSpec { name: name.into(), body, id: format!("x-{}", all.len()), height: rng.random_range(1..4), ..AvatarSpec::random(rng) };
-        if body == 1 && matches!(a.detail, 3..=5) {
-            // Ni bigotes ni barbas.
-            a.detail = 0;
-        }
+        let a = AvatarSpec { name: name.into(), body, id: format!("x-{}", all.len()), height: rng.random_range(1..4), ..AvatarSpec::random_as(rng, body) };
         if fits(&all, &a) {
             all.push(a);
         }
