@@ -229,11 +229,11 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     kids
 }
 
-/// Cada fotógrafo, a los lados de la alfombra, con su cámara de su color.
-fn photographer(i: usize) -> Transform {
+/// Cada fotógrafo, a los lados de la alfombra, con su cámara de su color; si son muchos, en abanico.
+fn photographer(i: usize, n: usize) -> Transform {
     let side = if i.is_multiple_of(2) { -1.0f32 } else { 1.0 };
     let deep = (i / 2) as f32;
-    put(side * (2.95 + deep * 0.5), 0.0, 0.95 - deep * 0.72, side * -2.35, 0.92)
+    if n > 4 { put(side * (2.6 + deep * 0.78), 0.0, 1.5 - deep * 0.9, side * -2.35, 0.86) } else { put(side * (2.95 + deep * 0.5), 0.0, 0.95 - deep * 0.72, side * -2.35, 0.92) }
 }
 
 fn handheld(c: Color) -> Geo {
@@ -256,7 +256,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(e);
     }
     for i in 0..n {
-        let at = photographer(i);
+        let at = photographer(i, n);
         kids.push(player(&mut kit, &session, i, at, Anim::Aim));
         kids.push(kit.toy(handheld(PLAYER_COLORS[i]), at * xyz(0.0, 1.3, 0.62)));
         let mut h = Geo::new();
@@ -264,7 +264,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(kit.toy(h, Transform::IDENTITY));
     }
     kit.adopt(root, &kids);
-    let home = (Vec3::new(0.0, 2.75, 7.7), Vec3::new(0.0, 1.62, -1.6), 0.56);
+    let home = (if n > 4 { Vec3::new(0.0, 3.0, 9.0) } else { Vec3::new(0.0, 2.75, 7.7) }, Vec3::new(0.0, 1.62, -1.6), 0.56);
     premiere(&mut kit, &mut rig, &[(Vec3::new(2.9, 2.1, 2.4), Vec3::new(0.7, 1.9, -2.0), 0.56), (Vec3::new(-2.2, 1.9, 4.2), Vec3::new(-0.3, 1.75, -1.6), 0.58)], home);
     let script = Script::new(rand::random);
     let plans = (0..n).map(|_| script.plan(lobby.difficulty)).collect();
@@ -289,7 +289,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Session7>, mut photos: Pho
             }
             s.shots[i] = Some(Shot { at: t, smiles: std::array::from_fn(|k| s.script.smiles(k, t)) });
             sfx(&mut kit.commands, Sfx::Shutter);
-            let at = photographer(i) * Vec3::new(0.1, 1.45, 0.6);
+            let at = photographer(i, n) * Vec3::new(0.1, 1.45, 0.6);
             let flash = lamp(&mut kit, at, Color::WHITE, 5_000_000.0, 14.0);
             loose(&mut kit, flash);
             kit.commands.entity(flash).insert(Ttl(0.1));

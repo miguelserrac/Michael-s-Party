@@ -1,5 +1,7 @@
 //! Patata caliente en equipo: una bomba que va, viene, se hincha y chisporrotea.
 
+use std::f32::consts::{FRAC_PI_2, PI};
+
 use super::decor::*;
 use super::shared::*;
 use super::table::*;
@@ -110,13 +112,39 @@ pub fn plugin(app: &mut App) {
     install(app, MinigameId::HotBombTeam, setup, play);
 }
 
+/// La cara de la bomba: ojos de susto y dientes apretados, para que se la vea venir.
+fn mug() -> Geo {
+    let mut g = Geo::new();
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).ellipsoid(Vec3::new(s * 0.17, 0.1, 0.43), Vec3::new(0.13, 0.17, 0.09), Color::WHITE).ball(Vec3::new(s * 0.145, 0.08, 0.505), 0.055, COAL);
+        g.capsule(Vec3::new(s * 0.08, 0.27, 0.45), Vec3::new(s * 0.29, 0.36, 0.36), 0.03, 0.03, hex(0xff8a3c));
+        g.ellipsoid(Vec3::new(s * 0.31, -0.08, 0.37), Vec3::new(0.075, 0.045, 0.03), hex(0xff6a5a));
+    }
+    g.rounded_box(Vec3::new(0.0, -0.17, 0.455), Vec3::new(0.15, 0.06, 0.04), 0.03, Color::WHITE);
+    for x in [-0.075f32, 0.0, 0.075] {
+        g.block(Vec3::new(x, -0.17, 0.496), Vec3::new(0.007, 0.055, 0.004), COAL);
+    }
+    g.block(Vec3::new(0.0, -0.17, 0.496), Vec3::new(0.14, 0.006, 0.004), COAL);
+    g.tex(Tex::Metal).torus(Vec3::Y * 0.4, 0.3, 0.035, hex(0xffb02e));
+    g
+}
+
+/// Manopla de gomaespuma con el dedo en alto; gira desde la muñeca.
+fn foam(c: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Cloth).rounded_box(Vec3::Y * 0.55, Vec3::new(0.27, 0.3, 0.11), 0.1, c).capsule(Vec3::new(-0.12, 0.8, 0.0), Vec3::new(-0.12, 1.3, 0.0), 0.12, 0.11, c).capsule(Vec3::new(0.25, 0.5, 0.0), Vec3::new(0.4, 0.75, 0.0), 0.09, 0.08, c);
+    g.rounded_box(Vec3::Y * 0.2, Vec3::new(0.21, 0.09, 0.12), 0.05, Color::WHITE);
+    g.append(&star(0.15, Color::WHITE), xyz(0.02, 0.55, 0.12));
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     // Pista partida en dos colores, con su círculo central y su red.
     for (k, c) in TEAM.into_iter().enumerate() {
         let s = k as f32 * 2.0 - 1.0;
         for j in 0..6 {
-            g.tex(Tex::Parquet).block(Vec3::new(s * (0.75 + 1.5 * j as f32), -0.1, 0.0), Vec3::new(0.75, 0.1, 4.0), mix(c, Color::WHITE, if j % 2 == 0 { 0.48 } else { 0.38 }));
+            g.tex(Tex::Parquet).block(Vec3::new(s * (0.75 + 1.5 * j as f32), -0.1, 0.0), Vec3::new(0.75, 0.1, 4.0), mix(c, Color::WHITE, if j % 2 == 0 { 0.36 } else { 0.22 }));
         }
         g.tex(Tex::Plain).lathe(Vec3::new(s * POST, 0.012, 0.0), &[(1.5, 0.0), (1.36, 0.0)], 44, Color::WHITE);
         g.tex(Tex::Lamp).lathe(Vec3::new(s * POST, 0.014, 0.0), &[(1.3, 0.0), (0.0, 0.0)], 40, hex(0x8fe6a0));
@@ -140,23 +168,58 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     for y in [0.3f32, 0.55, 0.8, 1.05] {
         g.capsule(Vec3::new(0.0, y, -3.7), Vec3::new(0.0, y, 3.7), if y > 1.0 { 0.05 } else { 0.014 }, if y > 1.0 { 0.05 } else { 0.014 }, Color::WHITE);
     }
+    // La mascota preside la pista desde su pedestal, entre las dos aficiones.
+    g.tex(Tex::Velvet).cylinder(Vec3::new(0.0, 0.0, -6.0), 1.25, 0.7, 0.08, hex(0x5a3a9c)).cylinder(Vec3::new(0.0, 0.7, -6.0), 0.95, 0.5, 0.08, hex(0x7a54c8));
+    for k in 0..16 {
+        let a = k as f32 / 16.0 * PI;
+        g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * 1.27, 0.58, -6.0 + a.sin() * 1.27), 0.07, hex(0xffe9a0));
+    }
+    // Bordillo de bombillas en primer plano y rayas de peligro.
+    for k in 0..25 {
+        let x = -8.9 + 0.74 * k as f32;
+        g.tex(Tex::Lamp).ball(Vec3::new(x, 0.1, 4.15), 0.09, if k % 2 == 0 { hex(0xffe9a0) } else { hex(0xff9ad0) });
+        g.tex(Tex::Plain).prism(&[Vec2::new(-0.37, -0.12), Vec2::new(0.0, -0.12), Vec2::new(0.2, 0.12), Vec2::new(-0.17, 0.12)], 0.02, xyz(x, -0.02, 4.02), if k % 2 == 0 { hex(0xffc93a) } else { COAL });
+    }
+    string_lights(&mut g, Vec3::new(-9.0, 5.4, -4.6), Vec3::new(0.0, 6.2, -5.0), 0.8);
+    string_lights(&mut g, Vec3::new(9.0, 5.4, -4.6), Vec3::new(0.0, 6.2, -5.0), 0.8);
     // Vallas acolchadas y arco de focos.
     for k in 0..14 {
         let x = -8.45 + k as f32 * 1.3;
         g.tex(Tex::Velvet).rounded_box(Vec3::new(x, 0.36, -4.15), Vec3::new(0.62, 0.36, 0.14), 0.1, if x < 0.0 { TEAM[0] } else { TEAM[1] });
     }
-    let arc: Vec<Vec3> = (0..=26).map(|k| { let a = k as f32 / 26.0 * std::f32::consts::PI; Vec3::new(a.cos() * 9.4, 1.4 + a.sin() * 6.4, -5.2) }).collect();
+    let arc: Vec<Vec3> = (0..=26).map(|k| { let a = k as f32 / 26.0 * PI; Vec3::new(a.cos() * 9.4, 1.4 + a.sin() * 6.4, -5.2) }).collect();
     g.tex(Tex::Metal).tube(&arc, 0.17, hex(0x6a5a9c));
     let mut kids = vec![];
     let m = light_material(kit);
     for k in 0..7usize {
-        let a = (k as f32 + 0.5) / 7.0 * std::f32::consts::PI;
+        let a = (k as f32 + 0.5) / 7.0 * PI;
         let at = Vec3::new(a.cos() * 9.2, 1.3 + a.sin() * 6.3, -5.0);
         g.append(&spotlight(PLAYER_COLORS[k]), Transform::from_translation(at));
         let e = kit.geo(beam(darken(PLAYER_COLORS[k], 0.55), 7.0, 1.0), &m, Transform::from_translation(at));
         kit.commands.entity(e).insert((NotShadowCaster, Sway { base: Quat::from_rotation_x(-0.6) * Quat::from_rotation_z(-a.cos() * 0.5), axis: Vec3::Z, amp: 0.22, speed: 0.9, phase: k as f32 }));
         kids.push(e);
     }
+    let totem = Vec3::new(0.0, 2.35, -6.0);
+    let mut b = props::bomb();
+    b.append(&mug(), Transform::IDENTITY);
+    let e = kit.toy(b, Transform::from_translation(totem).with_scale(Vec3::splat(2.3)));
+    kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::Y, amp: 0.5, speed: 1.1, phase: 0.0 });
+    kids.push(e);
+    flame(kit, totem + Vec3::new(0.1, 1.75, 0.0), 1.1, 900_000.0, &mut kids);
+    for (k, c) in TEAM.into_iter().enumerate() {
+        let s = k as f32 * 2.0 - 1.0;
+        for j in 0..5usize {
+            // Manoplas que agita la grada, cada una a su aire.
+            let e = kit.toy(foam(c), xyz(s * (1.7 + 1.45 * j as f32), 1.5 + 0.55 * ((j * 2 + k) % 3) as f32, -5.4 - 0.9 * ((j * 2 + k) % 3) as f32));
+            kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.38, speed: 4.2 + 0.4 * j as f32, phase: j as f32 * 1.9 + k as f32 });
+            kids.push(e);
+        }
+        // Lanzallamas de feria en las esquinas de la pista.
+        let at = Vec3::new(s * 8.7, 0.0, -3.4);
+        g.tex(Tex::Metal).lathe(at, &[(0.5, 0.0), (0.42, 0.2), (0.24, 0.5), (0.36, 0.95), (0.28, 0.95), (0.0, 0.8)], 20, hex(0x6a5a9c)).torus(at + Vec3::Y * 0.95, 0.33, 0.05, GOLD);
+        flame(kit, at + Vec3::Y * 0.9, 2.6, 1_100_000.0, &mut kids);
+    }
+    kids.extend(flurry(kit, 40, hex(0xffc46a), Vec3::new(9.0, 6.0, 5.0), -0.35, 0.035));
     g.tex(Tex::Velvet).disc(Vec3::Y * -0.3, 60.0, hex(0x3a2c5c));
     kids.push(kit.toy(g, Transform::IDENTITY));
     kids.push(crate::sky::dome(kit, hex(0x4a3488), hex(0x1a1440)));
@@ -191,7 +254,8 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     sp.prism(&star_outline(8, 0.24, 0.1), 0.07, Transform::IDENTITY, hex(0xffb02e)).ball(Vec3::ZERO, 0.11, Color::WHITE);
     let spark = kit.geo(sp, &glow, xyz(0.22, 0.86, 0.0));
     kit.commands.entity(spark).insert((NotShadowCaster, Flicker(Vec3::ONE, 0.0)));
-    kit.adopt(bomb, &[spark]);
+    let face = kit.toy(mug(), Transform::IDENTITY);
+    kit.adopt(bomb, &[spark, face]);
     let ring = target_ring(&mut kit, hex(0x2fd06a));
     // Marcador de rondas ganadas, sobre cada campo.
     let lamps = [0usize, 1].map(|k| {
@@ -199,7 +263,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
             .into_iter()
             .map(|x| {
                 let mut g = Geo::new();
-                g.tex(Tex::Metal).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.27, 0.05, GOLD).append(&star(0.3, TEAM[k]), Transform::IDENTITY);
+                g.tex(Tex::Metal).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(FRAC_PI_2), 0.27, 0.05, GOLD).append(&star(0.3, TEAM[k]), Transform::IDENTITY);
                 kit.toy(g, xyz((k as f32 * 2.0 - 1.0) * POST + x, 4.6, -3.0).with_scale(Vec3::splat(0.35)))
             })
             .collect::<Vec<_>>()
@@ -207,7 +271,9 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     kids.extend([bomb, ring]);
     kids.extend(lamps.iter().flatten());
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 5.4, 11.8), Vec3::new(0.0, 1.5, -0.4), 0.62);
+    rig.cut_to(Vec3::new(0.0, 4.6, 11.6), Vec3::new(0.0, 1.65, -0.4), 0.62);
+    // De la mascota a la pista, pasando por encima de un equipo.
+    opening(&mut kit, &rig, vec![(Vec3::new(1.2, 1.6, -1.2), Vec3::new(0.0, 2.3, -6.0), 0.62), (Vec3::new(-7.6, 2.4, 3.4), Vec3::new(1.0, 1.2, -0.6), 0.68)], 0.02);
     let rally = Rally::new(n, rand::random_range(0..2));
     kit.commands.insert_resource(Stadium { teams, rally, wins: [0; 2], pause: 0.8, lost: 0, bomb, ring, plan: vec![None; n], turn: 0, lamps, swung: vec![-9.0; n], best: 0, ended: None });
 }
@@ -274,6 +340,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Stadium>, mut actors: Quer
                 s.ended = Some(t);
                 hooray(&mut kit, Vec3::new((won as f32 * 2.0 - 1.0) * POST, 2.6, 0.5));
                 sfx(&mut kit.commands, Sfx::Fanfare);
+                close_up(&mut table.rig, Vec3::new((won as f32 * 2.0 - 1.0) * POST, 1.4, 0.0), 8.2);
             }
         }
     } else if s.ended.is_none() {
@@ -292,7 +359,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Stadium>, mut actors: Quer
             Transform::from_scale(HIDDEN)
         } else {
             let at = if s.pause > 0.0 { Vec3::new(from * POST, 1.35, 0.0) } else { at };
-            Transform::from_translation(at).with_rotation(Quat::from_rotation_z(-t * 5.0 * from) * Quat::from_rotation_y(t)).with_scale(Vec3::splat(swell * (1.0 + 0.05 * (t * 22.0).sin())))
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_z(0.55 * (t * 6.0).sin()) * Quat::from_rotation_y(-from * 0.6)).with_scale(Vec3::splat(swell * (1.0 + 0.05 * (t * 22.0).sin())))
         };
     }
     let hot = flying && s.rally.hot(&s.teams);
@@ -319,7 +386,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Stadium>, mut actors: Quer
         if hurt {
             // Vuelo cómico hacia atrás y vuelta.
             let k = s.ended.map_or((PAUSE - s.pause) / 1.4, |e| (t - e) / 1.4).clamp(0.0, 1.0);
-            p.translation += Vec3::new((side as f32 * 2.0 - 1.0) * 1.1, 0.0, 0.0) * (k * std::f32::consts::PI).sin() + Vec3::Y * 9.0 * k * (1.0 - k);
+            p.translation += Vec3::new((side as f32 * 2.0 - 1.0) * 1.1, 0.0, 0.0) * (k * PI).sin() + Vec3::Y * 9.0 * k * (1.0 - k);
         }
         anim.play(if hurt {
             Anim::Tumble
@@ -365,9 +432,11 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Stadium>, mut actors: Quer
 
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
-    let at = Vec3::new(0.3, 3.2, 1.2);
-    kids.push(kit.toy(props::bomb(), Transform::from_translation(at).with_scale(Vec3::splat(2.3)).with_rotation(Quat::from_rotation_z(0.4))));
-    flame(kit, at + Vec3::new(-0.35, 1.75, 0.0), 1.2, 0.0, kids);
+    let at = Vec3::new(0.1, 2.75, 1.2);
+    let mut b = props::bomb();
+    b.append(&mug(), Transform::IDENTITY);
+    kids.push(kit.toy(b, Transform::from_translation(at).with_scale(Vec3::splat(2.3)).with_rotation(Quat::from_rotation_z(0.3))));
+    flame(kit, at + Vec3::new(-0.1, 1.75, 0.0), 1.2, 0.0, kids);
     for (k, (x, z)) in [(-3.4f32, 1.4f32), (-2.2, 2.6), (3.4, 1.4), (2.4, 2.6)].into_iter().enumerate() {
         kids.push(kit.avatar_playing(&dressed(k, [1, 6, 0, 5][k]), put(x, 0.0, z, -x.signum() * 0.7, 1.05), [Anim::LookUp, Anim::Shock, Anim::LookUp, Anim::Cheer][k], k as f32));
     }
