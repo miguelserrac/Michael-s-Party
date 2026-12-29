@@ -404,7 +404,8 @@ enum Want {
     #[default]
     Nothing,
     Title,
-    Podiums(Vec<(AvatarSpec, bool)>),
+    /// Reparto y si se aparta a los lados, para que el panel de ajustes no lo tape.
+    Podiums(Vec<(AvatarSpec, bool)>, bool),
     Michael,
     Studio(Box<AvatarSpec>),
 }
@@ -423,7 +424,7 @@ fn menu_cast(
     let want = match screen.get() {
         Screen::Title => Want::Title,
         Screen::Avatars | Screen::Config => {
-            Want::Podiums((0..lobby.players).map(|i| (seats.0[i].spec.clone(), seats.human(i))).collect())
+            Want::Podiums((0..lobby.players).map(|i| (seats.0[i].spec.clone(), seats.human(i))).collect(), *screen.get() == Screen::Config && lobby.players <= 2)
         }
         Screen::Tips => Want::Michael,
         Screen::Studio => Want::Studio(Box::new(studio.draft.clone())),
@@ -440,8 +441,8 @@ fn menu_cast(
     }
     rig.speed = 3.0;
     match &want {
-        Want::Podiums(p) if p.len() > 5 => rig.aim(Vec3::new(0.0, 4.6, 16.6), Vec3::new(0.0, 1.45, 0.0), 0.5),
-        Want::Podiums(_) => rig.aim(Vec3::new(0.0, 2.1, 10.4), Vec3::new(0.0, 1.12, 0.0), 0.5),
+        Want::Podiums(p, _) if p.len() > 5 => rig.aim(Vec3::new(0.0, 4.6, 16.6), Vec3::new(0.0, 1.45, 0.0), 0.5),
+        Want::Podiums(..) => rig.aim(Vec3::new(0.0, 2.1, 10.4), Vec3::new(0.0, 1.12, 0.0), 0.5),
         Want::Studio(_) => rig.aim(Vec3::new(0.0, 1.5, 8.6), Vec3::new(0.0, 0.88, 0.0), 0.44),
         Want::Michael => rig.aim(Vec3::new(0.0, 1.6, 8.0), Vec3::new(0.0, 1.35, 0.0), 0.44),
         _ => rig.aim(Vec3::new(0.0, 2.3, 13.0), Vec3::new(0.0, 2.7, 0.0), 0.62),
@@ -456,9 +457,12 @@ fn menu_cast(
     match want {
         Want::Nothing => {}
         Want::Title => title_cast(&mut kit),
-        Want::Podiums(specs) => {
-            let spots = pedestal_spots(specs.len());
-            let prev = if let Want::Podiums(p) = before { p } else { Vec::new() };
+        Want::Podiums(specs, aside) => {
+            let mut spots = pedestal_spots(specs.len());
+            if aside {
+                spots.iter_mut().zip([-4.0, 4.0]).for_each(|(at, x)| at.x = x);
+            }
+            let prev = if let Want::Podiums(p, was) = before && was == aside { p } else { Vec::new() };
             for (i, (spec, human)) in specs.iter().enumerate() {
                 // Solo cae quien estrena aspecto; al entrar, caen todos escalonados.
                 let drop = if prev.is_empty() {

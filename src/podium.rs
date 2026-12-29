@@ -139,7 +139,7 @@ fn gala() -> Geo {
     for k in 0..32 {
         let (a, b) = (k as f32 / 32.0 * TAU, (k + 1) as f32 / 32.0 * TAU);
         let rim: Vec<Vec3> = (0..=3).map(|j| b + (a - b) * j as f32 / 3.0).map(|t| Vec3::new(t.cos() * 5.7, 0.0, t.sin() * 5.7)).collect();
-        g.tex(Tex::Parquet).fan(Vec3::Y * 0.006, &rim.iter().map(|p| *p + Vec3::Y * 0.006).collect::<Vec<_>>(), |_| Vec3::Y, if k % 2 == 0 { hex(0x9a7bf0) } else { hex(0x7d5fdc) });
+        g.tex(Tex::Cloth).fan(Vec3::Y * 0.006, &rim.iter().map(|p| *p + Vec3::Y * 0.006).collect::<Vec<_>>(), |_| Vec3::Y, if k % 2 == 0 { hex(0xab8ff6) } else { hex(0x7756d6) });
     }
     // Alfombra roja que baja de la tarima.
     for (z, y, half) in [(3.9f32, 0.02f32, 2.0f32), (6.7, -0.32, 0.72), (8.0, -0.65, 0.68), (11.6, -0.98, 3.1)] {
@@ -230,11 +230,15 @@ pub fn spawn(kit: &mut Kit, root: Entity, session: &Session, order: &[usize], wi
         kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::from_xyz(x, y, -2.6 - 0.35 * j), Alive::Bob { y, phase: j * 1.3 + side }, NotShadowCaster)).id());
     }
     for (k, &i) in order.iter().enumerate() {
+        // Dos que ganan juntos comparten lo más alto; una pareja que no lo logra se queda abajo.
+        let side = if k == 0 { -1.0 } else { 1.0 };
         let (at, anim) = match k {
+            _ if order.len() == 2 && winners == 2 => (Vec3::new(side * 0.44, STEPS[0].1 + 0.015, 0.0), [Anim::Party, Anim::Cheer][k]),
+            _ if winners == 0 => (Vec3::new((k as f32 - (order.len() as f32 - 1.0) / 2.0) * 1.1, 0.0, 1.6), Anim::Sad),
             0..=2 => (Vec3::new(STEPS[k].0, STEPS[k].1 + 0.015, 0.0), [Anim::Party, Anim::Cheer, Anim::Wave][k]),
             _ => {
-                // Delante del podio, en los huecos entre escalones para no tapar a nadie.
-                let x = [-0.88, 0.88, -2.5, 2.5, 0.0][(k - 3) % 5];
+                // Delante del podio: primero a los lados y luego en los huecos, para no tapar a nadie.
+                let x = [-2.6, 2.6, -0.88, 0.88, 0.0][(k - 3) % 5];
                 (Vec3::new(x, 0.0, 1.5), if k < winners { Anim::Cheer } else { Anim::Sad })
             }
         };
@@ -298,7 +302,7 @@ pub fn table(p: &mut Ui, title: &str, rows: &[Row], session: &Session, photos: &
                 p.spawn(Node { width: px(54.0), justify_content: JustifyContent::Center, ..default() })
                     .with_children(|p| stroked(p, &format!("{}º", r.place), Stroke { size: h * 0.48, fill: if r.place == 1 { hex(0xc47a00) } else { hex(0x77809c) }, outline: Color::WHITE, width: 0.0, shadow: None }));
                 portrait(p, h - 14.0, c, face);
-                p.spawn(Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }).with_children(|p| {
+                p.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::FlexStart, flex_grow: 1.0, ..default() }).with_children(|p| {
                     label(p, session.name(r.player), 24.0, darken(c, 0.12));
                     label(p, r.detail.clone(), 18.0, INK);
                 });
@@ -313,7 +317,7 @@ pub fn table(p: &mut Ui, title: &str, rows: &[Row], session: &Session, photos: &
 /// Resultado de una pareja: una medalla enorme con su rango y los dos juntos debajo.
 fn coop(p: &mut Ui, title: &str, rank: crate::minigames::Rank, rows: &[Row], session: &Session, photos: &mut Photos) {
     let c = rank.color();
-    window(p, 716.0, 40.0, 532.0, 560.0, |p| {
+    window(p, 716.0, 68.0, 532.0, 548.0, |p| {
         p.spawn(centered(at(0.0, 10.0, 526.0, 62.0))).with_children(|p| stroked(p, title, Stroke::title(36.0, INK)));
         // Cintas de la medalla.
         for (x, a) in [(176.0, 0.32f32), (292.0, -0.32)] {

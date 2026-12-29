@@ -176,7 +176,7 @@ fn qr_window(p: &mut Ui, qr: Option<Handle<Image>>, d: &mut Data) {
         let text = match n { 0 => "Ninguno conectado".into(), 1 => "1 conectado".into(), n => format!("{n} conectados") };
         p.spawn(centered(at(36.0, 548.0, 440.0, 50.0))).with_children(|p| label(p, text, 25.0, if n > 0 { MINT } else { GREY }));
     });
-    btn("Hecho", SKY, UiAction::CloseOverlay, at(934.0, 588.0, 200.0, 66.0)).size(30.0).round().spawn(p);
+    btn("Hecho", SKY, UiAction::CloseOverlay, at(920.0, 584.0, 200.0, 66.0)).size(30.0).round().spawn(p);
 }
 
 fn pick_avatar(p: &mut Ui, seat: usize, d: &mut Data) {
@@ -262,7 +262,7 @@ fn need_two(p: &mut Ui, d: &mut Data) {
         p.spawn(centered(at(0.0, 20.0, 694.0, 66.0))).with_children(|p| stroked(p, "¡Falta tu media naranja!", Stroke::title(44.0, PINK)));
         for i in 0..2 {
             let here = d.seats.human(i);
-            let (x, c) = (150.0 + 226.0 * i as f32, if here { PLAYER_COLORS[i] } else { GREY });
+            let (x, c) = (171.0 + 228.0 * i as f32, if here { PLAYER_COLORS[i] } else { GREY });
             if here {
                 let face = d.photos.portrait(&d.seats.0[i].spec);
                 p.spawn(at(x, 98.0, 124.0, 124.0)).with_children(|p| portrait(p, 124.0, c, face));

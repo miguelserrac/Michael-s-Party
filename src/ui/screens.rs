@@ -335,7 +335,7 @@ fn records(p: &mut Ui, d: &mut Data) {
         }));
         let total = pages(Screen::Records, Filter::All);
         let page = d.prefs.page.min(total - 1);
-        pager(p, 416.0, 4.0, page, total, darken(SKY, 0.5));
+        pager(p, 416.0, 4.0, page, total, Color::WHITE);
         for (i, (title, (value, who))) in marks.into_iter().skip(page * MARKS).take(MARKS).enumerate() {
             let (cx, cy) = ((i % 2) as f32, (i / 2) as f32);
             p.spawn((
@@ -471,7 +471,7 @@ fn players(p: &mut Ui, d: &mut Data) {
     summary(p, d, 70.0, 484.0, 610.0);
     let hint = match d.seats.humans() {
         n if n > d.lobby.game.min_players() => format!("Ya sois {n}: el total no puede bajar de {n}. Lo que falte lo pone la CPU."),
-        _ => "Elige el total: los sitios que falten los juega la CPU. Sin móvil, pulsa L para ser J2.".into(),
+        _ => "Lo que falte lo juega la CPU. ¿Sin móvil? Pulsa L para ser J2.".into(),
     };
     p.spawn(centered(at(70.0, 537.0, 610.0, 28.0))).with_children(|p| label(p, hint, 17.0, hex(0x555d7c)));
 
@@ -590,8 +590,10 @@ fn config(p: &mut Ui, d: &mut Data) {
             let w = (780.0 - (n - 1.0) * 24.0) / n;
             let last = options.len() - 1;
             for (i, (text, on, action)) in options.into_iter().enumerate() {
-                let size = (w * 1.6 / text.chars().count() as f32).min(25.0);
-                btn(text, if on { PINK } else { SKY }, action, at(47.0 + i as f32 * (w + 24.0), y + 46.0, w, 72.0)).size(size).selected(on).locked(locked && i == last).spawn(p);
+                let shut = locked && i == last;
+                // El candado también ocupa.
+                let size = ((w - if shut { 34.0 } else { 0.0 }) * 1.6 / text.chars().count() as f32).min(25.0);
+                btn(text, if on { PINK } else { SKY }, action, at(47.0 + i as f32 * (w + 24.0), y + 46.0, w, 72.0)).size(size).selected(on).locked(shut).spawn(p);
             }
             y += 134.0;
         };
