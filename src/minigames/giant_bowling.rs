@@ -308,13 +308,13 @@ fn pin(h: f32) -> Geo {
 /// Disfraz de bolo: se lleva por encima y deja fuera la cabeza, los brazos y los pies.
 fn costume(c: Color) -> Geo {
     let mut g = Geo::new();
-    let shape = [(0.2, 0.36), (0.31, 0.38), (0.385, 0.52), (0.405, 0.7), (0.375, 0.88), (0.29, 1.05), (0.205, 1.2), (0.17, 1.235)];
+    let shape = [(0.2, 0.36), (0.29, 0.38), (0.345, 0.5), (0.355, 0.64), (0.32, 0.8), (0.245, 0.97), (0.19, 1.13), (0.165, 1.21)];
     g.tex(Tex::Plain).lathe(Vec3::ZERO, &shape, 30, hex(0xfffaf0));
     // Dos franjas rojas en el cuello y, en la barriga, su color.
-    g.tex(Tex::Cloth).torus(Vec3::Y * 1.1, 0.262, 0.03, hex(0xe8323c)).torus(Vec3::Y * 1.19, 0.212, 0.03, hex(0xe8323c));
-    g.torus(Vec3::Y * 0.4, 0.31, 0.035, c);
+    g.tex(Tex::Cloth).torus(Vec3::Y * 1.06, 0.215, 0.026, hex(0xe8323c)).torus(Vec3::Y * 1.16, 0.182, 0.026, hex(0xe8323c));
+    g.torus(Vec3::Y * 0.4, 0.295, 0.035, c);
     let badge = Quat::from_rotation_x(-0.05);
-    g.tex(Tex::Plain).prism(&star_outline(5, 0.17, 0.085), 0.05, Transform::from_xyz(0.0, 0.72, 0.39).with_rotation(badge), c);
+    g.tex(Tex::Plain).prism(&star_outline(5, 0.17, 0.085), 0.05, Transform::from_xyz(0.0, 0.62, 0.345).with_rotation(badge), c);
     g
 }
 
@@ -323,7 +323,7 @@ fn bowl(c: Color) -> Geo {
     let mut g = Geo::new();
     g.tex(Tex::Plain).surface(52, 30, true, sphere_dir, |p, _| {
         let k = ((p.x * 3.1 + (p.y * 4.0 + p.z * 2.0).sin() * 1.1).sin() + 0.6 * (p.z * 5.0 + p.y * 3.0).sin()) * 0.5;
-        if k > 0.42 { lighten(c, 0.6) } else { mix(darken(c, 0.35), c, smooth(-0.8, 0.4, k)) }
+        mix(mix(darken(c, 0.35), c, smooth(-0.8, 0.3, k)), lighten(c, 0.4), smooth(0.25, 0.7, k))
     });
     for a in [0.0f32, 0.42, -0.42] {
         let d = Vec3::new(a.sin() * 0.55, 0.9 - a.abs() * 0.5, 0.42 + a.abs() * 0.1).normalize();
@@ -391,20 +391,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
     }
     // Foso y máquina del fondo, con su frontal iluminado.
-    g.tex(Tex::Velvet).block(Vec3::new(0.0, 2.2, -7.4), Vec3::new(9.0, 2.6, 0.1), hex(0x120a24));
-    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 5.35, -5.9), Vec3::new(9.6, 1.75, 0.9), 0.3, hex(0x3a2470));
-    for (y, c) in [(3.66f32, hot(1)), (7.06, hot(0))] {
+    g.tex(Tex::Velvet).block(Vec3::new(0.0, 2.2, -7.4), Vec3::new(9.0, 2.6, 0.1), hex(0x2c1768));
+    for k in 0..9usize {
+        // Rayos de neón que salen del centro del foso.
+        let a = PI * (k as f32 + 0.5) / 9.0;
+        let d = Vec3::new(a.cos(), a.sin(), 0.0);
+        g.tex(Tex::Lamp).capsule(Vec3::new(0.0, 0.1, -7.25) + d * 0.9, Vec3::new(0.0, 0.1, -7.25) + d * 3.2, 0.03, 0.07, darken(hot(k), 0.25));
+    }
+    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 4.75, -5.9), Vec3::new(9.6, 2.0, 0.9), 0.3, hex(0x3a2470));
+    for (y, c) in [(2.8f32, hot(1)), (6.7, hot(0))] {
         g.tex(Tex::Lamp).capsule(Vec3::new(-9.4, y, -4.95), Vec3::new(9.4, y, -4.95), 0.07, 0.07, c);
     }
     for s in [-1.0f32, 1.0] {
         for x in [4.35f32, 8.6] {
-            g.tex(Tex::Metal).rounded_box(Vec3::new(s * x, 1.8, -5.9), Vec3::new(0.42, 2.0, 0.85), 0.12, hex(0x4a3190));
-            g.tex(Tex::Lamp).capsule(Vec3::new(s * x, 0.3, -5.0), Vec3::new(s * x, 3.4, -5.0), 0.05, 0.05, hot(2));
+            g.tex(Tex::Metal).rounded_box(Vec3::new(s * x, 1.4, -5.9), Vec3::new(0.42, 1.6, 0.85), 0.12, hex(0x4a3190));
+            g.tex(Tex::Lamp).capsule(Vec3::new(s * x, 0.3, -5.0), Vec3::new(s * x, 2.6, -5.0), 0.05, 0.05, hot(2));
         }
         // Frontal de las pistas vecinas: un bolo y una bola en relieve, entre estrellas.
-        g.append(&pin(2.5), xyz(s * 6.1, 4.1, -4.98).with_rotation(Quat::from_rotation_z(s * 0.32)).with_scale(Vec3::new(1.0, 1.0, 0.35)));
-        g.append(&bowl(if s < 0.0 { PINK } else { SKY }), xyz(s * 7.5, 4.75, -4.95).with_scale(Vec3::new(0.62, 0.62, 0.3)));
-        for (k, (x, y, r)) in [(5.0f32, 6.4f32, 0.26f32), (7.4, 6.35, 0.34), (8.7, 5.9, 0.2), (8.9, 4.4, 0.24)].into_iter().enumerate() {
+        g.append(&pin(2.5), xyz(s * 6.1, 3.3, -4.98).with_rotation(Quat::from_rotation_z(s * 0.32)).with_scale(Vec3::new(1.0, 1.0, 0.35)));
+        g.append(&bowl(if s < 0.0 { PINK } else { SKY }), xyz(s * 7.5, 3.95, -4.95).with_scale(Vec3::new(0.62, 0.62, 0.3)));
+        for (k, (x, y, r)) in [(4.6f32, 4.6f32, 0.26f32), (7.0, 5.3, 0.34), (8.7, 4.7, 0.2), (8.9, 3.4, 0.24)].into_iter().enumerate() {
             g.append(&star(r, hot(k + 3)), xyz(s * x, y, -4.96));
         }
         // Paredes: rayo de neón y paneles.
@@ -421,8 +427,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.push(neon(kit, "BOLERA MICHAEL", Vec2::new(8.0, 1.5), hot(0), xyz(0.0, 5.75, -4.92)));
-    kids.push(neon(kit, "¡STRIKE!", Vec2::new(3.4, 0.85), hot(3), xyz(0.0, 4.45, -4.92)));
+    kids.push(neon(kit, "BOLERA MICHAEL", Vec2::new(7.0, 1.2), hot(0), xyz(0.0, 3.55, -4.92)));
+    kids.push(neon(kit, "¡PLENO!", Vec2::new(3.4, 0.95), hot(3), xyz(0.0, 4.8, -4.92)));
     // Bola de espejos y haces de colores.
     let mut d = Geo::new();
     d.tex(Tex::Metal).surface(22, 14, true, |u, v| sphere_dir(u, v) * 0.75, |p, _| lighten(hot(((p.x * 9.0).floor() + (p.y * 9.0).floor() + (p.z * 9.0).floor()).abs() as usize), 0.55));
@@ -639,7 +645,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut actors: Query<(
     // Cámara: detrás de la bola al apuntar; después baja con ella a ver el destrozo.
     let (mut eye, mut look, fov) = aim_camera(&mut table.rig);
     if !aiming {
-        eye = Vec3::new(ball.x * 0.12, 4.7, 11.6);
+        eye = Vec3::new(ball.x * 0.12, 4.7, 12.0);
         look = Vec3::new(ball.x * 0.1, 0.8, -0.6);
     } else {
         eye.x += ball.x * 0.25;
@@ -794,14 +800,14 @@ mod tests {
 
     #[test]
     fn tilting_curves_the_ball_and_the_rails_bounce_it() {
-        let mut a = Alley::new(2, 0);
-        a.all[1].at = Vec2::new(-3.3, 0.0);
-        a.step(&idle(2), 0.0, false, 0.5);
-        a.step(&idle(2), 0.0, true, 0.02);
+        let mut a = Alley::new(5, 0);
+        a.all.iter_mut().skip(1).for_each(|m| m.at = Vec2::new(-3.3, 0.0));
+        a.step(&idle(5), 0.0, false, 0.5);
+        a.step(&idle(5), 0.0, true, 0.02);
         let mut bounced = false;
         let mut far: f32 = 0.0;
         while a.stage == Stage::Roll {
-            bounced |= a.step(&idle(2), 1.0, false, 0.02).bounced;
+            bounced |= a.step(&idle(5), 1.0, false, 0.02).bounced;
             far = far.max(a.ball.x);
         }
         assert!(bounced && far > 2.0 && far <= LANE - a.r + 1e-3, "{far}");

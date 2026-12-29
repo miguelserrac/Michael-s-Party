@@ -205,7 +205,7 @@ impl Span {
     fn runner(&self, i: usize, t: f32, level: Difficulty) -> Vec2 {
         let me = self.all[i].at;
         let go = -me.y;
-        let react = by_level(level, [0.38, 0.34, 0.29]) + 0.05 * (i as f32 * 3.1 + t.floor()).sin();
+        let react = by_level(level, [0.38, 0.34, 0.31]) + 0.05 * (i as f32 * 3.1 + t.floor()).sin();
         let bad = |k: usize| self.traps[k].is_some_and(|a| a > react && a < CYCLE - 0.2);
         // Cada tramo le apetece un carril distinto, y a veces cambia de idea.
         let seg = ((go + BEAM) / LEN).floor().clamp(0.0, SEGMENTS as f32 - 1.0) as usize;
@@ -412,7 +412,7 @@ fn gate(g: &mut Geo) {
 }
 
 /// Balcón de quien lleva los botones.
-const PERCH: Vec3 = Vec3::new(-5.2, 1.9, -GOAL - 0.9);
+const PERCH: Vec3 = Vec3::new(-5.3, 1.1, -GOAL * 0.58);
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
@@ -424,9 +424,9 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         let (x, z) = (-46.0 + 92.0 * u, -GOAL - 0.1 - 34.0 * v);
         let flat = ((x.abs() - 7.0) / 9.0).clamp(0.0, 1.0);
         Vec3::new(x, -0.05 + flat * (0.5 + 0.7 * (x * 0.35).sin() * (z * 0.3).cos()), z)
-    }, |p, _| mix(hex(0xeeb06c), hex(0xd98c50), 0.5 + 0.5 * (p.x * 0.4 + p.z * 0.6).sin()));
+    }, |p, _| mix(hex(0xf6d6a0), hex(0xe9b478), 0.5 + 0.5 * (p.x * 0.4 + p.z * 0.6).sin()));
     // La orilla de salida.
-    g.tex(Tex::Sand).block(Vec3::new(0.0, -0.75, 9.0), Vec3::new(30.0, 0.72, 8.75), hex(0xe9a868));
+    g.tex(Tex::Sand).block(Vec3::new(0.0, -0.75, 9.0), Vec3::new(30.0, 0.72, 8.75), hex(0xf0c88c));
     for s in [-1.0f32, 1.0] {
         g.tex(Tex::Rock).rounded_box(Vec3::new(s * 12.0, -2.0, 0.6), Vec3::new(8.0, 2.1, 1.5), 0.6, hex(0xcf7a4c));
         g.append(&props::barrel(hex(0xd8443c)), put(s * 3.4, 0.0, 1.5, s, 0.8));
@@ -446,7 +446,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
     }
     // Balcón de madera sobre un peñasco.
-    butte(&mut g, Vec3::new(PERCH.x, -0.4, PERCH.z - 0.2), 1.25, 1.95, 4.0);
+    butte(&mut g, Vec3::new(PERCH.x, RIVER, PERCH.z - 0.2), 1.5, PERCH.y - RIVER - 0.35, 4.0);
     g.tex(Tex::Wood).rounded_box(PERCH - Vec3::Y * 0.1, Vec3::new(1.35, 0.1, 1.05), 0.05, OAK);
     for s in [-1.0f32, 1.0] {
         g.tex(Tex::Bark).capsule(PERCH + Vec3::new(s * 1.2, -0.1, -0.9), PERCH + Vec3::new(s * 1.2, 2.5, -0.9), 0.08, 0.07, WALNUT);
@@ -462,12 +462,12 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let fall = kit.mats.waterfall.clone();
     for (x, w) in [(9.6f32, 1.7f32), (-13.0, 2.3), (21.0, 1.6)] {
         let mut f = Geo::new();
-        f.tex(Tex::Water).surface(10, 30, false, |u, v| Vec3::new(x - w + 2.0 * w * u, RIVER + (0.25 - RIVER) * v, -GOAL + 0.75 + 3.3 * (1.0 - v).powf(1.4) - 1.4 * (v * v * v) + 0.12 * (u * 11.0).sin()), |_, _| Color::WHITE);
+        f.tex(Tex::Water).surface(10, 30, false, |u, v| Vec3::new(x - w + 2.0 * w * u, RIVER + (0.25 - RIVER) * v, -GOAL + 2.0 + 3.0 * (1.0 - v) - 2.6 * v.powi(8) + 0.12 * (u * 11.0).sin()), |_, _| Color::WHITE);
         kids.push(kit.geo(f, &fall, Transform::IDENTITY));
         for k in 0..4 {
             let mut b = Geo::new();
             b.tex(Tex::Plain).ball(Vec3::ZERO, 0.9, Color::WHITE);
-            let at = Vec3::new(x - w + 2.0 * w * (k as f32 + 0.5) / 4.0, RIVER + 0.1, -GOAL + 4.4);
+            let at = Vec3::new(x - w + 2.0 * w * (k as f32 + 0.5) / 4.0, RIVER + 0.1, -GOAL + 5.2);
             let e = kit.toy(b, Transform::from_translation(at));
             kit.commands.entity(e).insert(Bob { base: at, amp: 0.25, speed: 3.0, phase: k as f32 * 1.4 });
             kids.push(e);
@@ -527,7 +527,7 @@ fn lever() -> Geo {
 
 fn view(lead: f32) -> (Vec3, Vec3, f32) {
     let z = -lead.clamp(0.0, GOAL - 3.0) * 0.72;
-    (Vec3::new(0.0, 6.9, z + 9.2), Vec3::new(0.0, -0.9, z - 4.6), 0.64)
+    (Vec3::new(0.0, 5.7, z + 10.0), Vec3::new(0.0, 0.2, z - 6.0), 0.68)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
@@ -565,7 +565,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
             s.wait -= dt;
             if s.wait <= 0.0 && s.span.charge >= 1.0 && let Some(k) = s.span.trapper(level, rand::random) {
                 keys.push(k);
-                s.wait = by_level(level, [0.95, 0.55, 0.18]) * (0.6 + 0.8 * rand::random::<f32>());
+                s.wait = by_level(level, [0.75, 0.5, 0.18]) * (0.6 + 0.8 * rand::random::<f32>());
             }
         }
         for k in keys {
@@ -591,7 +591,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
         for i in ev.fell {
             let at = s.span.all[i].at;
             let left = s.span.lives[i];
-            pop_text(&mut kit, Vec3::new(at.x, 1.6, at.y), if left > 0 { "¡Aaah! ¡Otra vez!" } else { "¡Aaaaah!" }, 36.0, accent(i), 1.3);
+            pop_text(&mut kit, Vec3::new(at.x, 1.6, at.y), if left > 0 { "¡Aaah!" } else { "¡Adiooós!" }, 30.0, accent(i), 1.3);
             sfx(&mut kit.commands, Sfx::Whoosh);
             jolt(&mut kit, i);
         }
@@ -812,7 +812,7 @@ mod tests {
                                 wait -= 0.03;
                                 if wait <= 0.0 && s.charge >= 1.0 && let Some(k) = s.trapper(level, rand::random) {
                                     s.press(k);
-                                    wait = by_level(level, [0.95, 0.55, 0.18]) * (0.6 + 0.8 * rand::random::<f32>());
+                                    wait = by_level(level, [0.75, 0.5, 0.18]) * (0.6 + 0.8 * rand::random::<f32>());
                                 }
                                 let sticks: Vec<_> = (0..n).map(|i| if i == 0 { Vec2::ZERO } else { s.runner(i, t, level) }).collect();
                                 s.step(&sticks, 0.03);
