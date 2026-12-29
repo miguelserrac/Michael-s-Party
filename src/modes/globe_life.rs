@@ -204,6 +204,8 @@ pub fn live(time: Res<Time>, rig: Res<CameraRig>, mut q: Query<(&Life, &mut Tran
                     t.translation.y += 0.03 * (now * 1.7 + phase * 9.0).sin();
                     yaw * Quat::from_rotation_z(0.05 * (now * 1.3 + phase * 7.0).sin()) * Quat::from_rotation_x(0.04 * (now * 1.7 + phase * 5.0).cos())
                 } else {
+                    // Que ningún avión se plante delante de la cámara.
+                    t.scale = Vec3::splat(0.8 * ((t.translation.distance(rig.eye) - 7.0) / 5.0).clamp(1e-3, 1.0));
                     yaw * Quat::from_rotation_z(0.28 * speed.signum())
                 };
             }

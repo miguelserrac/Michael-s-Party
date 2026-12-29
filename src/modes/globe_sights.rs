@@ -6,7 +6,6 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 
 use super::globe_atlas::{height, little_palm, project};
-use super::globe_map::COUNTRIES;
 use crate::geo::*;
 use crate::minigames::decor::*;
 use crate::props;
@@ -1148,6 +1147,7 @@ pub fn gull(right: bool) -> Geo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modes::globe_map::COUNTRIES;
 
     /// Cada monumento cabe en su parcela, levanta lo bastante para verse y no cuesta un mundo.
     #[test]

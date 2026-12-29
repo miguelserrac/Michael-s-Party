@@ -383,10 +383,14 @@ fn parties(s: &mut Studio) {
         }
     }
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 16] = [
+    let views: [(&str, Mode, fn(&mut World), &[f32]); 20] = [
         ("wt-intro", Mode::WorldTour, |_| (), &[1.2, 3.4, 5.6, 9.6]),
         ("wt-fly", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(4), &[1.2, 2.6]),
         ("wt-sail", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(5), &[2.4]),
+        ("wt-ride-balloon", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(6), &[2.6]),
+        ("wt-ride-train", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(7), &[2.6]),
+        ("wt-ride-copter", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(8), &[2.6]),
+        ("wt-ride-taxi", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(9), &[2.6]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
         ("wt-photo", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(2), &[1.8, 4.4]),

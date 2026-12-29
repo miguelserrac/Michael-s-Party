@@ -760,4 +760,19 @@ mod tests {
             assert!(shore(project(d)) < 0.0, "{name} se ha secado: {}", shore(project(d)));
         }
     }
+
+    /// El mapa se monta de una vez al entrar: no puede costar una eternidad ni pesar de más.
+    #[test]
+    fn the_world_fits_in_memory() {
+        let t = std::time::Instant::now();
+        field();
+        println!("campo: {:?}", t.elapsed());
+        let parts: [(&str, fn() -> Geo, usize); 4] = [("tierra", land, 260_000), ("bosques", woods, 420_000), ("mar", sea, 90_000), ("hielo", ice, 50_000)];
+        for (name, make, most) in parts {
+            let t = std::time::Instant::now();
+            let n = make().vertex_count();
+            println!("{name}: {n} vértices en {:?}", t.elapsed());
+            assert!((1000..most).contains(&n), "{name}: {n} vértices");
+        }
+    }
 }

@@ -605,7 +605,7 @@ fn follow(at: Vec3) -> (Vec3, Vec3) {
 
 /// Con una pregunta abierta: quien contesta queda en la mitad de arriba.
 fn above(at: Vec3) -> (Vec3, Vec3) {
-    (at + Vec3::new(0.0, 11.0, 11.6), at + Vec3::new(0.0, 0.0, 2.3))
+    (at + Vec3::new(0.0, 11.0, 11.6), at + Vec3::new(0.0, 0.0, 0.3))
 }
 
 /// Dónde se posa para la foto: delante del monumento, a un lado.
@@ -671,7 +671,7 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
             if g.t < INTRO.1 {
                 let (p, d) = globe::along(grand_tour(), g.t / INTRO.1);
                 s.rig.speed = 3.4;
-                s.rig.aim(p + Vec3::new(-d.x * 6.5, 4.6, 6.2 - d.z * 2.0), p + d.with_y(0.0) * 3.5 - Vec3::Y * 1.4, FOV);
+                s.rig.aim(p + Vec3::new(-d.x * 6.5, 4.6, 6.2 - d.z * 2.0), p + d.with_y(0.0) * 3.5 + Vec3::Y * 0.5, FOV);
             } else {
                 s.rig.speed = 1.5;
                 s.rig.aim(WIDE.0, WIDE.1, FOV);
@@ -891,7 +891,9 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                 let m = Vec3::new(m.x, atlas::height(m), m.y);
                 // De frente, a ras de suelo: quien posa delante y el monumento detrás.
                 s.rig.speed = 2.4;
-                s.rig.aim(m + Vec3::new(0.7, 2.7, 7.4), m + Vec3::new(-0.15, 0.95, 0.4), 0.56);
+                // Castillo, Cristo, rascacielos y alminar piden un paso atrás.
+                let (back, up) = if matches!(c, 0 | 2 | 5 | 9) { (9.4, 1.38) } else { (8.0, 1.08) };
+                s.rig.aim(m + Vec3::new(0.7, 2.7, back), m + Vec3::new(-0.15, up, 0.4), 0.58);
                 s.party.tune = Tune::Photo;
                 let extra = if g.tour.over { ". ¡Y una foto extra!" } else { "" };
                 s.say(Some(who), format!("¡Foto en {}!", WORLD[c].name), format!("{}{extra}", WORLD[c].souvenirs[topic]), MINT, 5.6);
@@ -1334,7 +1336,7 @@ fn paint(p: Place) -> Image {
         }
         Place::Versus => {
             word(&mut a, "1", 0.2, 0.74);
-            word(&mut a, "VS TODOS", -0.44, 0.25);
+            word(&mut a, "VS TODOS", -0.42, 0.195);
         }
         Place::Surprise => word(&mut a, "?", 0.0, 1.25),
         Place::Job => {
@@ -1385,9 +1387,10 @@ fn kind(p: Place) -> Place {
 fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
     let n = s.n();
     if std::mem::take(&mut s.party.fresh) {
-        let art = std::mem::take(&mut g.art);
+        // Los dibujos se guardan de una partida a otra.
+        let (art, rose) = (std::mem::take(&mut g.art), g.rose.take());
         let order: Vec<usize> = (0..n).collect();
-        *g = Game { tour: Tour::new(n, &mut rand::rng()), order, art, motion: vec![None; n], ..default() };
+        *g = Game { tour: Tour::new(n, &mut rand::rng()), order, art, rose, motion: vec![None; n], ..default() };
     }
     if g.art.is_empty() {
         let images: Vec<(Place, Image)> = std::thread::scope(|t| {
@@ -1420,9 +1423,11 @@ fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
     }
     let glow = kit.paint(hex(0xffc414), true);
     let light = light_material(kit);
+    let toy = kit.mats.toy.clone();
     let arrow = kit.cached("gira: flecha", || {
         let mut m = Geo::new();
-        m.prism(&[Vec2::new(-0.46, 0.42), Vec2::new(0.0, -0.36), Vec2::new(0.46, 0.42)], 0.32, Transform::IDENTITY, Color::WHITE);
+        // Una punta que se lee igual desde cualquier lado.
+        m.tex(Tex::Plain).lathe(Vec3::ZERO, &[(0.0, -0.46), (0.42, 0.26), (0.36, 0.38), (0.0, 0.42)], 4, hex(0xffc414));
         m
     });
     let beam = kit.cached("gira: haz", || {
@@ -1436,18 +1441,22 @@ fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
         m
     });
     for k in 0..3 {
-        for (mark, mesh, m) in [(Mark::Arrow, &arrow, &glow), (Mark::Beam, &beam, &light), (Mark::Ring, &ring, &glow)] {
-            kids.push(kit.commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::from_scale(Vec3::splat(1e-3)), NotShadowCaster, Beacon(k, mark))).id());
+        for (mark, mesh) in [(Mark::Arrow, &arrow), (Mark::Beam, &beam), (Mark::Ring, &ring)] {
+            let mut e = kit.commands.spawn((Mesh3d(mesh.clone()), Transform::from_scale(Vec3::splat(1e-3)), NotShadowCaster, Beacon(k, mark)));
+            match mark {
+                Mark::Arrow => e.insert(MeshMaterial3d(toy.clone())),
+                Mark::Beam => e.insert(MeshMaterial3d(light.clone())),
+                Mark::Ring => e.insert(MeshMaterial3d(glow.clone())),
+            };
+            kids.push(e.id());
         }
     }
     if g.step == Step::Intro {
         // Abre camino una avioneta, con su piloto.
         let e = vehicle(kit, Ride::Plane, Transform::from_translation(grand_tour()[0]));
         let pilot = kit.cached("gira: piloto", || crate::minigames::decor::penguin(hex(0xe5404a)));
-        let toy = kit.mats.toy.clone();
         let pilot = kit.commands.spawn((Mesh3d(pilot), MeshMaterial3d(toy), Transform::from_xyz(0.0, 0.05, -0.14).with_scale(Vec3::splat(0.62)))).id();
         kit.adopt(e, &[pilot]);
-        life::wake(kit, e, false);
         kit.commands.entity(e).insert(Guide);
         kids.push(e);
     }
@@ -1520,7 +1529,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
     let parts: [(&'static str, fn() -> Geo); 3] = [("gira: tierra", atlas::land), ("gira: bosques", atlas::woods), ("gira: tarjeta", || {
         let mut g = Geo::new();
         // País, (longitud, latitud) y tamaño.
-        for (c, d, size) in [(4, (22.0f32, 23.0f32), 2.7f32), (0, (12.0, 48.6), 2.1), (2, (-52.0, -8.0), 2.7), (6, (76.0, 24.0), 2.6), (5, (-92.0, 40.0), 2.6), (8, (30.0, -12.0), 2.2), (7, (116.0, 40.0), 2.8), (10, (-100.0, 22.0), 1.6)] {
+        for (c, d, size) in [(4, (22.0f32, 23.0f32), 2.7f32), (0, (12.0, 48.6), 2.1), (2, (-52.0, -8.0), 2.7), (6, (76.0, 24.0), 2.6), (5, (-92.0, 40.0), 2.6), (8, (46.0, -19.0), 1.7), (7, (112.0, 40.0), 2.6), (10, (-100.0, 22.0), 1.6)] {
             let p = atlas::project(d);
             g.append(&sights::monument(c), Transform::from_xyz(p.x, atlas::height(p) - 0.05, p.y).with_scale(Vec3::splat(size)));
         }
@@ -1533,13 +1542,13 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
     let mesh = kit.cached("gira: mar", atlas::sea);
     kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea), Transform::IDENTITY, NotShadowCaster)).id());
     // La avioneta, en primer plano, con su estela y quien la pilota.
-    let at = Transform::from_xyz(-6.4, 7.6, 12.0).with_rotation(Quat::from_rotation_y(1.05) * Quat::from_rotation_x(-0.16) * Quat::from_rotation_z(-0.22));
+    let at = Transform::from_xyz(-6.0, 9.0, 14.0).with_rotation(Quat::from_rotation_y(1.0) * Quat::from_rotation_x(-0.16) * Quat::from_rotation_z(-0.62));
     let e = vehicle(kit, Ride::Plane, at);
-    kit.commands.entity(e).insert(at.with_scale(Vec3::splat(2.0)));
+    kit.commands.entity(e).insert(at.with_scale(Vec3::splat(2.2)));
     life::wake(kit, e, false);
     kids.push(e);
-    kids.push(kit.avatar_playing(&crate::booth::cast(1), at.with_scale(Vec3::splat(1.55)), Anim::Sit, 0.3));
-    for (k, (x, y, z, s)) in [(-19.0f32, 5.4f32, 3.0f32, 2.2f32), (15.0, 6.4, 3.0, 1.9), (-27.0, 5.0, -14.0, 2.4), (6.0, 5.0, -17.0, 2.0)].into_iter().enumerate() {
+    kids.push(kit.avatar_playing(&crate::booth::cast(1), at.with_scale(Vec3::splat(1.9)), Anim::Sit, 0.3));
+    for (k, (x, y, z, s)) in [(-19.0f32, 5.4f32, 3.0f32, 2.2f32), (17.0, 6.0, 5.0, 1.9), (-27.0, 5.0, -14.0, 2.4), (6.0, 5.0, -17.0, 2.0)].into_iter().enumerate() {
         kids.push(kit.toy(props::cloud(k), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s))));
     }
     (Vec3::new(-2.0, 21.0, 31.0), Vec3::new(-1.0, 0.5, -1.0), 0.62, hex(0xa8e0ff))
@@ -1693,10 +1702,11 @@ fn alive(
         t.scale = Vec3::splat((t.scale.x + (size - t.scale.x) * (dt * 6.0).min(1.0)).max(1e-3));
     }
     // De cerca se rotulan los países que se tienen alrededor; de lejos, solo los destinos.
+    let here = map()[g.tour.people[who].at].at;
     let near: Vec<usize> = (0..COUNTRIES)
-        .filter(|c| !photo && g.step != Step::Intro && (g.tour.active(*c) || !wide && g.step != Step::Flight && globe::floor(globe::country_node(*c)).distance(rig.look) < 7.5))
+        .filter(|c| !photo && g.step != Step::Intro && (g.tour.active(*c) || !wide && g.step != Step::Flight && globe::floor(globe::country_node(*c)).distance(rig.look) < 7.5 && (map()[globe::country_node(*c)].at + Vec2::Y).distance(here) > 2.4))
         .collect();
-    let key = format!("{near:?}{:?}{who}{wide}{photo}{}", g.tour.targets, active.is_some());
+    let key = format!("{near:?}{:?}{who}{wide}{photo}{}{}", g.tour.targets, active.is_some(), g.step == Step::Intro);
     if *shown != key || signs.is_empty() {
         *shown = key;
         signs.iter().for_each(|e| kit.commands.entity(e).despawn());
@@ -1713,7 +1723,7 @@ fn alive(
                 put(WorldLabel::point(at + Vec3::new(0.0, 0.0, 1.05)), WORLD[c].name, 20.0, Color::WHITE, darken(WORLD[c].color, 0.45));
             }
         }
-        if let Some(e) = active.filter(|_| !photo && !wide) {
+        if let Some(e) = active.filter(|_| !photo && !wide && g.step != Step::Intro) {
             put(WorldLabel::over(e, 1.5), session.name(who), 22.0, Color::WHITE, darken(PLAYER_COLORS[who], 0.35));
         }
     }
@@ -1762,8 +1772,9 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
                     BorderColor::all(w.color),
                 ))
                 .with_children(|p| {
-                    let size = (200.0 / w.name.chars().count() as f32).clamp(15.0, 21.0);
-                    p.spawn((Text::new(w.name), bold(size), TextColor(if *done { alpha(Color::WHITE, 0.55) } else { INK }), TextLayout::new_with_no_wrap()));
+                    let name = if *c == 5 { "EE. UU." } else { w.name };
+                    let size = (200.0 / name.chars().count() as f32).clamp(15.0, 21.0);
+                    p.spawn((Text::new(name), bold(size), TextColor(if *done { alpha(Color::WHITE, 0.55) } else { INK }), TextLayout::new_with_no_wrap()));
                     let s = if *done { "¡Hecha!" } else { w.souvenirs[t.topic] };
                     p.spawn((Text::new(s), font(if s.chars().count() > 14 { 15.0 } else { 17.0 }), TextColor(if *done { hex(0x8ff0b8) } else { GREY }), Node { max_width: px(116.0), ..default() }));
                 });
@@ -1785,7 +1796,10 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
                 ))
                 .with_children(|p| {
                     let ink = if on { INK } else { Color::WHITE };
-                    portrait(p, if rows == 2 { 32.0 } else { 46.0 }, c, face);
+                    if rows == 2 {
+                        label(p, (i + 1).to_string(), 16.0, if on { darken(c, 0.2) } else { Color::WHITE });
+                    }
+                    portrait(p, if rows == 2 { 28.0 } else { 46.0 }, c, face);
                     let score = |p: &mut Ui, size: f32| {
                         p.spawn(Node { align_items: AlignItems::Center, column_gap: px(4.0), ..default() }).with_children(|p| {
                             camera(p, size * 1.05);
@@ -1857,7 +1871,7 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 impl Game {
     /// Prepara un momento concreto, para las capturas: 0 mapa, 1 cruce, 2 foto, 3 turno,
-    /// 4 vuelo y 5 travesía.
+    /// 4 vuelo, 5 travesía y de 6 a 9 en globo, tren, helicóptero y taxi.
     pub fn show(&mut self, what: usize) {
         self.tour.targets = vec![(4, false), (7, false), (0, true)];
         self.tour.topic = 1;
@@ -1874,7 +1888,9 @@ impl Game {
                 self.go(Step::Walk);
             }
             2 => {
-                self.tour.people[1].at = globe::country_node(4);
+                let c = std::env::var("COUNTRY").ok().and_then(|c| c.parse().ok()).unwrap_or(4);
+                self.tour.targets[0].0 = c;
+                self.tour.people[1].at = globe::country_node(c);
                 self.tour.people[1].coins = 30;
                 self.go(Step::Land);
             }
@@ -1888,6 +1904,14 @@ impl Game {
                 self.send(1, to, path, 5.0, false);
                 self.ride = Some(if ship { Ride::Ship } else { Ride::Plane });
                 self.go(Step::Flight);
+            }
+            6..=9 => {
+                // De camino, en cada transporte de casilla a casilla.
+                self.tour.people[1].at = 1;
+                self.send(1, 2, globe::road(1, 2), 6.0, false);
+                self.ride = Some([Ride::Balloon, Ride::Train, Ride::Copter, Ride::Taxi][what - 6]);
+                self.steps = 3;
+                self.go(Step::Walk);
             }
             _ => {
                 self.tour.people[0].cards.extend([Card::Copter, Card::Super, Card::Train(5)]);
