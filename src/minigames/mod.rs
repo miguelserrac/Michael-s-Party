@@ -724,7 +724,7 @@ fn results(
         return;
     }
     if hud.is_empty() {
-        mood.cut(Look::MENU);
+        mood.cut(Look::STAGE);
         scene.iter().for_each(|e| kit.commands.entity(e).despawn());
         let root = scene_root(&mut kit);
         let order = ranking(&run.outcomes);

@@ -16,6 +16,7 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
 
 use crate::avatar::{AvatarSpec, spec};
+use crate::catalog::Filter;
 use crate::geo::Geo;
 use crate::kit::Kit;
 use crate::state::*;
@@ -57,7 +58,7 @@ impl Studio {
         std::fs::create_dir_all(&folder).unwrap();
         let only = std::env::var("ONLY").ok();
         // Las fotos de las tarjetas tardan casi un minuto: solo se hacen si se van a ver.
-        let cards = ["title", "menu", "home", "select", "tips", "records", "lobby", "ov-"];
+        let cards = ["title", "menu", "home", "select", "tips", "records", "lobby", "ov-", "tab-"];
         if only.as_ref().is_some_and(|o| !o.split(',').any(|o| cards.iter().any(|c| o.contains(c) || c.contains(o)))) {
             crate::booth::skip_cards(app.world_mut());
         }
@@ -241,7 +242,25 @@ fn lobby(s: &mut Studio) {
         seats.leave(2);
         s.act(UiAction::Goto(Screen::MainMenu));
     }
-    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-music", Overlay::Music), ("ov-ask", Overlay::MusicPrompt), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
+    if s.wants("boat-config") {
+        s.act(UiAction::AcceptGame(Game::Mode(crate::catalog::Mode::BalanceBoat)));
+        s.act(UiAction::Goto(Screen::Config));
+        s.run(2.5);
+        s.snap("boat-config");
+        s.act(UiAction::Goto(Screen::MainMenu));
+    }
+    // Las pestañas pequeñas del catálogo.
+    for (name, filter) in [("tab-versus", Filter::OneVsAll), ("tab-teams", Filter::Teams), ("tab-coop", Filter::Coop)] {
+        if s.wants(name) {
+            s.act(UiAction::Goto(Screen::MinigameSelect));
+            s.act(UiAction::PickFilter(filter));
+            s.run(1.0);
+            s.snap(name);
+            s.act(UiAction::PickFilter(Filter::All));
+            s.act(UiAction::Goto(Screen::MainMenu));
+        }
+    }
+    for (name, overlay) in [("ov-qr", Overlay::Qr), ("ov-music", Overlay::Music), ("ov-ask", Overlay::MusicPrompt), ("ov-two", Overlay::NeedTwo), ("ov-soon", Overlay::Soon), ("ov-avatar", Overlay::PickAvatar(0)), ("ov-detail", Overlay::Detail(Game::Minigame(crate::minigames::MinigameId::GiftTower)))] {
         if s.wants(name) {
             s.act(UiAction::Open(overlay));
             s.run(1.2);
@@ -282,11 +301,18 @@ fn minigames(s: &mut Studio) {
             now = *t;
             s.snap(&format!("{name}-{}", k + 1));
         }
+        if id == MinigameId::CoopTiltMaze {
+            s.app.world_mut().resource_mut::<Run>().finish_coop(crate::minigames::Rank::A, 2, "Meta en 21,4 s y 5 monedas".into());
+            s.run(4.5);
+            s.snap(&format!("{name}-podium"));
+        }
         if id == MinigameId::Barrels {
             let o = (0..people).map(|k| Outcome { place: k + 1, detail: "9 puntos · mejor: 12,3 cm".into() }).collect();
             s.app.world_mut().resource_mut::<Run>().finish(o);
-            s.run(1.0);
-            s.snap(&format!("{name}-podium"));
+            for (k, wait) in [0.9, 0.9, 2.6].into_iter().enumerate() {
+                s.run(wait);
+                s.snap(&format!("{name}-podium{k}"));
+            }
             s.act(UiAction::Open(Overlay::Pause));
             s.run(1.0);
             s.snap(&format!("{name}-pause"));

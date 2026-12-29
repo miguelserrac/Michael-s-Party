@@ -476,7 +476,9 @@ pub fn card(p: &mut Ui, r: [f32; 4], title: &str, color: Color, image: Handle<Im
         ));
         p.spawn((at(0.0, ih - 1.0, iw, 4.0), vertical(lighten(color, 0.25), darken(color, 0.12))));
         p.spawn(centered(at(0.0, ih + 3.0, iw, bar - 3.0))).with_children(|p| {
-            let size = (iw * 1.62 / title.chars().count().max(8) as f32).clamp(15.0, 22.0);
+            // La letra depende del ancho de la tarjeta, no del título: todas las de una fila van
+            // igual, y el título que no cabe ocupa dos líneas.
+            let size = (iw * 0.096).clamp(16.5, 22.0);
             p.spawn((
                 Text::new(title),
                 bold(size),
@@ -503,8 +505,8 @@ pub fn meter(p: &mut Ui, r: [f32; 4], value: f32, color: Color) {
     p.spawn((Node { border: UiRect::all(px(2.0)), border_radius: BorderRadius::MAX, ..at(x, y, w, h) }, well(hex(0xd9dff0)))).with_children(|p| {
         let (w, h) = (w - 4.0, h - 4.0);
         // Con muy poco, una gota redonda; a cero, nada.
-        let fill = if value > 0.0 { (w * value.min(1.0)).max(h) } else { 0.0 };
-        p.spawn((Node { border_radius: BorderRadius::MAX, ..at(0.0, 0.0, fill, h) }, jelly(color)))
+        let fill = if value > 0.0 { value.min(1.0).max(h / w) } else { 0.0 };
+        p.spawn((Node { width: percent(fill * 100.0), border_radius: BorderRadius::MAX, ..at(0.0, 0.0, 0.0, h) }, jelly(color)))
             .with_children(|p| reflect(p, BorderRadius::MAX, percent(42.0), 0.8));
     });
 }

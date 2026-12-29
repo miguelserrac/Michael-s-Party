@@ -111,8 +111,9 @@ impl Default for UiPrefs {
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UiFlow;
 
+/// Raíz de la pantalla de menú que se está viendo.
 #[derive(Component)]
-struct ScreenRoot;
+pub struct ScreenRoot;
 
 pub struct UiPlugin;
 
@@ -361,7 +362,7 @@ impl Flow<'_> {
 
 fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
     // En cuanto llega la segunda persona, el aviso de que faltaba se va solo.
-    if f.modal.0 == Some(Overlay::NeedTwo) && f.seats.humans() >= f.lobby.game.min_humans() {
+    if f.modal.0 == Some(Overlay::NeedTwo) && (2..=f.seats.humans()).contains(&f.lobby.game.min_humans()) {
         f.modal.0 = None;
     }
     for Activate(action) in events.read() {
