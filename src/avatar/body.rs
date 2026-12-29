@@ -580,7 +580,7 @@ impl Tailor {
             let a = u * TAU;
             let edge = if tee == PLATINUM {
                 let k = (u * 10.0).fract();
-                let r = if (u * 10.0) as usize % 2 == 0 { 0.082 + (0.038 - 0.082) * k } else { 0.038 + (0.082 - 0.038) * k };
+                let r = if ((u * 10.0) as usize).is_multiple_of(2) { 0.082 + (0.038 - 0.082) * k } else { 0.038 + (0.082 - 0.038) * k };
                 Vec2::new(a.sin(), a.cos()) * r
             } else {
                 Vec2::new(16.0 * a.sin().powi(3), 13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos()) * 0.0042
