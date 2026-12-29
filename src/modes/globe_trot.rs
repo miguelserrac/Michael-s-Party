@@ -9,11 +9,14 @@ use bevy::prelude::*;
 use rand::Rng;
 use rand::seq::{IndexedRandom, SliceRandom};
 
+use super::globe_life::{self as life, live};
 use super::globe_map::{self as globe, COUNTRIES, Place, TOPICS, WORLD, map};
+use super::{globe_atlas as atlas, globe_sights as sights};
 use super::*;
 use crate::minigames::{Actor, burst};
 use crate::network::{PhoneView, PhoneViews, Section};
-use crate::sky::{Look, Mood};
+use crate::props;
+use crate::sky::{self, Look, Mood};
 use crate::surface::Surface;
 use crate::textures::{Painter, grain};
 use crate::ui::world::WorldLabel;
@@ -498,14 +501,22 @@ enum Ride {
     Super,
 }
 
-/// Camino de un avatar entre dos puntos.
-#[derive(Clone, Copy, Debug)]
+/// Camino de un avatar: puntos a la misma distancia, y cuánto tarda en recorrerlos.
+#[derive(Clone, Debug)]
 struct Motion {
-    from: Vec3,
-    to: Vec3,
+    path: Vec<Vec3>,
     t: f32,
     dur: f32,
-    arc: f32,
+    /// Por los aires y sin vehículo: dando tumbos.
+    tossed: bool,
+}
+
+impl Motion {
+    /// Dónde está y hacia dónde va. Los viajes largos arrancan y frenan con calma.
+    fn now(&self) -> (Vec3, Vec3) {
+        let k = (self.t / self.dur).clamp(0.0, 1.0);
+        globe::along(&self.path, if self.dur > 1.4 { atlas::smooth(0.0, 1.0, k) } else { k })
+    }
 }
 
 #[derive(Resource, Default)]
@@ -532,6 +543,7 @@ pub struct Game {
     photo: Option<(usize, usize, usize)>,
     pause: f32,
     art: HashMap<Place, Handle<Surface>>,
+    rose: Option<Handle<StandardMaterial>>,
 }
 
 impl Game {
@@ -552,11 +564,16 @@ impl Game {
         self.motion.iter().all(Option::is_none)
     }
 
-    /// Lleva a alguien a otra casilla.
-    fn send(&mut self, i: usize, from: usize, to: usize, dur: f32, arc: f32) {
+    /// Lleva a alguien a otra casilla por un camino.
+    fn send(&mut self, i: usize, to: usize, mut path: Vec<Vec3>, dur: f32, tossed: bool) {
+        let from = self.tour.people[i].at;
+        if tossed {
+            // Sale de su hueco en la casilla, no del centro.
+            let (off, n) = (self.place(i, from), path.len() as f32 - 1.0);
+            path.iter_mut().enumerate().for_each(|(k, p)| *p += off * (1.0 - k as f32 / n));
+        }
         self.tour.people[i].at = to;
-        let far = from != to;
-        self.motion[i] = far.then(|| Motion { from: globe::floor(from) + if arc > 1.0 { self.place(i, from) } else { Vec3::ZERO }, to: globe::floor(to), t: 0.0, dur, arc });
+        self.motion[i] = (from != to).then_some(Motion { path, t: 0.0, dur, tossed });
     }
 
     /// Hueco de cada cual cuando comparten casilla.
@@ -567,7 +584,7 @@ impl Game {
         }
         let k = here.iter().position(|k| *k == i).unwrap_or(0) as f32;
         let a = k / here.len() as f32 * TAU + 0.5;
-        Vec3::new(a.cos(), 0.0, a.sin()) * if here.len() > 4 { 0.68 } else { 0.48 }
+        Vec3::new(a.cos(), 0.0, a.sin()) * if here.len() > 4 { 0.56 } else { 0.4 }
     }
 
     fn tune(&self) -> Tune {
@@ -575,11 +592,38 @@ impl Game {
     }
 }
 
-const SCALE: f32 = 0.6;
-const WIDE: (Vec3, Vec3) = (Vec3::new(0.0, 53.0, 31.0), Vec3::new(0.0, 0.0, -2.0));
+const SCALE: f32 = 0.62;
+const FOV: f32 = 0.6;
+/// El mundo entero, por encima de la barra del marcador.
+const WIDE: (Vec3, Vec3) = (Vec3::new(0.0, 58.5, 36.0), Vec3::new(0.0, 0.0, 2.3));
+/// Lo que dura el vuelo de presentación, y cuándo deja paso al plano general.
+const INTRO: (f32, f32) = (10.0, 7.6);
 
 fn follow(at: Vec3) -> (Vec3, Vec3) {
-    (at + Vec3::new(0.0, 9.6, 8.4), at + Vec3::new(0.0, 0.6, -0.6))
+    (at + Vec3::new(0.0, 9.0, 9.0), at + Vec3::new(0.0, 0.6, 0.5))
+}
+
+/// Con una pregunta abierta: quien contesta queda en la mitad de arriba.
+fn above(at: Vec3) -> (Vec3, Vec3) {
+    (at + Vec3::new(0.0, 11.0, 11.6), at + Vec3::new(0.0, 0.0, 2.3))
+}
+
+/// Dónde se posa para la foto: delante del monumento, a un lado.
+fn pose(c: usize) -> Vec3 {
+    let p = globe::monument_at(c) + Vec2::new(-1.0, 1.75);
+    let y = atlas::height(p).max(0.1);
+    let near = (0..map().len()).filter(|i| map()[*i].at.distance(p) < globe::TILE).map(|i| globe::floor(i).y).fold(y, f32::max);
+    Vec3::new(p.x, near, p.y)
+}
+
+/// El vuelo de presentación: de las Rocosas al Amazonas, África, el Himalaya y Japón.
+fn grand_tour() -> &'static [Vec3] {
+    static TOUR: std::sync::OnceLock<Vec<Vec3>> = std::sync::OnceLock::new();
+    TOUR.get_or_init(|| {
+        let way = [((-128.0f32, 53.0f32), 3.4f32), ((-102.0, 45.0), 3.8), ((-78.0, 24.0), 3.4), ((-52.0, 1.0), 3.6), ((-16.0, 8.0), 3.2), ((14.0, 21.0), 3.4), ((38.0, 36.0), 3.8), ((70.0, 22.0), 4.0), ((100.0, 27.0), 4.4), ((128.0, 38.0), 4.6), ((160.0, 44.0), 6.0)];
+        let pts: Vec<Vec3> = way.iter().map(|(d, y)| { let p = atlas::project(*d); Vec3::new(p.x, *y, p.y) }).collect();
+        globe::curve(&pts, 120)
+    })
 }
 
 fn play(mut s: Stage, mut g: ResMut<Game>) {
@@ -621,9 +665,18 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
     match g.step {
         Step::Intro => {
             if first {
-                s.say(None, "Gira mundial", "Consigue 10 monedas, llega a un destino y hazte la foto. ¡Gana quien tenga más!", hex(0x1583b5), 6.6);
+                s.say(None, "Gira mundial", "Consigue 10 monedas, llega a un destino y hazte la foto. ¡Gana quien tenga más!", hex(0x1583b5), 7.4);
             }
-            if g.t > 6.8 {
+            // La cámara persigue a la avioneta y, al final, sube a ver el mundo entero.
+            if g.t < INTRO.1 {
+                let (p, d) = globe::along(grand_tour(), g.t / INTRO.1);
+                s.rig.speed = 3.4;
+                s.rig.aim(p + Vec3::new(-d.x * 6.5, 4.6, 6.2 - d.z * 2.0), p + d.with_y(0.0) * 3.5 - Vec3::Y * 1.4, FOV);
+            } else {
+                s.rig.speed = 1.5;
+                s.rig.aim(WIDE.0, WIDE.1, FOV);
+            }
+            if g.t > INTRO.0 {
                 g.resume = Step::Choose;
                 g.go(Step::Targets);
             }
@@ -631,7 +684,7 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
         Step::Targets => {
             if first {
                 s.rig.speed = 2.2;
-                s.rig.aim(WIDE.0, WIDE.1, 0.6);
+                s.rig.aim(WIDE.0, WIDE.1, FOV);
                 let names: Vec<&str> = g.tour.targets.iter().map(|t| WORLD[t.0].name).collect();
                 s.say(None, format!("Destinos: {}", TOPICS[g.tour.topic]), format!("{}, {} y {}. La foto cuesta 10 monedas", names[0], names[1], names[2]), hex(0xd8701a), 4.6);
                 s.sound(Sfx::Bell);
@@ -646,7 +699,7 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                 s.say(None, "¡Prórroga!", "La primera foto vale por dos y termina la partida", hex(0xd6249a), 4.4);
                 s.sound(Sfx::Fanfare);
                 s.party.tune = g.tune();
-                s.rig.aim(WIDE.0, WIDE.1, 0.6);
+                s.rig.aim(WIDE.0, WIDE.1, FOV);
             }
             if g.t > 4.6 {
                 g.go(Step::Choose);
@@ -689,8 +742,8 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                 g.prev = None;
                 s.party.tune = g.tune();
                 s.rig.speed = 2.6;
-                let (e, l) = follow(globe::floor(g.tour.people[who].at));
-                s.rig.aim(e, l, 0.6);
+                let (e, l) = above(globe::floor(g.tour.people[who].at));
+                s.rig.aim(e, l, FOV);
                 if g.tour.people[who].ill {
                     g.tour.people[who].ill = false;
                     s.say(Some(who), "¡Ay, la barriga!", format!("{} descansa este turno", s.name(who)), GREY, 2.6);
@@ -758,6 +811,8 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
         Step::Number => {
             if first {
                 g.big = Some(g.steps.to_string());
+                let (e, l) = follow(globe::floor(g.tour.people[who].at));
+                s.rig.aim(e, l, FOV);
                 s.sound(if g.ride.is_some() { Sfx::Go } else { Sfx::Dice });
                 if g.ride == Some(Ride::Train) {
                     s.sound(Sfx::Train);
@@ -768,7 +823,9 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
             }
         }
         Step::Walk => {
-            if !g.still() {
+            if let Some(Some(m)) = g.motion.get(who) {
+                let (e, l) = follow(m.now().0.with_y(0.5));
+                s.rig.aim(e, l, FOV);
                 return;
             }
             let at = g.tour.people[who].at;
@@ -793,8 +850,8 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                 let title = if g.steps == 1 { "Te queda 1 casilla".to_string() } else { format!("Te quedan {} casillas", g.steps) };
                 let ask = Ask::new(who, title, "¿Por dónde sigues?", cells, k).look("lista", 1).stats(stats(&g.tour, who)).extra(vec![targets(&g.tour)]);
                 s.ask(ask);
-                let at = globe::floor(at);
-                s.rig.aim(at + Vec3::new(0.0, 12.5, 9.5), at, 0.6);
+                let (e, l) = above(globe::floor(at));
+                s.rig.aim(e, l, FOV);
                 g.go(Step::Fork);
             }
         }
@@ -806,14 +863,13 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
             }
         }
         Step::Flight => {
-            if let Some(Some(m)) = g.motion.get(who).copied() {
-                let k = (m.t / m.dur).clamp(0.0, 1.0);
-                let p = m.from.lerp(m.to, k) + Vec3::Y * m.arc * 4.0 * k * (1.0 - k);
-                s.rig.aim(p + Vec3::new(0.0, 6.5, 11.0), p, 0.6);
+            if let Some(Some(m)) = g.motion.get(who) {
+                let (p, d) = m.now();
+                s.rig.aim(p + Vec3::new(-d.x * 4.5, 5.4, 8.4 - d.z * 1.5), p + d.with_y(0.0) * 2.4 - Vec3::Y * 0.3, FOV);
             } else {
                 s.sound(Sfx::Land);
                 let (e, l) = follow(globe::floor(g.tour.people[who].at));
-                s.rig.aim(e, l, 0.6);
+                s.rig.aim(e, l, FOV);
                 g.ride = None;
                 // Quien paga el billete ya ha usado la casilla: su turno acaba al llegar.
                 if g.pause > 0.0 { g.rest(1.2) } else { g.go(Step::Land) }
@@ -831,14 +887,11 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
         Step::Photo => {
             let Some((who, c, topic)) = g.photo else { return g.rest(0.1) };
             if first {
-                let at = globe::floor(globe::country_node(c));
                 let m = globe::monument_at(c);
-                let m = Vec3::new(m.x, globe::height(m), m.y);
-                // De frente a los dos: el monumento detrás y quien posa delante.
-                let back = (at - m).with_y(0.0).normalize_or(Vec3::Z);
-                let side = Vec3::new(back.z, 0.0, -back.x);
-                s.rig.speed = 3.0;
-                s.rig.aim(at + back * 4.6 + side * 0.9 + Vec3::Y * 1.7, m.lerp(at, 0.45) + Vec3::Y * 0.75, 0.6);
+                let m = Vec3::new(m.x, atlas::height(m), m.y);
+                // De frente, a ras de suelo: quien posa delante y el monumento detrás.
+                s.rig.speed = 2.4;
+                s.rig.aim(m + Vec3::new(0.9, 1.7, 8.4), m + Vec3::new(-0.15, 0.95, 0.6), 0.54);
                 s.party.tune = Tune::Photo;
                 let extra = if g.tour.over { ". ¡Y una foto extra!" } else { "" };
                 s.say(Some(who), format!("¡Foto en {}!", WORLD[c].name), format!("{}{extra}", WORLD[c].souvenirs[topic]), MINT, 5.6);
@@ -846,7 +899,11 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
             }
             if g.t >= 2.0 && g.t - dt < 2.0 {
                 s.sound(Sfx::Shutter);
-                burst_here(&mut s, globe::floor(globe::country_node(c)) + Vec3::Y * 1.5, GOLD);
+                burst_here(&mut s, pose(c) + Vec3::Y * 1.5, GOLD);
+                // Un pelín más cerca después del disparo.
+                let look = s.rig.look;
+                let eye = look + (s.rig.eye - look) * 0.93;
+                (s.rig.speed, s.rig.eye) = (0.7, eye);
             }
             if g.t > 5.6 {
                 g.photo = None;
@@ -915,13 +972,13 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                     s.buzz(h, if h == who { Haptic::Good } else { Haptic::Bad });
                 }
                 for (i, from) in before.into_iter().enumerate() {
-                    let to = g.tour.people[i].at;
+                    let to = std::mem::replace(&mut g.tour.people[i].at, from);
                     if to != from {
-                        g.send(i, from, to, 2.4, 5.0);
+                        g.send(i, to, globe::airway(from, to), 2.6, true);
                     }
                 }
                 if !g.still() {
-                    s.rig.aim(WIDE.0, WIDE.1, 0.6);
+                    s.rig.aim(WIDE.0, WIDE.1, FOV);
                 }
                 g.go(Step::Event);
             }
@@ -941,7 +998,7 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
             if first {
                 let f = g.tour.finale();
                 let best = f.order()[0];
-                s.rig.aim(WIDE.0, WIDE.1, 0.6);
+                s.rig.aim(WIDE.0, WIDE.1, FOV);
                 s.say(Some(best), "¡Fin del viaje!", format!("{} vuelve a casa con {}", s.name(best), f.details[best]), GOLD, 4.6);
                 s.sound(Sfx::Fanfare);
             }
@@ -962,18 +1019,19 @@ fn advance(s: &mut Stage, g: &mut Game, who: usize, to: usize) {
     let from = g.tour.people[who].at;
     g.steps -= 1;
     g.prev = Some(from);
-    let dur = if g.ride.is_some() { 0.34 } else { 0.42 };
-    g.send(who, from, to, dur, 0.0);
+    let path = globe::road(from, to);
+    // Los saltos sobre el mar son más largos: van algo más deprisa, pero no de golpe.
+    let dur = (0.24 + 0.085 * globe::length(&path)) * if g.ride.is_some() { 0.82 } else { 1.0 };
+    g.send(who, to, path, dur, false);
     s.sound(Sfx::Hop);
     s.rig.speed = 3.0;
-    let (e, l) = follow(globe::floor(to));
-    s.rig.aim(e, l, 0.6);
 }
 
 fn fly_to(s: &mut Stage, g: &mut Game, who: usize, from: usize, to: usize, ride: Ride) {
     g.ride = Some(ride);
-    let far = globe::floor(from).distance(globe::floor(to));
-    g.send(who, from, to, 1.6 + far * 0.05, if ride == Ride::Ship { 0.0 } else { 1.5 + far * 0.1 });
+    let path = if ride == Ride::Ship { globe::seaway(from, to) } else { globe::airway(from, to) };
+    let dur = (2.0 + 0.055 * globe::length(&path)).min(5.0);
+    g.send(who, to, path, dur, false);
     s.sound(match ride {
         Ride::Ship => Sfx::Splash,
         Ride::Super => Sfx::Rocket,
@@ -1146,62 +1204,160 @@ fn fork_cell(t: &Tour, from: usize, to: usize) -> Cell {
 
 // ---------------------------------------------------------------- Escena
 
-/// Faro sobre un destino activo.
+/// Señal sobre un destino activo: la flecha, la columna de luz o el aro que late.
 #[derive(Component)]
-struct Beacon(usize);
+struct Beacon(usize, Mark);
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    Arrow,
+    Beam,
+    Ring,
+}
 #[derive(Component)]
 struct Vehicle(Ride);
+/// La avioneta de la presentación.
+#[derive(Component)]
+struct Guide;
 /// Rótulos de los países y de quien tiene el turno.
 #[derive(Component)]
 struct Sign;
 
-/// Dibujo de una casilla.
+/// Bandera de un país en redondo: se reconoce de un vistazo, sin letras.
+fn flag(a: &mut Painter, c: usize) {
+    let v = Vec2::new;
+    let w = Color::WHITE;
+    let star = |a: &mut Painter, at: Vec2, r: f32, n: usize, c: Color| {
+        let pts: Vec<Vec2> = star_outline(n, r, r * 0.45).into_iter().map(|p| at + p).collect();
+        a.polygon(&pts, c);
+    };
+    let rows = |a: &mut Painter, c: [Color; 3]| {
+        for (k, c) in c.into_iter().enumerate() {
+            a.rect(v(0.0, 0.667 - k as f32 * 0.667), v(1.1, 0.336), 0.0, c);
+        }
+    };
+    let columns = |a: &mut Painter, c: [Color; 3], half: f32| {
+        a.rect(Vec2::ZERO, v(half, 1.1), 0.0, c[1]);
+        a.rect(v(-half - 0.5, 0.0), v(0.5, 1.1), 0.0, c[0]).rect(v(half + 0.5, 0.0), v(0.5, 1.1), 0.0, c[2]);
+    };
+    match c {
+        0 => rows(a, [hex(0x2a2a30), hex(0xe0303a), hex(0xffc928)]),
+        1 => {
+            a.rect(Vec2::ZERO, v(1.1, 1.1), 0.0, hex(0x1f3f9a));
+            // Cuartel de aspas y cruz.
+            a.line(&[v(-1.0, 0.9), v(-0.1, 0.1)], 0.07, w).line(&[v(-1.0, 0.1), v(-0.1, 0.9)], 0.07, w);
+            a.rect(v(-0.55, 0.5), v(0.12, 0.5), 0.0, w).rect(v(-0.55, 0.5), v(0.5, 0.12), 0.0, w);
+            a.rect(v(-0.55, 0.5), v(0.065, 0.5), 0.0, hex(0xe0303a)).rect(v(-0.55, 0.5), v(0.5, 0.065), 0.0, hex(0xe0303a));
+            star(a, v(-0.42, -0.42), 0.24, 7, w);
+            for (x, y) in [(0.42f32, 0.56f32), (0.2, 0.08), (0.66, 0.18), (0.42, -0.5)] {
+                star(a, v(x, y), 0.15, 7, w);
+            }
+        }
+        2 => {
+            a.rect(Vec2::ZERO, v(1.1, 1.1), 0.0, hex(0x18a04a));
+            a.polygon(&[v(-0.8, 0.0), v(0.0, 0.62), v(0.8, 0.0), v(0.0, -0.62)], hex(0xffd52e)).circle(Vec2::ZERO, 0.32, hex(0x2450b0));
+            a.line(&[v(-0.31, 0.06), v(0.0, 0.07), v(0.3, -0.08)], 0.045, w);
+        }
+        3 => {
+            columns(a, [hex(0xe0303a), w, hex(0xe0303a)], 0.52);
+            let leaf: Vec<Vec2> = sights::maple().into_iter().map(|p| p * 0.46).collect();
+            a.polygon(&leaf, hex(0xe0303a));
+        }
+        4 => {
+            rows(a, [hex(0xd8303a), w, hex(0x2a2a30)]);
+            // Una pirámide con su sol, que se lee mejor que un escudo.
+            a.polygon(&[v(-0.34, -0.26), v(0.34, -0.26), v(0.0, 0.26)], hex(0xe0a42a)).polygon(&[v(0.34, -0.26), v(0.0, 0.26), v(0.12, -0.26)], hex(0xb87a18));
+        }
+        5 => {
+            for k in 0..9 {
+                a.rect(v(0.0, 0.8 - k as f32 * 0.2), v(1.1, 0.101), 0.0, if k % 2 == 0 { hex(0xd8303a) } else { w });
+            }
+            a.rect(v(-0.5, 0.55), v(0.6, 0.45), 0.0, hex(0x24489a));
+            for (x, y) in [(-0.36f32, 0.66f32), (-0.02, 0.66), (-0.62, 0.42), (-0.2, 0.34), (-0.56, 0.2)] {
+                star(a, v(x, y), 0.12, 5, w);
+            }
+        }
+        6 => {
+            rows(a, [hex(0xff9030), w, hex(0x1f9a4a)]);
+            a.circle(Vec2::ZERO, 0.27, hex(0x2450b0)).circle(Vec2::ZERO, 0.215, w).circle(Vec2::ZERO, 0.05, hex(0x2450b0));
+            for k in 0..8 {
+                let d = Vec2::from_angle(k as f32 * PI / 4.0) * 0.23;
+                a.line(&[Vec2::ZERO, d], 0.016, hex(0x2450b0));
+            }
+        }
+        7 => {
+            a.rect(Vec2::ZERO, v(1.1, 1.1), 0.0, w).circle(Vec2::ZERO, 0.46, hex(0xe0304a));
+        }
+        8 => {
+            a.rect(v(0.0, 0.5), v(1.1, 0.5), 0.0, hex(0xf0403a)).rect(v(0.0, -0.5), v(1.1, 0.5), 0.0, hex(0x1f9a4a)).rect(v(-0.68, 0.0), v(0.4, 1.1), 0.0, w);
+        }
+        9 => {
+            a.rect(Vec2::ZERO, v(1.1, 1.1), 0.0, hex(0xd0303a));
+            let p: Vec<Vec2> = (0..=5).map(|k| Vec2::from_angle(PI / 2.0 + k as f32 * TAU * 2.0 / 5.0) * 0.52).collect();
+            a.line(&p, 0.055, hex(0x128a4a));
+        }
+        10 => {
+            columns(a, [hex(0x128a5a), w, hex(0xd8303a)], 0.36);
+            a.ellipse(v(0.0, 0.05), v(0.17, 0.23), hex(0x9a6a34)).line(&[v(-0.24, -0.14), v(0.0, -0.28), v(0.24, -0.14)], 0.05, hex(0x3fa04a));
+        }
+        _ => {
+            a.rect(v(0.0, 0.5), v(1.1, 0.5), 0.0, hex(0xe8303e)).rect(v(0.0, -0.5), v(1.1, 0.5), 0.0, w);
+            a.circle(v(-0.3, 0.42), 0.27, w).circle(v(-0.19, 0.42), 0.24, hex(0xe8303e));
+            for k in 0..5 {
+                let d = Vec2::from_angle(PI / 2.0 + k as f32 * TAU / 5.0) * 0.17;
+                star(a, v(0.22, 0.42) + d, 0.085, 5, w);
+            }
+        }
+    }
+}
+
+/// Dibujo de una casilla. Los países llevan su bandera; lo demás, un icono grande.
 fn paint(p: Place) -> Image {
     let c = p.color();
-    let ink = darken(c, 0.55);
+    let ink = darken(c, 0.5);
     let v = Vec2::new;
-    let mut a = Painter::new(224, Color::srgb(0.98, 0.96, 0.92));
-    a.circle(Vec2::ZERO, 0.9, c).fill(lighten(c, 0.14).with_alpha(0.7), |q| q.length() - 0.62);
-    let word = |a: &mut Painter, t: &str, y: f32| {
-        let h = (1.5 / (t.chars().count() as f32 * 0.92)).min(0.4);
-        a.text(t, v(0.012, y - 0.02), 0.0, h, ink).text(t, v(0.0, y), 0.0, h, Color::WHITE);
+    let mut a = Painter::new(224, c);
+    // Un poco de luz arriba, para que el esmalte no quede plano.
+    a.fill(lighten(c, 0.12), |q| (q - v(-0.12, 0.2)).length() - 0.62);
+    let word = |a: &mut Painter, t: &str, y: f32, h: f32| {
+        a.text(t, v(0.02, y - 0.03), 0.0, h, ink).text(t, v(0.0, y), 0.0, h, Color::WHITE);
     };
     let w = Color::WHITE;
     match p {
-        Place::Country(5) => word(&mut a, "EE. UU.", 0.0),
-        Place::Country(c) => word(&mut a, &WORLD[c].name.to_uppercase(), 0.0),
-        Place::Start => word(&mut a, "SALIDA", 0.0),
+        Place::Country(c) => flag(&mut a, c),
+        Place::Start => {
+            // Casa: el viaje empieza y acaba aquí.
+            a.polygon(&[v(-0.64, 0.06), v(0.0, 0.64), v(0.64, 0.06)], w).rect(v(0.0, -0.2), v(0.44, 0.34), 0.04, w);
+            a.rect(v(0.0, -0.3), v(0.13, 0.24), 0.03, c).rect(v(0.36, 0.4), v(0.07, 0.17), 0.0, w);
+        }
         Place::Versus => {
-            word(&mut a, "1 VS", 0.22);
-            word(&mut a, "TODOS", -0.28);
+            word(&mut a, "1", 0.2, 0.74);
+            word(&mut a, "VS TODOS", -0.44, 0.25);
         }
-        Place::Surprise => {
-            a.text("?", v(0.03, -0.04), 0.0, 0.98, ink).text("?", Vec2::ZERO, 0.0, 0.98, w);
-        }
+        Place::Surprise => word(&mut a, "?", 0.0, 1.25),
         Place::Job => {
-            a.circle(v(0.03, -0.04), 0.52, ink).circle(Vec2::ZERO, 0.52, hex(0xffe48a)).circle(Vec2::ZERO, 0.42, hex(0xf6c02c));
-            a.text("10", Vec2::ZERO, 0.0, 0.36, hex(0x8a5a08));
+            a.circle(v(0.03, -0.05), 0.6, ink).circle(Vec2::ZERO, 0.6, hex(0xffe48a)).circle(Vec2::ZERO, 0.49, hex(0xf6b81c));
+            a.text("10", Vec2::ZERO, 0.0, 0.52, hex(0x7a4c04));
         }
         Place::Shop => {
-            a.polygon(&[v(-0.5, 0.2), v(0.5, 0.2), v(0.58, -0.55), v(-0.58, -0.55)], w);
-            a.line(&[v(-0.24, 0.2), v(-0.2, 0.48), v(0.0, 0.58), v(0.2, 0.48), v(0.24, 0.2)], 0.055, w);
-            a.circle(v(0.0, -0.16), 0.17, c);
+            a.line(&[v(-0.25, 0.16), v(-0.22, 0.48), v(0.0, 0.64), v(0.22, 0.48), v(0.25, 0.16)], 0.065, w);
+            a.polygon(&[v(-0.52, 0.24), v(0.52, 0.24), v(0.62, -0.58), v(-0.62, -0.58)], w);
+            a.polygon(&heart_outline(0.36).into_iter().map(|q| q + v(0.0, -0.18)).collect::<Vec<_>>(), c);
         }
         Place::Train => {
-            a.rect(v(0.0, 0.08), v(0.4, 0.46), 0.14, w).rect(v(0.0, 0.24), v(0.28, 0.16), 0.05, ink);
-            a.circle(v(-0.2, -0.18), 0.075, hex(0xffc83a)).circle(v(0.2, -0.18), 0.075, hex(0xffc83a));
-            a.line(&[v(-0.22, -0.42), v(-0.42, -0.66)], 0.05, w).line(&[v(0.22, -0.42), v(0.42, -0.66)], 0.05, w).line(&[v(-0.32, -0.55), v(0.32, -0.55)], 0.035, w);
+            a.rect(v(0.0, 0.1), v(0.46, 0.5), 0.16, w).rect(v(0.0, 0.27), v(0.32, 0.18), 0.05, ink);
+            a.circle(v(-0.23, -0.19), 0.09, hex(0xffc83a)).circle(v(0.23, -0.19), 0.09, hex(0xffc83a));
+            a.line(&[v(-0.24, -0.44), v(-0.46, -0.72)], 0.055, w).line(&[v(0.24, -0.44), v(0.46, -0.72)], 0.055, w).line(&[v(-0.34, -0.58), v(0.34, -0.58)], 0.04, w);
         }
         Place::Airport(_) => {
-            a.ellipse(Vec2::ZERO, v(0.13, 0.66), w);
-            a.polygon(&[v(0.0, 0.22), v(0.68, -0.16), v(0.68, -0.32), v(0.0, -0.1), v(-0.68, -0.32), v(-0.68, -0.16)], w);
-            a.polygon(&[v(0.0, -0.36), v(0.28, -0.56), v(0.28, -0.66), v(-0.28, -0.66), v(-0.28, -0.56)], w);
+            a.ellipse(Vec2::ZERO, v(0.14, 0.74), w);
+            a.polygon(&[v(0.0, 0.26), v(0.76, -0.16), v(0.76, -0.34), v(0.0, -0.1), v(-0.76, -0.34), v(-0.76, -0.16)], w);
+            a.polygon(&[v(0.0, -0.4), v(0.32, -0.62), v(0.32, -0.74), v(-0.32, -0.74), v(-0.32, -0.62)], w);
         }
         Place::Port(_) => {
-            a.circle(v(0.0, 0.5), 0.17, w).circle(v(0.0, 0.5), 0.08, c);
-            a.line(&[v(0.0, 0.36), v(0.0, -0.6)], 0.065, w).line(&[v(-0.28, 0.16), v(0.28, 0.16)], 0.055, w);
-            let hook: Vec<Vec2> = (0..=12).map(|k| Vec2::from_angle(PI + k as f32 / 12.0 * PI) * 0.52 + v(0.0, -0.1)).collect();
-            a.line(&hook, 0.065, w);
+            a.circle(v(0.0, 0.56), 0.19, w).circle(v(0.0, 0.56), 0.085, c);
+            a.line(&[v(0.0, 0.4), v(0.0, -0.64)], 0.075, w).line(&[v(-0.32, 0.18), v(0.32, 0.18)], 0.065, w);
+            let hook: Vec<Vec2> = (0..=12).map(|k| Vec2::from_angle(PI + k as f32 / 12.0 * PI) * 0.56 + v(0.0, -0.1)).collect();
+            a.line(&hook, 0.075, w);
         }
     }
     a.tint(grain);
@@ -1241,13 +1397,88 @@ fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
             let m = s.kit.surfaces.add(m);
             g.art.insert(p, m);
         }
+        g.rose = Some(life::rose(&mut s.kit));
     }
-    mood.cut(Look::DAY);
+    mood.cut(SKY);
     let root = s.root();
     let kit = &mut s.kit;
+    let mut kids = sky::spawn(kit, hex(0xc4ecff), hex(0x3a94ee));
+    kids.extend(world(kit));
+    kids.extend(life::spawn(kit, g.rose.clone().unwrap_or_default()));
+    let top = kit.cached("gira: casilla", || {
+        let mut t = Geo::new();
+        t.disc(Vec3::ZERO, globe::TILE - 0.1, Color::WHITE);
+        t.map_uv(|p| Vec2::new(0.5 + p.x / 1.36, 0.5 + p.z / 1.36));
+        t
+    });
+    for (i, node) in map().iter().enumerate() {
+        let m = g.art[&kind(node.place)].clone();
+        kids.push(kit.commands.spawn((Mesh3d(top.clone()), MeshMaterial3d(m), Transform::from_translation(globe::floor(i) + Vec3::Y * 0.012), NotShadowCaster)).id());
+    }
+    let glow = kit.paint(hex(0xffc414), true);
+    let light = light_material(kit);
+    let arrow = kit.cached("gira: flecha", || {
+        let mut m = Geo::new();
+        m.prism(&[Vec2::new(-0.46, 0.42), Vec2::new(0.0, -0.36), Vec2::new(0.46, 0.42)], 0.32, Transform::IDENTITY, Color::WHITE);
+        m
+    });
+    let beam = kit.cached("gira: haz", || {
+        let mut m = Geo::new();
+        m.surface(28, 6, true, |u, v| Vec3::new((-u * TAU).cos() * 0.72, v * 3.4, (-u * TAU).sin() * 0.72), |p, _| hex(0xffd04a).with_alpha(0.5 * (1.0 - p.y / 3.4).max(0.0).powf(1.5)));
+        m
+    });
+    let ring = kit.cached("gira: aro", || {
+        let mut m = Geo::new();
+        m.torus(Vec3::ZERO, 0.84, 0.055, Color::WHITE);
+        m
+    });
+    for k in 0..3 {
+        for (mark, mesh, m) in [(Mark::Arrow, &arrow, &glow), (Mark::Beam, &beam, &light), (Mark::Ring, &ring, &glow)] {
+            kids.push(kit.commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::from_scale(Vec3::splat(1e-3)), NotShadowCaster, Beacon(k, mark))).id());
+        }
+    }
+    if g.step == Step::Intro {
+        // Abre camino una avioneta, con su piloto.
+        let e = vehicle(kit, Ride::Plane, Transform::from_translation(grand_tour()[0]));
+        let pilot = kit.cached("gira: piloto", || crate::minigames::decor::penguin(hex(0xe5404a)));
+        let toy = kit.mats.toy.clone();
+        let pilot = kit.commands.spawn((Mesh3d(pilot), MeshMaterial3d(toy), Transform::from_xyz(0.0, 0.05, -0.14).with_scale(Vec3::splat(0.62)))).id();
+        kit.adopt(e, &[pilot]);
+        life::wake(kit, e, false);
+        kit.commands.entity(e).insert(Guide);
+        kids.push(e);
+    }
+    kit.adopt(root, &kids);
+    for i in 0..n {
+        let at = globe::floor(g.tour.people[i].at) + g.place(i, g.tour.people[i].at);
+        s.player(root, i, Transform::from_translation(at).with_scale(Vec3::splat(SCALE)), Anim::Idle);
+    }
+    if g.step == Step::Intro {
+        let p = grand_tour()[0];
+        s.rig.cut_to(p + Vec3::new(-5.0, 4.0, 6.5), p, FOV);
+    } else {
+        let (e, l) = follow(globe::floor(g.tour.people[g.who()].at));
+        s.rig.cut_to(e, l, FOV);
+    }
+}
+
+/// Un día muy claro: la bruma empieza más allá del mapa.
+const SKY: Look = Look { fog: (95.0, 300.0), ..Look::DAY };
+
+/// Lo que no se mueve: tierra, bosques, mar, monumentos, peanas y rutas.
+pub fn world(kit: &mut Kit) -> Vec<Entity> {
     let (toy, sea) = (kit.mats.toy.clone(), kit.mats.sea.clone());
+    let parts: [(&'static str, fn() -> Geo, bool); 8] = [
+        ("gira: tierra", atlas::land, true),
+        ("gira: bosques", atlas::woods, true),
+        ("gira: hielo", atlas::ice, true),
+        ("gira: monumentos", sights::monuments, true),
+        ("gira: curiosidades", sights::curiosities, true),
+        ("gira: peanas", globe::stands, true),
+        ("gira: senderos", globe::trail, false),
+        ("gira: rutas", globe::routes, false),
+    ];
     let mut kids = vec![];
-    let parts: [(&'static str, fn() -> Geo, bool); 4] = [("gira: tierra", globe::land, true), ("gira: decorado", globe::dressing, true), ("gira: caminos", globe::trail, false), ("gira: monumentos", monuments, true)];
     for (name, make, shadow) in parts {
         let mesh = kit.cached(name, make);
         let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::IDENTITY));
@@ -1256,76 +1487,79 @@ fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
         }
         kids.push(e.id());
     }
-    let mesh = kit.cached("gira: mar", || {
-        let mut w = Geo::new();
-        w.tex(Tex::Water).surface(120, 80, false, |u, v| Vec3::new((u * 2.0 - 1.0) * 62.0, 0.0, (1.0 - 2.0 * v) * 42.0), |_, _| Color::WHITE);
-        // Turquesa junto a la costa y más hondo mar adentro.
-        w.weigh(|p, _| Vec4::new((-globe::shore(Vec2::new(p.x, p.z)) / 7.0).clamp(0.05, 0.62), 0.0, 0.0, 1.0));
-        w
-    });
+    let mesh = kit.cached("gira: mar", atlas::sea);
     kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea), Transform::IDENTITY, NotShadowCaster)).id());
-    let top = kit.cached("gira: casilla", || {
-        let mut t = Geo::new();
-        t.disc(Vec3::ZERO, 0.8, Color::WHITE);
-        t.map_uv(|p| Vec2::new(0.5 + p.x / 1.7, 0.5 + p.z / 1.7));
-        t
-    });
-    let base = kit.cached("gira: peana", || {
-        let mut t = Geo::new();
-        t.tex(Tex::Masonry).cylinder(Vec3::NEG_Y * 0.4, 0.92, 0.395, 0.06, hex(0xf6efe2));
-        t
-    });
-    for (i, node) in map().iter().enumerate() {
-        let at = globe::floor(i);
-        let m = g.art[&kind(node.place)].clone();
-        kids.push(kit.commands.spawn((Mesh3d(base.clone()), MeshMaterial3d(toy.clone()), Transform::from_translation(at))).id());
-        kids.push(kit.commands.spawn((Mesh3d(top.clone()), MeshMaterial3d(m), Transform::from_translation(at + Vec3::Y * 0.012), NotShadowCaster)).id());
-    }
-    let glow = kit.paint(hex(0xffd23a), true);
-    let mark = kit.cached("gira: faro", || {
-        let mut m = Geo::new();
-        m.prism(&[Vec2::new(-0.42, 0.5), Vec2::new(0.0, -0.4), Vec2::new(0.42, 0.5)], 0.3, Transform::IDENTITY, Color::WHITE);
-        m
-    });
-    for k in 0..3 {
-        kids.push(kit.commands.spawn((Mesh3d(mark.clone()), MeshMaterial3d(glow.clone()), Transform::from_scale(Vec3::splat(1e-3)), NotShadowCaster, Beacon(k))).id());
-    }
-    kit.adopt(root, &kids);
-    for i in 0..n {
-        let at = globe::floor(g.tour.people[i].at) + g.place(i, g.tour.people[i].at);
-        s.player(root, i, Transform::from_translation(at).with_scale(Vec3::splat(SCALE)), Anim::Idle);
-    }
-    if g.step == Step::Intro {
-        let home = globe::floor(g.tour.people[0].at);
-        s.rig.cut_to(home + Vec3::new(1.0, 2.6, 5.4), home + Vec3::Y * 0.7, 0.6);
-        s.rig.speed = 0.8;
-        s.rig.aim(WIDE.0, WIDE.1, 0.6);
-    } else {
-        let (e, l) = follow(globe::floor(g.tour.people[g.who()].at));
-        s.rig.cut_to(e, l, 0.6);
-    }
+    kids
 }
 
-fn monuments() -> Geo {
-    let mut g = Geo::new();
-    for c in 0..COUNTRIES {
-        let p = globe::monument_at(c);
-        g.append(&globe::monument(c), Transform::from_xyz(p.x, globe::height(p) - 0.03, p.y).with_scale(Vec3::splat(1.05)));
+/// La tarjeta del modo: el mapa de verdad, con monumentos de gigante y alguien de viaje.
+pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
+    let (toy, sea) = (kit.mats.toy.clone(), kit.mats.sea.clone());
+    let parts: [(&'static str, fn() -> Geo); 3] = [("gira: tierra", atlas::land), ("gira: bosques", atlas::woods), ("gira: tarjeta", || {
+        let mut g = Geo::new();
+        // País, (longitud, latitud) y tamaño.
+        for (c, d, size) in [(4, (22.0f32, 23.0f32), 2.7f32), (0, (12.0, 48.6), 2.1), (2, (-52.0, -8.0), 2.7), (6, (76.0, 24.0), 2.6), (5, (-92.0, 40.0), 2.6), (8, (30.0, -12.0), 2.2), (7, (116.0, 40.0), 2.8), (10, (-100.0, 22.0), 1.6)] {
+            let p = atlas::project(d);
+            g.append(&sights::monument(c), Transform::from_xyz(p.x, atlas::height(p) - 0.05, p.y).with_scale(Vec3::splat(size)));
+        }
+        g
+    })];
+    for (name, make) in parts {
+        let mesh = kit.cached(name, make);
+        kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::IDENTITY)).id());
     }
-    g
+    let mesh = kit.cached("gira: mar", atlas::sea);
+    kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea), Transform::IDENTITY, NotShadowCaster)).id());
+    // La avioneta, en primer plano, con su estela y quien la pilota.
+    let at = Transform::from_xyz(-6.4, 7.6, 12.0).with_rotation(Quat::from_rotation_y(1.05) * Quat::from_rotation_x(-0.16) * Quat::from_rotation_z(-0.22));
+    let e = vehicle(kit, Ride::Plane, at);
+    kit.commands.entity(e).insert(at.with_scale(Vec3::splat(2.0)));
+    life::wake(kit, e, false);
+    kids.push(e);
+    kids.push(kit.avatar_playing(&crate::booth::cast(1), at.with_scale(Vec3::splat(1.55)), Anim::Sit, 0.3));
+    for (k, (x, y, z, s)) in [(-19.0f32, 5.4f32, 3.0f32, 2.2f32), (15.0, 6.4, 3.0, 1.9), (-27.0, 5.0, -14.0, 2.4), (6.0, 5.0, -17.0, 2.0)].into_iter().enumerate() {
+        kids.push(kit.toy(props::cloud(k), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s))));
+    }
+    (Vec3::new(-2.0, 21.0, 31.0), Vec3::new(-1.0, 0.5, -1.0), 0.62, hex(0xa8e0ff))
 }
+
+/// Un transporte con sus hélices en marcha.
+fn vehicle(kit: &mut Kit, r: Ride, at: Transform) -> Entity {
+    let mesh = match r {
+        Ride::Train => kit.cached("gira: tren", sights::locomotive),
+        Ride::Balloon => kit.cached("gira: globo", sights::hot_air),
+        Ride::Taxi => kit.cached("gira: taxi", sights::taxi),
+        Ride::Copter => kit.cached("gira: helicóptero", sights::helicopter),
+        Ride::Ship => kit.cached("gira: barco", sights::ship),
+        Ride::Plane | Ride::Super => kit.cached("gira: avión", sights::plane),
+    };
+    let m = kit.mats.toy.clone();
+    let e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform { scale: Vec3::splat(0.8), ..at })).id();
+    match r {
+        Ride::Copter => life::spinner(kit, e, true),
+        Ride::Plane | Ride::Super => life::spinner(kit, e, false),
+        Ride::Ship => life::wake(kit, e, true),
+        _ => {}
+    }
+    e
+}
+
+type Still = (Without<Vehicle>, Without<Beacon>, Without<Guide>);
 
 /// Avatares, transportes, faros y rótulos.
 fn alive(
     time: Res<Time>,
     g: Res<Game>,
     session: Res<Session>,
+    rig: Res<CameraRig>,
     mut kit: Kit,
-    mut actors: Query<(Entity, &Actor, &mut Transform, &mut AvatarAnim), (Without<Vehicle>, Without<Beacon>)>,
-    mut vehicles: Query<(Entity, &Vehicle, &mut Transform), Without<Beacon>>,
-    mut beacons: Query<(&Beacon, &mut Transform)>,
+    mut actors: Query<(Entity, &Actor, &mut Transform, &mut AvatarAnim), Still>,
+    mut vehicles: Query<(Entity, &Vehicle, &mut Transform), (Without<Beacon>, Without<Guide>)>,
+    mut beacons: Query<(&Beacon, &mut Transform), Without<Guide>>,
+    mut guide: Query<(Entity, &mut Transform), With<Guide>>,
     signs: Query<Entity, With<Sign>>,
     mut shown: Local<String>,
+    mut lift: Local<f32>,
 ) {
     let (now, dt) = (time.elapsed_secs(), time.delta_secs());
     if g.tour.people.is_empty() {
@@ -1334,36 +1568,39 @@ fn alive(
     let who = g.who();
     let mut active = None;
     let mut spot = Transform::IDENTITY;
+    // El globo y el helicóptero van por el aire; lo demás, por el suelo.
+    let high = matches!(g.ride, Some(Ride::Balloon | Ride::Copter)) && matches!(g.step, Step::Walk | Step::Fork);
+    *lift += (if high { 1.5 } else { 0.0 } - *lift) * (dt * 3.5).min(1.0);
+    let mut wet = false;
     for (e, a, mut t, mut anim) in &mut actors {
         let i = a.0;
         let Some(p) = g.tour.people.get(i) else { continue };
         let mine = i == who;
-        if let Some(m) = g.motion[i] {
-            let k = (m.t / m.dur).clamp(0.0, 1.0);
-            t.translation = m.from.lerp(m.to, k) + Vec3::Y * m.arc * 4.0 * k * (1.0 - k);
-            let d = m.to - m.from;
-            let yaw = d.x.atan2(d.z);
-            t.rotation = t.rotation.slerp(Quat::from_rotation_y(yaw), (dt * 12.0).min(1.0));
-            anim.play(if mine && g.ride.is_some() { Anim::Sit } else if m.arc > 1.0 { Anim::Tumble } else { Anim::Run });
+        let up = if mine { Vec3::Y * *lift } else { Vec3::ZERO };
+        if let Some(m) = &g.motion[i] {
+            let (at, d) = m.now();
+            t.translation = at + up;
+            wet |= mine && !m.tossed && atlas::shore(at.xz()) < -0.1 && at.y < 1.0;
+            let yaw = Quat::from_rotation_y(d.x.atan2(d.z));
+            // Lo que vuela cabecea y se inclina hacia donde gira.
+            let turn = (yaw.inverse() * (t.rotation * Vec3::Z)).x;
+            let tilt = if mine && matches!(g.ride, Some(Ride::Plane | Ride::Super | Ride::Copter)) { Quat::from_rotation_x(-d.y.clamp(-0.6, 0.6)) * Quat::from_rotation_z((turn * 2.4).clamp(-0.5, 0.5)) } else { Quat::IDENTITY };
+            t.rotation = t.rotation.slerp(yaw * tilt, (dt * 9.0).min(1.0));
+            let seated = mine && (g.ride.is_some() || wet);
+            anim.play(if seated { Anim::Sit } else if m.tossed { Anim::Tumble } else { Anim::Run });
         } else {
-            let want = globe::floor(p.at) + g.place(i, p.at);
-            t.translation = t.translation.lerp(want, (dt * 10.0).min(1.0));
+            let posing = g.photo.filter(|x| x.0 == i).map(|x| pose(x.1));
+            let want = posing.unwrap_or_else(|| globe::floor(p.at) + g.place(i, p.at)) + up;
+            t.translation = t.translation.lerp(want, (dt * if posing.is_some() { 5.0 } else { 10.0 }).min(1.0));
             // En el cruce sigue de cara a donde iba; al parar, saluda a la cámara.
             let moving = mine && matches!(g.step, Step::Walk | Step::Fork | Step::Number);
             if !moving {
-                let face = match g.photo {
-                    Some((w, c, _)) if w == i => {
-                        let m = globe::monument_at(c);
-                        let d = map()[p.at].at - m;
-                        d.x.atan2(d.y) + 0.2
-                    }
-                    _ => 0.0,
-                };
-                t.rotation = t.rotation.slerp(Quat::from_rotation_y(face), (dt * 6.0).min(1.0));
+                t.rotation = t.rotation.slerp(Quat::from_rotation_y(if posing.is_some() { 0.2 } else { 0.0 }), (dt * 6.0).min(1.0));
             }
             anim.play(match g.step {
                 Step::Photo if mine => if g.t > 1.0 { Anim::Cheer } else { Anim::Wave },
-                Step::Walk if mine => Anim::Run,
+                Step::Walk if mine => if g.ride.is_some() { Anim::Sit } else { Anim::Run },
+                Step::Fork if mine && g.ride.is_some() => Anim::Sit,
                 Step::Fork | Step::Card | Step::Shop | Step::Trip | Step::Surprise | Step::Taxi | Step::Plane | Step::Super if mine => Anim::Think,
                 Step::Job if mine => Anim::Chop,
                 Step::Over if g.tour.finale().places[i] == 1 => Anim::Party,
@@ -1376,45 +1613,66 @@ fn alive(
             spot = *t;
         }
     }
-    // El transporte va pegado a quien viaja.
+    // El transporte va pegado a quien viaja. Sobre el mar, lo de tierra se cambia por un barco.
+    let ride = if wet && !matches!(g.ride, Some(Ride::Balloon | Ride::Copter | Ride::Plane | Ride::Super)) { Some(Ride::Ship) } else { g.ride };
     let mut found = false;
     for (e, v, mut t) in &mut vehicles {
-        if Some(v.0) != g.ride {
+        if Some(v.0) != ride {
             kit.commands.entity(e).despawn();
             continue;
         }
         found = true;
         (t.translation, t.rotation) = (spot.translation, spot.rotation);
     }
-    if let Some(r) = g.ride.filter(|_| !found) {
-        let mesh = match r {
-            Ride::Train => kit.cached("gira: tren", globe::locomotive),
-            Ride::Balloon => kit.cached("gira: globo", globe::hot_air),
-            Ride::Taxi => kit.cached("gira: taxi", globe::taxi),
-            Ride::Copter => kit.cached("gira: helicóptero", globe::helicopter),
-            Ride::Ship => kit.cached("gira: barco", || {
-                let mut b = Geo::new();
-                b.append(&globe::ship(), Transform::from_rotation(Quat::from_rotation_y(-PI / 2.0)));
-                b
-            }),
-            Ride::Plane | Ride::Super => kit.cached("gira: avión", globe::plane),
-        };
-        let m = kit.mats.toy.clone();
-        kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform { scale: Vec3::splat(0.8), ..spot }, Vehicle(r), SceneRoot, DespawnOnExit(Screen::Party)));
+    if let Some(r) = ride.filter(|_| !found) {
+        let e = vehicle(&mut kit, r, spot);
+        kit.commands.entity(e).insert((Vehicle(r), SceneRoot, DespawnOnExit(Screen::Party)));
     }
+    for (e, mut t) in &mut guide {
+        if g.step != Step::Intro {
+            kit.commands.entity(e).despawn();
+            continue;
+        }
+        let k = g.t / INTRO.1;
+        let (p, d) = globe::along(grand_tour(), k);
+        // Al acabar el recorrido sigue recto hasta perderse.
+        t.translation = p + d * (k - 1.0).max(0.0) * 60.0;
+        let (_, next) = globe::along(grand_tour(), k + 0.05);
+        let yaw = d.x.atan2(d.z);
+        let bank = (next.x.atan2(next.z) - yaw) * 1.6;
+        t.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-d.y) * Quat::from_rotation_z(-bank.clamp(-0.6, 0.6));
+    }
+    let (wide, photo) = (rig.eye.y > 30.0, g.photo.is_some());
     for (b, mut t) in &mut beacons {
-        let on = g.tour.targets.get(b.0).filter(|x| !x.1);
-        let size = if let Some((c, _)) = on {
+        let on = g.tour.targets.get(b.0).filter(|x| !x.1 && !photo && g.step != Step::Intro);
+        // De lejos, más grandes: se tienen que ver desde el plano general.
+        let mut size = 0.0;
+        if let Some((c, _)) = on {
             let at = globe::floor(globe::country_node(*c));
-            t.translation = at + Vec3::Y * (2.3 + 0.16 * (now * 3.0 + b.0 as f32).sin());
-            t.rotation = Quat::from_rotation_y(now * 1.6);
-            1.0
-        } else {
-            0.0
-        };
+            size = if wide { 1.55 } else { 1.0 };
+            let beat = now * 3.0 + b.0 as f32;
+            match b.1 {
+                Mark::Arrow => {
+                    t.translation = at + Vec3::Y * (1.95 * size + 0.16 * beat.sin());
+                    t.rotation = Quat::from_rotation_y(now * 1.6);
+                }
+                Mark::Beam => {
+                    t.translation = at;
+                    size = 1.0;
+                }
+                Mark::Ring => {
+                    t.translation = at + Vec3::Y * 0.02;
+                    size = 1.05 + 0.13 * beat.sin();
+                }
+            }
+        }
         t.scale = Vec3::splat((t.scale.x + (size - t.scale.x) * (dt * 6.0).min(1.0)).max(1e-3));
     }
-    let key = format!("{:?}{who}{}", g.tour.targets, active.is_some());
+    // De cerca se rotulan los países que se tienen alrededor; de lejos, solo los destinos.
+    let near: Vec<usize> = (0..COUNTRIES)
+        .filter(|c| !photo && g.step != Step::Intro && (g.tour.active(*c) || !wide && g.step != Step::Flight && globe::floor(globe::country_node(*c)).distance(rig.look) < 7.5))
+        .collect();
+    let key = format!("{near:?}{:?}{who}{wide}{photo}{}", g.tour.targets, active.is_some());
     if *shown != key || signs.is_empty() {
         *shown = key;
         signs.iter().for_each(|e| kit.commands.entity(e).despawn());
@@ -1422,14 +1680,15 @@ fn alive(
             let e = sign(&mut kit, at, text, size, fill, edge);
             kit.commands.entity(e).insert(Sign);
         };
-        for (c, w) in WORLD.iter().enumerate() {
-            let on = g.tour.active(c);
-            let at = globe::floor(globe::country_node(c)) + Vec3::Y * if on { 3.25 } else { 0.0 };
-            if on {
-                put(WorldLabel::point(at), w.name, 25.0, hex(0xffe27a), hex(0x4a2a08));
+        for c in near {
+            let at = globe::floor(globe::country_node(c));
+            if g.tour.active(c) {
+                put(WorldLabel::point(at + Vec3::Y * if wide { 4.1 } else { 2.75 }), WORLD[c].name, 26.0, hex(0xffe27a), hex(0x4a2a08));
+            } else {
+                put(WorldLabel::point(at + Vec3::new(0.0, 0.0, 1.05)), WORLD[c].name, 20.0, Color::WHITE, darken(WORLD[c].color, 0.45));
             }
         }
-        if let Some(e) = active {
+        if let Some(e) = active.filter(|_| !photo && !wide) {
             put(WorldLabel::over(e, 1.5), session.name(who), 22.0, Color::WHITE, darken(PLAYER_COLORS[who], 0.35));
         }
     }
@@ -1461,35 +1720,89 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
             return;
         }
         corner(p, if t.overtime() { format!("Prórroga {} de {EXTRA}", t.round - ROUNDS) } else { format!("Ronda {} de {ROUNDS}", t.round) });
-        // Los tres destinos, siempre a la vista.
-        p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(18.0)), ..at(20.0, 74.0, 206.0, 226.0) }, dark_glass(0.68))).with_children(|p| {
-            p.spawn(centered(at(0.0, 6.0, 204.0, 32.0))).with_children(|p| label(p, TOPICS[t.topic], 21.0, hex(0xffe08a)));
+        // Todo en una barra al pie, para no tapar el mapa. Si se pregunta algo, sube a la cabecera.
+        let top = if question.open() { 74.0 } else { 612.0 };
+        p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(20.0)), ..at(20.0, top, 566.0, 92.0) }, dark_glass(0.74))).with_children(|p| {
+            p.spawn(centered(at(6.0, 6.0, 118.0, 78.0))).with_children(|p| {
+                p.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(5.0), ..default() }).with_children(|p| {
+                    camera(p, 38.0);
+                    label(p, TOPICS[t.topic], 20.0, hex(0xffe08a));
+                });
+            });
             for (k, (c, done)) in t.targets.iter().enumerate() {
                 let w = &WORLD[*c];
                 p.spawn((
-                    Node { border: UiRect::left(px(6.0)), border_radius: BorderRadius::all(px(12.0)), flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, padding: UiRect::left(px(10.0)), ..at(8.0, 42.0 + 60.0 * k as f32, 188.0, 54.0) },
-                    BackgroundColor(alpha(Color::WHITE, if *done { 0.08 } else { 0.94 })),
+                    Node { border: UiRect::left(px(7.0)), border_radius: BorderRadius::all(px(14.0)), flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, padding: UiRect::left(px(9.0)), ..at(128.0 + 144.0 * k as f32, 8.0, 138.0, 72.0) },
+                    BackgroundColor(alpha(Color::WHITE, if *done { 0.1 } else { 0.95 })),
                     BorderColor::all(w.color),
                 ))
                 .with_children(|p| {
-                    label(p, if *done { format!("✓ {}", w.name) } else { w.name.to_string() }, 20.0, if *done { alpha(Color::WHITE, 0.6) } else { INK });
-                    let s = w.souvenirs[t.topic];
-                    p.spawn((Text::new(s), font((290.0 / s.chars().count() as f32).clamp(11.5, 15.5)), TextColor(if *done { alpha(Color::WHITE, 0.5) } else { GREY }), TextLayout::new_with_no_wrap()));
+                    let size = (200.0 / w.name.chars().count() as f32).clamp(15.0, 21.0);
+                    p.spawn((Text::new(w.name), bold(size), TextColor(if *done { alpha(Color::WHITE, 0.55) } else { INK }), TextLayout::new_with_no_wrap()));
+                    let s = if *done { "¡Hecha!" } else { w.souvenirs[t.topic] };
+                    p.spawn((Text::new(s), font(if s.chars().count() > 14 { 15.0 } else { 17.0 }), TextColor(if *done { hex(0x8ff0b8) } else { GREY }), Node { max_width: px(116.0), ..default() }));
                 });
             }
         });
-        let mut order: Vec<usize> = (0..session.len()).collect();
-        order.sort_by_key(|i| (std::cmp::Reverse(t.score(*i)), *i));
-        let lines: Vec<Line> = order
-            .into_iter()
-            .map(|i| Line { who: i, main: plural(t.people[i].photos.len(), "foto"), sub: coins(t.people[i].coins) })
-            .collect();
-        scores(p, &session, &mut photos, &lines, Some(g.who()));
+        let n = session.len();
+        let (rows, wide) = if n > 4 { (2, 165.0) } else { (1, 660.0 / n as f32) };
+        let lead = (0..n).max_by_key(|i| (t.score(*i), std::cmp::Reverse(*i))).unwrap_or(0);
+        p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(20.0)), ..at(594.0, top, 666.0, 92.0) }, dark_glass(0.74))).with_children(|p| {
+            for i in 0..n {
+                let (c, on) = (PLAYER_COLORS[i], g.who() == i);
+                let face = photos.portrait(&session.players[i].spec);
+                let tall = if rows == 2 { 40.0 } else { 80.0 };
+                let wide = wide.min(216.0);
+                let (col, row) = if rows == 2 { (i % 4, i / 4) } else { (i, 0) };
+                p.spawn((
+                    Node { border: UiRect::left(px(5.0)), border_radius: BorderRadius::all(px(13.0)), align_items: AlignItems::Center, column_gap: px(5.0), padding: UiRect::horizontal(px(4.0)), overflow: Overflow::clip(), ..at(3.0 + wide * col as f32, 4.0 + 42.0 * row as f32, wide - 4.0, tall) },
+                    BackgroundColor(alpha(Color::WHITE, if on { 0.97 } else { 0.1 })),
+                    BorderColor::all(c),
+                ))
+                .with_children(|p| {
+                    let ink = if on { INK } else { Color::WHITE };
+                    portrait(p, if rows == 2 { 34.0 } else { 56.0 }, c, face);
+                    let score = |p: &mut Ui, size: f32| {
+                        p.spawn(Node { align_items: AlignItems::Center, column_gap: px(4.0), ..default() }).with_children(|p| {
+                            camera(p, size * 1.05);
+                            label(p, t.people[i].photos.len().to_string(), size, if i == lead && !t.people[i].photos.is_empty() { hex(if on { 0xd07a00 } else { 0xffe08a }) } else { ink });
+                            p.spawn(Node { width: px(3.0), ..default() });
+                            coin(p, size * 0.92);
+                            label(p, t.people[i].coins.to_string(), size, ink);
+                        });
+                    };
+                    if rows == 2 {
+                        score(p, 20.0);
+                    } else {
+                        p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(3.0), ..default() }).with_children(|p| {
+                            let name = session.name(i);
+                            let size = ((wide - 78.0) * 1.7 / name.chars().count().max(5) as f32).clamp(13.0, 20.0);
+                            p.spawn((Text::new(name), bold(size), TextColor(if on { darken(c, 0.2) } else { Color::WHITE }), TextLayout::new_with_no_wrap()));
+                            score(p, 24.0);
+                        });
+                    }
+                });
+            }
+        });
         if let Some(b) = g.big.as_ref().filter(|_| !question.open()) {
-            p.spawn((Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..centered(at(565.0, 540.0, 150.0, 130.0)) }, BackgroundColor(alpha(Color::WHITE, 0.96)), BorderColor::all(PLAYER_COLORS[g.who()]), soft_shadow(0.4)))
+            p.spawn((Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..centered(at(565.0, 462.0, 150.0, 130.0)) }, BackgroundColor(alpha(Color::WHITE, 0.96)), BorderColor::all(PLAYER_COLORS[g.who()]), soft_shadow(0.4)))
                 .with_children(|p| label(p, b.clone(), 84.0, darken(PLAYER_COLORS[g.who()], 0.25)));
         }
     });
+}
+
+/// Cámara de fotos dibujada con la interfaz, que la letra no trae ninguna.
+fn camera(p: &mut Ui, s: f32) {
+    p.spawn(Node { width: px(s * 1.2), height: px(s), flex_shrink: 0.0, ..default() }).with_children(|p| {
+        p.spawn((Node { border_radius: BorderRadius::all(px(s * 0.08)), ..at(s * 0.4, s * 0.08, s * 0.4, s * 0.24) }, BackgroundColor(hex(0x46507a))));
+        p.spawn((Node { border_radius: BorderRadius::all(px(s * 0.16)), ..at(0.0, s * 0.2, s * 1.2, s * 0.74) }, BackgroundColor(hex(0x5a67a0))));
+        p.spawn((Node { border_radius: BorderRadius::MAX, border: UiRect::all(px(s * 0.09)), ..at(s * 0.32, s * 0.29, s * 0.56, s * 0.56) }, BackgroundColor(hex(0x7fd4ff)), BorderColor::all(Color::WHITE)));
+        p.spawn((Node { border_radius: BorderRadius::MAX, ..at(s * 0.96, s * 0.3, s * 0.13, s * 0.13) }, BackgroundColor(hex(0xffd23a))));
+    });
+}
+
+fn coin(p: &mut Ui, s: f32) {
+    p.spawn((Node { width: px(s), height: px(s), flex_shrink: 0.0, border_radius: BorderRadius::MAX, border: UiRect::all(px(s * 0.14)), ..default() }, BackgroundColor(hex(0xf6b81c)), BorderColor::all(hex(0xffe48a))));
 }
 
 fn phones(g: Res<Game>, party: Res<Party>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
@@ -1515,12 +1828,13 @@ fn phones(g: Res<Game>, party: Res<Party>, session: Res<Session>, seats: Res<Sea
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Game>();
-    install(app, Mode::WorldTour, setup, play, (alive, hud, phones).chain());
+    install(app, Mode::WorldTour, setup, play, (alive, live, hud, phones).chain());
 }
 
 #[cfg(test)]
 impl Game {
-    /// Prepara un momento concreto, para las capturas: 0 mapa, 1 cruce, 2 foto, 3 turno.
+    /// Prepara un momento concreto, para las capturas: 0 mapa, 1 cruce, 2 foto, 3 turno,
+    /// 4 vuelo y 5 travesía.
     pub fn show(&mut self, what: usize) {
         self.tour.targets = vec![(4, false), (7, false), (0, true)];
         self.tour.topic = 1;
@@ -1540,6 +1854,17 @@ impl Game {
                 self.tour.people[1].at = globe::country_node(4);
                 self.tour.people[1].coins = 30;
                 self.go(Step::Land);
+            }
+            4 | 5 => {
+                // De un aeropuerto a otro, o de un puerto a otro.
+                let ship = what == 5;
+                let from = map().iter().position(|n| n.place == if ship { Place::Port("Sudáfrica") } else { Place::Airport("Oeste de EE. UU.") }).unwrap_or(0);
+                let to = globe::sisters(from)[if ship { 0 } else { 1 }];
+                self.tour.people[1].at = from;
+                let path = if ship { globe::seaway(from, to) } else { globe::airway(from, to) };
+                self.send(1, to, path, 5.0, false);
+                self.ride = Some(if ship { Ride::Ship } else { Ride::Plane });
+                self.go(Step::Flight);
             }
             _ => {
                 self.tour.people[0].cards.extend([Card::Copter, Card::Super, Card::Train(5)]);

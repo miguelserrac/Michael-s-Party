@@ -96,6 +96,12 @@ impl Geo {
         self.pos.len()
     }
 
+    /// Caja que lo contiene todo.
+    #[cfg(test)]
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        (self.pos.iter().copied().fold(Vec3::MAX, Vec3::min), self.pos.iter().copied().fold(Vec3::MIN, Vec3::max))
+    }
+
     /// Superficie paramétrica `f(u, v)` con `u, v` en `[0, 1]`. Las normales se suavizan
     /// acumulando caras. Con `wrap_u` el borde `u = 1` se suelda con `u = 0`.
     pub fn surface(
@@ -146,6 +152,32 @@ impl Geo {
             let n = n.normalize_or(Vec3::Y);
             self.nor.push(n);
             self.col.push(rgba(color(self.pos[base + k], n)));
+        }
+        self
+    }
+
+    /// Malla en rejilla con normales y colores ya calculados. Donde `at` no da nada queda un
+    /// hueco: sirve para relieves enormes de los que solo se ve una parte.
+    pub fn grid(&mut self, nu: usize, nv: usize, at: impl Fn(usize, usize) -> Option<(Vec3, Vec3, Color)>) -> &mut Self {
+        let mut ids = vec![u32::MAX; (nu + 1) * (nv + 1)];
+        for j in 0..=nv {
+            for i in 0..=nu {
+                if let Some((p, n, c)) = at(i, j) {
+                    ids[j * (nu + 1) + i] = self.pos.len() as u32;
+                    self.pos.push(p);
+                    self.nor.push(n);
+                    self.col.push(rgba(c));
+                }
+            }
+        }
+        for j in 0..nv {
+            for i in 0..nu {
+                let k = j * (nu + 1) + i;
+                let [a, b, c, d] = [k, k + 1, k + nu + 2, k + nu + 1].map(|k| ids[k]);
+                if [a, b, c, d].iter().all(|v| *v != u32::MAX) {
+                    self.idx.extend([a, b, c, a, c, d]);
+                }
+            }
         }
         self
     }
