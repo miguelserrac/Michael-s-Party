@@ -475,6 +475,10 @@ mod tests {
         let (mut last, mut got) = (0, 0);
         while last < 20_000 {
             let (kind, text) = read_frame(&mut s);
+            // Si la máquina va cargada, entre medias puede colarse un latido del servidor.
+            if kind == 0x89 {
+                continue;
+            }
             assert_eq!(kind, 0x81);
             let n = serde_json::from_slice::<serde_json::Value>(&text).unwrap()["round"].as_u64().unwrap();
             assert!(n > last, "en orden");

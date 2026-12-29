@@ -79,6 +79,14 @@ impl Geo {
         self.layer.resize(self.pos.len(), self.tex.layer());
     }
 
+    /// Repite `k` veces más menudas las texturas de lo que hay hasta ahora: para piezas que
+    /// luego se agrandan.
+    pub fn finer(&mut self, k: f32) -> &mut Self {
+        self.settle();
+        self.grain.iter_mut().for_each(|g| *g *= k);
+        self
+    }
+
     /// Coordenadas propias (0 a 1, con V hacia abajo) para un material con su textura.
     pub fn map_uv(&mut self, f: impl Fn(Vec3) -> Vec2) -> &mut Self {
         self.grain = self.pos.iter().map(|p| f(*p).extend(0.0)).collect();
@@ -374,6 +382,11 @@ impl Geo {
 
     pub fn block_q(&mut self, c: Vec3, q: Quat, half: Vec3, color: Color) -> &mut Self {
         self.box_res::<1>(c, q, half, (half.min_element() * 0.3).min(0.05), color)
+    }
+
+    /// Sillar: pocos polígonos, girado y con el canto tan mellado como se pida.
+    pub fn stone(&mut self, c: Vec3, q: Quat, half: Vec3, radius: f32, color: Color) -> &mut Self {
+        self.box_res::<1>(c, q, half, radius, color)
     }
 
     /// Disco plano mirando hacia arriba.

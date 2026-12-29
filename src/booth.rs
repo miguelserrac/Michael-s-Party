@@ -159,7 +159,9 @@ fn process(mut shots: ResMut<Shots>, compiling: Res<Compiling>, mut waited: Loca
         let Some(job) = shots.queue.remove(next) else { break };
         // Cada foto se monta lejos de todo lo demás, en una parcela distinta.
         shots.lot = (shots.lot + 1) % 16;
-        let origin = Vec3::new(1000.0 + 400.0 * shots.lot as f32, -900.0, 0.0);
+        // La isla, con su mar hasta el horizonte, se aparta para no colarse en las vecinas.
+        let isle = matches!(job.key, Key::Mode(Mode::Island));
+        let origin = Vec3::new(1000.0 + 400.0 * shots.lot as f32, -900.0, if isle { 900.0 } else { 0.0 });
         let entities = stage(&mut kit, origin, &job);
         // Las primeras coinciden con la carga del juego y necesitan más margen.
         let frames = if shots.taken < PARALLEL { 30 } else { EXPOSURE };
@@ -168,13 +170,13 @@ fn process(mut shots: ResMut<Shots>, compiling: Res<Compiling>, mut waited: Loca
     }
 }
 
-fn camera(kit: &mut Kit, origin: Vec3, eye: Vec3, look: Vec3, fov: f32, image: Handle<Image>, clear: Color) -> Entity {
+fn camera(kit: &mut Kit, origin: Vec3, eye: Vec3, look: Vec3, fov: f32, image: Handle<Image>, clear: Color, far: f32) -> Entity {
     kit.commands
         .spawn((
             Camera3d::default(),
             Camera { order: -10, clear_color: ClearColorConfig::Custom(clear), ..default() },
             RenderTarget::Image(image.into()),
-            Projection::Perspective(PerspectiveProjection { fov, far: 120.0, ..default() }),
+            Projection::Perspective(PerspectiveProjection { fov, far, ..default() }),
             Tonemapping::None,
             Transform::from_translation(origin + eye).looking_at(origin + look, Vec3::Y),
         ))
@@ -195,7 +197,7 @@ fn stage(kit: &mut Kit, origin: Vec3, job: &Job) -> Vec<Entity> {
         Key::Minigame(m) => minigame_diorama(kit, *m, &mut kids),
     };
     kit.adopt(root, &kids);
-    let cam = camera(kit, origin, eye, look, fov, job.image.clone(), clear);
+    let cam = camera(kit, origin, eye, look, fov, job.image.clone(), clear, if matches!(job.key, Key::Mode(Mode::Island)) { 480.0 } else { 120.0 });
     vec![root, cam]
 }
 
@@ -213,7 +215,7 @@ fn home_party(mut kit: Kit, home: Res<HomeParty>) {
         })
         .collect();
     kit.adopt(root, &kids);
-    let cam = camera(&mut kit, origin, Vec3::new(0.0, 1.15, 7.4), Vec3::new(0.0, 0.93, 0.0), 0.29, home.image.clone(), Color::srgba(0.82, 0.96, 0.85, 0.0));
+    let cam = camera(&mut kit, origin, Vec3::new(0.0, 1.15, 7.4), Vec3::new(0.0, 0.93, 0.0), 0.29, home.image.clone(), Color::srgba(0.82, 0.96, 0.85, 0.0), 120.0);
     for e in [root, cam] {
         kit.commands.entity(e).insert(DespawnOnExit(Screen::MainMenu));
     }
@@ -284,7 +286,9 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
     match m {
         Mode::Island => {
             crate::board::scene::spawn_island(kit, kids, None);
-            (Vec3::new(2.0, 26.0, 52.0), Vec3::new(-8.0, 3.0, 4.0), 0.72, blue_sky)
+            let dome = crate::sky::dome(kit, hex(0xd9f1ff), hex(0x3f9ff0));
+            kids.push(dome);
+            (Vec3::new(13.0, 40.0, 92.0), Vec3::new(8.0, 4.5, 0.0), 0.62, blue_sky)
         }
         Mode::WorldTour => crate::modes::globe_trot::miniature(kit, kids),
         Mode::ColorTrio => {
