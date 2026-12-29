@@ -552,14 +552,17 @@ fn wreckage() -> Geo {
 
 /// Escafandra: burbuja de cristal con su collar, y la bombona a la espalda.
 fn gear(kit: &mut Kit, c: Color) -> Vec<Entity> {
-    let m = kit.material("arrecife-casco", hex(0xd8f6ff), |c| StandardMaterial { base_color: c.with_alpha(0.13), alpha_mode: AlphaMode::Blend, unlit: true, ..default() });
+    let m = kit.material("arrecife-casco", hex(0xd8f6ff), |c| StandardMaterial { base_color: c.with_alpha(0.2), alpha_mode: AlphaMode::Blend, unlit: true, ..default() });
     let bubble = kit.cached("arrecife-casco", || { let mut g = Geo::new(); g.ellipsoid(Vec3::ZERO, Vec3::new(0.5, 0.52, 0.5), Color::WHITE); g });
     let glass = kit.commands.spawn((Mesh3d(bubble), MeshMaterial3d(m), Transform::from_xyz(0.0, 1.68, 0.03), NotShadowCaster)).id();
     let mut g = Geo::new();
     g.tex(Tex::Metal).capsule(Vec3::new(-0.12, 0.95, -0.26), Vec3::new(-0.12, 1.3, -0.26), 0.11, 0.11, GOLD).capsule(Vec3::new(0.12, 0.95, -0.26), Vec3::new(0.12, 1.3, -0.26), 0.11, 0.11, GOLD);
     g.tex(Tex::Plain).rounded_box(Vec3::new(0.0, 1.12, -0.27), Vec3::new(0.26, 0.05, 0.13), 0.03, c);
     g.torus(Vec3::new(0.0, 1.35, 0.0), 0.2, 0.05, c);
-    g.tex(Tex::Lamp).tube(&(0..=6).map(|k| { let a = 0.5 + 0.13 * k as f32; Vec3::new(-0.36 * a.sin() - 0.02, 1.68 + 0.5 * a.cos(), 0.33 * a.sin() + 0.03) }).collect::<Vec<_>>(), 0.022, Color::WHITE);
+    // Dos destellos en lo alto del cristal, fuera de la cara.
+    for (x, y, size) in [(-0.31f32, 2.06f32, 0.08f32), (-0.41, 1.92, 0.04)] {
+        g.tex(Tex::Lamp).ellipsoid(Vec3::new(x, y, 0.12), Vec3::new(size * 0.6, size, 0.03), Color::WHITE);
+    }
     vec![glass, kit.toy(g, Transform::IDENTITY)]
 }
 
@@ -742,7 +745,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>, mut mo
     }
     for (i, m) in reef.all.iter().enumerate() {
         let e = player(&mut kit, &session, i, afloat(m, 0.0, i, diver_size(n)), Anim::HoldHands);
-        name_over(&mut kit, e, i, &session, 2.5);
+        name_over(&mut kit, e, i, &session, 2.15);
         let suit = gear(&mut kit, PLAYER_COLORS[i]);
         kit.adopt(e, &suit);
         kids.push(e);
@@ -808,7 +811,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Dive>, mut actors: Query<(
                     let e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy), Transform::from_translation(at), Toss { from: at, to, height: 0.5, spin: Vec3::Y * 5.0, t: 0.0, seconds: 0.45, vanish: true })).id();
                     loose(&mut kit, e);
                     burst(&mut kit, at, if gold { hex(0xffd23f) } else { Color::WHITE }, if gold { 18 } else { 9 }, 0.1, 2.8);
-                    pop_text(&mut kit, at + Vec3::Y * 1.7, if gold { "+3" } else { "+1" }, if gold { 48.0 } else { 36.0 }, if gold { hex(0xf0a000) } else { accent(i) }, 0.9);
+                    pop_text(&mut kit, at + Vec3::Y * 0.5, if gold { "+3" } else { "+1" }, if gold { 48.0 } else { 36.0 }, if gold { hex(0xf0a000) } else { accent(i) }, 0.9);
                     sfx(&mut kit.commands, if gold { Sfx::Good } else { Sfx::Pop });
                     kit.commands.write_message(Buzz(i, Haptic::Good));
                 }

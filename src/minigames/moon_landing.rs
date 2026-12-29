@@ -328,7 +328,7 @@ fn earth(kit: &mut Kit, at: Vec3, r: f32) -> Vec<Entity> {
     let mesh = kit.cached("luna-tierra", || {
         let sun = Vec3::new(-0.62, 0.45, 0.64).normalize();
         let mut g = Geo::new();
-        g.surface(120, 70, true, |u, v| sphere_dir(u, v), |p, _| {
+        g.surface(120, 70, true, sphere_dir, |p, _| {
             let map = Vec2::new(p.z.atan2(p.x) * 7.0, p.y.asin() * 9.0);
             // Sin costura: cerca de ella se mezcla con el otro lado.
             let land = wobble(map + Vec2::new(30.0, 40.0), 9) + 0.5 * wobble(map * 2.7 + Vec2::splat(90.0), 21);
@@ -733,7 +733,7 @@ fn play(
         }
         if let Some(touch) = m.touch {
             let at = home + Vec3::new(m.x, 0.1, 0.0);
-            let label = at + Vec3::Y * 3.6;
+            let label = at + Vec3::Y * 6.2;
             match touch.verdict() {
                 Verdict::Landed => {
                     burst(&mut kit, at, DUST, 26, 0.24, 3.4);
