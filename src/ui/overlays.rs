@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use qrcode::{Color as Module, EcLevel, QrCode};
 
-use super::nav::{Focusable, ModalRoot, Spring};
+use super::nav::ModalRoot;
 use super::widgets::*;
 use super::{Data, UiAction, canvas};
 use crate::avatar::AvatarSpec;
@@ -37,7 +37,7 @@ pub fn qr_image(url: &str) -> Image {
     image
 }
 
-pub fn draw(commands: &mut Commands, o: Overlay, in_game: bool, qr: Option<Handle<Image>>, d: &mut Data) {
+pub fn draw(commands: &mut Commands, o: Overlay, in_game: bool, qr: Option<Handle<Image>>, d: &mut Data) -> Entity {
     let root = canvas(commands, 50, |p| {
         // Velo que oscurece y bloquea lo de detrás.
         p.spawn((
@@ -51,12 +51,12 @@ pub fn draw(commands: &mut Commands, o: Overlay, in_game: bool, qr: Option<Handl
             Overlay::PickAvatar(i) => pick_avatar(p, i, d),
             Overlay::Pause => pause(p, in_game),
             Overlay::Soon => soon(p, d),
-            Overlay::NeedTwo => need_two(p),
+            Overlay::NeedTwo => need_two(p, d),
             Overlay::Music => music(p, d),
             Overlay::MusicPrompt => music_prompt(p, d),
         }
     });
-    commands.entity(root).insert(ModalRoot);
+    commands.entity(root).insert(ModalRoot).id()
 }
 
 fn detail(p: &mut Ui, g: Game, d: &mut Data) {
@@ -80,14 +80,21 @@ fn detail(p: &mut Ui, g: Game, d: &mut Data) {
                 (0..MAX_PLAYERS).for_each(|i| phone(p, 31.0, i, d.seats.0[i].online()));
             });
         p.spawn((
-            Node { border_radius: BorderRadius::all(px(12.0)), overflow: Overflow::clip(), ..at(24.0, 104.0, 256.0, 160.0) },
-            ImageNode::new(image),
-        ));
+            Node { border: UiRect::all(px(BEVEL)), border_radius: BorderRadius::all(px(18.0)), ..at(24.0, 104.0, 256.0, 160.0) },
+            BackgroundColor(hex(0xdfe5f6)),
+            BorderColor::all(Color::WHITE),
+            bevel(false),
+            raised(VIOLET, 0.6),
+        ))
+        .with_children(|p| {
+            p.spawn((Node { border_radius: BorderRadius::all(px(15.0)), ..at(0.0, 0.0, 250.0, 154.0) }, cover(image, 250.0, 154.0)));
+            p.spawn((Node { border_radius: BorderRadius::px(13.0, 13.0, 12.0, 12.0), ..at(2.0, 2.0, 246.0, 48.0) }, vertical(alpha(Color::WHITE, 0.4), alpha(Color::WHITE, 0.03))));
+        });
         // Los dos datos que deciden: cuánto dura y para cuántos es.
         let fact = |p: &mut Ui, y: f32, head: &str, body: &mut dyn FnMut(&mut Ui)| {
             p.spawn((
-                Node { border_radius: BorderRadius::all(px(16.0)), flex_direction: FlexDirection::Column, row_gap: px(4.0), ..centered(at(24.0, y, 256.0, 104.0)) },
-                BackgroundColor(hex(0xe6eafa)),
+                Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(18.0)), flex_direction: FlexDirection::Column, row_gap: px(4.0), ..centered(at(24.0, y, 256.0, 104.0)) },
+                well(hex(0xe3e8f8)),
             ))
             .with_children(|p| {
                 label(p, head, 18.0, hex(0x5e6685));
@@ -97,8 +104,8 @@ fn detail(p: &mut Ui, g: Game, d: &mut Data) {
         fact(p, 276.0, "Tiempo de juego", &mut |p| label(p, format!("{minutes} min aprox."), 32.0, INK));
         fact(p, 390.0, players, &mut |p| people(p, range.1, if range.1 > 4 { 21.0 } else { 30.0 }, VIOLET));
         p.spawn((
-            Node { border_radius: BorderRadius::all(px(16.0)), ..at(296.0, 104.0, 504.0, 390.0) },
-            BackgroundColor(alpha(Color::WHITE, 0.9)),
+            Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(18.0)), ..at(296.0, 104.0, 498.0, 390.0) },
+            well(hex(0xfbfcff)),
         ))
         .with_children(|p| {
             p.spawn(at(24.0, 22.0, 460.0, 350.0)).with_children(|p| paragraph(p, text, 28.0, INK, 456.0));
@@ -124,9 +131,10 @@ fn qr_window(p: &mut Ui, qr: Option<Handle<Image>>, d: &mut Data) {
         match (qr, d.net.url()) {
             (Some(image), Some(url)) => {
                 p.spawn((
-                    Node { border: UiRect::all(px(7.0)), border_radius: BorderRadius::all(px(20.0)), ..at(36.0, 98.0, 440.0, 440.0) },
+                    Node { border: UiRect::all(px(7.0)), border_radius: BorderRadius::all(px(22.0)), ..at(36.0, 98.0, 440.0, 440.0) },
                     BackgroundColor(Color::WHITE),
-                    BorderColor::all(hex(0xe3ecff)),
+                    bevel(false),
+                    raised(VIOLET, 0.6),
                     ImageNode::new(image),
                 ));
                 // Cada modo tiene su código: al cambiar, el QR se vuelve a dibujar al instante.
@@ -148,8 +156,8 @@ fn qr_window(p: &mut Ui, qr: Option<Handle<Image>>, d: &mut Data) {
                 p.spawn(at(506.0, 160.0, 440.0, 130.0)).with_children(|p| paragraph(p, steps, 21.0, INK, 440.0));
                 p.spawn(at(506.0, 290.0, 440.0, 28.0)).with_children(|p| label(p, "O escribe en el navegador:", 20.0, GREY));
                 p.spawn((
-                    Node { border_radius: BorderRadius::all(px(14.0)), ..centered(at(506.0, 318.0, 432.0, 50.0)) },
-                    BackgroundColor(hex(0xe3ecff)),
+                    Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(506.0, 318.0, 432.0, 50.0)) },
+                    well(hex(0xe3ecff)),
                 ))
                 .with_children(|p| label(p, url, 26.0, hex(0x1b62c4)));
                 if d.net.ips.len() > 1 {
@@ -212,24 +220,26 @@ pub(super) fn avatar_tile(p: &mut Ui, a: &AvatarSpec, w: f32, selected: bool, ac
             height: px(w * 0.98),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            border: UiRect::all(px(4.0)),
-            border_radius: BorderRadius::all(px(w * 0.15)),
+            border: UiRect::all(px(3.0)),
+            border_radius: BorderRadius::all(px(w * 0.17)),
             ..default()
         },
-        vertical(hex(0xf6f8ff), hex(0xe3e8f7)),
+        if selected { vertical(hex(0xffe3ee), hex(0xffa9c8)) } else { vertical(Color::WHITE, hex(0xd6def3)) },
         BorderColor::all(if selected { PINK } else { Color::WHITE }),
-        Spring::default(),
-        Outline::new(px(4.0), px(1.0), Color::NONE),
-        Focusable::new(action),
-        Interaction::None,
+        // Lo elegido se ve por el color del marco, no por el bisel de plata.
+        if selected { BorderGradient::from(LinearGradient::to_bottom(vec![ColorStop::auto(lighten(PINK, 0.3)), ColorStop::auto(darken(PINK, 0.12))])) } else { bevel(false) },
+        raised(if selected { PINK } else { VIOLET }, 0.55),
+        springy(action),
     ))
     .with_children(|p| {
+        reflect(p, BorderRadius::all(px(w * 0.13)), percent(40.0), 0.8);
         p.spawn((Node { width: px(w * 0.67), height: px(w * 0.67), ..default() }, ImageNode::new(image)));
         p.spawn((
             Text::new(a.name.clone()),
             bold(name.min(w * 1.6 / a.name.chars().count().max(1) as f32)),
             TextColor(INK),
         ));
+        glint(p, w * 0.17 - 3.0);
     });
 }
 
@@ -246,13 +256,28 @@ fn pause(p: &mut Ui, in_game: bool) {
     });
 }
 
-/// El Test de la amistad pide dos personas de verdad.
-fn need_two(p: &mut Ui) {
-    window(p, 330.0, 170.0, 620.0, 360.0, |p| {
-        p.spawn(centered(at(0.0, 26.0, 614.0, 70.0))).with_children(|p| stroked(p, "¡Falta tu pareja!", Stroke::title(44.0, PINK)));
-        p.spawn(at(60.0, 112.0, 500.0, 120.0)).with_children(|p| paragraph(p, "Este test se hace entre dos personas. Que alguien más escanee el QR con su móvil, o que pulse la L para jugar desde el PC.", 25.0, INK, 500.0));
-        btn("Mostrar QR", SKY, UiAction::Open(Overlay::Qr), at(60.0, 252.0, 240.0, 72.0)).size(27.0).round().spawn(p);
-        btn("¡Vale!", PINK, UiAction::CloseOverlay, at(320.0, 252.0, 240.0, 72.0)).size(27.0).round().spawn(p);
+/// El Test de la amistad pide dos personas de verdad. Enseña quién está y quién falta.
+fn need_two(p: &mut Ui, d: &mut Data) {
+    window(p, 290.0, 120.0, 700.0, 470.0, |p| {
+        p.spawn(centered(at(0.0, 20.0, 694.0, 66.0))).with_children(|p| stroked(p, "¡Falta tu media naranja!", Stroke::title(44.0, PINK)));
+        for i in 0..2 {
+            let here = d.seats.human(i);
+            let (x, c) = (150.0 + 226.0 * i as f32, if here { PLAYER_COLORS[i] } else { GREY });
+            if here {
+                let face = d.photos.portrait(&d.seats.0[i].spec);
+                p.spawn(at(x, 98.0, 124.0, 124.0)).with_children(|p| portrait(p, 124.0, c, face));
+                check(p, x + 92.0, 94.0, 36.0);
+            } else {
+                p.spawn((Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::MAX, ..centered(at(x, 98.0, 124.0, 124.0)) }, well(hex(0xdde3f4)))).with_children(|p| label(p, "?", 72.0, hex(0x9aa4c4)));
+            }
+            p.spawn(centered(at(x - 20.0, 226.0, 164.0, 30.0))).with_children(|p| label(p, if here { d.seats.0[i].spec.name.clone() } else { "¿Quién se anima?".into() }, 20.0, if here { darken(c, 0.2) } else { hex(0x6d7492) }));
+        }
+        heart(p, 324.0, 132.0, 46.0, CORAL);
+        p.spawn(centered(at(50.0, 262.0, 594.0, 92.0))).with_children(|p| {
+            p.spawn((Text::new("Este test se hace entre dos personas de carne y hueso. Que alguien escanee el QR con su móvil, o que pulse la L para jugar desde el PC."), font(23.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(590.0), ..default() }));
+        });
+        btn("Mostrar QR", SKY, UiAction::Open(Overlay::Qr), at(76.0, 370.0, 262.0, 72.0)).size(27.0).round().spawn(p);
+        btn("¡Vale!", PINK, UiAction::CloseOverlay, at(356.0, 370.0, 262.0, 72.0)).size(27.0).round().spawn(p);
     });
 }
 
@@ -275,9 +300,10 @@ fn music(p: &mut Ui, d: &mut Data) {
         // Qué carpeta hay y cuántas canciones trae.
         let writing = d.music.typing.clone();
         p.spawn((
-            Node { flex_direction: FlexDirection::Column, row_gap: px(6.0), border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), overflow: Overflow::clip(), ..centered(at(32.0, 88.0, 730.0, 112.0)) },
+            Node { flex_direction: FlexDirection::Column, row_gap: px(6.0), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(18.0)), overflow: Overflow::clip(), ..centered(at(32.0, 88.0, 730.0, 112.0)) },
             BackgroundColor(Color::WHITE),
-            BorderColor::all(if writing.is_some() { PINK } else { hex(0xd5daef) }),
+            BorderColor::all(if writing.is_some() { PINK } else { hex(0xc3cce6) }),
+            Sheen,
         ))
         .with_children(|p| {
             // De una ruta larga se ve el final, que es lo que la distingue.
@@ -304,9 +330,7 @@ fn music(p: &mut Ui, d: &mut Data) {
             let y = 356.0 + 74.0 * k as f32;
             p.spawn(Node { align_items: AlignItems::Center, ..at(36.0, y, 270.0, 62.0) }).with_children(|p| label(p, title, 24.0, INK));
             btn("−", color, action(-1), at(300.0, y + 3.0, 62.0, 56.0)).size(34.0).round().enabled(value > 0.0).spawn(p);
-            p.spawn((Node { border_radius: BorderRadius::MAX, ..at(376.0, y + 19.0, 236.0, 24.0) }, BackgroundColor(hex(0xdfe4f3)))).with_children(|p| {
-                p.spawn((Node { border_radius: BorderRadius::MAX, ..at(0.0, 0.0, 236.0 * value, 24.0) }, BackgroundColor(color)));
-            });
+            meter(p, [376.0, y + 17.0, 236.0, 28.0], value, color);
             btn("+", color, action(1), at(626.0, y + 3.0, 62.0, 56.0)).size(34.0).round().enabled(value < 1.0).spawn(p);
             p.spawn(Node { align_items: AlignItems::Center, ..at(698.0, y, 80.0, 62.0) }).with_children(|p| label(p, format!("{} %", (value * 100.0).round()), 22.0, INK));
         }

@@ -50,6 +50,9 @@ struct HomeParty {
     image: Handle<Image>,
 }
 
+/// Tamaño de las fotos de las tarjetas: 8:5, con margen para una tele grande.
+pub const CARD: UVec2 = UVec2::new(480, 300);
+
 /// Acceso a las imágenes del fotomatón. Pedir una que no existe la encarga.
 #[derive(SystemParam)]
 pub struct Photos<'w> {
@@ -65,11 +68,11 @@ impl Photos<'_> {
     }
 
     pub fn mode(&mut self, m: Mode) -> Handle<Image> {
-        self.get(Key::Mode(m), None, UVec2::new(400, 250))
+        self.get(Key::Mode(m), None, CARD)
     }
 
     pub fn minigame(&mut self, m: MinigameId) -> Handle<Image> {
-        self.get(Key::Minigame(m), None, UVec2::new(400, 250))
+        self.get(Key::Minigame(m), None, CARD)
     }
 
     pub fn home_party(&self) -> Handle<Image> {
