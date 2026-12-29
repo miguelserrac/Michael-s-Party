@@ -1137,8 +1137,13 @@ fn phones(g: Res<Plaza>, party: Res<Party>, session: Res<Session>, seats: Res<Se
             c
         }).collect();
         let hearts = HEARTS + g.m.extra[i];
+        // El título no cambia en todo el turno: la web vuelve arriba al cambiarlo, y a mitad de
+        // jugada se perdería el sitio en la rejilla.
         let (title, text) = if choosing {
-            if g.m.up.is_empty() { ("¡Te toca!".into(), "Toca una cara para ver su color".into()) } else { ("¿Quién le va?".into(), format!("Busca a otra persona de {}", color_name(g.m.colors[g.m.up[0]]))) }
+            let ask = g.m.up.first().map_or("Toca una cara para ver su color".into(), |k| format!("¿Quién más va de {}?", color_name(g.m.colors[*k])));
+            ("¡Te toca!".into(), ask)
+        } else if mine && matches!(g.step, Step::Turn | Step::Show | Step::Verdict) {
+            ("¡Te toca!".into(), party.line().unwrap_or("Mira la pantalla".into()))
         } else if mine || matches!(g.step, Step::End | Step::Duel | Step::Launch | Step::Prize | Step::Intro) {
             ("Emparejados".into(), party.line().unwrap_or("Mira la pantalla".into()))
         } else {
@@ -1148,7 +1153,7 @@ fn phones(g: Res<Plaza>, party: Res<Party>, session: Res<Session>, seats: Res<Se
             title,
             text,
             stats: vec![format!("{} a {}", g.m.score[i], g.m.score[1 - i]), format!("❤️ {}", if mine { g.m.hearts } else { hearts }), format!("Ronda {}", g.m.round)],
-            sections: vec![Section::new("caras", format!("Quedan {} parejas", g.m.left()), 4, cells)],
+            sections: vec![Section::new("caras", if g.m.left() == 1 { "Queda 1 pareja".to_string() } else { format!("Quedan {} parejas", g.m.left()) }, 4, cells)],
             action: None,
         });
     }
