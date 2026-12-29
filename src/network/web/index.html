@@ -251,7 +251,7 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 #pad .cruz{width:min(90cqw,96cqh,400px)}#pad .cruz.hay button{opacity:.55}
 #pad .cruz button{--b:#fff}#pad .cruz button.mia{--b:#ffc928}
 /* Correr: con la luz roja, toda la pantalla se pone en guardia */
-#pad #corre{--k:#14803f;--t:#fff}#pad #corre.quieto{--k:#d41f2c}#corre{padding:14px;touch-action:none}#corre .mano{animation-duration:.24s}
+#pad #corre{--k:#14803f;--t:#fff}#corre{padding:14px;touch-action:none}#corre .mano{animation-duration:.24s}
 #corre.on{filter:brightness(1.08);transform:scale(.985)}
 #pad .quieto#corre{--k:#d3202e;--t:#fff}
 .quieto .mano{display:none}
@@ -292,7 +292,7 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 #nombre:focus{box-shadow:inset 0 0 0 3px var(--c)}
 .sexo{flex:none;display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px}
 .sexo div{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:#e3e8f6;border-radius:18px;padding:4px;box-shadow:inset 0 2px 4px #1c255026}
-.sexo button{min-height:46px;border-radius:15px;font-weight:800;font-size:17px;color:#454e70;display:flex;align-items:center;justify-content:center;gap:7px;padding:4px}
+.sexo button{min-height:52px;border-radius:15px;font-weight:800;font-size:19px;color:#454e70;display:flex;align-items:center;justify-content:center;gap:7px;padding:4px}
 .sexo button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
 .sexo button.sel{color:#fff;border:2px solid #fff;--b:var(--azul)}.sexo button.sel+button.sel,.sexo button.sel.n1{--b:var(--rosa)}
 #editor .tabs{display:flex;gap:7px;overflow:auto hidden;scrollbar-width:none;flex:none;margin:0;padding:3px var(--pr) 5px var(--pl)}.tabs::-webkit-scrollbar{display:none}
@@ -882,10 +882,9 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- Editor ----------
-   Los rasgos los dicta el PC. El sexo va siempre a la vista, y las prendas que son solo de Chica
-   se reconocen por su nombre. */
-const SEXO="body",deChica=n=>/falda|vestido/i.test(n);
-const vale=(f,i)=>!(f.names&&f.key!==SEXO&&f.key!=="outfit"&&draft[SEXO]!==1&&deChica(f.names[i]||""));
+   Los rasgos los dicta el PC. El sexo va siempre a la vista, y a un Chico no se le ofrecen las
+   prendas que son solo de Chica. */
+const SEXO="body",vale=(f,i)=>f.key!=="cut"||draft[SEXO]===1||i<look.boy_cuts;
 function encaja(){fields.forEach(f=>{if(!vale(f,draft[f.key]))draft[f.key]=0})}
 function cierraEditor(){modo=null;ed.className="";ed.innerHTML=""}
 function biblioteca(){
@@ -895,7 +894,7 @@ function biblioteca(){
 }
 function editor(){
   draft=Object.assign({},mine);modo="edit";ed.className="ver";if(!fields.some(f=>f.key===tab))tab=(fields.find(f=>f.key!==SEXO)||{}).key;
-  ed.innerHTML=`<div class="previa"></div><input id="nombre" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Nombre" placeholder="Tu nombre"><div class="sexo"></div><div class="tabs"></div><div class="ops"></div>
+  ed.innerHTML=`<div class="sexo"></div><div class="previa"></div><input id="nombre" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Nombre" placeholder="Tu nombre"><div class="tabs"></div><div class="ops"></div>
   <div class="fila"><button class="btn sm gris" data-act="cierra">Volver</button><button class="btn sm oro" data-act="azar">Al azar</button><button class="btn sm verde" data-act="guarda">Guardar</button></div>`;
   $("#nombre").value=draft.name;pintaEditor();
 }
@@ -907,9 +906,9 @@ function pintaEditor(){
   const tabs=ed.querySelector(".tabs"),x=tabs.scrollLeft;
   tabs.innerHTML=fields.filter(f=>f.key!==SEXO&&(f.names||f.colors)).map(f=>`<button data-tab="${f.key}" class="${f.key===tab?"sel":""}">${esc(f.label)}</button>`).join("");tabs.scrollLeft=x;
   const f=fields.find(f=>f.key===tab),ops=ed.querySelector(".ops");if(!f)return;
-  // Lo que se lleva en el cuerpo se enseña de cuerpo entero.
-  const entero=!["hair","eyes","brows","nose","mouth","detail","hat"].includes(tab),y=ops.dataset.tab===tab?ops.scrollTop:0;ops.dataset.tab=tab;ops.classList.toggle("tono",!!f.colors);
-  ops.innerHTML=(f.colors||f.names).map((o,i)=>vale(f,i)?`<button data-op="${i}" class="${draft[tab]===i?"sel":""}" ${f.colors?`aria-label="${esc(f.label)} ${i+1}"`:""}>${f.colors?`<i style="background:${esc(o)}"></i>`:dibuja(Object.assign({},draft,tab==="hair"?{hat:0}:{},{[tab]:i}),entero?"todo":"cara")+esc(o)}</button>`:"").join("");ops.scrollTop=y;
+  // La altura se enseña de cuerpo entero, y la ropa, de hombros para abajo.
+  const parte={height:"todo",outfit:"ropa",cut:"ropa"}[tab]||"cara",y=ops.dataset.tab===tab?ops.scrollTop:0;ops.dataset.tab=tab;ops.classList.toggle("tono",!!f.colors);
+  ops.innerHTML=(f.colors||f.names).map((o,i)=>vale(f,i)?`<button data-op="${i}" class="${draft[tab]===i?"sel":""}" ${f.colors?`aria-label="${esc(f.label)} ${i+1}"`:""}>${f.colors?`<i style="background:${esc(o)}"></i>`:dibuja(Object.assign({},draft,tab==="hair"?{hat:0}:parte==="ropa"?{height:2}:{},{[tab]:i}),parte)+esc(o)}</button>`:"").join("");ops.scrollTop=y;
 }
 
 /* ---------- Dibujo 2D del avatar ----------
@@ -991,7 +990,7 @@ function dibuja(a,parte){
    :"M-17.200-76.500C-17-82-16.800-86-17.200-92S-20.200-103-20.600-109.500-16-119.800-7.600-121.500H7.600C16-119.800 21.200-116 20.600-109.500S17.600-98 17.200-92 17-82 17.200-76.500Q0-73.500-17.200-76.500z";
   const zapato=d=>P(`M${n(d*9.200-6)} 0V-5Q${n(d*9.200-5)}-10.500 ${n(d*9.200)}-10.500T${n(d*9.200+6)}-5V0Q${n(d*9.200)} 1.500 ${n(d*9.200-6)} 0z`,r.shoes,`stroke="${oscuro(r.shoes,.14)}" stroke-width=".7"`)+L(`M${n(d*9.200-5.600)}-1h11.200`,1.500,"#ffffffcc");
   const pierna=d=>{const x=d*9.200,g=ella?.92:1;return(prenda==="long"?L(`M${n(x*.95)}-74V-14`,15*g,r.pants)+L(`M${n(x)}-12h.01`,13.600*g,claro(r.pants,.12)):
-    L(`M${n(x*.95)}-70V-14`,10.500*g,s)+L(`M${n(x)}-19V-13`,9.600,"#f6f4ef")+(prenda==="shorts"?P(`M${n(x*.95-9)}-76h18l.8 28.500q-9.800 2.500-19.600 0z`,r.pants):""))+zapato(d)};
+    L(`M${n(x*.95)}-70V-14`,10.500*g,s)+L(`M${n(x)}-19V-13`,9.600,"#f6f4ef")+(prenda==="shorts"?P(`M${n(x*.95-8.500)}-76h17l${n(d*.5-.7)} 28.500q-8 2.200-16 0z`,r.pants)+L(`M${n(x-6.800)}-49.500q7 1.800 14 0`,1.500,claro(r.pants,.2)):""))+zapato(d)};
   const brazo=d=>{const x=d*(hx-.7),co=[d*(mx-1),-91.500],ma=[d*(mx+.6),-68],g=ella?.88:1;return larga?L(`M${x}-112.500L${co}L${n(ma[0]-d*.3)} -74`,11.600*g,o)+L(`M${n(ma[0]-d*.4)}-72.500h.01`,9*g,borde)+E(ma[0],ma[1]+2,4,5.600,s):
     L(`M${x}-111L${co}L${ma}`,8.800*g,s)+E(ma[0],ma[1]+2,4*g,5.600,s)+L(`M${x}-112.500L${n(d*(mx-2))}-101`,13.400*g,o)+L(`M${n(d*(mx-1.600)-6*g)} ${n(-97.500+d*1)}L${n(d*(mx-1.600)+6*g)} ${n(-97.500-d*1)}`,1.500,r.top==="tee"?borde:r.accent)};
   let ropa=P(torso,o);
@@ -1005,18 +1004,12 @@ function dibuja(a,parte){
   // El vestido es del color de la ropa y baja desde la cintura; la falda, del de los pantalones.
   const vuelo=(c,y,w,b)=>P(`M-12.500-91H12.500L${w} ${y}Q0 ${y+6}-${w} ${y}z`,c)+L(`M-6-86-${n(w*.5)} ${y+2}M0-86V${y+3}M6-86 ${n(w*.5)} ${y+2}`,.9,oscuro(c,.13))+L(`M${n(-w+.6)} ${y-.6}Q0 ${n(y+5.400)} ${n(w-.6)} ${y-.6}`,2,b);
   const falda=prenda==="skirt"?P("M-15.500-80H15.500L25-55Q0-49.500-25-55z",r.pants)+L("M-9-78-14-54M0-78V-53M9-78 14-54",.9,oscuro(r.pants,.16))+L("M-24.500-55.500Q0-50.500 24.500-55.500",1.800,claro(r.pants,.25)):prenda==="dress"?"":P("M-16-79H16L17.500-69Q0-64-17.500-69z",r.pants);
-  const vestido=prenda==="dress"?vuelo(o,-47,27.500,r.top==="tee"?claro(o,.35):r.accent)+L("M-12.200-91.500Q0-89 12.200-91.500",3,r.accent==="#ffffff"?claro(o,.4):r.accent):"";
+  const vestido=prenda==="dress"?vuelo(o,-47,27.500,r.accent)+L("M-12.200-91.500Q0-89 12.200-91.500",3.4,r.accent):"";
   const k=.84+.08*a.height;
-  return`<svg viewBox="-52 -204 104 212"><ellipse cx="0" cy="1" rx="27" ry="4" fill="#0002"/><g transform="scale(${k})"><g transform="translate(0-152)">${atras}</g>${dos(pierna)+falda+L("M0-119V-131",ella?11:13,oscuro(s,.07))+ropa+vestido+dos(brazo)+cuello}<g transform="translate(0-152)">${g}</g></g></svg>`;
+  return`<svg viewBox="${parte==="ropa"?"-46 -128 92 134":"-52 -204 104 212"}"><ellipse cx="0" cy="1" rx="27" ry="4" fill="#0002"/><g transform="scale(${k})"><g transform="translate(0-152)">${atras}</g>${dos(pierna)+falda+L("M0-119V-131",ella?11:13,oscuro(s,.07))+ropa+vestido+dos(brazo)+cuello}<g transform="translate(0-152)">${g}</g></g></svg>`;
 }
-/* Lo que se lleva de cintura para abajo: lo dice el rasgo de la prenda, por el nombre de su
-   opción, y si va «a juego», el color de ropa. */
-function queLleva(a,r){
-  const ella=a.body===1,f=fields.find(f=>f.names&&f.key!=="body"&&f.names.some(n=>/falda|pantal/i.test(n))),t=f?f.names[a[f.key]||0]||"":"";
-  if(/vestido/i.test(t)&&ella)return"dress";if(/falda/i.test(t)&&ella)return"skirt";
-  if(/pantal/i.test(t))return/cort/i.test(t)?"shorts":"long";
-  return!ella&&(r.bottom==="skirt"||r.bottom==="dress")?"shorts":r.bottom;
-}
+/* Lo que se lleva de cintura para abajo: lo que diga la prenda y, si va «a juego», la ropa. */
+const queLleva=(a,r)=>look.cuts[a.cut]||(a.body===1?r.girl:r.bottom);
 
 /* ---------- Sensores ----------
    Los navegadores solo los dan en páginas HTTPS, y el iPhone pide permiso aparte. Mientras
