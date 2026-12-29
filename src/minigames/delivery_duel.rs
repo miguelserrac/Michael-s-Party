@@ -210,6 +210,11 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     checkers(&mut g, Vec3::new(0.0, 0.02, -LENGTH), 12, 2, 0.6);
     g.append(&finish_arch(8.2, 4.8), xyz(0.0, 0.0, -LENGTH));
     g.append(&house(7.0, 8.0, hex(0xffd7a8), 8), xyz(0.0, 0.0, end));
+    // Por detrás de la salida, la plaza de la que vienen: se ve en el plano de entrada.
+    for (k, x) in [-5.4f32, 0.0, 5.4].into_iter().enumerate() {
+        g.append(&house(5.2, 6.0 + 1.6 * dice(k + 3), [hex(0xffc2dc), hex(0xffe08a), hex(0xaee0c8)][k], k + 4), put(x, 0.0, 15.0, PI, 1.0));
+        g.append(&props::tree(mix(hex(0x5cb850), hex(0xa4d85c), dice(k)), k as f32), put(x + 2.7, 0.0, 12.6, k as f32, 1.1));
+    }
     g.append(&stand(3.2, 2, 14), put(-5.6, 0.1, -LENGTH - 2.8, 1.2, 1.0));
     g.append(&stand(3.2, 2, 44), put(5.6, 0.1, -LENGTH - 2.8, -1.2, 1.0));
     ground(&mut g, Tex::Grass, -0.25, 120.0, hex(0x8ad46a));
@@ -248,7 +253,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
     let pair = run.duelists();
     let mut kids = scenery(&mut kit);
     let mut boxes: [Vec<Entity>; 2] = default();
-    let piles = [0usize, 1].map(|k| kit.root(xyz(lane(k), 0.0, 0.0)));
+    let piles = [0usize, 1].map(|k| kit.root(xyz(lane(k), 0.98, -0.52)));
     for (k, i) in pair.into_iter().enumerate() {
         let e = player(&mut kit, &session, i, put(lane(k), 0.0, 0.0, PI, 1.05), Anim::Carry);
         // El nombre va por encima de la torre.

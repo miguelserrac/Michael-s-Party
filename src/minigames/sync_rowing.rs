@@ -332,10 +332,12 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 /// Estela en V, detrás de la popa. Se alarga con la velocidad.
 fn wake() -> Geo {
     let mut g = Geo::new();
+    // Al coger velocidad la canoa levanta la proa y hunde la popa: la espuma lo compensa.
+    let rise = |z: f32| 0.07 + 0.05 * z;
     for s in [-1.0f32, 1.0] {
-        g.surface(4, 14, false, move |u, v| Vec3::new(s * (0.45 + 1.0 * v) + (0.16 + 0.34 * v) * (0.5 - u), 0.06 + 0.02 * (v * 20.0).sin(), 0.9 + 3.4 * v), |p, _| Color::WHITE.with_alpha(0.95 * (1.0 - (p.z - 0.9) / 3.4).clamp(0.0, 1.0)));
+        g.surface(4, 14, false, move |u, v| Vec3::new(s * (0.45 + 1.0 * v) + (0.16 + 0.34 * v) * (0.5 - u), rise(0.9 + 3.4 * v) + 0.02 * (v * 20.0).sin(), 0.9 + 3.4 * v), |p, _| Color::WHITE.with_alpha(0.95 * (1.0 - (p.z - 0.9) / 3.4).clamp(0.0, 1.0)));
     }
-    g.surface(6, 10, false, |u, v| Vec3::new((0.5 - u) * (0.7 + 0.4 * v), 0.05, 1.9 + 1.9 * v), |p, _| Color::WHITE.with_alpha(0.7 * (1.0 - (p.z - 1.9) / 1.9).clamp(0.0, 1.0) * (0.6 + 0.4 * (p.x * 9.0 + p.z * 5.0).sin())));
+    g.surface(6, 10, false, |u, v| Vec3::new((0.5 - u) * (0.7 + 0.4 * v), rise(1.9 + 1.9 * v), 1.9 + 1.9 * v), |p, _| Color::WHITE.with_alpha(0.7 * (1.0 - (p.z - 1.9) / 1.9).clamp(0.0, 1.0) * (0.6 + 0.4 * (p.x * 9.0 + p.z * 5.0).sin())));
     g
 }
 

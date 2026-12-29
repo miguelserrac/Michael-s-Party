@@ -292,6 +292,19 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.tex(Tex::Metal).tube_tapered(&[at + Vec3::new(-s * 0.75, 1.05, 0.1), at + Vec3::new(-s * 0.35, 1.27, 0.1), at + Vec3::new(s * 0.1, 1.2, 0.1)], |t| 0.03 + 0.05 * (1.0 - (2.0 * t - 1.0).abs()), hex(0x9aa2b8));
         }
     }
+    // La boca de la mina, a la espalda de la salida: roca, portón de tablas y farolillos.
+    g.tex(Tex::Rock).surface(30, 16, false, |u, v| {
+        let (x, y) = ((1.0 - u * 2.0) * 9.0, v * 9.0 - 0.5);
+        Vec3::new(x, y, 13.4 + 0.5 * (x * 1.3 + y).sin() * (y * 1.1).cos())
+    }, |p, _| rock((0.5 + 0.5 * (p.y * 1.7 + p.x * 0.6).sin()).clamp(0.0, 1.0)));
+    for k in 0..12usize {
+        g.tex(Tex::Wood).block(Vec3::new(-3.3 + 0.6 * k as f32, 2.1, 12.5), Vec3::new(0.28, 2.1 + 0.12 * dice(k), 0.12), mix(OAK, WALNUT, dice(k + 6)));
+    }
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Wood).block_q(Vec3::new(s * 1.8, 2.1, 12.34), Quat::from_rotation_z(s * 0.85), Vec3::new(0.18, 2.3, 0.08), WALNUT);
+        g.append(&props::barrel(TEAM[(s > 0.0) as usize]), put(s * 4.6, 0.0, 11.4, 0.0, 1.0));
+    }
+    string_lights(&mut g, Vec3::new(-4.4, 5.0, 12.0), Vec3::new(4.4, 5.0, 12.0), 0.5);
     // La salida, con luz de día y meta.
     checkers(&mut g, Vec3::new(0.0, 0.14, -LENGTH), 12, 2, 0.62);
     g.append(&finish_arch(8.4, 4.6), xyz(0.0, 0.0, -LENGTH));

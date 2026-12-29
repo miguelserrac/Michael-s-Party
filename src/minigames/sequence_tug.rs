@@ -386,8 +386,13 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Meadow>, mut actors: Query
         table.rig.speed = 1.6;
         table.rig.aim(Vec3::new(x * 0.55, eye.y * near, eye.z * near), look + Vec3::X * x * 0.45, fov);
     } else {
+        // Los que ganan, de pie, y los que han acabado en el barro.
+        let side = match s.ended {
+            Some((_, Some(w))) => w as f32 * 2.0 - 1.0,
+            _ => 0.0,
+        };
         table.rig.speed = 2.0;
-        table.rig.aim(Vec3::new(x * 0.4, 2.2, 7.4), Vec3::new(x * 0.4, 0.95, 0.0), 0.62);
+        table.rig.aim(Vec3::new(side * 1.7, 2.3, 8.0), Vec3::new(side * 1.7, 1.15, 0.0), 0.62);
     }
     table.clock(match s.ended {
         Some((_, Some(w))) => format!("¡Gana el equipo {}!", TEAM_NAME[w].to_lowercase()),

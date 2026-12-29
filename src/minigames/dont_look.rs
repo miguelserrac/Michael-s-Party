@@ -205,7 +205,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     }
     kids.extend(audience(&mut kit, &session, pair, |k| {
         let s = if k % 2 == 0 { -1.0 } else { 1.0 };
-        put(s * (5.3 + 1.1 * (k / 2) as f32), 0.0, -1.2 - 0.7 * (k / 2) as f32, -s * 0.5, 0.95)
+        put(s * (4.75 + 0.7 * (k / 2) as f32), 0.0, -1.4 - 0.9 * (k / 2) as f32, -s * 0.5, 0.95)
     }));
     let hearts = [0usize, 1].map(|k| hearts(&mut kit, HEARTS, Vec3::new(k as f32 * 4.4 - 2.2, 3.75, 0.0), HEART, TEAM[0]));
     // Panel con las cuatro flechas entre los dos: se enciende la que ha señalado.
