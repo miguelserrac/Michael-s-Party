@@ -9,6 +9,7 @@ use super::widgets::*;
 use super::world::WorldLabel;
 use super::{Data, UiAction, suggestion};
 use crate::avatar::Field;
+use crate::avatar::spec::BODY_NAMES;
 use crate::catalog::{Filter, Mode};
 use crate::geo::*;
 use crate::input::KEYS;
@@ -395,15 +396,22 @@ fn studio(p: &mut Ui, d: &mut Data) {
                 }
             });
     });
-    // Derecha: rasgos.
-    window(p, 860.0, 84.0, 384.0, 614.0, |p| {
-        for (i, f) in Field::ALL.into_iter().enumerate() {
-            let y = 8.0 + i as f32 * 46.0;
-            arrow_button(p, 12.0, y, true, UiAction::StudioStep(f, -1));
-            arrow_button(p, 318.0, y, false, UiAction::StudioStep(f, 1));
+    // Derecha: el sexo, con sus dos botones, y debajo los demás rasgos.
+    window(p, 860.0, 72.0, 384.0, 636.0, |p| {
+        p.spawn(centered(at(12.0, 5.0, 354.0, 18.0))).with_children(|p| label(p, Field::Body.label(), 15.0, hex(0x6d7492)));
+        for (k, name) in BODY_NAMES.into_iter().enumerate() {
+            let on = draft.body as usize == k;
+            let color = if !on { hex(0xaab2cc) } else if k == 0 { SKY } else { PINK };
+            btn(name, color, UiAction::StudioSet(Field::Body, k as u8), at(12.0 + 181.0 * k as f32, 25.0, 173.0, 46.0)).size(24.0).round().selected(on).spawn(p);
+        }
+        for (i, f) in Field::ALL.into_iter().filter(|f| *f != Field::Body).enumerate() {
+            let y = 80.0 + i as f32 * 42.2;
+            for (x, left) in [(12.0, true), (318.0, false)] {
+                p.spawn((at(x, y - 1.0, 42.0, 42.0), UiTransform::from_scale(Vec2::splat(0.86)))).with_children(|p| arrow_button(p, 0.0, 0.0, left, UiAction::StudioStep(f, if left { -1 } else { 1 })));
+            }
             let v = draft.field(f) as usize;
-            p.spawn(Node { flex_direction: FlexDirection::Column, ..centered(at(62.0, y, 252.0, 44.0)) }).with_children(|p| {
-                label(p, f.label(), 13.5, hex(0x6d7492));
+            p.spawn(Node { flex_direction: FlexDirection::Column, ..centered(at(62.0, y, 252.0, 40.0)) }).with_children(|p| {
+                label(p, f.label(), 13.0, hex(0x6d7492));
                 if let Some(c) = f.palette() {
                     p.spawn(Node { column_gap: px(3.0), align_items: AlignItems::Center, height: px(24.0), ..default() }).with_children(|p| {
                         for (k, col) in c.iter().enumerate() {
