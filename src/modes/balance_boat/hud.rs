@@ -172,9 +172,9 @@ pub fn live(g: Res<Sailing>, time: Res<Time>, mut shown: Local<f32>, mut q: Quer
 fn overview(g: &Sailing) -> Section {
     let cells = (0..YARDS).rev().flat_map(|y| (0..SLOTS).map(move |k| (y, k))).map(|(y, k)| match g.boat.yards[y][k] {
         Spot::Taken(s) => Cell::face(&g.crew[s.who as usize]).color(ship::YARD[y]),
-        Spot::Free => Cell::default(),
-        Spot::Barrel => Cell::default().icon("🛢️"),
-        Spot::Broken => Cell::default().icon("✕"),
+        Spot::Free => Cell::default().color(ship::YARD[y]),
+        Spot::Barrel => Cell::default().icon("🛢️").color(ship::YARD[y]),
+        Spot::Broken => Cell::default().icon("✕").color(ship::YARD[y]),
     });
     Section::new("carton mini", format!("El barco: {}", lean_text(g.boat.torque()).to_lowercase()), SLOTS, cells.collect())
 }
