@@ -71,7 +71,6 @@ struct Train;
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::TrainCount, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::TrainCount)));
 }
 
 /// Pasajero de busto, con cara: se le ve pasar, así que basta con pocos detalles.

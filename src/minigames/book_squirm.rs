@@ -96,7 +96,6 @@ struct Library {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::BookSquirm, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::BookSquirm)));
 }
 
 /// Estantería cargada de libros, de cara a +Z.
@@ -386,7 +385,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Library>, mut actors: Quer
     }
     if s.ended.is_some_and(|e| t > e + 0.5) {
         let kings: Vec<Vec3> = s.all.iter().filter(|m| !m.out).map(|m| Vec3::new(m.at.x, 0.0, m.at.y)).collect();
-        close_up(&mut table.rig, &kings, Vec3::new(0.0, 0.5, 1.0), 6.6);
+        gather(&mut table.rig, &kings, Vec3::new(0.0, 0.5, 1.0), 6.6);
     }
     if s.ended.is_some_and(|e| t > e + 2.2) {
         (0..n).for_each(|i| table.record(i, s.lost[i].unwrap_or(t)));

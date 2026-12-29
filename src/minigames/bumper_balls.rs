@@ -92,7 +92,6 @@ struct Ice {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::BumperBalls, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::BumperBalls)));
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
@@ -251,7 +250,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Ice>, mut actors: Query<(&
     }
     if s.ended.is_some() {
         let kings: Vec<Vec3> = s.balls.iter().filter(|b| !b.out).map(|b| Vec3::new(b.at.x, -0.2, b.at.y)).collect();
-        close_up(&mut table.rig, &kings, Vec3::new(0.0, 0.42, 1.0), 5.6);
+        gather(&mut table.rig, &kings, Vec3::new(0.0, 0.42, 1.0), 5.6);
     }
     if s.ended.is_some_and(|e| t > e + 2.0) {
         (0..n).for_each(|i| table.record(i, s.lost[i].unwrap_or(s.ended.unwrap_or(t))));

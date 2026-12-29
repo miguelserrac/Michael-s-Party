@@ -148,6 +148,47 @@ fn tomb(k: usize) -> Geo {
     g
 }
 
+/// Fantasmita de sábana, de 1,1 de alto.
+fn ghost() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Cloth).surface(30, 14, true, |u, v| {
+        let (a, y) = (-u * std::f32::consts::TAU, 1.0 - v);
+        let r = 0.3 * (1.0 - (1.0 - y).powi(6)).max(0.0).sqrt() + 0.13 * y * y + 0.05 * (a * 5.0).sin() * y;
+        Vec3::new(a.cos() * r, 1.1 * (1.0 - y), a.sin() * r)
+    }, |p, _| mix(hex(0xc9c4f4), Color::WHITE, p.y));
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).ellipsoid(Vec3::new(s * 0.1, 0.8, 0.27), Vec3::new(0.05, 0.08, 0.04), COAL);
+        g.tex(Tex::Cloth).capsule(Vec3::new(s * 0.24, 0.62, 0.1), Vec3::new(s * 0.44, 0.76, 0.2), 0.09, 0.06, Color::WHITE);
+    }
+    g.tex(Tex::Plain).ellipsoid(Vec3::new(0.0, 0.62, 0.3), Vec3::new(0.05, 0.07, 0.04), hex(0x5a3a5a));
+    g
+}
+
+/// Mano que sale de la tierra pidiendo compañía.
+fn grave_hand() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Sand).ellipsoid(Vec3::ZERO, Vec3::new(0.36, 0.13, 0.3), hex(0x5a4a58));
+    g.tex(Tex::Cloth).capsule(Vec3::ZERO, Vec3::Y * 0.26, 0.1, 0.11, hex(0x6a4a7c));
+    g.tex(Tex::Skin).capsule(Vec3::Y * 0.2, Vec3::Y * 0.5, 0.06, 0.065, hex(0x8fc98a)).ellipsoid(Vec3::Y * 0.58, Vec3::new(0.12, 0.12, 0.07), hex(0x8fc98a));
+    for k in 0..4 {
+        let x = -0.09 + k as f32 * 0.06;
+        g.tube(&[Vec3::new(x, 0.64, 0.0), Vec3::new(x * 1.5, 0.76, 0.02), Vec3::new(x * 1.7, 0.82, 0.09)], 0.026, hex(0x8fc98a));
+    }
+    g
+}
+
+/// Velas a medio derretir.
+fn candles(k: usize) -> Geo {
+    let mut g = Geo::new();
+    for j in 0..3 {
+        let a = j as f32 * 2.1 + k as f32;
+        let (at, h) = (Vec3::new(a.cos() * 0.13, 0.0, a.sin() * 0.13), 0.16 + 0.16 * dice(k * 3 + j));
+        g.tex(Tex::Plain).cylinder(at, 0.065, h, 0.02, hex(0xf3e6cf)).ellipsoid_res(at, Vec3::new(0.12, 0.03, 0.12), hex(0xf3e6cf), 10, 5);
+        g.tex(Tex::Lamp).ellipsoid_res(at + Vec3::Y * (h + 0.07), Vec3::new(0.03, 0.07, 0.03), hex(0xffc04a), 8, 6);
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, -0.2), Vec3::new(HALF.x + 0.9, 0.1, HALF.y + 1.0), hex(0x9c97b8));
@@ -155,6 +196,16 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     // Un sello en el centro del patio.
     g.tex(Tex::Cobble).lathe(Vec3::Y * 0.012, &[(2.1, 0.0), (1.75, 0.0)], 44, hex(0xc3b6dd));
     g.tex(Tex::Rock).prism(&star_outline(5, 1.5, 0.7), 0.012, Transform::from_xyz(0.0, 0.008, 0.0).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)), hex(0xb4a5d2));
+    // Musgo entre las losas y hojas secas que nadie barre.
+    for k in 0..16usize {
+        let (x, z) = ((dice(k) * 2.0 - 1.0) * HALF.x, (dice(k + 40) * 2.0 - 1.0) * HALF.y);
+        g.tex(Tex::Grass).ellipsoid_res(Vec3::new(x, -0.012, z), Vec3::new(0.25 + 0.45 * dice(k + 7), 0.02, 0.16 + 0.26 * dice(k + 9)), hex(0x7a9484), 16, 4);
+    }
+    for k in 0..90usize {
+        let (x, z) = ((dice(k + 100) * 2.0 - 1.0) * (HALF.x + 0.6), (dice(k + 300) * 2.0 - 1.0) * (HALF.y + 0.5));
+        let q = Quat::from_rotation_y(k as f32) * Quat::from_rotation_x(-1.45 + 0.3 * dice(k));
+        g.tex(Tex::Leaf).prism(&[Vec2::new(0.0, -0.12), Vec2::new(0.07, 0.0), Vec2::new(0.0, 0.14), Vec2::new(-0.07, 0.0)], 0.008, xyz(x, 0.02, z).with_rotation(q), [hex(0xd9772e), hex(0xc24a3a), hex(0xe0a83a), hex(0x8a4a6a)][k % 4]);
+    }
     // Verja de hierro con huecos por donde entran.
     let mut post = |x: f32, z: f32| {
         if DOORS.iter().any(|d| (d.x - x).abs() < 1.3 && (d.y - z).abs() < 1.6) {
@@ -175,6 +226,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         for s in [-1.0f32, 1.0] {
             let p = d * Vec2::new(0.935, 0.87) + across * s * 1.35;
             g.tex(Tex::Masonry).rounded_box(Vec3::new(p.x, 0.85, p.y), Vec3::new(0.28, 0.85, 0.28), 0.05, hex(0xa79fc4));
+            g.append(&candles((d.x * 3.0 + s) as i32 as usize & 15), xyz(p.x - 0.42 * p.x.signum() * (d.y == 0.0) as i32 as f32, 0.0, p.y + 0.42));
             g.append(&pumpkin(s as i32 as usize), put(p.x, 1.7, p.y, if d.y == 0.0 { -d.x.signum() * 1.2 } else { 0.0 }, 0.62));
         }
     }
@@ -197,6 +249,23 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.tex(Tex::Wood).block(Vec3::new(x, y, -11.32), Vec3::new(0.05, 0.72, 0.03), COAL).block(Vec3::new(x, y, -11.32), Vec3::new(0.5, 0.05, 0.03), COAL);
         }
     }
+    // Portón entre columnas, con su escalinata y luz dentro.
+    for k in 0..3 {
+        g.tex(Tex::Masonry).block(Vec3::new(0.0, 0.12 + 0.2 * k as f32, -9.6 - 0.45 * k as f32), Vec3::new(2.2 - 0.3 * k as f32, 0.12, 0.5), hex(0xa79fc4));
+    }
+    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.75, -11.0), Vec3::new(0.95, 1.35, 0.1), 0.08, hex(0x5a3448));
+    g.tex(Tex::Lamp).prism(&[Vec2::new(-0.95, 0.0), Vec2::new(0.95, 0.0), Vec2::new(0.6, 0.55), Vec2::new(0.0, 0.78), Vec2::new(-0.6, 0.55)], 0.12, xyz(0.0, 3.1, -11.0), hex(0xffb84a));
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 0.25, 1.7, -10.88), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.12, 0.03, GOLD);
+        g.append(&column(3.3, 0.26, hex(0xb4abcf)), xyz(s * 1.55, 0.4, -10.4));
+        g.append(&pumpkin(1), put(s * 1.75, 0.2, -9.5, -s * 0.4, 0.8));
+        // Hiedra que trepa por la fachada.
+        for k in 0..22usize {
+            let (x, y) = (s * (6.6 - 1.1 * dice(k) - 0.6 * dice(k + 3)), 0.3 + 5.2 * dice(k + 60));
+            g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x, y, -11.36), Vec3::new(0.42, 0.32, 0.12), mix(hex(0x3f6a52), hex(0x5f8f5a), dice(k + 80)), 10, 6);
+        }
+    }
+    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, -7.6), Vec3::new(1.5, 0.06, 2.0), hex(0x8f89ac));
     let roof = [Vec2::new(-8.6, 0.0), Vec2::new(8.6, 0.0), Vec2::new(5.6, 2.6), Vec2::new(-5.6, 2.6)];
     g.tex(Tex::Tiles).prism(&roof, 4.0, xyz(0.0, 6.1, -13.0), hex(0x4a3a6c));
     for k in 0..15usize {
@@ -210,7 +279,10 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     g.append(&moon(hex(0xfff0c0)), put(9.5, 15.5, -30.0, 0.0, 3.0));
     let mut kids = vec![];
     for (x, z) in [(-8.2f32, 4.9f32), (8.2, 4.9), (-6.6, -5.6), (6.6, -5.6), (0.0, -5.8)] {
-        g.append(&lamp_post(), xyz(x, -0.1, z));
+        // La del centro es la luz del porche: una farola ahí taparía la puerta.
+        if x != 0.0 {
+            g.append(&lamp_post(), xyz(x, -0.1, z));
+        }
         kids.push(lamp(kit, Vec3::new(x, 3.0, z), hex(0xffc070), 700_000.0, 13.0));
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
@@ -228,6 +300,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         let dir = if k % 2 == 0 { 1.0 } else { -1.0 };
         kids.push(kit.commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), put(-12.0 + 4.0 * k as f32, 6.5 + 4.0 * dice(k), -9.0 - 4.0 * dice(k + 3), 0.0, 1.5), Cross { velocity: Vec3::X * dir * (2.0 + 2.0 * dice(k)), limit: 17.0 })).id());
     }
+    // Manos que asoman entre las tumbas y fantasmas de paseo por el jardín.
+    let hand = kit.cached("mano de tumba", grave_hand);
+    for (k, (x, z)) in [(-9.6f32, -3.0f32), (9.7, -2.4), (-10.2, 2.6), (10.1, 3.0), (-5.0, -6.9), (5.4, -7.0), (1.9, -6.8)].into_iter().enumerate() {
+        let base = Quat::from_rotation_y(-x * 0.08);
+        kids.push(kit.commands.spawn((Mesh3d(hand.clone()), MeshMaterial3d(m.clone()), xyz(x, -0.1, z).with_scale(Vec3::splat(1.5)), Sway { base, axis: Vec3::Z, amp: 0.32, speed: 2.2 + dice(k), phase: k as f32 * 2.0 })).id());
+    }
+    let sheet = kit.cached("fantasma", ghost);
+    for (k, (x, z)) in [(-9.0f32, -7.6f32), (2.0, -8.4), (11.0, -7.2)].into_iter().enumerate() {
+        let e = kit.root(xyz(x, 0.7, z));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * if k == 1 { -0.9 } else { 0.7 }, limit: 14.0 });
+        let g = kit.commands.spawn((Mesh3d(sheet.clone()), MeshMaterial3d(m.clone()), put(0.0, 0.0, 0.0, if k == 1 { -0.5 } else { 0.5 }, 1.25), Bob { base: Vec3::ZERO, amp: 0.22, speed: 1.7, phase: k as f32 * 2.0 })).id();
+        kit.adopt(e, &[g]);
+        kids.push(e);
+    }
+    // Niebla baja y un resplandor verdoso donde se abren las puertas.
+    kids.extend(mist(kit, 12, hex(0x5a5aa8), Vec3::new(13.0, 0.35, 7.5)));
+    for x in [-9.4f32, 9.4] {
+        kids.push(lamp(kit, Vec3::new(x, 1.0, 0.0), hex(0x8aff9a), 320_000.0, 6.0));
+    }
+    kids.push(lamp(kit, Vec3::new(0.0, 2.6, -9.2), hex(0xffb050), 500_000.0, 9.0));
     kids.extend(flurry(kit, 45, hex(0xd8ff8a), Vec3::new(11.0, 3.5, 7.0), -0.2, 0.035));
     kids
 }
@@ -243,7 +335,9 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 11.2, 12.4), Vec3::new(0.0, 0.0, -0.4), 0.62);
+    rig.cut_to(Vec3::new(0.0, 10.5, 13.5), Vec3::new(0.0, 0.2, -0.9), 0.62);
+    // Del portón de la mansión al patio, saltando la verja.
+    opening(&mut kit, &rig, vec![(Vec3::new(3.4, 2.0, -5.2), Vec3::new(-0.4, 2.6, -11.0), 0.8), (Vec3::new(7.4, 4.2, 5.4), Vec3::new(0.0, 1.2, -3.0), 0.72)], 0.0);
     kit.commands.insert_resource(Yard { all, lost: vec![None; n], zombies: vec![], root, ended: None });
 }
 
@@ -325,6 +419,10 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
         for m in s.all.iter().filter(|m| !m.out) {
             hooray(&mut kit, Vec3::new(m.at.x, 2.0, m.at.y));
         }
+        // Con un único superviviente, la cámara baja a verle la cara.
+        if let (1, Some(m)) = (alive, s.all.iter().find(|m| !m.out)) {
+            close_up(&mut table.rig, Vec3::new(m.at.x, 1.0, m.at.y), 7.5);
+        }
         for z in &s.zombies {
             smoke(&mut kit, Vec3::new(z.m.at.x, 0.8, z.m.at.y), hex(0xcfc4f0), 0.7);
             kit.commands.entity(z.body).insert(Transform::from_scale(HIDDEN));
@@ -351,7 +449,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     for (i, (x, z, yaw)) in [(-0.9, 1.6, -0.3f32), (1.1, 1.9, 0.5)].into_iter().enumerate() {
         kids.push(kit.avatar_playing(&dressed(i, [0, 5][i]), put(x, 0.0, z, yaw, 0.95), Anim::Run, i as f32 * 0.4));
     }
-    (Vec3::new(0.4, 3.2, 8.8), Vec3::new(0.3, 1.5, 0.0), 0.62, hex(0x4a3a88))
+    (Vec3::new(0.4, 3.2, 8.8), Vec3::new(0.3, 1.6, 0.0), 0.6, hex(0x4a3a88))
 }
 
 #[cfg(test)]

@@ -94,7 +94,12 @@ fn color(k: usize) -> Color {
 /// Dónde esperan los jugadores: por detrás de los pulsadores.
 fn place(i: usize, n: usize) -> Vec3 {
     let a = std::f32::consts::PI * (0.02 + 0.96 * (i as f32 + 0.5) / n as f32);
-    Vec3::new(-a.cos() * 7.0, 0.0, BOMB.z + a.sin() * 6.1)
+    Vec3::new(-a.cos() * 7.0, 0.0, BOMB.z + a.sin() * 5.8)
+}
+
+/// Con mucha gente, la cámara se retira para que quepan los de los extremos.
+fn back(n: usize) -> Vec3 {
+    if n > 5 { Vec3::new(0.0, 0.7, 1.7) } else { Vec3::ZERO }
 }
 
 pub fn plugin(app: &mut App) {
@@ -115,7 +120,7 @@ fn big_bomb() -> Geo {
     for s in [-1.0f32, 1.0] {
         g.tex(Tex::Plain).ellipsoid(Vec3::new(s * 0.42, 0.42, 1.16), Vec3::new(0.27, 0.32, 0.18), Color::WHITE);
         g.ellipsoid(Vec3::new(s * 0.37, 0.38, 1.32), Vec3::new(0.11, 0.15, 0.06), COAL);
-        g.block_q(Vec3::new(s * 0.44, 0.8, 1.17), Quat::from_rotation_z(-s * 0.4), Vec3::new(0.31, 0.06, 0.08), COAL);
+        g.block_q(Vec3::new(s * 0.44, 0.8, 1.17), Quat::from_rotation_z(s * 0.36), Vec3::new(0.31, 0.07, 0.08), COAL);
     }
     let grin: Vec<Vec3> = (0..=10).map(|k| { let x = -0.5 + k as f32 * 0.1; Vec3::new(x, -0.42 + 0.5 * x * x, (1.35f32.powi(2) - x * x - 0.17).sqrt() + 0.02) }).collect();
     g.tex(Tex::Plain).tube(&grin, 0.045, Color::WHITE);
@@ -140,6 +145,23 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     // Pista redonda de arena con anillo de piedra.
     g.tex(Tex::Sand).disc(Vec3::ZERO, 9.6, hex(0xf2d6a0));
+    // Sol pintado alrededor de la bomba, y la arena removida de otras tardes.
+    for k in 0..16 {
+        let a = k as f32 / 16.0 * std::f32::consts::TAU;
+        let q = Quat::from_rotation_y(a) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        let far = if k % 2 == 0 { 7.0 } else { 5.6 };
+        g.tex(Tex::Sand).prism(&[Vec2::new(-0.42, 2.7), Vec2::new(0.42, 2.7), Vec2::new(0.0, far)], 0.008, Transform::from_xyz(BOMB.x, 0.002, BOMB.z).with_rotation(q), if k % 2 == 0 { hex(0xd9774a) } else { hex(0xe6a552) });
+    }
+    g.tex(Tex::Sand).lathe(Vec3::new(BOMB.x, 0.006, BOMB.z), &[(2.62, 0.0), (2.42, 0.0)], 60, hex(0xc9603e));
+    for (k, (x, z)) in [(-6.4f32, -3.4f32), (5.9, -4.4), (-3.4, 5.4), (7.6, 2.4)].into_iter().enumerate() {
+        // Tiznones de bombas anteriores.
+        let r = 0.7 + 0.4 * dice(k);
+        g.tex(Tex::Sand).disc(Vec3::new(x, 0.004, z), r, hex(0xa88a62)).disc(Vec3::new(x, 0.008, z), r * 0.62, hex(0x6f5a48));
+        for j in 0..7 {
+            let a = j as f32 * 0.9 + k as f32;
+            g.tex(Tex::Rock).ball(Vec3::new(x + a.cos() * r * 1.1, 0.03, z + a.sin() * r * 1.1), 0.05 + 0.05 * dice(j + k * 7), hex(0x5a4a42));
+        }
+    }
     g.tex(Tex::Masonry).lathe(Vec3::Y * 0.01, &[(9.9, 0.0), (9.9, 0.3), (9.2, 0.3), (9.2, 0.0)], 64, hex(0xf3dfc2));
     g.tex(Tex::Stripes).lathe(Vec3::new(BOMB.x, 0.012, BOMB.z), &[(2.3, 0.0), (1.95, 0.0)], 48, hex(0xffd23f));
     g.tex(Tex::Metal).lathe(Vec3::new(BOMB.x, 0.0, BOMB.z), &[(1.3, 0.0), (1.15, 0.22), (0.6, 0.28), (0.0, 0.28)], 30, hex(0x9aa2b8));
@@ -159,6 +181,19 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         flame(kit, at + Vec3::new(0.0, 2.2, 0.55), 1.2, 0.0, &mut kids);
         g.append(&props::torch(), Transform::from_translation(at + Vec3::new(0.0, 1.25, 0.5)));
     }
+    // Guirnaldas de columna a columna y, en el centro, el estandarte de la casa.
+    let top = |k: usize| { let a = std::f32::consts::PI * (1.13 + 0.74 * k as f32 / 5.0); Vec3::new(a.cos() * 10.6, 3.5, a.sin() * 9.7 - 0.3) };
+    for k in [0usize, 1, 3, 4] {
+        bunting(&mut g, top(k), top(k + 1), 0.35);
+    }
+    let mid = (top(2) + top(3)) / 2.0;
+    g.tex(Tex::Wood).capsule(top(2), top(3), 0.07, 0.07, WALNUT);
+    g.tex(Tex::Cloth).prism(&[Vec2::new(-1.25, 0.0), Vec2::new(1.25, 0.0), Vec2::new(1.25, -1.5), Vec2::new(0.0, -2.1), Vec2::new(-1.25, -1.5)], 0.06, Transform::from_translation(mid + Vec3::Z * 0.05), hex(0xc93a45));
+    g.tex(Tex::Plain).cylinder_z(mid + Vec3::new(0.0, -0.95, 0.1), 0.5, 0.03, COAL);
+    g.append(&star(0.24, hex(0xffd23f)), Transform::from_translation(mid + Vec3::new(0.36, -0.4, 0.14)));
+    g.tex(Tex::Cloth).tube(&[mid + Vec3::new(0.1, -0.5, 0.12), mid + Vec3::new(0.2, -0.36, 0.12), mid + Vec3::new(0.34, -0.4, 0.12)], 0.035, CREAM);
+    // Cerros al atardecer tras el graderío.
+    hills(&mut g, Tex::Rock, -1.0, -46.0, hex(0xd98a5a));
     for (x, z) in [(-9.4f32, 3.6f32), (9.4, 3.6), (-8.4, 5.2), (8.4, 5.2)] {
         g.append(&props::barrel(PLAYER_COLORS[(x.abs() * 3.0) as usize % 8]), put(x, 0.0, z, x, 0.85));
         g.append(&props::bomb(), put(x * 1.09, 0.5, z - 0.9, x, 0.95));
@@ -168,6 +203,15 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&props::palm(s * 0.5), put(s * (15.0 + 8.0 * dice(k)), 0.0, 3.0 - 22.0 * dice(k + 8), 0.0, 1.5 + 0.6 * dice(k)));
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
+    // La afición agita banderines y un dirigible da vueltas por si hay algo que ver.
+    for k in 0..14usize {
+        let a = std::f32::consts::PI * (1.08 + 0.84 * k as f32 / 13.0);
+        let r = 1.0 + 0.16 * dice(k);
+        kids.push(pennant(kit, k, Vec3::new(a.cos() * 12.6 * r, 1.4 + 9.0 * (r - 1.0), a.sin() * 11.4 * r - 0.5)));
+    }
+    let ship = kit.toy(blimp(hex(0xff7a5a)), xyz(-9.0, 6.0, -34.0).with_scale(Vec3::splat(2.0)));
+    kit.commands.entity(ship).insert(Cross { velocity: Vec3::X * -1.1, limit: 32.0 });
+    kids.push(ship);
     kids.extend(crate::sky::spawn(kit, hex(0xffe0b0), hex(0xf08a5a)));
     kids
 }
@@ -218,7 +262,9 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     kit.adopt(root, &kids);
     let round = Round::new(n, rand::random_range(0..720720));
     let board = spawn_board(&mut kit, round.used.len(), root);
-    rig.cut_to(Vec3::new(0.0, 7.2, 13.4), Vec3::new(0.0, 1.0, 0.0), 0.62);
+    rig.cut_to(Vec3::new(0.0, 7.9, 14.4) + back(session.len()), Vec3::new(0.0, 1.3, 0.0), 0.62);
+    // Cara a cara con la bomba antes de subir a la grada.
+    opening(&mut kit, &rig, vec![(Vec3::new(-2.2, 1.3, 2.6), BOMB + Vec3::Y * 0.5, 0.72), (Vec3::new(4.6, 2.8, 7.6), Vec3::new(0.0, 1.6, -1.0), 0.68)], 0.0);
     kit.commands.insert_resource(Arena {
         round, rounds: 0, alive: vec![true; n], lost: vec![None; n], turn: rand::random_range(0..n), stage: Stage::Choose, clock: 0.0, wait: 0.9, board, bomb, spark, root, ended: false,
     });
@@ -367,8 +413,12 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Arena>, mut actors: Query<
             let c = spot(k, total);
             (Vec3::new(c.x * 0.5, 4.2, 9.2), BOMB.lerp(c, 0.35))
         }
-        Stage::Boom => (Vec3::new(0.0, 6.4, 13.6), Vec3::new(0.0, 1.4, 0.0)),
-        _ => (Vec3::new(place(who, n).x * 0.12, 7.2, 13.4), Vec3::new(0.0, 1.0, 0.0)),
+        _ if s.ended => {
+            let p = place(s.alive.iter().position(|a| *a).unwrap_or(who), n) + Vec3::Y * 1.0;
+            (p + Vec3::new(-p.x * 0.2, 2.2, 6.4), p)
+        }
+        Stage::Boom => (Vec3::new(0.0, 6.4, 14.2), Vec3::new(0.0, 1.8, -0.4)),
+        _ => (Vec3::new(place(who, n).x * 0.12, 7.9, 14.4) + back(n), Vec3::new(0.0, 1.3, 0.0)),
     };
     table.rig.speed = 3.2;
     table.rig.aim(eye, look, 0.62);

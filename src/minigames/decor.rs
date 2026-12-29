@@ -3,15 +3,18 @@
 
 use std::f32::consts::{PI, TAU};
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
+use super::table::{Cross, Sway};
+use super::{Phase, Run};
 use crate::avatar::spec::SKINS;
 use crate::geo::*;
 use crate::kit::Kit;
 use crate::props;
-use crate::state::PLAYER_COLORS;
+use crate::state::{PLAYER_COLORS, Screen};
 use crate::textures::Tex;
-use crate::ui::scenery::CameraRig;
+use crate::ui::scenery::{CameraRig, SceneRoot};
 
 /// Rojo, azul, verde y amarillo: los cuatro botones de Simón y de las teclas relámpago.
 pub fn four(k: usize) -> Color {
@@ -580,6 +583,101 @@ pub fn hills(g: &mut Geo, t: Tex, y: f32, z: f32, c: Color) {
     }
 }
 
+// ---------------------------------------------------------------- Cámara y piezas de ambiente
+
+/// Ojo, punto de mira y ángulo.
+pub type Framing = (Vec3, Vec3, f32);
+
+/// Plano de entrada: mientras se cuenta 3, 2, 1, la cámara vuela por estos encuadres.
+#[derive(Component)]
+pub struct Opening {
+    path: Vec<Framing>,
+    sway: f32,
+}
+
+/// Encarga el plano de entrada. Se llama con la cámara ya colocada para jugar: ahí se posa, y
+/// ahí se queda meciéndose `sway` radianes.
+pub fn opening(kit: &mut Kit, rig: &CameraRig, mut path: Vec<Framing>, sway: f32) {
+    path.push((rig.eye, rig.look, rig.fov));
+    kit.commands.spawn((Opening { path, sway }, SceneRoot, DespawnOnExit(Screen::Minigame)));
+}
+
+pub(super) fn take_off(mut commands: Commands, run: Res<Run>, mut rig: ResMut<CameraRig>, q: Query<(Entity, &Opening)>) {
+    if run.phase != Phase::Countdown {
+        return;
+    }
+    for (e, o) in &q {
+        rig.fly(o.path.clone(), 2.35);
+        if o.sway > 0.0 {
+            rig.drift(o.sway, 0.0);
+        }
+        commands.entity(e).despawn();
+    }
+}
+
+/// Acerca la cámara a un punto hasta quedar a `far`, sin cambiar de lado: para el desenlace.
+pub fn close_up(rig: &mut CameraRig, at: Vec3, far: f32) {
+    let from = (rig.eye - rig.look).normalize_or(Vec3::Z);
+    let fov = rig.fov;
+    rig.speed = 1.5;
+    rig.aim(at + from * far, at, fov);
+}
+
+/// Banderín que agita alguien de la grada, para que la afición no parezca de piedra.
+pub fn pennant(kit: &mut Kit, k: usize, at: Vec3) -> Entity {
+    let mesh = kit.cached_kind("banderín de grada", k % 8, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Wood).capsule(Vec3::ZERO, Vec3::Y * 1.1, 0.025, 0.02, CREAM);
+        g.tex(Tex::Cloth).prism(&[Vec2::new(0.0, 1.1), Vec2::new(0.0, 0.62), Vec2::new(0.75, 0.86)], 0.03, Transform::IDENTITY, PLAYER_COLORS[k % 8]);
+        g
+    });
+    let m = kit.mats.toy.clone();
+    let sway = Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.5, speed: 4.0 + 2.0 * dice(k + 9), phase: k as f32 * 1.3 };
+    kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::from_translation(at), sway)).id()
+}
+
+/// Surtidor de fuente: un chorro que sube y una corona de arcos que caen a `r` del centro.
+pub fn fountain_jet(h: f32, r: f32) -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xe2f6ff);
+    g.tex(Tex::Snow).capsule(Vec3::ZERO, Vec3::Y * h, 0.07, 0.05, c).ball(Vec3::Y * h, 0.1, Color::WHITE);
+    for k in 0..10 {
+        let a = k as f32 / 10.0 * TAU;
+        let line: Vec<Vec3> = (0..=9).map(|j| { let q = j as f32 / 9.0; Vec3::new(a.cos() * r * q, h * (1.0 + 0.9 * q - 2.2 * q * q), a.sin() * r * q) }).collect();
+        g.tube_tapered(&line, |q| 0.022 + 0.03 * q, c);
+        g.ball(line[9], 0.07, Color::WHITE);
+    }
+    g
+}
+
+/// Jirones de niebla a ras de suelo que cruzan despacio el escenario; `half` es lo que ocupan.
+pub fn mist(kit: &mut Kit, n: usize, c: Color, half: Vec3) -> Vec<Entity> {
+    let mesh = kit.cached("niebla", || {
+        let mut g = Geo::new();
+        g.surface(32, 8, true, |u, v| {
+            let a = -u * TAU;
+            Vec3::new(a.cos(), 0.0, a.sin()) * (1.0 - v) * (1.0 + 0.12 * (a * 3.0).sin())
+        }, |p, _| Color::WHITE.with_alpha((1.0 - p.length() / 1.12).clamp(0.0, 1.0).powi(2)));
+        g
+    });
+    let m = kit.material("niebla", c, |c| StandardMaterial { base_color: c, unlit: true, alpha_mode: AlphaMode::Add, cull_mode: None, fog_enabled: false, ..default() });
+    (0..n)
+        .map(|k| {
+            let at = Vec3::new((dice(k + 11) * 2.0 - 1.0) * half.x, half.y * (0.4 + 0.6 * dice(k + 21)), (dice(k + 31) * 2.0 - 1.0) * half.z);
+            let pace = (0.25 + 0.35 * dice(k)) * if k % 2 == 0 { 1.0 } else { -1.0 };
+            kit.commands
+                .spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(m.clone()),
+                    Transform::from_translation(at).with_scale(Vec3::new(3.2 + 2.4 * dice(k + 3), 1.0, 1.3 + 1.1 * dice(k + 5))),
+                    Cross { velocity: Vec3::X * pace, limit: half.x },
+                    NotShadowCaster,
+                ))
+                .id()
+        })
+        .collect()
+}
+
 impl Geo {
     /// Disco vertical mirando a +Z.
     pub fn disc_z(&mut self, c: Vec3, r: f32, color: Color) -> &mut Self {
@@ -595,32 +693,14 @@ impl Geo {
     }
 }
 
-/// Encuadre: ojo, punto de mira y ángulo.
-pub type Shot = (Vec3, Vec3, f32);
-
-/// Entrada de cine que espera a la cuenta atrás; el último encuadre es el del juego.
-#[derive(Resource)]
-pub struct Opening(Vec<Shot>);
-
-/// Coloca la cámara del juego y guarda la entrada: mientras se cuenta 3, 2, 1, vuela por
-/// `path` hasta `home`. Necesita el sistema `opening` en el `plugin` del minijuego.
-pub fn premiere(kit: &mut Kit, rig: &mut CameraRig, path: &[Shot], home: Shot) {
+/// Como `opening`, dando también el encuadre del juego: `home`.
+pub fn premiere(kit: &mut Kit, rig: &mut CameraRig, path: &[Framing], home: Framing) {
     rig.cut_to(home.0, home.1, home.2);
-    kit.commands.insert_resource(Opening(path.iter().copied().chain([home]).collect()));
-}
-
-/// Suelta el vuelo al empezar la cuenta atrás y luego deja la cámara respirando un poco.
-pub fn opening(run: Res<super::Run>, opening: Option<Res<Opening>>, mut rig: ResMut<CameraRig>, mut flown: Local<bool>) {
-    let counting = run.phase == super::Phase::Countdown;
-    if counting && !*flown && let Some(o) = opening {
-        rig.fly(o.0.clone(), 2.5);
-        rig.drift(0.02, 0.0);
-    }
-    *flown = counting || (*flown && run.phase == super::Phase::Play);
+    opening(kit, rig, path.to_vec(), 0.02);
 }
 
 /// Acercamiento al desenlace: encuadra a los que se quiera ver, mirando desde `back`.
-pub fn close_up(rig: &mut CameraRig, who: &[Vec3], back: Vec3, near: f32) {
+pub fn gather(rig: &mut CameraRig, who: &[Vec3], back: Vec3, near: f32) {
     if who.is_empty() {
         return;
     }

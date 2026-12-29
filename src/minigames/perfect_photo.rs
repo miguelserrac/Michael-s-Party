@@ -84,7 +84,6 @@ struct Model(usize);
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::PerfectPhoto, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::PerfectPhoto)));
 }
 
 /// Los siete de la foto: ninguno se repite con los jugadores de la CPU.

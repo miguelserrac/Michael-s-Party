@@ -18,6 +18,8 @@ const HUSH: f32 = 1.1;
 const RISE: f32 = 17.0;
 const M: f32 = 0.26;
 const NECK: f32 = 3.05;
+/// Fila de las botellas: la gente agita delante, a su lado.
+const MID: f32 = 0.2;
 
 /// Metros de chorro según las sacudidas: cada una cunde algo menos que la anterior.
 fn height(shakes: u32) -> f32 {
@@ -114,6 +116,36 @@ fn stall() -> Geo {
     g
 }
 
+/// Cubo de hielo con botellines a medio enterrar.
+fn ice_bucket(seed: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Metal).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.42, 0.0), (0.56, 0.62), (0.61, 0.64), (0.61, 0.7), (0.5, 0.7), (0.48, 0.5), (0.0, 0.5)], 26, hex(0xc4d4e4));
+    for k in 0..9usize {
+        let a = k as f32 * 2.4;
+        g.tex(Tex::Ice).block_q(Vec3::new(a.cos() * 0.3 * dice(k), 0.62 + 0.1 * dice(k + 4), a.sin() * 0.3 * dice(k + 2)), Quat::from_euler(EulerRot::XYZ, a, a * 0.7, 0.3), Vec3::splat(0.11), hex(0xe0f6ff));
+    }
+    for k in 0..3usize {
+        let a = k as f32 * 2.1 + seed as f32;
+        g.append(&bottle(PLAYER_COLORS[(seed + k * 3) % 8], true), xyz(a.cos() * 0.2, 0.35, a.sin() * 0.2).with_rotation(Quat::from_rotation_z(-0.3 * a.cos()) * Quat::from_rotation_x(0.3 * a.sin())).with_scale(Vec3::splat(0.27)));
+    }
+    g
+}
+
+/// Avioneta con hélice pintada y su pancarta de estrellas.
+fn plane() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xff6a5a);
+    g.tex(Tex::Plain).ellipsoid(Vec3::ZERO, Vec3::new(1.2, 0.36, 0.34), c).rounded_box(Vec3::new(0.2, 0.28, 0.0), Vec3::new(0.3, 0.05, 1.7), 0.05, CREAM);
+    g.rounded_box(Vec3::new(-1.1, 0.3, 0.0), Vec3::new(0.2, 0.34, 0.04), 0.03, CREAM).rounded_box(Vec3::new(-1.1, 0.12, 0.0), Vec3::new(0.18, 0.03, 0.55), 0.03, CREAM);
+    g.ball(Vec3::new(1.2, 0.0, 0.0), 0.12, GOLD).block(Vec3::new(1.26, 0.0, 0.0), Vec3::new(0.02, 0.6, 0.06), WALNUT);
+    g.tex(Tex::Cloth).capsule(Vec3::new(-1.3, 0.1, 0.0), Vec3::new(-2.2, 0.0, 0.0), 0.015, 0.015, COAL);
+    g.block(Vec3::new(-4.2, 0.0, 0.0), Vec3::new(2.0, 0.42, 0.02), hex(0xffd23f));
+    for k in 0..5 {
+        g.append(&star(0.26, hex(0xf0434c)), xyz(-5.7 + k as f32 * 0.75, 0.0, 0.04));
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit, half: f32) -> Vec<Entity> {
     let mut g = Geo::new();
     g.tex(Tex::Tiles).disc(Vec3::ZERO, 16.0, hex(0xffe9c8));
@@ -128,6 +160,19 @@ fn scenery(kit: &mut Kit, half: f32) -> Vec<Entity> {
     for k in 0..5 {
         g.append(&house(3.6, 4.2 + 1.6 * dice(k), [hex(0xffb8a8), hex(0xffe0a0), hex(0xb8e4d0), hex(0xc8d4ff), hex(0xffc8e0)][k], k), xyz(-10.0 + k as f32 * 5.2, 0.0, -12.0));
     }
+    // Cubos con hielo, cajas de cascos vacíos y una pizarra de precios sin precios.
+    for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        g.append(&ice_bucket(k * 2 + 1), put(s * (half + 0.75), 0.0, 1.5, 0.0, 1.0));
+        g.append(&crate_box(0.95, Some([hex(0xff7a5a), hex(0x5ac8f0)][k])), put(s * (half + 1.9), 0.0, 0.5, 0.3 * s, 1.0));
+        g.append(&crate_box(0.95, None), put(s * (half + 1.7), 0.0, -0.7, -0.2 * s, 1.0));
+        for j in 0..4 {
+            g.append(&bottle(PLAYER_COLORS[(j + k * 4) % 8], true), xyz(s * (half + 1.7) + 0.4 * (j % 2) as f32 - 0.2, 0.06, -0.9 + 0.4 * (j / 2) as f32).with_scale(Vec3::splat(0.26)));
+        }
+        string_lights(&mut g, Vec3::new(s * (half + 3.2), 2.85, -2.5), Vec3::new(s * 1.2, 4.4, -4.6), 0.5);
+    }
+    g.tex(Tex::Wood).rounded_box(Vec3::new(1.15, 0.75, -4.4), Vec3::new(0.5, 0.72, 0.05), 0.05, WALNUT);
+    g.tex(Tex::Plain).rounded_box(Vec3::new(1.15, 0.82, -4.33), Vec3::new(0.4, 0.56, 0.03), 0.02, hex(0x3a4a52));
+    g.append(&bottle(hex(0xffc22e), true), xyz(1.15, 0.45, -4.3).with_scale(Vec3::new(0.24, 0.24, 0.05)));
     // Fuente a la derecha.
     g.tex(Tex::Masonry).lathe(Vec3::new(4.4, 0.0, -5.6), &[(1.9, 0.0), (1.9, 0.6), (1.65, 0.6), (1.65, 0.3), (0.0, 0.3)], 34, hex(0xfff0dc));
     g.tex(Tex::Plain).disc(Vec3::new(4.4, 0.46, -5.6), 1.66, hex(0x6fd3f2));
@@ -141,6 +186,24 @@ fn scenery(kit: &mut Kit, half: f32) -> Vec<Entity> {
         bunting(&mut g, Vec3::new(s * (half + 3.4), 4.6, -3.4), Vec3::new(0.0, 5.4, -4.4), 0.7);
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // El surtidor de la fuente, gaviotas y, cielo arriba, tráfico aéreo hasta la luna.
+    let e = kit.toy(fountain_jet(0.9, 0.95), xyz(4.4, 1.6, -5.6));
+    kit.commands.entity(e).insert((Flicker(Vec3::ONE, 0.0), NotShadowCaster));
+    kids.push(e);
+    for k in 0..4usize {
+        let e = kit.toy(gull(), xyz(-12.0 + 7.0 * k as f32, 6.4 + 1.8 * dice(k), -7.0));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.5 + dice(k)), limit: 17.0 });
+        kids.push(e);
+    }
+    for (g, at, v, s) in [(blimp(hex(0x5a8cf0)), Vec3::new(7.0, 12.5, -9.0), -0.7, 1.5f32), (plane(), Vec3::new(-10.0, 17.5, -8.0), 2.4, 1.2), (blimp(hex(0xffb02e)), Vec3::new(-6.0, 22.5, -11.0), 0.5, 1.7)] {
+        let e = kit.toy(g, Transform::from_translation(at).with_scale(Vec3::splat(s)));
+        kit.commands.entity(e).insert((Cross { velocity: Vec3::X * v, limit: 24.0 }, NotShadowCaster));
+        kids.push(e);
+    }
+    let e = kit.toy(moon(hex(0xfff3c0)), put(5.0, 31.0, -12.0, 0.0, 2.2));
+    kit.commands.entity(e).insert(NotShadowCaster);
+    kids.push(e);
+    kids.extend(flurry(kit, 46, hex(0xf2fcff), Vec3::new(half + 5.0, 6.0, 4.0), -0.55, 0.055));
     // Nubes para notar la subida.
     for k in 0..26usize {
         let e = kit.toy(props::cloud(k), xyz((dice(k) - 0.5) * 40.0, 10.0 + k as f32 * 0.95, -8.0 - 10.0 * dice(k + 7)).with_scale(Vec3::splat(1.0 + 1.3 * dice(k + 3))));
@@ -180,16 +243,16 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         bottles: vec![], jets: vec![], foam: vec![], gauges: vec![], kick: vec![0.0; n], popped: false, puff: 0.0, done: None,
     };
     for (i, x) in row(n, g).into_iter().enumerate() {
-        let e = player(&mut kit, &session, i, put(x - 0.1, 0.0, -0.75, 0.0, 0.95), Anim::HoldHands);
-        name_over(&mut kit, e, i, &session, 2.5);
-        let b = kit.toy(bottle(PLAYER_COLORS[i], true), xyz(x, 0.0, 0.5));
+        let e = player(&mut kit, &session, i, put(x - 0.38 * g, 0.0, 0.95, 0.75, 0.92), Anim::HoldHands);
+        name_over(&mut kit, e, i, &session, 2.25);
+        let b = kit.toy(bottle(PLAYER_COLORS[i], true), xyz(x + 0.12, 0.0, MID));
         let [j, f] = jet(PLAYER_COLORS[i]);
         let j = kit.toy(j, Transform::from_scale(HIDDEN));
         let f = kit.toy(f, Transform::from_scale(HIDDEN));
         // Indicador de presión: un tubo que se llena.
         let mut tube = Geo::new();
         tube.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.15, 1.06, 0.06), 0.06, hex(0x5a4a6a)).tex(Tex::Plain).rounded_box(Vec3::new(0.0, 1.0, 0.03), Vec3::new(0.1, 1.0, 0.05), 0.04, hex(0xfff6e8));
-        let t = kit.toy(tube, xyz(x + g * 0.36, 0.0, 0.7));
+        let t = kit.toy(tube, xyz(x + 0.12 + g * 0.31, 0.0, 0.55));
         let mut fill = Geo::new();
         fill.tex(Tex::Lamp).block(Vec3::new(0.0, 0.5, 0.0), Vec3::new(0.08, 0.5, 0.03), PLAYER_COLORS[i]);
         let q = kit.toy(fill, xyz(0.0, 0.02, 0.07).with_scale(Vec3::new(1.0, 0.001, 1.0)));
@@ -201,14 +264,17 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         plaza.gauges.push(q);
     }
     kit.adopt(root, &kids);
-    front_camera(&mut rig, 2.0 * half + 3.0, 9.6, Vec3::new(0.0, 1.9, 0.0), 1.5);
+    front_camera(&mut rig, 2.0 * half + 2.6, 9.4, Vec3::new(0.0, 1.9, 0.0), 1.1);
+    let (eye, look) = (rig.eye, rig.look);
+    // Del puesto de bebidas a la fila de botellas.
+    opening(&mut kit, &rig, vec![(Vec3::new(-half - 1.0, 1.4, 4.4), Vec3::new(-2.6, 2.0, -5.0), 0.74), (Vec3::new(half * 0.7, 2.4, eye.z * 0.72), look, 0.66)], 0.0);
     kit.commands.insert_resource(plaza);
 }
 
 fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Plaza>, mut actors: Query<(&Actor, &mut Transform, &mut AvatarAnim)>, mut tf: Query<&mut Transform, Without<Actor>>) {
     let s = &mut *s;
     let (n, t, dt) = (table.n(), table.t(), table.dt());
-    let xs = row(n, gap(n));
+    let xs: Vec<f32> = row(n, gap(n)).into_iter().map(|x| x + 0.12).collect();
     let live = t < SECONDS;
     let mut hits = table.pressed();
     hits.extend((0..n).filter(|i| table.bot(*i) && live && s.bots[*i].tap(t)));
@@ -218,7 +284,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Plaza>, mut actors: Query<
             s.kick[i] = 1.0;
             if s.shakes[i].is_multiple_of(6) {
                 sfx(&mut kit.commands, Sfx::Pop);
-                burst(&mut kit, Vec3::new(xs[i], NECK, 0.5), Color::WHITE, 4, 0.07, 1.6);
+                burst(&mut kit, Vec3::new(xs[i], NECK, MID), Color::WHITE, 4, 0.07, 1.6);
             }
         }
     }
@@ -232,7 +298,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Plaza>, mut actors: Query<
         for i in 0..n {
             let mut cap = Geo::new();
             cap.tex(Tex::Metal).cylinder(Vec3::ZERO, 0.28, 0.12, 0.04, GOLD);
-            let from = Vec3::new(xs[i], NECK, 0.5);
+            let from = Vec3::new(xs[i], NECK, MID);
             let e = kit.toy(cap, Transform::from_translation(from));
             kit.commands.entity(e).insert(Debris { velocity: Vec3::new(rand::random_range(-3.0..3.0), 11.0, 4.0), spin: Vec3::new(9.0, 3.0, 5.0), floor: Some(0.1) });
             loose(&mut kit, e);
@@ -264,13 +330,13 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Plaza>, mut actors: Query<
             let y = m * M * if held > 0.0 { 1.0 + 0.015 * (t * 7.0).sin() } else { 1.0 };
             top = top.max(y);
             if let Ok(mut j) = tf.get_mut(s.jets[i]) {
-                *j = xyz(xs[i], NECK - 0.15, 0.5).with_scale(Vec3::new(1.0, y.max(0.01), 1.0)).with_rotation(Quat::from_rotation_y(t * 6.0));
+                *j = xyz(xs[i], NECK - 0.15, MID).with_scale(Vec3::new(1.0, y.max(0.01), 1.0)).with_rotation(Quat::from_rotation_y(t * 6.0));
             }
             if let Ok(mut f) = tf.get_mut(s.foam[i]) {
-                *f = xyz(xs[i], NECK - 0.15 + y, 0.5).with_scale(Vec3::splat(1.0 + 0.12 * (t * 9.0 + i as f32).sin())).with_rotation(Quat::from_rotation_y(-t * 3.0));
+                *f = xyz(xs[i], NECK - 0.15 + y, MID).with_scale(Vec3::splat(1.0 + 0.12 * (t * 9.0 + i as f32).sin())).with_rotation(Quat::from_rotation_y(-t * 3.0));
             }
             if puff && (i + (t * 9.0) as usize).is_multiple_of(2) {
-                burst(&mut kit, Vec3::new(xs[i], NECK + y, 0.5), Color::WHITE, 3, 0.13, 2.0);
+                burst(&mut kit, Vec3::new(xs[i], NECK + y, MID), Color::WHITE, 3, 0.13, 2.0);
             }
         }
     }
@@ -310,7 +376,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     kids.extend(scenery(kit, 3.4));
     for (i, x) in row(3, 2.3).into_iter().enumerate() {
         kids.push(kit.toy(bottle(PLAYER_COLORS[i], false), put(x, 0.05, 0.6, 0.0, 0.92).with_rotation(Quat::from_rotation_z([0.1, 0.0, -0.1][i]))));
-        kids.push(kit.avatar_playing(&dressed(i, [0, 5, 6][i]), put(x - 0.75, 0.0, 0.2, 0.3, 1.0), [Anim::Cheer, Anim::Party, Anim::LookUp][i], i as f32));
+        kids.push(kit.avatar_playing(&dressed(i, [0, 5, 6][i]), put(x - 0.95, 0.0, 1.0, 0.35, 1.0), [Anim::Cheer, Anim::Party, Anim::LookUp][i], i as f32));
         let [j, f] = jet(PLAYER_COLORS[i]);
         let h = [1.6, 2.6, 1.1][i];
         kids.push(kit.toy(j, xyz(x, 2.6, 0.6).with_scale(Vec3::new(1.0, h, 1.0))));

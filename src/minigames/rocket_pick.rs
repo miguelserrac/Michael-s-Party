@@ -77,7 +77,6 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::RocketPick, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::RocketPick)));
 }
 
 /// Cohete panzudo con balconcillo delante para que se vea al pasajero.

@@ -161,10 +161,10 @@ pub fn plugin(app: &mut App) {
 
 /// Estatua de piedra de un personaje saludando.
 fn statue(k: usize, r: f32) -> Geo {
-    let c = hex(0xc3c0dc);
+    let c = hex(0xdad6ee);
     let mut g = Geo::new();
     g.tex(Tex::Masonry).cylinder(Vec3::ZERO, r, 0.5, 0.06, hex(0xa29ec2)).cylinder(Vec3::Y * 0.5, r * 0.82, 0.14, 0.04, c);
-    g.tex(Tex::Rock);
+    g.tex(Tex::Concrete);
     let y = 0.62;
     let lean = if k.is_multiple_of(2) { 0.08 } else { -0.08 };
     for s in [-1.0f32, 1.0] {
@@ -188,6 +188,69 @@ fn statue(k: usize, r: f32) -> Geo {
     g
 }
 
+/// Columna rota con hiedra: tapa, pero deja ver quién corre por detrás.
+fn ruin(k: usize, r: f32) -> Geo {
+    let c = hex(0xcfcae6);
+    // Alta de sobra: su sombra tiene que tapar de verdad todo lo que protege `covered`.
+    let h = 2.3 + 0.4 * dice(k);
+    let mut g = Geo::new();
+    g.tex(Tex::Masonry).block(Vec3::Y * 0.14, Vec3::new(r * 1.4, 0.14, r * 1.4), c).torus(Vec3::Y * 0.34, r * 1.08, r * 0.2, c);
+    g.tex(Tex::Concrete).surface(36, 6, true, |u, v| {
+        let a = -u * std::f32::consts::TAU;
+        let rr = r * (1.0 - 0.07 * (a * 9.0).cos().abs());
+        Vec3::new(a.cos() * rr, 0.3 + v * (h + 0.32 * (a + k as f32).sin() + 0.1 * (a * 4.0).sin()), a.sin() * rr)
+    }, |_, _| c);
+    g.ellipsoid_res(Vec3::Y * (h + 0.22), Vec3::new(r * 0.97, 0.3, r * 0.97), darken(c, 0.1), 20, 8);
+    for j in 0..15usize {
+        let (a, y) = (j as f32 * 0.55 + k as f32, 0.25 + j as f32 / 15.0 * h);
+        g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(a.cos() * r * 1.02, y, a.sin() * r * 1.02), Vec3::new(0.17, 0.12, 0.15), mix(hex(0x4f8a6c), hex(0x79b070), dice(j)), 9, 6);
+    }
+    g.tex(Tex::Masonry).rounded_box_q(Vec3::new(r * 1.7, 0.13, 0.35), Quat::from_rotation_y(k as f32) * Quat::from_rotation_z(0.3), Vec3::new(0.2, 0.13, 0.16), 0.05, c);
+    g
+}
+
+/// Gato en la balaustrada, con los ojos encendidos.
+fn cat() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0x3a3352);
+    g.tex(Tex::Hair).ellipsoid(Vec3::Y * 0.22, Vec3::new(0.15, 0.24, 0.17), c).ball(Vec3::new(0.0, 0.52, 0.05), 0.15, c);
+    for s in [-1.0f32, 1.0] {
+        g.cone(Vec3::new(s * 0.085, 0.62, 0.04), 0.055, 0.12, c).capsule(Vec3::new(s * 0.07, 0.05, 0.1), Vec3::new(s * 0.07, 0.03, 0.17), 0.045, 0.045, c);
+        g.tex(Tex::Lamp).ellipsoid_res(Vec3::new(s * 0.058, 0.54, 0.185), Vec3::new(0.026, 0.034, 0.012), hex(0xd8ff7a), 8, 6).tex(Tex::Hair);
+    }
+    g
+}
+
+/// Cabina de mandos colgada de la torre: quien lleva el foco trabaja aquí, a la vista de todos.
+const CABIN: Vec3 = Vec3::new(0.0, 1.45, -6.35);
+
+fn cabin() -> Geo {
+    let mut g = Geo::new();
+    let (wood, brass) = (hex(0x8a5a44), hex(0xe0b050));
+    g.tex(Tex::Wood).rounded_box(Vec3::Y * -0.1, Vec3::new(1.5, 0.1, 0.95), 0.05, wood);
+    for x in [-1.3f32, 1.3] {
+        g.tex(Tex::Wood).tube(&[Vec3::new(x, -0.15, 0.7), Vec3::new(x * 0.9, -0.8, 0.0), Vec3::new(x * 0.8, -1.4, -0.7)], 0.09, darken(wood, 0.2));
+        g.tex(Tex::Metal).capsule(Vec3::new(x * 1.1, 0.0, 0.85), Vec3::new(x * 1.1, 0.75, 0.85), 0.05, 0.05, brass).capsule(Vec3::new(x * 1.1, 0.72, 0.85), Vec3::new(x * 1.1, 0.72, -0.8), 0.035, 0.035, brass);
+        g.tex(Tex::Lamp).ball(Vec3::new(x * 1.1, 0.88, 0.85), 0.13, hex(0xff5a5a));
+    }
+    // Pupitre con palancas, relojes y botones, por debajo de la cintura.
+    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 0.28, 0.78), Vec3::new(1.2, 0.3, 0.16), 0.06, hex(0x5a5f8c));
+    for k in 0..7 {
+        g.tex(Tex::Lamp).ball(Vec3::new(-0.96 + k as f32 * 0.32, 0.38, 0.95), 0.075, four(k));
+    }
+    for x in [-0.8f32, -0.55, 0.62] {
+        g.tex(Tex::Metal).capsule(Vec3::new(x, 0.55, 0.76), Vec3::new(x + 0.06, 0.85, 0.7), 0.025, 0.025, brass).tex(Tex::Plain).ball(Vec3::new(x + 0.06, 0.88, 0.7), 0.06, hex(0xf0434c));
+    }
+    g.tex(Tex::Stripes).block(Vec3::new(0.0, 0.1, 0.95), Vec3::new(1.2, 0.07, 0.012), hex(0xffd23f));
+    g
+}
+
+/// Dónde esperan los pillados: contra la balaustrada del fondo, a los lados de la torre.
+fn bench_spot(k: usize) -> Vec3 {
+    let s = if k.is_multiple_of(2) { -1.0f32 } else { 1.0 };
+    Vec3::new(s * (2.9 + 1.15 * (k / 2) as f32), 0.0, -5.15)
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(HALF.x + 1.4, 0.1, HALF.y + 1.2), hex(0x8f8bb4));
@@ -197,7 +260,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     for (k, (c, r)) in COVER.into_iter().enumerate() {
         if k >= 3 {
-            g.append(&column(3.0 + 0.5 * dice(k), r * 0.72, hex(0xc3bfdd)), xyz(c.x, 0.0, c.y));
+            g.append(&ruin(k, r * 0.85), xyz(c.x, 0.0, c.y));
         } else {
             g.append(&statue(k, r), xyz(c.x, 0.0, c.y).with_scale(Vec3::splat(1.15)));
         }
@@ -209,7 +272,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.tex(Tex::Masonry).lathe(Vec3::new(s * (HALF.x + 1.1), 0.0, z), &[(0.12, 0.0), (0.18, 0.25), (0.07, 0.5), (0.13, 0.72), (0.0, 0.72)], 10, hex(0xb9b4d6));
         }
         g.tex(Tex::Masonry).rounded_box(Vec3::new(s * (HALF.x + 1.1), 0.78, -0.1), Vec3::new(0.2, 0.08, 5.4), 0.04, hex(0xc9c4e2));
-        g.append(&bench(), put(s * 5.6, 0.0, -4.6, 0.0, 1.0));
+        g.append(&bench(), put(s * 7.0, 0.0, -5.4, 0.0, 1.0));
+    }
+    g.append(&cabin(), Transform::from_translation(CABIN));
+    // Calle adoquinada al fondo, con terrazas recogidas, setos bajos y guirnaldas de luces.
+    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.105, -9.6), Vec3::new(26.0, 0.05, 4.0), hex(0x7a739c));
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Leaf).rounded_box(Vec3::new(s * 6.6, 0.25, -6.6), Vec3::new(3.2, 0.36, 0.34), 0.13, hex(0x4f8068));
+        for k in 0..7usize {
+            g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 1) % 8], k as f32), put(s * (3.7 + k as f32 * 0.95), 0.25, -6.45, 0.0, 1.0));
+        }
+        for k in 0..2 {
+            let x = s * (5.2 + 4.6 * k as f32);
+            g.tex(Tex::Wood).cylinder(Vec3::new(x, 0.62, -8.6), 0.55, 0.07, 0.02, OAK).capsule(Vec3::new(x, -0.05, -8.6), Vec3::new(x, 0.62, -8.6), 0.06, 0.06, COAL);
+            g.tex(Tex::Lamp).ball(Vec3::new(x, 0.8, -8.6), 0.09, hex(0xffc870));
+            for q in [-0.95f32, 0.95] {
+                g.tex(Tex::Wood).cylinder(Vec3::new(x + q, 0.32, -8.5), 0.24, 0.06, 0.02, hex(0xc85a5a)).capsule(Vec3::new(x + q, -0.05, -8.5), Vec3::new(x + q, 0.32, -8.5), 0.04, 0.04, COAL);
+            }
+        }
+        string_lights(&mut g, Vec3::new(s * 7.2, 3.1, -5.0), Vec3::new(s * 1.4, 4.2, -8.0), 0.8);
+        string_lights(&mut g, Vec3::new(s * 7.2, 3.1, -5.0), Vec3::new(s * 13.5, 3.6, -9.6), 0.7);
     }
     // La torre del foco.
     g.tex(Tex::Masonry).lathe(Vec3::new(TOWER.x, -0.1, TOWER.y - 0.6), &[(1.9, 0.0), (1.5, 0.8), (1.25, 5.8), (1.9, 6.3), (1.9, 6.6), (0.0, 6.6)], 30, hex(0x9d97bf));
@@ -248,6 +330,15 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
     kids.push(crate::sky::dome(kit, hex(0x4a4a90), hex(0x141338)));
+    for (k, (x, z)) in [(-HALF.x - 1.1, 0.4f32), (HALF.x + 1.1, -2.2), (HALF.x + 1.1, 2.6)].into_iter().enumerate() {
+        let yaw = -x.signum() * 1.1;
+        let e = kit.toy(cat(), put(x, 0.86, z, yaw, 1.25));
+        kit.commands.entity(e).insert(Sway { base: Quat::from_rotation_y(yaw), axis: Vec3::Y, amp: 0.5, speed: 0.9 + 0.3 * k as f32, phase: k as f32 * 2.0 });
+        kids.push(e);
+    }
+    // La cabina se ve siempre: ahí está quien os busca.
+    kids.push(lamp(kit, CABIN + Vec3::new(0.0, 1.9, 1.3), hex(0xffc890), 330_000.0, 5.5));
+    kids.extend(mist(kit, 9, hex(0x3a3f80), Vec3::new(12.0, 0.4, 8.0)));
     kids.extend(flurry(kit, 30, hex(0xffe9a8), Vec3::new(11.0, 4.0, 6.0), -0.12, 0.03));
     kids
 }
@@ -286,7 +377,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let chase = Chase::new(session.len(), run.solo());
     let mut kids = scenery(&mut kit);
     for (i, m) in chase.all.iter().enumerate() {
-        let t = if i == chase.solo { put(-1.1, 6.5, TOWER.y + 0.2, 0.3, 0.8) } else { put(m.at.x, 0.0, m.at.y, 0.0, 0.8) };
+        let t = if i == chase.solo { put(CABIN.x, CABIN.y, CABIN.z, 0.0, 1.0) } else { put(m.at.x, 0.0, m.at.y, 0.0, 0.8) };
         let e = player(&mut kit, &session, i, t, Anim::Idle);
         name_over(&mut kit, e, i, &session, 2.2);
         kids.push(e);
@@ -294,7 +385,9 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let [beam, pool, lamp, head] = searchlight(&mut kit, chase.light, beam_radius(chase.runners()));
     kids.extend([beam, pool, lamp, head]);
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 11.4, 12.6), Vec3::new(0.0, 0.6, -1.5), 0.62);
+    rig.cut_to(Vec3::new(0.0, 11.5, 13.3), Vec3::new(0.0, 0.75, -1.4), 0.62);
+    // Empieza en la cabina y retrocede sobre la plaza a oscuras.
+    opening(&mut kit, &rig, vec![(Vec3::new(2.0, 2.7, -2.2), CABIN + Vec3::Y * 0.9, 0.66), (Vec3::new(-3.4, 4.4, 5.6), Vec3::new(0.0, 1.8, -4.4), 0.66)], 0.0);
     kit.commands.insert_resource(AimPlane { center: Vec3::ZERO, half: HALF });
     kit.commands.insert_resource(Night { chase, beam, pool, lamp, head, ended: None });
 }
@@ -326,7 +419,8 @@ fn play(mut kit: Kit, mut table: Table, plane: Res<AimPlane>, mut s: ResMut<Nigh
     if live && (left == 0 || t >= SECONDS) {
         s.ended = Some((t, left == 0));
         if left == 0 {
-            hooray(&mut kit, Vec3::new(0.0, 8.4, TOWER.y + 0.6));
+            hooray(&mut kit, CABIN + Vec3::Y * 2.0);
+            close_up(&mut table.rig, CABIN + Vec3::Y * 0.9, 8.0);
         } else {
             for i in s.chase.alive() {
                 hooray(&mut kit, Vec3::new(s.chase.all[i].at.x, 2.0, s.chase.all[i].at.y));
@@ -346,11 +440,11 @@ fn play(mut kit: Kit, mut table: Table, plane: Res<AimPlane>, mut s: ResMut<Nigh
         }
         let m = &s.chase.all[i];
         if let Some(l) = s.chase.lost[i] {
-            // Los pillados esperan sentados en primera fila.
+            // Los pillados esperan contra la balaustrada del fondo, donde no estorban.
             let k = ((t - l) * 1.5).min(1.0);
-            let goal = Vec3::new(row(n, 1.35)[i], 0.0, HALF.y + 1.5);
+            let goal = bench_spot(if i > solo { i - 1 } else { i });
             p.translation = Vec3::new(m.at.x, 0.0, m.at.y).lerp(goal, k) + Vec3::Y * 8.0 * k * (1.0 - k);
-            p.rotation = Quat::from_rotation_y(std::f32::consts::PI);
+            p.rotation = Quat::IDENTITY;
             anim.play(if k < 1.0 { Anim::Tumble } else { Anim::Sad });
             continue;
         }
@@ -386,10 +480,11 @@ fn play(mut kit: Kit, mut table: Table, plane: Res<AimPlane>, mut s: ResMut<Nigh
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
     kids.extend(searchlight(kit, Vec2::new(1.7, 2.9), 1.5));
+    kids.push(kit.avatar_playing(&dressed(3, 1), Transform::from_translation(CABIN), Anim::Aim, 0.0));
     for (i, (x, z, yaw)) in [(1.7, 3.0, 0.4f32), (-2.6, 3.6, -0.7), (-0.6, 4.2, -0.4)].into_iter().enumerate() {
         kids.push(kit.avatar_playing(&dressed(i, [0, 5, 6][i]), put(x, 0.0, z, yaw, 0.95), [Anim::Shock, Anim::Run, Anim::Run][i], i as f32 * 0.4));
     }
-    (Vec3::new(0.6, 5.0, 11.4), Vec3::new(0.0, 2.0, 0.0), 0.62, hex(0x35357a))
+    (Vec3::new(0.6, 4.6, 10.8), Vec3::new(0.0, 1.9, 0.0), 0.62, hex(0x35357a))
 }
 
 /// Partida entera entre CPU: `Some(true)` si gana la torre.
