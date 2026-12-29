@@ -9,6 +9,7 @@ use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Pad;
 use crate::props;
+use crate::sky::{Look, Mood};
 use crate::textures::Tex;
 
 const LIMIT: f32 = 32.0;
@@ -121,6 +122,50 @@ fn rope() -> Geo {
     g
 }
 
+/// Cerdo a remojo en el barro: el único encantado con que alguien se caiga.
+fn pig() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xffa9b8);
+    g.tex(Tex::Skin).ellipsoid(Vec3::ZERO, Vec3::new(0.62, 0.42, 0.44), c).ball(Vec3::new(0.52, 0.32, 0.1), 0.33, c);
+    g.ellipsoid(Vec3::new(0.78, 0.26, 0.2), Vec3::new(0.13, 0.11, 0.14), hex(0xff8a9e));
+    for z in [-1.0f32, 1.0] {
+        g.cone(Vec3::new(0.46, 0.58, 0.1 + z * 0.19), 0.1, 0.2, hex(0xff8a9e));
+        g.tex(Tex::Plain).ball(Vec3::new(0.74, 0.42, 0.18 + z * 0.12), 0.045, COAL).ball(Vec3::new(0.9, 0.26, 0.24 + z * 0.045), 0.024, hex(0xa84a5a)).tex(Tex::Skin);
+    }
+    g.tube(&[Vec3::new(-0.58, 0.14, 0.0), Vec3::new(-0.74, 0.26, 0.05), Vec3::new(-0.68, 0.36, -0.04), Vec3::new(-0.8, 0.42, 0.0)], 0.035, hex(0xff8a9e));
+    g.tex(Tex::Sand).ellipsoid(Vec3::new(-0.1, 0.27, 0.04), Vec3::new(0.36, 0.18, 0.32), hex(0x7a4e30));
+    g
+}
+
+/// Globo aerostático a gajos, con su cesta.
+fn hot_air(a: Color, b: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Cloth).surface(48, 20, true, |u, v| {
+        let (h, w) = (v * std::f32::consts::PI, -u * std::f32::consts::TAU);
+        let r = 1.5 * h.sin().max(0.0).powf(if v < 0.5 { 1.25 } else { 0.9 }) + 0.16;
+        Vec3::new(w.cos() * r, 2.9 - 1.75 * h.cos(), w.sin() * r)
+    }, |p, _| if ((p.z.atan2(p.x) / std::f32::consts::TAU + 0.5) * 12.0) as i32 % 2 == 0 { a } else { b });
+    g.tex(Tex::Wood).rounded_box(Vec3::Y * 0.2, Vec3::new(0.3, 0.24, 0.3), 0.07, OAK);
+    for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        g.tex(Tex::Plain).capsule(Vec3::new(x * 0.27, 0.4, z * 0.27), Vec3::new(x * 0.24, 1.3, z * 0.24), 0.018, 0.018, COAL);
+    }
+    g
+}
+
+/// Carpa de feria a rayas, con su banderola.
+fn tent(a: Color) -> Geo {
+    let mut g = Geo::new();
+    for k in 0..16 {
+        let q = |j: i32| { let t = j as f32 / 16.0 * std::f32::consts::TAU; Vec3::new(t.cos(), 0.0, t.sin()) };
+        let c = if k % 2 == 0 { a } else { CREAM };
+        let mid = (q(k) + q(k + 1)) * 0.5;
+        g.tex(Tex::Cloth).rounded_box_q(mid * 2.3 + Vec3::Y * 0.9, Quat::from_rotation_arc(Vec3::Z, mid.normalize()), Vec3::new(0.46, 0.95, 0.04), 0.03, c);
+        g.tube_tapered(&[mid * 2.55 + Vec3::Y * 1.85, mid * 1.2 + Vec3::Y * 2.6, Vec3::Y * 3.6], |t| 0.52 * (1.0 - 0.86 * t), c);
+    }
+    g.append(&flag(a, 1.3), xyz(0.0, 3.4, 0.0));
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     // Dos plataformas de madera y el foso de barro en medio.
@@ -167,8 +212,48 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&props::barrel(PLAYER_COLORS[k + 2]), put(x * 1.32, -0.2, 1.6, 0.0, 1.0));
     }
     bunting(&mut g, Vec3::new(-8.6, 3.4, -2.8), Vec3::new(8.6, 3.4, -2.8), 1.0);
+    // Al fondo, la feria del pueblo; en las tarimas, taller a un lado y botiquín al otro.
+    g.append(&tent(hex(0xf0605a)), put(0.0, -0.4, -9.6, 0.0, 1.0)).append(&tent(hex(0x3fa8e0)), put(-13.4, -0.4, -9.0, 0.2, 1.0)).append(&tent(hex(0xffb02e)), put(13.8, -0.4, -9.4, 0.1, 1.0));
+    g.tex(Tex::Metal).rounded_box(Vec3::new(-9.4, 0.24, -1.6), Vec3::new(0.5, 0.24, 0.26), 0.06, hex(0xe2574c)).torus_oriented(Vec3::new(-9.4, 0.5, -1.6), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.17, 0.035, COAL);
+    for (x, y, r) in [(-8.3f32, 0.42f32, 0.42f32), (-7.7, 0.27, 0.27)] {
+        g.tex(Tex::Metal).torus_oriented(Vec3::new(x, y, -1.75), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), r * 0.68, r * 0.22, hex(0xc9a35a));
+        for j in 0..8 {
+            let a = j as f32 / 8.0 * std::f32::consts::TAU;
+            g.block_q(Vec3::new(x + a.cos() * r * 0.95, y + a.sin() * r * 0.95, -1.75), Quat::from_rotation_z(a), Vec3::new(r * 0.13, r * 0.12, r * 0.18), hex(0xc9a35a));
+        }
+    }
+    g.tex(Tex::Metal).lathe(Vec3::new(8.9, 0.0, -1.6), &[(0.0, 0.0), (0.26, 0.0), (0.34, 0.5), (0.3, 0.5), (0.0, 0.4)], 20, hex(0x6fc0e8));
+    g.append(&crate_box(0.7, Some(hex(0xff7a4a))), put(9.8, 0.0, -1.5, 0.3, 1.0));
+    for s in [-1.0f32, 1.0] {
+        for k in 0..8usize {
+            g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 1) % 8], k as f32), put(s * (2.4 + 0.75 * k as f32), -0.25, -3.6 - 0.5 * dice(k), 0.0, 1.1));
+        }
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.extend(crate::sky::spawn(kit, hex(0xffd9a0), hex(0xf08a6a)));
+    // Barro que borbotea y dos cerdos con entrada de primera fila.
+    let bubble = kit.cached("burbuja de barro", || { let mut g = Geo::new(); g.tex(Tex::Sand).ellipsoid_res(Vec3::ZERO, Vec3::new(0.26, 0.2, 0.26), hex(0x9c6c46), 16, 10); g });
+    for k in 0..9usize {
+        let at = Vec3::new((dice(k) * 2.0 - 1.0) * 1.7, -1.62, -2.0 + 4.4 * dice(k + 5));
+        let m = kit.mats.toy.clone();
+        kids.push(kit.commands.spawn((Mesh3d(bubble.clone()), MeshMaterial3d(m), Transform::from_translation(at), Bob { base: at, amp: 0.24, speed: 1.6 + dice(k + 2), phase: k as f32 * 1.7 })).id());
+    }
+    for (k, (x, z, yaw)) in [(-0.9f32, -3.1f32, -0.5f32), (0.95, -3.5, -2.3)].into_iter().enumerate() {
+        let at = Vec3::new(x, -1.42, z);
+        let e = kit.toy(pig(), Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw)).with_scale(Vec3::splat(0.95)));
+        kit.commands.entity(e).insert(Bob { base: at, amp: 0.07, speed: 1.8, phase: k as f32 * 2.2 });
+        kids.push(e);
+    }
+    for k in 0..10usize {
+        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+        kids.push(pennant(kit, k, Vec3::new(s * (4.2 + 4.0 * dice(k + 40)), 0.75 + 0.62 * (k % 3) as f32, -5.1 - 0.95 * (k % 3) as f32)));
+    }
+    for (k, (x, y, z, s)) in [(-4.6f32, 5.2f32, -25.0f32, 1.2f32), (5.4, 5.8, -27.0, 1.35), (14.0, 4.6, -22.0, 1.1)].into_iter().enumerate() {
+        let at = Vec3::new(x, y, z);
+        let e = kit.toy(hot_air([hex(0xf0605a), hex(0x3fa8e0), hex(0x9a5cf0)][k], [hex(0xffe0a0), CREAM, hex(0xffc93a)][k]), Transform::from_translation(at).with_scale(Vec3::splat(s)));
+        kit.commands.entity(e).insert(Bob { base: at, amp: 0.5, speed: 0.5, phase: k as f32 * 2.0 });
+        kids.push(e);
+    }
+    kids.extend(crate::sky::spawn(kit, hex(0xffc078), hex(0x6a8cf0)));
     kids
 }
 
@@ -186,7 +271,7 @@ fn spawn_robot(kit: &mut Kit, c: Color) -> (Entity, [Entity; 2]) {
     (body, legs)
 }
 
-fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
+fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, mut rig: ResMut<CameraRig>, mut mood: ResMut<Mood>) {
     let root = scene_root(&mut kit);
     let n = session.len();
     let solo = run.solo();
@@ -205,7 +290,11 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.6, 12.6), Vec3::new(0.0, 1.6, 0.0), 0.62);
+    // Última hora de la tarde: sol de miel y sombras azuladas.
+    mood.cut(Look { sun: hex(0xffcf92), lux: 11_500.0, ambient: hex(0xc4ccff), brightness: 720.0, haze: hex(0xffcba0), tint: Color::srgb(1.55, 1.45, 1.4), ..Look::SUNSET });
+    rig.cut_to(Vec3::new(0.0, 4.6, 12.9), Vec3::new(0.0, 1.85, 0.0), 0.62);
+    // De los pies del robot, mirando hacia arriba, al plano de toda la cuerda.
+    opening(&mut kit, &rig, vec![(Vec3::new(-1.4, 0.7, 4.8), Vec3::new(-4.9, 2.9, 0.0), 0.8), (Vec3::new(4.6, 1.9, 7.4), Vec3::new(1.4, 1.5, -0.4), 0.7)], 0.0);
     let bots = (0..n).map(|_| Tapper::new(gauss(by_level(lobby.difficulty, [4.8, 6.3, 8.0]), 0.35))).collect();
     kit.commands.insert_resource(Bridge { tug: Tug::default(), solo, group, bots, taps: vec![0; n], rope: r, robot, legs, shown: 0.0, strain: 0.0, ended: None });
 }
@@ -231,6 +320,8 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Bridge>, mut actors: Query
     if live && let Some(won) = s.tug.winner(t) {
         s.ended = Some((t, won));
         table.rig.shake = 0.3;
+        // A por el chapuzón.
+        close_up(&mut table.rig, if won { Vec3::new(-1.6, 0.8, 0.0) } else { Vec3::new(2.8, 0.9, 0.0) }, if won { 10.2 } else { 11.6 });
         sfx(&mut kit.commands, Sfx::Quake);
         sfx(&mut kit.commands, Sfx::Fanfare);
         for i in 0..n {
@@ -249,8 +340,15 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Bridge>, mut actors: Query
     }
     if let Ok(mut p) = tf.get_mut(s.robot) {
         let sink = if robot_won == Some(false) { fall } else { 0.0 };
-        p.translation = Vec3::new(-4.7 + x + 2.4 * sink, DECK - 1.7 * sink, 0.0);
+        // Si pierde, acaba de bruces en el foso, atravesado entre las dos tarimas.
+        p.translation = Vec3::new((-4.7 + x).lerp(-2.6, sink.min(1.0)), DECK - sink, 0.0);
         p.rotation = Quat::from_rotation_z(0.12 + 0.03 * (t * 8.0).sin() * s.strain - 0.75 * sink) * Quat::from_rotation_y(if robot_won == Some(true) { 0.3 * (t * 7.0).sin() } else { 0.0 });
+    }
+    if robot_won == Some(false) && fall >= 1.0 && fall - 1.1 * dt < 1.0 {
+        for z in [-1.0f32, 0.0, 1.0] {
+            burst(&mut kit, Vec3::new(0.3, -0.9, z), hex(0x8a5c3a), 14, 0.2, 5.0);
+        }
+        sfx(&mut kit.commands, Sfx::Splash);
     }
     for (k, l) in s.legs.iter().enumerate() {
         if let Ok(mut p) = tf.get_mut(*l) {
@@ -332,7 +430,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
         let p = grip(k, 4);
         kids.push(kit.avatar_playing(&dressed(i, [0, 5, 6, 1][i]), put(p.x, p.y, p.z, -1.45, 0.92).with_rotation(Quat::from_rotation_y(-1.45) * Quat::from_rotation_x(-0.35)), Anim::Aim, k as f32));
     }
-    (Vec3::new(0.0, 4.0, 11.6), Vec3::new(-0.4, 1.9, 0.0), 0.62, hex(0xf0a868))
+    (Vec3::new(0.3, 3.4, 11.2), Vec3::new(-0.5, 2.15, 0.0), 0.62, hex(0xf6b27a))
 }
 
 #[cfg(test)]
