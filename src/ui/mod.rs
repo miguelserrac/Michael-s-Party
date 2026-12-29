@@ -58,6 +58,7 @@ pub enum UiAction {
     PickTime(u8),
     StudioPick(String),
     StudioStep(Field, i32),
+    StudioSet(Field, u8),
     StudioRandom,
     StudioNew,
     StudioSave,
@@ -411,6 +412,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 }
             }
             UiAction::StudioStep(field, d) => f.studio.draft.step(field, d),
+            UiAction::StudioSet(field, v) => f.studio.draft.set(field, v),
             UiAction::StudioRandom => {
                 let (id, name) = (f.studio.draft.id.clone(), f.studio.draft.name.clone());
                 f.studio.draft = AvatarSpec { id, name, ..AvatarSpec::random(&mut rand::rng()) };

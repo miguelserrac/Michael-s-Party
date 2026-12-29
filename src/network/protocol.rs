@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::avatar::build::{OutfitLook, css, outfit_looks};
+use crate::avatar::spec::{BOY_CUTS, CUT_NAMES};
 use crate::avatar::{AvatarSpec, Field};
 use crate::ui::UiAction;
 
@@ -228,10 +229,14 @@ pub struct Group {
 pub struct LookInfo {
     /// Prendas de cada color de ropa.
     outfits: Vec<OutfitLook>,
+    /// Prenda que pone cada opción del rasgo `cut`; con la primera decide el color de ropa.
+    cuts: [&'static str; CUT_NAMES.len()],
+    /// Cuántas de esas opciones, desde la primera, son también para Chico.
+    boy_cuts: usize,
 }
 
 pub fn look_info() -> LookInfo {
-    LookInfo { outfits: outfit_looks() }
+    LookInfo { outfits: outfit_looks(), cuts: ["", "long", "shorts", "skirt", "dress"], boy_cuts: BOY_CUTS }
 }
 
 /// Trazado de la isla visto desde arriba, en unidades del mundo.
@@ -318,6 +323,7 @@ fn field_key(f: Field) -> &'static str {
         Field::Mouth => "mouth",
         Field::Hat => "hat",
         Field::Outfit => "outfit",
+        Field::Cut => "cut",
         Field::Height => "height",
     }
 }

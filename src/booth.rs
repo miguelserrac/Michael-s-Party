@@ -23,7 +23,7 @@ use crate::state::{PLAYER_COLORS, Screen};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
-    Portrait([u8; 13], bool),
+    Portrait(crate::avatar::spec::Look, bool),
     Mode(Mode),
     Minigame(MinigameId),
 }
