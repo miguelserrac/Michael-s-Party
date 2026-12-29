@@ -485,6 +485,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             let e = (p.x - bend(d)).abs() - half(d);
             Vec4::new(smooth(1.9, 1.0, e) * smooth(0.6, 0.85, n.y), 0.0, 0.35 * smooth(0.95, 0.6, n.y), 0.5 + 0.5 * (d * 0.21 + e * 0.4).sin())
         });
+        // Sin senda y, lejos del agua, con la hierba más oscura de la espesura.
+        g.map_uv(|p| Vec2::new(0.0, 0.45 * smooth(2.0, 12.0, (p.x - bend(START - p.z)).abs() - half(START - p.z))));
         let m = kit.mats.terrain.clone();
         kids.push(kit.geo(g, &m, Transform::IDENTITY));
     }
