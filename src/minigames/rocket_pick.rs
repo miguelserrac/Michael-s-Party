@@ -1,6 +1,7 @@
 //! Elegir cohetes: todos despegan a la vez, pero nadie sabe cuánto combustible lleva cada uno.
 
 use super::decor::*;
+use super::shared::{fence, flurry};
 use super::table::*;
 use super::vote::Vote;
 use super::*;
@@ -76,6 +77,7 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::RocketPick, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::RocketPick)));
 }
 
 /// Cohete panzudo con balconcillo delante para que se vea al pasajero.
@@ -209,13 +211,44 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
             _ => g.append(&props::rock(hex(0xb8ab98), k as f32), put(at.x, 0.0, at.z, 0.0, 1.2)),
         };
     }
+    // Curiosos en primera fila, detrás de unos arbustos.
+    front_row(&mut g, half + 6.0, -0.75, 6.1);
+    for k in 0..(half * 1.2) as usize + 6 {
+        let x = (k as f32 + 0.5) / ((half * 1.2) as usize + 6) as f32 * (2.0 * half + 11.0) - half - 5.5;
+        g.append(&props::bush(mix(hex(0x4f9b45), hex(0x8fca4e), dice(k + 4)), k as f32), put(x, -0.25, 5.2 + 0.3 * dice(k), 0.0, 0.75));
+    }
+    // Camión cisterna con su manguera, valla, curiosos y guirnalda de bombillas.
+    let mut truck = Geo::new();
+    truck.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.7, 0.12, 0.5), 0.05, hex(0x3a3f4c));
+    truck.rounded_box(Vec3::new(-1.2, 1.05, 0.0), Vec3::new(0.45, 0.55, 0.52), 0.14, hex(0xf2b52e));
+    truck.tex(Tex::Plain).rounded_box(Vec3::new(-1.3, 1.25, 0.03), Vec3::new(0.37, 0.24, 0.51), 0.06, hex(0x2c3f58));
+    truck.tex(Tex::Metal).capsule(Vec3::new(-0.2, 1.12, 0.0), Vec3::new(1.25, 1.12, 0.0), 0.52, 0.52, hex(0xf4efe6));
+    for x in [0.0f32, 0.55, 1.1] {
+        truck.torus_oriented(Vec3::new(x, 1.12, 0.0), Quat::from_rotation_z(1.571), 0.53, 0.035, hex(0xe0583c));
+    }
+    for x in [-1.2f32, 0.5, 1.2] {
+        for z in [-0.48f32, 0.5] {
+            truck.tex(Tex::Metal).cylinder_z(Vec3::new(x, 0.32, z), 0.32, 0.1, COAL).cylinder_z(Vec3::new(x, 0.32, z + 0.06), 0.15, 0.08, hex(0xd6dce6));
+        }
+    }
+    g.append(&truck, put(-half - 1.4, 0.02, 1.5, 0.5, 1.0));
+    g.tex(Tex::Plain).tube(&[Vec3::new(-half - 0.3, 0.8, 0.9), Vec3::new(-half + 0.2, 0.08, 0.5), Vec3::new(-half + 0.7, 0.06, -0.5), Vec3::new(row(n, GAP)[0] - 0.8, 0.25, -0.9)], 0.06, hex(0xe0583c));
+    fence(&mut g, Vec3::new(half + 1.9, 0.0, 3.4), Vec3::new(half + 1.9, 0.0, -2.4), 0.7, CREAM);
+    g.append(&stand(5.0, 3, 210), put(half + 3.3, 0.0, 0.4, -1.1, 0.85));
+    for s in [-1.0f32, 1.0] {
+        g.append(&lamp_post(), xyz(s * (half + 1.3), 0.02, -1.6));
+    }
+    string_lights(&mut g, Vec3::new(-half - 1.3, 3.5, -1.6), Vec3::new(half + 1.3, 3.5, -1.6), 0.5);
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // Vapor de los depósitos y un sol enorme que se hunde en el mar.
+    kids.extend(flurry(kit, 40, hex(0xfff3e6), Vec3::new(half, 1.5, 1.5), -0.5, 0.075));
+    kids.extend(great_sun(kit, Vec3::new(-half * 0.55 - 34.0, 9.0, -150.0), 13.0, hex(0xffd27a)));
     let mut sea = Geo::new();
     sea.tex(Tex::Water).surface(40, 40, false, |u, v| Vec3::new(-150.0 + u * 300.0, -1.25, 60.0 - v * 260.0), |_, _| Color::WHITE);
     sea.weigh(|p, _| Vec4::new(((p.length() - half - 9.0) / 16.0).clamp(0.05, 1.0), 0.0, 0.0, 1.0));
     let m = kit.mats.sea.clone();
     kids.push(kit.geo(sea, &m, Transform::IDENTITY));
-    let d = crate::sky::dome(kit, hex(0xd9f1ff), hex(0x3f9ff0));
+    let d = crate::sky::dome(kit, hex(0xffb27a), hex(0x5a6ad0));
     kit.commands.entity(d).insert(Part::Sky(0.0));
     kids.push(d);
     // Nubes a varias alturas: al atravesarlas se nota la subida.
@@ -276,6 +309,9 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     kids.extend([e, big, ringed]);
     kit.adopt(root, &kids);
     front_camera(&mut rig, m as f32 * GAP + 1.8, 14.0, Vec3::new(0.0, 2.45, 0.0), 1.5);
+    let home = (rig.eye, rig.look, rig.fov);
+    let x = row(m, GAP)[0];
+    premiere(&mut kit, &mut rig, &[(Vec3::new(x - 2.2, 0.5, 3.8), Vec3::new(x + 0.4, 3.4, -0.9), 0.75), (Vec3::new(1.6, 1.4, 8.6), Vec3::new(0.3, 2.6, -0.9), 0.66)], home);
     kit.commands.insert_resource(Base { vote: Vote::new(n, THINK, true), fuel: fuels(m, rand::random), closed: None, smoke: 0.0, space: false, out: vec![false; m], done: false });
 }
 
@@ -397,7 +433,11 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Base>, mut parts: Query<(&
     }
     let width = (m as f32 * GAP + 1.8) / 2.0 / (0.3f32.tan() * 16.0 / 9.0);
     let look = Vec3::new(0.0, 2.5 + lead, 0.0);
-    table.rig.aim(look + Vec3::new(0.0, 0.6, width.max(14.0)), look, 0.6);
+    // El último acelerón se ve de cerca: solo queda un cohete arriba.
+    let near = (((fly - end) + 1.3) / 1.6).clamp(0.0, 1.0);
+    let near = near * near * (3.0 - 2.0 * near);
+    let look = look.lerp(Vec3::new(xs[best], 2.6 + lead, 0.0), near);
+    table.rig.aim(look + Vec3::new(0.0, 0.6, width.max(14.0) * (1.0 - near) + 9.0 * near), look, 0.6);
     table.rig.speed = 9.0;
     table.clock(format!("{} km", decimal(altitude(fly.min(end)), 0)));
     for i in 0..n {
@@ -456,7 +496,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
             kids.push(kit.geo(props::flame(), &glow, at * xyz(0.0, 0.2, 0.0).with_scale(Vec3::new(2.6, -4.6, 2.6))));
         }
     }
-    (Vec3::new(0.0, 3.4, 12.0), Vec3::new(0.0, 3.1, 0.0), 0.6, hex(0x8fd2ff))
+    (Vec3::new(0.0, 3.4, 12.0), Vec3::new(0.0, 3.1, 0.0), 0.6, hex(0xffc08a))
 }
 
 #[cfg(test)]

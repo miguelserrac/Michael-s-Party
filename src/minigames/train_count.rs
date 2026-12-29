@@ -1,6 +1,7 @@
 //! Pasajeros al tren: pasa a toda velocidad y hay que contar a la gente de las ventanillas.
 
 use super::decor::*;
+use super::shared::flurry;
 use super::table::*;
 use super::*;
 use crate::avatar::spec::SKINS;
@@ -70,6 +71,7 @@ struct Train;
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::TrainCount, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::TrainCount)));
 }
 
 /// Pasajero de busto, con cara: se le ve pasar, así que basta con pocos detalles.
@@ -228,6 +230,25 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.55, 4.6), &[(0.0, 0.0), (0.4, 0.0), (0.55, 0.5), (0.45, 0.5), (0.0, 0.42)], 22, hex(0xe0b08a));
         g.append(&props::flowers(hex(0xff7ab0), x), put(x, 0.95, 4.6, 0.0, 1.4));
     }
+    // Guirnalda de farola a farola, por detrás de la vía, y carrito de equipajes.
+    for x in [-7.4f32, 0.0, 7.4] {
+        g.append(&lamp_post(), xyz(x, 0.0, -4.4).with_scale(Vec3::splat(1.35)));
+    }
+    string_lights(&mut g, Vec3::new(-7.4, 4.5, -4.4), Vec3::new(0.0, 4.5, -4.4), 0.45);
+    string_lights(&mut g, Vec3::new(0.0, 4.5, -4.4), Vec3::new(7.4, 4.5, -4.4), 0.45);
+    let mut cart = Geo::new();
+    cart.tex(Tex::Wood).rounded_box(Vec3::Y * 0.42, Vec3::new(0.95, 0.07, 0.5), 0.03, OAK);
+    cart.tex(Tex::Metal).tube(&[Vec3::new(0.95, 0.42, -0.4), Vec3::new(1.25, 1.35, -0.4), Vec3::new(1.25, 1.35, 0.4), Vec3::new(0.95, 0.42, 0.4)], 0.045, hex(0xe8c65a));
+    for x in [-0.6f32, 0.6] {
+        cart.cylinder_z(Vec3::new(x, 0.2, 0.5), 0.2, 0.05, COAL).cylinder_z(Vec3::new(x, 0.2, -0.5), 0.2, 0.05, COAL);
+    }
+    for (x, y, w, h, c) in [(-0.35f32, 0.77f32, 0.5f32, 0.28f32, hex(0x3f8f6a)), (0.5, 0.71, 0.32, 0.22, hex(0xd9983a)), (-0.2, 1.24, 0.36, 0.19, hex(0xb8463c))] {
+        cart.tex(Tex::Bark).rounded_box(Vec3::new(x, y, 0.0), Vec3::new(w, h, 0.32), 0.07, c);
+        for s in [-0.55f32, 0.55] {
+            cart.tex(Tex::Cloth).block(Vec3::new(x + s * w, y, 0.0), Vec3::new(0.045, h + 0.012, 0.332), CREAM);
+        }
+    }
+    g.append(&cart, put(-5.9, 0.55, 2.2, 0.45, 1.0));
     // Túnel en la montaña.
     g.tex(Tex::Grass).ellipsoid(Vec3::new(TUNNEL - 12.6, -1.0, TRACK - 2.0), Vec3::new(13.5, 9.6, 10.0), hex(0xc4d07a));
     let ring = |r: f32, z: f32| (0..=20).map(|k| { let a = std::f32::consts::PI * k as f32 / 20.0; Vec3::new(TUNNEL + z, 1.95 + a.sin() * r, TRACK + a.cos() * r) }).collect::<Vec<_>>();
@@ -253,6 +274,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
     kids.extend(crate::sky::spawn(kit, hex(0xffd0a0), hex(0x8a78d0)));
+    kids.extend(great_sun(kit, Vec3::new(16.0, 15.0, -120.0), 13.0, hex(0xffc46a)));
+    kids.extend(flurry(kit, 40, hex(0xffe0a0), Vec3::new(9.0, 6.0, 4.0), -0.15, 0.03));
     for x in [-7.4, 7.4] {
         kids.push(lamp(kit, Vec3::new(x, 3.3, 1.2), hex(0xffc67a), 260_000.0, 8.0));
     }
@@ -295,12 +318,12 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(kit.toy(h, Transform::IDENTITY));
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.1, 10.6), Vec3::new(0.0, 2.1, -2.0), 0.6);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(5.4, 1.5, 3.0), Vec3::new(TUNNEL, 2.2, TRACK), 0.62), (Vec3::new(4.2, 2.6, 7.6), Vec3::new(-1.2, 2.2, -1.6), 0.64)], (Vec3::new(0.0, 5.0, 10.4), Vec3::new(0.0, 2.0, -2.0), 0.6));
     let guesses = (0..n).map(|_| guess(c.total(), lobby.difficulty)).collect();
     kit.commands.insert_resource(Station { train: c, counts: vec![0; n], guesses, smoke: 0.0, shown: false, chug: 0.0 });
 }
 
-fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Station>, mut moving: Query<&mut Transform, (With<Train>, Without<Sign>)>, mut board: Query<&mut Transform, (With<Sign>, Without<Train>)>, mut actors: Query<(&Actor, &mut AvatarAnim)>) {
+fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Station>, mut moving: Query<&mut Transform, (With<Train>, Without<Sign>)>, mut board: Query<&mut Transform, (With<Sign>, Without<Train>)>, mut actors: Query<(&Actor, &mut Transform, &mut AvatarAnim), (Without<Train>, Without<Sign>)>) {
     let s = &mut *s;
     let (n, t, dt) = (table.n(), table.t(), table.dt());
     let gone = s.train.passing();
@@ -331,7 +354,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Station>, mut moving: Quer
             let c = s.counts[i];
             table.button(i, if c == 0 { "Pulsa una vez por pasajero".into() } else { format!("Llevas {c}") }, true);
         }
-        for (_, mut a) in &mut actors {
+        for (_, _, mut a) in &mut actors {
             a.play(if t < gone { Anim::Idle } else { Anim::Think });
         }
         return;
@@ -342,6 +365,12 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Station>, mut moving: Quer
         let bounce = (k * std::f32::consts::PI * 2.5).sin() * (1.0 - k) * 0.5;
         at.translation = SIGN + Vec3::Y * (7.0 * (1.0 - k) * (1.0 - k) + bounce);
     }
+    // Se vuelven a cámara para dar la cara, y la cámara se acerca al cartel.
+    for (_, mut at, _) in &mut actors {
+        at.rotation = at.rotation.slerp(Quat::IDENTITY, 1.0 - (-5.0 * dt).exp());
+    }
+    table.rig.speed = 1.6;
+    table.rig.aim(Vec3::new(0.0, 3.5, 9.8), Vec3::new(0.0, 2.55, -1.0), 0.58);
     let total = s.train.total();
     let left = end + 0.6 + DRUMS - t;
     let bets: Vec<i32> = (0..n).map(|i| if table.bot(i) { s.guesses[i] } else { s.counts[i] }).collect();
@@ -376,7 +405,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Station>, mut moving: Quer
                 burst(&mut kit, Vec3::new(xs[i], 2.4, 1.35), GOLD, 14, 0.09, 3.0);
             }
         }
-        for (a, mut anim) in &mut actors {
+        for (a, _, mut anim) in &mut actors {
             anim.play(if (bets[a.0] - total).abs() == best { Anim::Party } else { Anim::Sad });
         }
     }
