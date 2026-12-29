@@ -78,12 +78,12 @@ pub fn bridge(pts: &[Vec3]) -> Geo {
 /// Extremo de un puente partido, que avanza hacia -Z y termina en tablas rotas.
 pub fn broken_end() -> Geo {
     let mut g = Geo::new();
-    for i in 0..5 {
+    for i in 0..4 {
         let f = i as f32;
-        let droop = 0.05 * f * f;
-        let q = Quat::from_rotation_x(-0.12 * f) * Quat::from_rotation_y(0.12 * (f * 2.3).sin()) * Quat::from_rotation_z(0.05 * (f * 3.1).cos());
+        let droop = 0.09 * f * f;
+        let q = Quat::from_rotation_x(-0.2 * f) * Quat::from_rotation_y(0.12 * (f * 2.3).sin()) * Quat::from_rotation_z(0.05 * (f * 3.1).cos());
         let w = 1.25 - 0.13 * f * (0.6 + 0.4 * (f * 2.0).sin());
-        g.tex(Tex::Wood).rounded_box_q(v(0.16 * (f * 1.7).sin(), -0.2 - droop, -f * 0.33), q, v(w, 0.055, 0.14), 0.03, mix(hex(0xb07c4a), hex(0xdba76c), (f * 1.3).sin().abs()));
+        g.tex(Tex::Wood).rounded_box_q(v(0.16 * (f * 1.7).sin(), -0.2 - droop, -f * 0.3), q, v(w, 0.055, 0.14), 0.03, mix(hex(0xb07c4a), hex(0xdba76c), (f * 1.3).sin().abs()));
     }
     for s in [-1.0, 1.0] {
         g.tex(Tex::Bark).capsule(v(s * 1.25, -1.0, 0.15), v(s * 1.25, 1.05, 0.15), 0.12, 0.1, hex(0x9a6c42));
@@ -97,25 +97,79 @@ pub fn broken_end() -> Geo {
     g
 }
 
-/// Muralla de sillares con almenas y dos torres.
+/// Hilada de sillares desiguales, de `x0` a `x1`, con alguno que falta.
+fn course(g: &mut Geo, x0: f32, x1: f32, y: f32, high: f32, deep: f32, gaps: f32, seed: f32) {
+    let (mut x, mut k) = (x0, 0.0);
+    while x < x1 - 0.12 {
+        let n = |f: f32| 0.5 + 0.5 * ((seed + k) * f).sin();
+        let w = (0.5 + 0.45 * n(2.3)).min(x1 - x);
+        if n(5.7) >= gaps {
+            let c = mix(hex(0xc9b896), hex(0xeadcc0), n(3.1));
+            let at = v(x + w / 2.0, y + high / 2.0, 0.07 * (n(7.9) - 0.5));
+            g.tex(Tex::Rock).stone(at, Quat::from_rotation_y(0.06 * (n(4.4) - 0.5)) * Quat::from_rotation_z(0.035 * (n(6.1) - 0.5)), v(w / 2.0 - 0.015, high / 2.0 - 0.012, deep * (0.92 + 0.12 * n(1.9))), 0.06, c);
+        }
+        x += w;
+        k += 1.0;
+    }
+}
+
+/// Primer Muro: hiladas de piedra vieja con las almenas mordidas por el tiempo, un puño
+/// grabado y hiedra. Es la parte que se viene abajo.
 pub fn wall() -> Geo {
     let mut g = Geo::new();
-    let c = hex(0xd9cdbb);
-    g.tex(Tex::Masonry).rounded_box(v(0.0, 0.6, 0.0), v(2.0, 2.1, 0.42), 0.05, c);
-    g.rounded_box(v(0.0, 2.72, 0.0), v(2.05, 0.1, 0.52), 0.05, lighten(c, 0.2));
-    for i in 0..5 {
-        g.rounded_box(v((i as f32 - 2.0) * 0.82, 3.0, 0.0), v(0.25, 0.26, 0.44), 0.05, c);
+    // Relleno oscuro, para que no se vea a través de las juntas.
+    g.tex(Tex::Rock).rounded_box(v(0.0, 0.5, 0.0), v(1.72, 2.0, 0.26), 0.05, hex(0x8d7f6a));
+    for i in 0..7 {
+        course(&mut g, -1.85, 1.85, -1.1 + 0.55 * i as f32, 0.55, 0.4, 0.0, i as f32 * 3.3);
     }
-    for s in [-1.0, 1.0] {
-        g.lathe(v(s * 2.25, -1.6, 0.0), &[(0.82, 0.0), (0.76, 4.6), (0.92, 4.75), (0.92, 5.1), (0.0, 5.1)], 24, darken(c, 0.06));
-        for k in 0..6 {
-            let a = k as f32 / 6.0 * TAU;
-            g.rounded_box_q(v(s * 2.25 + a.cos() * 0.76, 3.66, a.sin() * 0.76), Quat::from_rotation_y(-a), v(0.14, 0.2, 0.2), 0.04, c);
+    course(&mut g, -1.85, 1.85, 2.75, 0.42, 0.42, 0.34, 8.0);
+    // Losa central con el puño: hay que romperla a golpes.
+    for s in [1.0, -1.0] {
+        g.tex(Tex::Rock).stone(v(0.0, 1.35, 0.42 * s), Quat::IDENTITY, v(0.62, 0.62, 0.1), 0.05, hex(0xf0e4c8));
+        g.tex(Tex::Plain).rounded_box(v(0.0, 1.3, 0.52 * s), v(0.3, 0.24, 0.05), 0.05, hex(0xb0563a));
+        for k in 0..4 {
+            g.rounded_box(v(-0.225 + 0.15 * k as f32, 1.52, 0.54 * s), v(0.066, 0.1, 0.06), 0.04, hex(0xc4684a));
         }
     }
-    // Puño grabado: hay que romperla a golpes.
-    for (x, y) in [(-1.0, 1.4), (1.1, 0.8), (0.3, 2.2)] {
-        g.tex(Tex::Leaf).ellipsoid_res(v(x, y, 0.42), v(0.3, 0.2, 0.08), hex(0x7da653), 12, 8);
+    ivy(&mut g, &[(-1.35, 2.7, 0.5), (1.2, 2.2, 0.48), (0.75, 3.0, 0.45), (-0.8, 0.4, 0.5)]);
+    ivy(&mut g, &[(-1.0, 2.9, -0.5), (1.4, 1.9, -0.48)]);
+    g
+}
+
+/// Matas de hiedra que cuelgan de una pared.
+fn ivy(g: &mut Geo, spots: &[(f32, f32, f32)]) {
+    for (i, (x, y, z)) in spots.iter().enumerate() {
+        for k in 0..5 {
+            let f = k as f32;
+            let r = 0.24 - 0.03 * f;
+            g.tex(Tex::Leaf).ellipsoid_res(v(x + 0.12 * (f * 2.1 + i as f32).sin(), y - 0.22 * f, *z), v(r, r * 1.05, 0.12), mix(hex(0x4c8f34), hex(0x86bb4a), f / 5.0), 9, 6);
+        }
+    }
+}
+
+/// Las dos torres del Primer Muro, una entera y otra medio caída, con columnas y sillares
+/// por el suelo: esto sigue en pie cuando el muro se rompe.
+pub fn wall_towers() -> Geo {
+    let mut g = Geo::new();
+    for (s, floors) in [(-1.0f32, 9), (1.0, 6)] {
+        let c = v(s * 2.45, -1.6, 0.0);
+        for f in 0..floors {
+            let n = 9;
+            for k in 0..n {
+                let j = (k * 7 + f * 5) % 11;
+                // Las últimas hiladas están desmoronadas.
+                if f + 2 > floors && j < 5 || f + 1 == floors && j % 2 == 0 {
+                    continue;
+                }
+                let a = (k as f32 + 0.5 * (f % 2) as f32) / n as f32 * TAU;
+                let tone = mix(hex(0xbfae8c), hex(0xe6d8bc), j as f32 / 10.0);
+                let r = 0.78 - 0.012 * f as f32;
+                g.tex(Tex::Rock).stone(c + v(a.sin() * r, 0.3 + 0.6 * f as f32, a.cos() * r), Quat::from_rotation_y(a), v(0.29, 0.292, 0.2 + 0.012 * (j % 4) as f32), 0.06, tone);
+            }
+        }
+        g.tex(Tex::Rock).cylinder(c, 0.68, 0.6 * (floors as f32 - 1.6), 0.05, hex(0x86785f));
+        ivy(&mut g, &[(s * 2.45 + 0.2, 1.2 + 0.2 * floors as f32, 0.86), (s * 2.45 - 0.35, 0.9, 0.84)]);
+        ivy(&mut g, &[(s * 2.45, 1.8, -0.86)]);
     }
     g
 }
@@ -127,52 +181,84 @@ pub fn chunk() -> Geo {
     g
 }
 
-/// Base y columnas del templo de la cima; la cúpula dorada va aparte.
+/// Templo redondo de la cima, de sillares dorados: dos terrazas, escalinata al frente,
+/// pilastras con nichos en sombra y un tambor bajo la cúpula, que va aparte.
 pub fn temple() -> Geo {
     let mut g = Geo::new();
-    let c = hex(0xfff3dc);
+    let c = hex(0xead0a0);
+    let trim = hex(0xf7e4bd);
+    let shade = hex(0x54432f);
     g.tex(Tex::Masonry);
-    for (i, r) in [2.5, 2.2, 1.9].into_iter().enumerate() {
-        g.cylinder(Vec3::Y * (i as f32 * 0.2 - 0.3), r, if i == 0 { 0.5 } else { 0.2 }, 0.03, c);
+    g.lathe(Vec3::NEG_Y * 0.6, &[(4.35, 0.0), (4.25, 1.3), (4.42, 1.36), (4.42, 1.58), (0.0, 1.58)], 48, c);
+    g.lathe(Vec3::Y * 0.98, &[(3.3, 0.0), (3.2, 1.75), (3.5, 1.85), (3.5, 2.12), (3.3, 2.2), (0.0, 2.2)], 48, c);
+    g.lathe(Vec3::Y * 3.15, &[(2.75, 0.0), (2.7, 0.62), (2.9, 0.7), (2.9, 0.9), (0.0, 0.9)], 48, c);
+    // Escalinata.
+    for i in 0..5 {
+        let f = i as f32;
+        g.stone(v(0.0, 0.1 + 0.2 * f - 0.35, 4.9 - 0.26 * f), Quat::IDENTITY, v(1.05, 0.38, 0.3), 0.03, lighten(c, 0.12));
     }
-    g.tex(Tex::Rock);
-    for i in 0..8 {
-        let a = (i as f32 + 0.5) / 8.0 * TAU;
-        let base = v(a.cos() * 1.55, 0.3, a.sin() * 1.55);
-        g.lathe(base, &[(0.2, 0.0), (0.2, 0.1), (0.14, 0.16), (0.12, 1.5), (0.19, 1.62), (0.19, 1.72)], 14, c);
+    for s in [-1.0, 1.0] {
+        g.stone(v(s * 1.28, 0.25, 4.55), Quat::IDENTITY, v(0.2, 0.75, 0.75), 0.05, trim);
+        g.lathe(v(s * 1.28, 1.0, 5.0), &[(0.2, 0.0), (0.12, 0.14), (0.26, 0.42), (0.2, 0.46), (0.0, 0.4)], 14, trim);
     }
-    g.lathe(Vec3::Y * 2.02, &[(1.3, 0.0), (1.82, 0.0), (1.9, 0.12), (1.9, 0.3), (1.6, 0.36)], 40, c);
-    g.cylinder(Vec3::Y * 0.3, 0.5, 0.55, 0.05, c);
+    // Pilastras, nichos y sillares sueltos en la cornisa.
+    for i in 0..16 {
+        let a = (i as f32 + 0.5) / 16.0 * TAU;
+        let (q, d) = (Quat::from_rotation_y(a), v(a.sin(), 0.0, a.cos()));
+        g.tex(Tex::Rock).stone(d * 3.3 + Vec3::Y * 1.95, q, v(0.17, 0.92, 0.16), 0.05, trim);
+        g.stone(d * 4.38 + Vec3::Y * 1.1, q, v(0.3, 0.14, 0.16), 0.05, trim);
+        let b = i as f32 / 16.0 * TAU;
+        if i > 0 {
+            let (q, d) = (Quat::from_rotation_y(b), v(b.sin(), 0.0, b.cos()));
+            g.tex(Tex::Plain).stone(d * 3.24 + Vec3::Y * 1.85, q, v(0.26, 0.55, 0.05), 0.04, shade);
+            g.tex(Tex::Plain).stone(d * 2.72 + Vec3::Y * 3.5, q, v(0.18, 0.2, 0.05), 0.04, shade);
+        }
+    }
+    // Puerta con dintel, en sombra y con el tesoro a la entrada.
+    g.tex(Tex::Plain).stone(v(0.0, 1.85, 3.22), Quat::IDENTITY, v(0.62, 0.88, 0.1), 0.04, shade);
+    g.tex(Tex::Rock).stone(v(0.0, 2.82, 3.4), Quat::IDENTITY, v(0.95, 0.16, 0.24), 0.05, trim);
+    ivy(&mut g, &[(-2.6, 0.95, 3.4), (2.9, 0.95, 3.15)]);
     g
 }
 
-/// Cúpula, remate y tesoro del templo, en oro.
+/// Cúpula por gajos, remate y adornos del templo, en oro.
 pub fn temple_gold() -> Geo {
     let mut g = Geo::new();
     let c = hex(0xffc22e);
-    let dome: Vec<(f32, f32)> = (0..=10).map(|i| { let a = i as f32 / 10.0 * PI / 2.0; (1.62 * a.cos().max(0.05), 1.25 * a.sin()) }).collect();
-    g.lathe(Vec3::Y * 2.38, &dome, 40, c);
-    for i in 0..12 {
-        let a = i as f32 / 12.0 * TAU;
-        let rib: Vec<Vec3> = (0..=8).map(|k| { let b = k as f32 / 8.0 * PI / 2.0; v(a.cos() * 1.63 * b.cos(), 2.38 + 1.27 * b.sin(), a.sin() * 1.63 * b.cos()) }).collect();
-        g.tube(&rib, 0.035, hex(0xffe08a));
+    let dome: Vec<(f32, f32)> = (0..=12).map(|i| { let a = i as f32 / 12.0 * PI / 2.0; (2.62 * a.cos().max(0.05), 2.0 * a.sin()) }).collect();
+    g.lathe(Vec3::Y * 4.02, &dome, 48, c);
+    for i in 0..16 {
+        let a = i as f32 / 16.0 * TAU;
+        let rib: Vec<Vec3> = (0..=8).map(|k| { let b = k as f32 / 8.0 * PI / 2.0; v(a.cos() * 2.64 * b.cos(), 4.02 + 2.02 * b.sin(), a.sin() * 2.64 * b.cos()) }).collect();
+        g.tube(&rib, 0.06, hex(0xffe08a));
     }
-    g.lathe(Vec3::Y * 3.55, &[(0.22, 0.0), (0.12, 0.12), (0.2, 0.3), (0.05, 0.45), (0.03, 0.6)], 16, c);
-    g.prism(&star_outline(5, 0.34, 0.15), 0.12, Transform::from_xyz(0.0, 4.35, 0.0), hex(0xffe08a));
+    for (r, y) in [(2.7, 4.06), (2.22, 5.1), (1.35, 5.76)] {
+        g.torus(Vec3::Y * y, r, 0.075, hex(0xffe08a));
+    }
+    g.lathe(Vec3::Y * 5.95, &[(0.62, 0.0), (0.5, 0.12), (0.34, 0.2), (0.34, 0.6), (0.5, 0.68), (0.2, 0.95), (0.05, 1.15), (0.03, 1.4)], 20, c);
+    g.prism(&star_outline(5, 0.5, 0.22), 0.16, Transform::from_xyz(0.0, 7.7, 0.0), hex(0xffe08a));
+    // Sol sobre la puerta.
+    g.prism(&star_outline(12, 0.42, 0.28), 0.1, Transform::from_xyz(0.0, 3.55, 2.85), hex(0xffe08a));
     g
 }
 
-/// Pasarela flotante de barriles, a lo largo de Z y de `long` de punta a punta.
+/// Pasarela flotante de barriles, a lo largo de Z y de `long` de punta a punta. Se pisa a
+/// la altura 0.
 pub fn barrel_raft(long: f32) -> Geo {
     let mut g = Geo::new();
     let n = 5;
     for i in 0..n {
-        let z = (i as f32 / (n - 1) as f32 - 0.5) * (long - 0.9);
-        let q = Quat::from_rotation_y(0.12 * (i as f32 * 2.1).sin()) * Quat::from_rotation_z(PI / 2.0);
-        let b = crate::props::barrel([hex(0xf0543c), hex(0x2f86e8), hex(0xffc62e)][i % 3]);
-        g.append(&b, Transform::from_xyz(-0.52, -0.42 + 0.05 * (i as f32 * 1.7).sin(), z).with_rotation(q).with_scale(Vec3::splat(0.86)));
+        let k = i as f32;
+        let z = (k / (n - 1) as f32 - 0.5) * (long - 0.9);
+        for s in [-1.0, 1.0] {
+            // Tumbados de lado a lado, con las tapas hacia fuera.
+            let q = Quat::from_rotation_y(0.1 * (k * 2.1 + s).sin()) * Quat::from_rotation_z(-s * PI / 2.0) * Quat::from_rotation_y(k * 1.3 + s);
+            let b = crate::props::barrel([hex(0xf0543c), hex(0x2f86e8), hex(0xffc62e)][(i + usize::from(s > 0.0)) % 3]);
+            g.append(&b, Transform::from_xyz(s * 0.06, -0.47 + 0.04 * (k * 1.7 + s).sin(), z).with_rotation(q).with_scale(Vec3::splat(0.92)));
+        }
     }
-    ropes(&mut g, long);
+    deck(&mut g, long, hex(0xc48f58), hex(0xe6b87c));
+    ropes(&mut g, long, hex(0xe8432e));
     g
 }
 
@@ -181,30 +267,61 @@ pub fn crate_raft(long: f32) -> Geo {
     let mut g = Geo::new();
     let n = 5;
     for i in 0..n {
-        let z = (i as f32 / (n - 1) as f32 - 0.5) * (long - 0.9);
-        let q = Quat::from_rotation_y(0.16 * (i as f32 * 1.9).sin());
-        let at = Transform::from_xyz(0.0, -0.46 + 0.05 * (i as f32 * 1.3).cos(), z).with_rotation(q);
-        let mut b = Geo::new();
-        b.tex(Tex::Wood).rounded_box(Vec3::ZERO, v(0.44, 0.4, 0.44), 0.03, hex(0xd9a566));
-        // Marco y aspa en la tapa y en el frente.
-        for (turn, r) in [(Quat::IDENTITY, 0.42), (Quat::from_rotation_x(PI / 2.0), 0.46)] {
-            for (x, z, a, b2) in [(-0.4, 0.0, 0.06, 0.46), (0.4, 0.0, 0.06, 0.46), (0.0, -0.4, 0.46, 0.06), (0.0, 0.4, 0.46, 0.06)] {
-                b.rounded_box_q(turn * v(x, r, z), turn, v(a, 0.035, b2), 0.02, hex(0xa9713c));
+        let k = i as f32;
+        let z = (k / (n - 1) as f32 - 0.5) * (long - 0.9);
+        for s in [-1.0, 1.0] {
+            let q = Quat::from_rotation_y(0.12 * (k * 1.9 + s).sin()) * Quat::from_rotation_z(0.04 * (k * 2.3 + s).cos());
+            let mut b = Geo::new();
+            b.tex(Tex::Wood).rounded_box(Vec3::ZERO, v(0.44, 0.4, 0.42), 0.03, mix(hex(0xd9a566), hex(0xbd8748), 0.5 + 0.5 * (k * 1.7 + s * 2.0).sin()));
+            // Marco y aspa en la tapa y en los costados que se ven.
+            for (turn, r) in [(Quat::IDENTITY, 0.42), (Quat::from_rotation_z(-s * PI / 2.0), 0.46), (Quat::from_rotation_x(PI / 2.0), 0.43)] {
+                for (x, z, a, c) in [(-0.38, 0.0, 0.06, 0.42), (0.38, 0.0, 0.06, 0.42), (0.0, -0.36, 0.44, 0.06), (0.0, 0.36, 0.44, 0.06)] {
+                    b.block_q(turn * v(x, r, z), turn, v(a, 0.035, c), hex(0x9a6433));
+                }
+                b.block_q(turn * v(0.0, r - 0.005, 0.0), turn * Quat::from_rotation_y(PI / 4.0), v(0.055, 0.03, 0.5), hex(0xb0763f));
             }
-            b.rounded_box_q(turn * v(0.0, r - 0.005, 0.0), turn * Quat::from_rotation_y(PI / 4.0), v(0.055, 0.03, 0.52), 0.02, hex(0xb77d45));
+            g.append(&b, Transform::from_xyz(s * 0.5, -0.5 + 0.04 * (k * 1.3 + s).cos(), z).with_rotation(q));
         }
-        g.append(&b, at);
     }
-    ropes(&mut g, long);
+    deck(&mut g, long, hex(0xa9774a), hex(0xcf9d66));
+    ropes(&mut g, long, hex(0x2f86e8));
     g
 }
 
-fn ropes(g: &mut Geo, long: f32) {
+/// Tablones por los que se pisa, algo torcidos y con sus clavos.
+fn deck(g: &mut Geo, long: f32, a: Color, b: Color) {
+    let n = (long / 0.36) as usize;
+    for i in 0..=n {
+        let k = i as f32;
+        let z = (k / n as f32 - 0.5) * (long + 0.3);
+        let q = Quat::from_rotation_y(0.05 * (k * 2.9).sin());
+        let w = 0.62 + 0.05 * (k * 1.7).sin();
+        g.tex(Tex::Wood).rounded_box_q(v(0.03 * (k * 4.1).sin(), -0.04, z), q, v(w, 0.045, 0.15), 0.025, mix(a, b, 0.5 + 0.5 * (k * 2.3).sin()));
+        for s in [-1.0, 1.0] {
+            g.tex(Tex::Plain).block(v(s * (w - 0.1), 0.006, z), v(0.022, 0.012, 0.022), hex(0x59606e));
+        }
+    }
+}
+
+/// Largueros atados, postes en las puntas y banderines de colores a los lados.
+fn ropes(g: &mut Geo, long: f32, flag: Color) {
+    let end = (long + 0.7) / 2.0;
     for s in [-1.0, 1.0] {
-        let rope: Vec<Vec3> = (0..=16).map(|i| { let t = i as f32 / 16.0; v(s * 0.62, -0.28 - 0.1 * (t * PI * 4.0).sin().abs(), (t - 0.5) * (long + 0.7)) }).collect();
-        g.tex(Tex::Cloth).tube(&rope, 0.045, hex(0xe8cf9c));
-        for z in [-0.5, 0.5] {
-            g.tex(Tex::Bark).capsule(v(s * 0.68, -0.9, z * (long + 0.9)), v(s * 0.68, 0.55, z * (long + 0.9)), 0.1, 0.08, hex(0xa87a4e));
+        g.tex(Tex::Bark).capsule(v(s * 0.72, -0.1, -end), v(s * 0.72, -0.1, end), 0.075, 0.07, hex(0x9a6c42));
+        for z in [-0.36, 0.0, 0.36] {
+            g.tex(Tex::Cloth).capsule(v(s * 0.72, -0.1, z * long - 0.07), v(s * 0.72, -0.1, z * long + 0.07), 0.1, 0.1, hex(0xe8cf9c));
+        }
+        for z in [-end, end] {
+            g.tex(Tex::Bark).capsule(v(s * 0.95, -1.4, z), v(s * 0.95, 0.75, z), 0.1, 0.08, hex(0xa87a4e));
+            g.tex(Tex::Cloth).capsule(v(s * 0.95, 0.5, z), v(s * 0.95, 0.62, z), 0.12, 0.12, hex(0xe8cf9c));
+        }
+        let hang = |t: f32| v(s * 0.95, 0.56 - 0.34 * (t * PI).sin(), (t - 0.5) * 2.0 * end);
+        g.tex(Tex::Cloth).tube(&(0..=14).map(|i| hang(i as f32 / 14.0)).collect::<Vec<_>>(), 0.03, hex(0xe8cf9c));
+        for i in 1..8 {
+            let p = hang(i as f32 / 8.0);
+            let c = if i % 2 == 0 { flag } else { hex(0xfff4dc) };
+            let peak = [Vec2::new(-0.1, 0.0), Vec2::new(0.0, -0.22), Vec2::new(0.1, 0.0)];
+            g.tex(Tex::Cloth).prism(&peak, 0.02, Transform::from_translation(p).with_rotation(Quat::from_rotation_y(PI / 2.0)), c);
         }
     }
 }
@@ -232,14 +349,14 @@ pub fn raft_sign(which: usize) -> Geo {
 /// el fuego de la garganta van aparte.
 pub fn gate_head() -> Geo {
     let mut g = Geo::new();
-    let c = hex(0xb3a79b);
+    let c = hex(0xe2d6c6);
     let dark = darken(c, 0.16);
     g.tex(Tex::Rock);
     // Cuello que sale del monte, con sus placas.
-    g.tube_tapered(&[v(0.0, -0.8, -4.4), v(0.0, 1.0, -3.4), v(0.0, 2.2, -2.0), v(0.0, 2.7, -0.6)], |t| 1.75 - 0.35 * t, c);
+    g.tube_tapered(&[v(0.0, -0.8, -2.8), v(0.0, 0.9, -2.5), v(0.0, 2.1, -1.6), v(0.0, 2.7, -0.6)], |t| 1.5 - 0.15 * t, c);
     for i in 0..6 {
         let t = i as f32 / 5.0;
-        g.cone(v(0.0, 1.9 + 2.0 * t, -4.0 + 3.2 * t), 0.42, 1.0, dark);
+        g.cone(v(0.0, 1.5 + 2.4 * t, -3.5 + 2.7 * t), 0.4, 0.95, dark);
     }
     // Cráneo, hocico y pómulos.
     g.ellipsoid(v(0.0, 2.75, -0.35), v(1.55, 1.15, 1.45), c);
@@ -247,10 +364,10 @@ pub fn gate_head() -> Geo {
     g.rounded_box(v(0.0, 2.95, 0.7), v(0.42, 0.34, 1.35), 0.26, lighten(c, 0.07));
     for s in [-1.0, 1.0] {
         g.ellipsoid(v(s * 1.05, 2.25, 0.25), v(0.62, 0.6, 0.85), c);
-        g.ball(v(s * 0.52, 3.02, 2.12), 0.27, c);
-        g.ellipsoid_res(v(s * 0.55, 3.05, 2.34), v(0.12, 0.09, 0.06), hex(0x2a1c1c), 12, 8);
+        g.ball(v(s * 0.48, 2.98, 2.12), 0.2, c);
+        g.ellipsoid_res(v(s * 0.5, 2.98, 2.3), v(0.08, 0.055, 0.04), hex(0x2a1c1c), 12, 8);
         // Cejas de roca, cuernos y púas de la mandíbula.
-        g.rounded_box_q(v(s * 0.86, 3.4, 0.72), Quat::from_rotation_z(s * 0.42) * Quat::from_rotation_y(-s * 0.3), v(0.62, 0.17, 0.42), 0.12, dark);
+        g.rounded_box_q(v(s * 0.86, 3.5, 0.82), Quat::from_rotation_z(s * 0.42) * Quat::from_rotation_y(-s * 0.3), v(0.62, 0.17, 0.42), 0.12, dark);
         g.tex(Tex::Plain).tube_tapered(&[v(s * 0.95, 3.4, -0.5), v(s * 1.6, 4.3, -1.1), v(s * 1.75, 5.2, -1.9), v(s * 1.45, 5.9, -2.8)], |t| 0.42 * (1.0 - 0.88 * t), hex(0xeadcc2));
         g.tube_tapered(&[v(s * 1.45, 2.4, -0.3), v(s * 2.2, 2.5, -0.9), v(s * 2.6, 2.9, -1.6)], |t| 0.26 * (1.0 - 0.85 * t), hex(0xeadcc2));
         g.tex(Tex::Rock);
@@ -264,8 +381,19 @@ pub fn gate_head() -> Geo {
         g.tex(Tex::Plain).lathe(v(k as f32 * 0.36, 2.2, 2.16), &[(0.13, 0.0), (0.0, -0.46)], 10, hex(0xfffaf0)).tex(Tex::Rock);
     }
     // Peñasco del que nace, con musgo.
-    for (x, y, z, r) in [(-2.0, 0.2, -2.6, 1.7), (2.1, 0.1, -2.4, 1.6), (-1.5, -0.2, -0.6, 0.95), (1.6, -0.3, -0.5, 0.9), (0.0, 0.6, -4.6, 2.2)] {
+    for (x, y, z, r) in [(-1.3, 0.1, -2.2, 0.75), (1.7, 0.1, -2.2, 1.1), (-1.4, -0.1, -0.6, 0.6), (1.6, -0.3, -0.5, 0.9), (0.3, 0.2, -3.2, 0.8)] {
         g.append(&crate::props::rock(darken(c, 0.05), r * 3.0), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(r * 1.5)));
+    }
+    // Escamas por el lomo del hocico y cresta de púas tras los cuernos.
+    for k in 0..5 {
+        let f = k as f32;
+        g.tex(Tex::Rock).cone(v(0.0, 3.2 - 0.02 * f, 1.75 - 0.42 * f), 0.17 + 0.03 * f, 0.34 + 0.12 * f, dark);
+    }
+    for s in [-1.0, 1.0] {
+        for k in 0..4 {
+            let f = k as f32;
+            g.cone(v(s * (1.15 + 0.16 * f), 2.95 - 0.4 * f, -0.75 - 0.15 * f), 0.3, 0.95 - 0.12 * f, dark);
+        }
     }
     for (x, y, z) in [(0.6, 3.75, -0.7), (-0.9, 3.5, -0.9), (-0.3, 3.86, -0.2)] {
         g.tex(Tex::Leaf).ellipsoid_res(v(x, y, z), v(0.42, 0.13, 0.34), hex(0x7da653), 14, 8);
@@ -276,7 +404,7 @@ pub fn gate_head() -> Geo {
 /// Mandíbula: gira por su bisagra al abrir la boca.
 pub fn gate_jaw() -> Geo {
     let mut g = Geo::new();
-    let c = hex(0xa89c90);
+    let c = hex(0xd6c9b8);
     g.tex(Tex::Rock).rounded_box(v(0.0, -0.28, 1.2), v(0.86, 0.24, 1.2), 0.2, c);
     g.tex(Tex::Velvet).rounded_box(v(0.0, -0.02, 1.1), v(0.42, 0.07, 0.95), 0.06, hex(0xc4373a));
     for s in [-1.0, 1.0] {
@@ -293,8 +421,8 @@ pub fn gate_glow() -> Geo {
     let mut g = Geo::new();
     g.ellipsoid_res(v(0.0, 1.95, 0.35), v(0.72, 0.4, 0.9), hex(0xff7a1a), 18, 12);
     for s in [-1.0, 1.0] {
-        g.ellipsoid_res(v(s * 0.82, 3.13, 0.98), v(0.27, 0.17, 0.2), hex(0xffc62e), 14, 10);
-        g.ellipsoid_res(v(s * 0.86, 3.13, 1.15), v(0.06, 0.15, 0.05), hex(0x501000), 10, 8);
+        g.ellipsoid_res(v(s * 0.9, 3.12, 1.02), v(0.33, 0.24, 0.3), hex(0xffc62e), 16, 10);
+        g.ellipsoid_res(v(s * 0.97, 3.12, 1.3), v(0.06, 0.2, 0.05), hex(0x501000), 10, 8);
     }
     g
 }
@@ -644,7 +772,7 @@ mod tests {
     fn models_build() {
         let pts: Vec<Vec3> = (0..20).map(|i| v(i as f32 * 0.35, 1.0, 0.0)).collect();
         for (i, g) in [
-            tile_top(1.0), slab(1.0, Color::WHITE), bridge(&pts), broken_end(), wall(), chunk(), temple(), temple_gold(), dragon(), dragon_head(), dragon_eyes(),
+            tile_top(1.0), slab(1.0, Color::WHITE), bridge(&pts), broken_end(), wall(), wall_towers(), chunk(), temple(), temple_gold(), dragon(), dragon_head(), dragon_eyes(),
             idol(true), idol(false), cavern(), escape_door(), tornado(), ufo(), ufo_light(), trex(), trex_leg(), ptero(), wing(), gull_body(), gull_wing(),
         ].into_iter().enumerate() {
             assert!((8..40_000).contains(&g.vertex_count()), "{i}: {}", g.vertex_count());

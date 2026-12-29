@@ -115,7 +115,8 @@ impl Studio {
         if !self.wants(name) {
             return;
         }
-        let far = Vec3::new(0.0, 500.0, 0.0);
+        // Donde las monta `booth.rs`: ahí el sombreador sabe que es una miniatura.
+        let far = Vec3::new(1000.0, -900.0, 900.0);
         let target = self.target.clone();
         let world = self.app.world_mut();
         let ids = world

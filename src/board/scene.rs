@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use super::Board;
 use super::art::{Art, TileArt};
+use super::flora;
 use super::models;
 use super::rules::*;
 use super::terrain::*;
@@ -18,11 +19,9 @@ use crate::surface::Surface;
 use crate::ui::scenery::CameraRig;
 
 /// Tamaño de la Boca del Dragón.
-pub const GATE: f32 = 1.35;
+pub const GATE: f32 = 1.7;
 /// Semilado de una casilla.
 pub const HALF: f32 = 1.0;
-/// Árboles y arbustos que se intentan colocar.
-const PLANTS: usize = 300;
 
 /// Dibujo de una casilla, que cambia con la erupción.
 #[derive(Component)]
@@ -140,114 +139,6 @@ impl Random {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Plant {
-    Palm,
-    Tree,
-    Pine,
-    Bush,
-    Flowers,
-    Rock,
-    Ember,
-}
-
-/// Reparto fijo de la vegetación: la isla es siempre la misma.
-fn garden() -> Vec<(Plant, Transform, f32)> {
-    let mut r = Random(11);
-    let path: Vec<Vec3> = (0..=GOAL * 2).map(|i| isle(i as f32 / 2.0)).collect();
-    let mut out: Vec<(Plant, Transform, f32)> = Vec::new();
-    let mut tries = 0;
-    while out.len() < PLANTS && tries < 14000 {
-        tries += 1;
-        // Una de cada tres se busca en la playa, que es larga y estrecha.
-        let p = if tries % 3 == 0 {
-            Vec2::new(r.range(-29.0, 31.0), r.range(20.0, 36.0))
-        } else {
-            Vec2::new(r.range(-25.0, 30.0), r.range(-23.0, 27.0))
-        };
-        let (y, slope, free, burnt) = (height(p), steepness(p), clearance(p), ash(p));
-        let at = Vec3::new(p.x, y, p.y);
-        let (dice, spin, size) = (r.next(), r.next() * TAU, r.next());
-        let near = |q: Vec3, d: f32| q.xz().distance(p) < d;
-        let taken = near(isle(CLIFF as f32 + 0.5), 3.4) || near(isle(WALL as f32 + 0.62), 3.1) || near(dragon_den().0, 5.0) || near(guardian().0, 3.4) || near(shrine(), 3.6);
-        if y < 0.35 || free < 1.75 || slope > 1.3 || burnt > 0.05 || off_stream(p) < 0.7 || taken {
-            continue;
-        }
-        // Nada alto justo delante de una casilla, que la taparía.
-        let o = outward(at);
-        let hides = path.iter().any(|q| {
-            let d = at - *q;
-            let side = (d - o * d.dot(o)).xz().length();
-            d.dot(o) > 0.3 && d.dot(o) < 5.0 && side < 1.7 && d.y > -1.6
-        });
-        let kind = if hides || free < 2.05 || slope > 0.75 {
-            match dice { d if d < 0.38 => Plant::Flowers, d if d < 0.72 => Plant::Bush, _ => Plant::Rock }
-        } else if y < 2.4 {
-            match dice { d if d < 0.66 => Plant::Palm, d if d < 0.86 => Plant::Bush, _ => Plant::Rock }
-        } else {
-            let high = (y / SUMMIT).clamp(0.0, 1.0);
-            match dice { d if d < 0.36 + 0.3 * high => Plant::Pine, d if d < 0.88 => Plant::Tree, _ => Plant::Rock }
-        };
-        let room = match kind { Plant::Palm | Plant::Tree | Plant::Pine => 1.35, _ => 0.75 };
-        if out.iter().any(|(_, t, _)| t.translation.xz().distance(p) < room) {
-            continue;
-        }
-        let scale = match kind {
-            Plant::Palm => 1.35 + 0.5 * size,
-            Plant::Tree => 1.15 + 0.5 * size,
-            Plant::Pine => 1.2 + 0.7 * size,
-            Plant::Rock => 0.7 + 0.9 * size,
-            _ => 1.1 + 0.6 * size,
-        };
-        let sink = if kind == Plant::Rock { 0.12 } else { 0.05 };
-        out.push((kind, Transform::from_translation(at - Vec3::Y * sink).with_rotation(Quat::from_rotation_y(spin)).with_scale(Vec3::splat(scale)), dice * 40.0));
-    }
-    // Rocas que asoman junto a la orilla, con la espuma alrededor.
-    let mut shore = 0;
-    for _ in 0..4000 {
-        let p = Vec2::new(r.range(-32.0, 34.0), r.range(-28.0, 38.0));
-        let y = height(p);
-        if shore >= 34 || !(-0.75..0.1).contains(&y) || clearance(p) < 2.3 || off_stream(p) < 0.5 {
-            continue;
-        }
-        shore += 1;
-        let s = r.range(0.7, 2.1);
-        out.push((Plant::Rock, Transform::from_xyz(p.x, y - 0.1, p.y).with_rotation(Quat::from_rotation_y(r.next() * TAU)).with_scale(Vec3::splat(s)), r.next() * 40.0));
-    }
-    // Rocas quemadas en la falda del volcán.
-    let mut burnt = 0;
-    while burnt < 22 {
-        let p = VOLCANO + Vec2::from_angle(r.next() * TAU) * r.range(9.0, 15.0);
-        let y = height(p);
-        if y > 0.2 && clearance(p) > 2.2 && p.distance(CAVE.xz()) > 9.5 {
-            let s = r.range(0.8, 2.2);
-            out.push((Plant::Ember, Transform::from_xyz(p.x, y - 0.15, p.y).with_rotation(Quat::from_rotation_y(r.next() * TAU)).with_scale(Vec3::splat(s)), burnt as f32));
-        }
-        burnt += 1;
-    }
-    out
-}
-
-fn plants(plan: &[(Plant, Transform, f32)]) -> Geo {
-    let mut g = Geo::new();
-    let petals = [hex(0xff5f8f), hex(0xffd23a), hex(0xffffff), hex(0xb06bff), hex(0xff7a3a), hex(0x5fb4ff)];
-    let greens = [hex(0x4fae3a), hex(0x6cc23f), hex(0x3d9a4a), hex(0x8fc93c)];
-    for (kind, t, k) in plan {
-        let i = *k as usize;
-        let geo = match kind {
-            Plant::Palm => props::palm(0.2 + 0.4 * (k * 1.7).sin().abs()),
-            Plant::Tree => props::tree(greens[i % 4], *k),
-            Plant::Pine => props::pine(if i.is_multiple_of(2) { hex(0x2f8a4a) } else { hex(0x3f9e4e) }, *k),
-            Plant::Bush => props::bush(greens[(i + 1) % 4], *k),
-            Plant::Flowers => props::flowers(petals[i % 6], *k),
-            Plant::Rock => props::rock(hex(0xe9e2d6), *k),
-            Plant::Ember => props::rock(hex(0x6a5a5c), *k),
-        };
-        g.append(&geo, *t);
-    }
-    g
-}
-
 /// Puentes, muralla, estatuas y demás obra, todo en una sola malla.
 fn masonry() -> Geo {
     let mut g = Geo::new();
@@ -289,7 +180,7 @@ fn masonry() -> Geo {
         let d = (b - a).normalize();
         let side = Vec3::new(d.z, 0.0, -d.x) * if which == 0 { 1.15 } else { -1.15 };
         let p = a - d * 0.75 + side;
-        g.append(&models::raft_sign(which), at(Vec3::new(p.x, height(p.xz()).max(RIVER_LEVEL - 0.3), p.z), turn_to(outward(p))));
+        g.append(&models::raft_sign(which), at(Vec3::new(p.x, height(p.xz()).max(river_level() - 0.3), p.z), turn_to(outward(p))));
     }
     for i in 0..=GOAL {
         g.append(&models::slab(HALF, hex(0xf3e8d4)), at(isle(i as f32), tile_turn(Place::Isle(i))));
@@ -338,13 +229,12 @@ fn torches() -> Vec<Vec3> {
 pub fn guardian() -> (Vec3, Vec3) {
     let goal = isle(GOAL as f32);
     let o = outward(goal);
-    (Vec3::new(goal.x, SUMMIT, goal.z) - o * 2.55, o)
+    (Vec3::new(goal.x, SUMMIT, goal.z) - o * 2.85, o)
 }
 
-/// Templo de la cima, a la espalda del Guardián.
+/// Templo de la cima, a la espalda del Guardián: el eje de toda la espiral.
 fn shrine() -> Vec3 {
-    let (den, o) = guardian();
-    (den - o * 3.7).with_y(SUMMIT - 0.05)
+    Vec3::new(HUB.x, SUMMIT - 0.05, HUB.y)
 }
 
 /// Añade a `kids` toda la isla, sin jugadores ni cielo.
@@ -352,18 +242,30 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     let m = &kit.mats;
     let (toy, glow, gold) = (m.toy.clone(), m.glow.clone(), m.gold.clone());
     let (land, sea_mat, fall_mat, lava_mat) = (m.terrain.clone(), m.sea.clone(), m.waterfall.clone(), m.lava.clone());
-    let parts: [(&'static str, fn() -> Geo, &Handle<Surface>, bool); 6] = [
+    let parts: [(&'static str, fn() -> Geo, &Handle<Surface>, bool); 8] = [
         ("tierra", ground, &land, true),
         ("mar", sea, &sea_mat, false),
         ("cascada", waterfall, &fall_mat, false),
         ("lava", lava, &lava_mat, false),
-        ("plantas", || plants(&garden()), &toy, true),
+        ("riscos", flora::crags, &toy, true),
+        ("horizonte", flora::atoll, &toy, false),
+        ("bajios", flora::shallows, &sea_mat, false),
         ("obra", masonry, &toy, true),
     ];
     for (name, make, mat, shadow) in parts {
         let mesh = kit.cached(name, make);
         let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), Transform::IDENTITY));
         if !shadow {
+            e.insert(NotShadowCaster);
+        }
+        kids.push(e.id());
+    }
+
+    // La vegetación: pocas mallas y muchas copias.
+    for p in flora::garden() {
+        let mesh = kit.cached_kind(p.kind.name(), p.variant, || p.kind.build(p.variant));
+        let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), p.at));
+        if matches!(p.kind, flora::Plant::Tuft | flora::Plant::Flowers | flora::Plant::Coral) {
             e.insert(NotShadowCaster);
         }
         kids.push(e.id());
@@ -389,8 +291,8 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     kids.push(kit.geo(models::temple(), &toy, Transform::from_translation(shrine).with_rotation(q)));
     kids.push(kit.geo(models::temple_gold(), &gold, Transform::from_translation(shrine).with_rotation(q)));
     // El tesoro que guarda el dragón, sobre el altar del templo.
-    kids.push(kit.toy(props::chest(), Transform::from_translation(shrine + Vec3::Y * 0.85).with_rotation(q).with_scale(Vec3::splat(0.75))));
-    let body = kit.geo(models::dragon(), &toy, Transform::from_translation(den).with_rotation(q));
+    kids.push(kit.toy(props::chest(), Transform::from_translation(shrine + q * Vec3::new(0.0, 1.05, 3.55)).with_rotation(q).with_scale(Vec3::splat(0.75))));
+    let body = kit.geo(models::dragon(), &toy, Transform::from_translation(den).with_rotation(q).with_scale(Vec3::splat(1.3)));
     let head = kit.geo(models::dragon_head(), &toy, Transform::from_xyz(0.0, 2.55, 0.12));
     let eyes = kit.geo(models::dragon_eyes(), &glow, Transform::IDENTITY);
     kit.commands.entity(head).insert(Gaze);
@@ -401,6 +303,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     // Muralla.
     let d = heading(WALL as f32 + 0.62);
     let at = isle(WALL as f32 + 0.62) - Vec3::Y * LIFT;
+    kids.push(kit.geo(models::wall_towers(), &toy, Transform::from_translation(at).with_rotation(turn_to(-d))));
     let e = kit.geo(models::wall(), &toy, Transform::from_translation(at).with_rotation(turn_to(-d)));
     kit.commands.entity(e).insert(Rampart { base: at, down: if world.is_some_and(|w| w.wall_broken) { 1.0 } else { 0.0 } });
     kids.push(e);
@@ -423,7 +326,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     let throat = kit.geo(models::gate_glow(), &glow, Transform::IDENTITY);
     kit.commands.entity(jaw).insert(Mouth::Jaw);
     kit.commands.entity(throat).insert((Mouth::Throat, NotShadowCaster));
-    let light = kit.commands.spawn((PointLight { color: hex(0xff7a2a), intensity: 0.0, range: 14.0, radius: 0.6, ..default() }, Transform::from_xyz(0.0, 2.0, 2.8), Mouth::Light)).id();
+    let light = kit.commands.spawn((PointLight { color: hex(0xff7a2a), intensity: 0.0, range: 18.0, radius: 0.6, ..default() }, Transform::from_xyz(0.0, 2.0, 2.8), Mouth::Light)).id();
     kit.adopt(head, &[jaw, throat, light]);
     kids.push(head);
 
@@ -444,12 +347,12 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     // Humo, bombas de lava, ceniza y espuma.
     let mut r = Random(5);
     let ball = kit.ball();
-    let (smoke, dark, fire, white) = (kit.paint(hex(0xb9b0b4), false), kit.paint(hex(0x4a3f44), false), kit.paint(hex(0xff7a1a), true), kit.paint(hex(0xf4fbff), false));
+    let (smoke, dark, fire, white) = (kit.paint(hex(0xb9b0b4), false), kit.paint(hex(0x4a3f44), false), kit.paint(hex(0xff7a1a), true), kit.paint(Color::WHITE, true));
     let mut puffs: Vec<(Handle<StandardMaterial>, Puff)> = Vec::new();
     let base = Puff { from: Vec3::ZERO, velocity: Vec3::ZERO, gravity: 0.0, life: 1.0, t: 0.0, size: (0.1, 0.1), eruption: false, around: false, once: false };
     for i in 0..16 {
         let off = Vec3::new(r.range(-0.8, 0.8), 0.0, r.range(-0.8, 0.8));
-        puffs.push((smoke.clone(), Puff { from: CRATER + off, velocity: Vec3::new(0.75, 1.35, 0.1) + off * 0.25, life: 9.0, t: i as f32 / 16.0 * 9.0, size: (0.55, 2.1), ..base.clone() }));
+        puffs.push((smoke.clone(), Puff { from: CRATER + off, velocity: Vec3::new(0.85, 1.7, 0.1) + off * 0.3, life: 9.0, t: i as f32 / 16.0 * 9.0, size: (0.7, 2.9), ..base.clone() }));
     }
     for i in 0..18 {
         let off = Vec3::new(r.range(-1.2, 1.2), 0.0, r.range(-1.2, 1.2));
@@ -466,10 +369,13 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
         let (m, s) = if i % 4 == 0 { (fire.clone(), 0.05) } else { (dark.clone(), 0.065) };
         puffs.push((m, Puff { from, velocity: Vec3::new(r.range(-0.6, 0.9), -1.7, r.range(-0.5, 0.5)), life: 6.0, t: r.next() * 6.0, size: (s, s), eruption: true, around: true, ..base.clone() }));
     }
-    let foam = splash();
-    for i in 0..16 {
-        let a = r.next() * TAU;
-        puffs.push((white.clone(), Puff { from: foam, velocity: Vec3::new(a.cos() * 0.9, 0.7, a.sin() * 0.9), gravity: -0.6, life: 1.6, t: i as f32 / 10.0, size: (0.42, 0.2), ..base.clone() }));
+    // Donde rompe cada cascada, espuma que salpica y una neblina que sube despacio.
+    for (at, wide) in splashes() {
+        for i in 0..14 {
+            let a = r.next() * TAU;
+            let from = at + Vec3::new(a.cos(), 0.0, a.sin()) * wide * 0.6 * r.next();
+            puffs.push((white.clone(), Puff { from, velocity: Vec3::new(a.cos() * 0.9, 1.0, a.sin() * 0.9), gravity: -1.6, life: 1.3, t: i as f32 / 10.0, size: (0.24, 0.08), ..base.clone() }));
+        }
     }
     // El dragón resopla por la nariz.
     for i in 0..8 {
@@ -491,7 +397,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     let (body, wing) = (kit.cached("gaviota", models::gull_body), kit.cached("ala", models::gull_wing));
     for i in 0..9 {
         let k = i as f32;
-        let center = [Vec3::new(6.0, 11.0, 26.0), Vec3::new(-16.0, 10.0, 27.0), Vec3::new(20.0, 15.0, 4.0)][i % 3];
+        let center = [Vec3::new(14.0, 12.0, 30.0), Vec3::new(-28.0, 11.0, 18.0), Vec3::new(26.0, 21.0, -14.0)][i % 3];
         let bird = kit.root(Transform::from_scale(Vec3::splat(1.35)));
         kit.commands.entity(bird).insert(Gull { center: center + Vec3::Y * (k * 0.6), r: 5.0 + k * 0.9, speed: 0.32 + 0.04 * (k * 1.7).sin(), phase: k * 1.9 });
         let mut parts = vec![kit.commands.spawn((Mesh3d(body.clone()), MeshMaterial3d(toy.clone()), Transform::IDENTITY)).id()];
@@ -612,7 +518,7 @@ fn gate(time: Res<Time>, board: Res<Board>, mut gates: Query<(&mut Gate, &Childr
             match m {
                 Mouth::Jaw => t.rotation = Quat::from_rotation_x(0.75 * g.open),
                 Mouth::Throat => t.scale = Vec3::new(1.0, 0.85 + 0.15 * g.open, 1.0),
-                Mouth::Light => if let Some(mut l) = light { l.intensity = 1_600_000.0 * g.open * g.open },
+                Mouth::Light => if let Some(mut l) = light { l.intensity = 350_000.0 + 1_500_000.0 * g.open * g.open },
             }
         }
     }
@@ -636,17 +542,6 @@ fn tiles(board: Res<Board>, art: Res<TileArt>, mut q: Query<(&Spot, &mut MeshMat
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn island_is_lush() {
-        let g = garden();
-        let count = |k: &[Plant]| g.iter().filter(|p| k.contains(&p.0)).count();
-        let trees = count(&[Plant::Palm, Plant::Tree, Plant::Pine]);
-        println!("{trees} árboles de {}", g.len());
-        assert!((45..=150).contains(&trees), "{trees} árboles");
-        assert!(count(&[Plant::Palm]) > 5 && count(&[Plant::Tree]) > 5 && count(&[Plant::Pine]) > 5);
-        assert!(count(&[Plant::Flowers, Plant::Bush]) > 20 && count(&[Plant::Rock]) > 5);
-    }
 
     #[test]
     fn tile_art_reads_upright_from_the_camera() {

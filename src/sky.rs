@@ -4,7 +4,7 @@
 use std::f32::consts::TAU;
 
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, NotShadowCaster};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 
@@ -25,6 +25,8 @@ pub struct Look {
     pub fog: (f32, f32),
     /// Tinte de la cúpula del cielo; pasa de 1 para compensar el revelado.
     pub tint: Color,
+    /// Hasta dónde llegan las sombras; más lejos, más borrosas de cerca.
+    pub reach: f32,
     /// Revelado cinematográfico; los menús son planos y no lo llevan.
     pub graded: bool,
 }
@@ -38,6 +40,7 @@ impl Look {
         haze: Color::WHITE,
         fog: (900.0, 1000.0),
         tint: Color::WHITE,
+        reach: 95.0,
         graded: false,
     };
     pub const DAY: Look = Look {
@@ -48,6 +51,19 @@ impl Look {
         haze: Color::srgb(0.74, 1.08, 1.3),
         fog: (70.0, 260.0),
         tint: Color::srgb(1.1, 1.22, 1.4),
+        reach: 95.0,
+        graded: true,
+    };
+    /// Isla Aventura: sol de media tarde, sombras largas y cálidas y bruma sobre el mar.
+    pub const ISLE: Look = Look {
+        sun: hex(0xffe9c0),
+        lux: 12_600.0,
+        ambient: hex(0xdcebff),
+        brightness: 780.0,
+        haze: Color::srgb(0.80, 1.06, 1.24),
+        fog: (150.0, 520.0),
+        tint: Color::srgb(1.1, 1.22, 1.4),
+        reach: 190.0,
         graded: true,
     };
     /// Interior acogedor, con luz de lámpara.
@@ -59,6 +75,7 @@ impl Look {
         haze: hex(0xffe9cf),
         fog: (60.0, 160.0),
         tint: Color::WHITE,
+        reach: 95.0,
         graded: true,
     };
     /// Habitación a oscuras: mandan la luna y las lamparitas.
@@ -70,6 +87,7 @@ impl Look {
         haze: hex(0x3a4388),
         fog: (40.0, 160.0),
         tint: hex(0x8f9cff),
+        reach: 95.0,
         graded: true,
     };
     /// Plató con focos.
@@ -81,6 +99,7 @@ impl Look {
         haze: hex(0x34206b),
         fog: (45.0, 150.0),
         tint: hex(0x9a86ff),
+        reach: 95.0,
         graded: true,
     };
     /// Invierno polar bajo la aurora.
@@ -92,6 +111,7 @@ impl Look {
         haze: hex(0x9cc6ea),
         fog: (45.0, 190.0),
         tint: Color::WHITE,
+        reach: 95.0,
         graded: true,
     };
     pub const SUNSET: Look = Look {
@@ -102,6 +122,7 @@ impl Look {
         haze: hex(0xffb98a),
         fog: (45.0, 190.0),
         tint: Color::WHITE,
+        reach: 95.0,
         graded: true,
     };
     /// Selva: aire verdoso y húmedo.
@@ -113,6 +134,7 @@ impl Look {
         haze: hex(0xbfe8c0),
         fog: (22.0, 110.0),
         tint: Color::srgb(1.1, 1.22, 1.3),
+        reach: 95.0,
         graded: true,
     };
     /// Borde del espacio.
@@ -124,6 +146,7 @@ impl Look {
         haze: hex(0x10163f),
         fog: (150.0, 420.0),
         tint: hex(0x2a3580),
+        reach: 95.0,
         graded: true,
     };
     pub const ERUPTION: Look = Look {
@@ -132,8 +155,9 @@ impl Look {
         ambient: hex(0xffa58c),
         brightness: 620.0,
         haze: hex(0xd9583a),
-        fog: (28.0, 170.0),
+        fog: (45.0, 260.0),
         tint: hex(0xff6a48),
+        reach: 190.0,
         graded: true,
     };
 
@@ -147,6 +171,7 @@ impl Look {
             haze: mix(self.haze, o.haze, k),
             fog: (f(self.fog.0, o.fog.0), f(self.fog.1, o.fog.1)),
             tint: mix(self.tint, o.tint, k),
+            reach: o.reach,
             graded: o.graded,
         }
     }
@@ -190,16 +215,21 @@ fn setup(mut commands: Commands) {
     commands.spawn((
         Sun,
         DirectionalLight { shadows_enabled: true, shadow_depth_bias: 0.03, shadow_normal_bias: 1.4, ..default() },
-        CascadeShadowConfigBuilder { num_cascades: 3, first_cascade_far_bound: 14.0, maximum_distance: 95.0, ..default() }.build(),
+        shadows(Look::MENU.reach),
         Transform::from_xyz(5.5, 11.0, 8.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
+}
+
+fn shadows(reach: f32) -> CascadeShadowConfig {
+    CascadeShadowConfigBuilder { num_cascades: 3, first_cascade_far_bound: 14.0 * (reach / 95.0).sqrt(), maximum_distance: reach, ..default() }.build()
 }
 
 fn weather(
     mut commands: Commands,
     time: Res<Time<Real>>,
     mut mood: ResMut<Mood>,
-    mut sun: Single<&mut DirectionalLight, With<Sun>>,
+    mut sun: Single<(&mut DirectionalLight, &mut CascadeShadowConfig), With<Sun>>,
+    mut reach: Local<f32>,
     mut ambient: ResMut<GlobalAmbientLight>,
     camera: Single<(Entity, &Tonemapping, Option<&mut DistanceFog>), With<MainCamera>>,
     domes: Query<&MeshMaterial3d<StandardMaterial>, With<Dome>>,
@@ -208,7 +238,11 @@ fn weather(
     let k = 1.0 - (-1.6 * time.delta_secs()).exp();
     let now = if mood.now == mood.want { mood.want } else { mood.now.lerp(&mood.want, k) };
     mood.bypass_change_detection().now = now;
-    (sun.color, sun.illuminance) = (now.sun, now.lux);
+    (sun.0.color, sun.0.illuminance) = (now.sun, now.lux);
+    if *reach != now.reach {
+        *reach = now.reach;
+        *sun.1 = shadows(now.reach);
+    }
     (ambient.color, ambient.brightness) = (now.ambient, now.brightness);
     for d in &domes {
         if materials.get(&d.0).is_some_and(|m| m.base_color != now.tint) && let Some(m) = materials.get_mut(&d.0) {
