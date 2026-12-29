@@ -367,13 +367,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.geo(s, &glass, Transform::IDENTITY));
             (Vec3::new(0.0, 2.3, 8.6), Vec3::new(0.0, 1.9, 0.0), 0.56, hex(0xc78bff))
         }
-        Mode::Friendship => {
-            ground(kit, kids, hex(0xa6e58a));
-            kids.push(kit.geo(props::heart(hex(0xff7fc0)), &gloss, Transform::from_xyz(0.0, 2.0, -1.4).with_scale(Vec3::splat(2.0))));
-            kids.push(kit.avatar_playing(&cast(0), Transform::from_xyz(-1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(0.4)), Anim::HoldHands, 0.2));
-            kids.push(kit.avatar_playing(&cast(3), Transform::from_xyz(1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(-0.4)), Anim::Wave, 0.5));
-            (Vec3::new(0.0, 1.7, 7.4), Vec3::new(0.0, 1.45, 0.0), 0.5, hex(0xffc9e0))
-        }
+        Mode::Friendship => crate::modes::friend_connection::miniature(kit, kids),
         Mode::BalanceBoat => {
             let mut g = Geo::new();
             g.capsule(Vec3::NEG_Y * 2.0, Vec3::Y * 4.2, 0.16, 0.1, hex(0xb98552));

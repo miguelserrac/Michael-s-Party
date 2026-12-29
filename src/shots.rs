@@ -369,9 +369,9 @@ fn board(s: &mut Studio) {
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
-    use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::Wheel};
+    use crate::modes::{bingo::Bingo, color_trio::Trio, friend_connection::Friends, globe_trot, spin_off::Wheel};
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 14] = [
+    let views: [(&str, Mode, fn(&mut World), &[f32]); 18] = [
         ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
@@ -380,6 +380,10 @@ fn parties(s: &mut Studio) {
         ("ct-intro", Mode::ColorTrio, |_| (), &[3.0]),
         ("ct-pick", Mode::ColorTrio, |w| w.resource_mut::<Trio>().choose_now(), &[2.6]),
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
+        ("fr-intro", Mode::Friendship, |_| (), &[0.6, 5.6]),
+        ("fr-ask", Mode::Friendship, |w| w.resource_mut::<Friends>().show(0), &[2.6]),
+        ("fr-reveal", Mode::Friendship, |w| w.resource_mut::<Friends>().show(1), &[2.2, 4.2]),
+        ("fr-title", Mode::Friendship, |w| w.resource_mut::<Friends>().show(2), &[4.4, 9.4]),
         ("lw-intro", Mode::LuckyWheel, |_| (), &[4.6]),
         ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[2.0, 6.0, 9.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),
@@ -392,6 +396,8 @@ fn parties(s: &mut Studio) {
             continue;
         }
         s.act(UiAction::AcceptGame(Game::Mode(mode)));
+        // El Test de la amistad exige dos personas.
+        s.app.world_mut().resource_mut::<Seats>().0[1].keyboard = mode == Mode::Friendship;
         s.act(UiAction::SetPlayers(people));
         s.act(UiAction::Start);
         if !name.contains("intro") && name != "bg-pick" {
