@@ -134,7 +134,6 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::SimonSays, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::SimonSays)));
 }
 
 /// Símbolo de cada color, para no depender solo del color.
@@ -356,7 +355,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
             if s.s.over() {
                 let top = s.s.rounds.iter().max().copied().unwrap_or(0);
                 let stars: Vec<Vec3> = (0..n).filter(|i| s.s.rounds[*i] == top && s.out[*i].is_none()).map(|i| Vec3::new(row(n, GAP)[i], 0.0, 0.9)).collect();
-                close_up(&mut table.rig, &stars, Vec3::new(0.0, 0.16, 1.0), 6.6);
+                gather(&mut table.rig, &stars, Vec3::new(0.0, 0.16, 1.0), 6.6);
             }
             if s.t > if s.s.over() { 2.0 } else { 0.95 } {
                 if s.s.over() {

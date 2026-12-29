@@ -97,7 +97,6 @@ struct Slope {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::SkiJump, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::SkiJump)));
 }
 
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
@@ -318,7 +317,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Slope>, mut actors: Query<
         // Al final, de cerca con quien ha volado más.
         let best = (0..n).max_by(|a, b| lead(&s.all[*a]).total_cmp(&lead(&s.all[*b]))).unwrap_or(0);
         let x = (lead(&s.all[best]) - RAMP) * M;
-        close_up(&mut table.rig, &[Vec3::new(x, hill(x / M), zs[best])], Vec3::new(0.75, 0.3, 1.0), 6.4);
+        gather(&mut table.rig, &[Vec3::new(x, hill(x / M), zs[best])], Vec3::new(0.75, 0.3, 1.0), 6.4);
     } else {
         table.rig.speed = 5.0;
         table.rig.aim(eye, look, 0.66);

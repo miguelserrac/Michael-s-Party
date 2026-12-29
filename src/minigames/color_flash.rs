@@ -55,7 +55,6 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::ColorFlash, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::ColorFlash)));
 }
 
 /// Dónde empieza la grada.
@@ -221,7 +220,7 @@ fn trail(c: Color) -> Geo {
 }
 
 /// Encuadra desde quien va último (`x`) hasta la meta: la recta final se ve de cerca.
-fn camera(n: usize, x: f32) -> Shot {
+fn camera(n: usize, x: f32) -> Framing {
     let deep = n as f32 * LANE;
     let goal = tile_x(TILES as f32) + 2.4;
     let left = x.clamp(tile_x(-1.0), 0.0) - 2.6;

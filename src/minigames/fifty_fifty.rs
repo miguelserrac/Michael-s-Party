@@ -100,7 +100,6 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::FiftyFifty, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::FiftyFifty)));
 }
 
 fn level(floor: usize) -> f32 {
@@ -513,7 +512,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Tower>, mut parts: Query<(
     let (eye, look) = camera(s.floor as f32 + falling * falling * (3.0 - 2.0 * falling), n);
     let saved: Vec<Vec3> = (0..n).filter(|i| s.all[*i].lives > 0).filter_map(|i| heads[i]).collect();
     if s.stage == Stage::End && !saved.is_empty() {
-        close_up(&mut table.rig, &saved, Vec3::new(0.0, 0.18, 1.0), 7.0);
+        gather(&mut table.rig, &saved, Vec3::new(0.0, 0.18, 1.0), 7.0);
     } else {
         table.rig.aim(eye, look, 0.6);
         table.rig.speed = 7.0;

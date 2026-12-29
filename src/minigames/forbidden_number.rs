@@ -145,7 +145,6 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::ForbiddenNumber, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::ForbiddenNumber)));
 }
 
 fn gap(m: usize) -> f32 {
@@ -463,7 +462,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
         Stage::End => {
             table.clock("¡Se acabó!");
             let kings: Vec<Vec3> = outcomes(&s.all).iter().enumerate().filter(|(i, o)| o.place == 1 && !s.out[*i]).map(|(i, _)| stand_at(i, &s.vote.picked, m)).collect();
-            close_up(&mut table.rig, &kings, Vec3::new(0.0, 0.16, 1.0), 6.2);
+            gather(&mut table.rig, &kings, Vec3::new(0.0, 0.16, 1.0), 6.2);
             if s.t > 1.8 {
                 table.run.finish(outcomes(&s.all));
                 return;

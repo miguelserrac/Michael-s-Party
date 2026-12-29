@@ -72,7 +72,6 @@ struct Temple {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::StrategySteps, setup, play);
-    app.add_systems(Update, opening.run_if(is(MinigameId::StrategySteps)));
 }
 
 /// Sitio de un jugador en el escalón `s` (0 es el suelo).
@@ -218,7 +217,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 }
 
 /// Encuadra desde el más rezagado hasta el que va en cabeza.
-fn camera(y: &[f32]) -> Shot {
+fn camera(y: &[f32]) -> Framing {
     let low = y.iter().copied().fold(TOP as f32, f32::min);
     let high = y.iter().copied().fold(0.0, f32::max);
     let (mid, spread) = ((low + high) / 2.0, high - low);
@@ -307,7 +306,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Temple>, mut actors: Query
         table.rig.speed = 2.6;
         table.rig.aim(eye, look, fov);
     } else {
-        close_up(&mut table.rig, &stars, Vec3::new(0.0, 0.3, 1.0), 7.0);
+        gather(&mut table.rig, &stars, Vec3::new(0.0, 0.3, 1.0), 7.0);
     }
     for (a, mut at, mut anim) in &mut actors {
         let i = a.0;
