@@ -325,11 +325,11 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         }
     }
     kit.adopt(root, &kids);
-    front_camera(&mut rig, n as f32 * GAP + 1.4, 8.4, Vec3::new(0.0, 1.5, 0.0), 1.9);
+    front_camera(&mut rig, n as f32 * GAP + 1.4, 8.4, Vec3::new(0.0, 1.5 + 0.13 * n.saturating_sub(4) as f32, 0.0), 1.9);
     // De las ollas humeantes a los cuchillos.
     let x = n as f32 * GAP / 2.0;
     opening(&mut kit, &rig, vec![
-        (Vec3::new(x + 0.6, 2.5, 1.2), Vec3::new(-x, 1.7, -1.6), 0.8),
+        (Vec3::new(x - 1.0, 2.1, 4.4), Vec3::new(x - 2.2, 1.5, -1.6), 0.7),
         (Vec3::new(x * 0.6, 2.7, 5.0), Vec3::new(0.0, 1.5, 0.0), 0.7),
     ], 0.012);
     let rate = by_level(lobby.difficulty, [3.6, 5.0, 6.6]);

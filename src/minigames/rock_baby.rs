@@ -401,7 +401,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         kids.push(cue);
     }
     kit.adopt(root, &kids);
-    front_camera(&mut rig, n as f32 * GAP + 1.4, 9.4, Vec3::new(0.0, 1.35, 0.3), 2.6);
+    front_camera(&mut rig, n as f32 * GAP + 1.4, 9.4, Vec3::new(0.0, 1.35 + 0.13 * n.saturating_sub(4) as f32, 0.3), 2.6);
     // De la luna de la ventana a las cunas.
     let x = (n as f32 * GAP + 8.0).max(18.0) * 0.24;
     opening(&mut kit, &rig, vec![
