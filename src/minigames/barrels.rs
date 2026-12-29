@@ -335,7 +335,7 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     g.ellipsoid(Vec3::new(-9.4, 5.4, -14.0), Vec3::new(1.38, 1.0, 1.38), hex(0xd0705a));
     let mill_at = Vec3::new(6.4, 0.3, -14.5);
     g.append(&mill(), put(mill_at.x, mill_at.y, mill_at.z, -0.25, 1.1));
-    for r in 0..6usize {
+    for r in 0..4usize {
         for k in 0..16usize {
             let id = r * 16 + k;
             let (x, z) = (9.4 + 0.75 * k as f32, -8.4 - 0.95 * r as f32);
@@ -352,8 +352,8 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
             }
         }
     }
-    grove(&mut g, 34, 11, [-30.0, 30.0, -31.0, -17.5], 2.1, false, |_| false);
-    grove(&mut g, 9, 90, [-20.0, -11.0, -13.0, -7.5], 1.5, false, |_| false);
+    grove(&mut g, 22, 11, [-30.0, 30.0, -31.0, -17.5], 2.1, false, |_| false);
+    grove(&mut g, 5, 90, [-20.0, -11.0, -13.0, -7.5], 1.5, false, |_| false);
     hills(&mut g, Tex::Grass, -1.5, -52.0, hex(0xb9cf8c));
     kids.push(kit.toy(g, Transform::IDENTITY));
     let turn = Quat::from_rotation_y(-0.25);

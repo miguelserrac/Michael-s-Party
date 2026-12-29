@@ -109,7 +109,7 @@ fn giant(k: usize) -> Geo {
         g.tex(Tex::Leaf);
         for m in 0..4 {
             let b = a + (m as f32 - 1.5) * 0.35;
-            g.ellipsoid_res(Vec3::new(b.cos() * far, y + 0.3 * m as f32, b.sin() * far), Vec3::new(1.4, 0.55, 1.4) * (0.8 + 0.4 * dice(j + m)), c, 16, 9);
+            g.ellipsoid_res(Vec3::new(b.cos() * far, y + 0.3 * m as f32, b.sin() * far), Vec3::new(1.4, 0.55, 1.4) * (0.8 + 0.4 * dice(j + m)), c, 13, 7);
         }
         // Lianas colgando y alguna flor.
         let h = Vec3::new(a.cos() * far * 1.2, y, a.sin() * far * 1.2);
