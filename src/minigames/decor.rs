@@ -11,6 +11,7 @@ use crate::kit::Kit;
 use crate::props;
 use crate::state::PLAYER_COLORS;
 use crate::textures::Tex;
+use crate::ui::scenery::CameraRig;
 
 /// Rojo, azul, verde y amarillo: los cuatro botones de Simón y de las teclas relámpago.
 pub fn four(k: usize) -> Color {
@@ -594,6 +595,87 @@ impl Geo {
     }
 }
 
+/// Encuadre: ojo, punto de mira y ángulo.
+pub type Shot = (Vec3, Vec3, f32);
+
+/// Entrada de cine que espera a la cuenta atrás; el último encuadre es el del juego.
+#[derive(Resource)]
+pub struct Opening(Vec<Shot>);
+
+/// Coloca la cámara del juego y guarda la entrada: mientras se cuenta 3, 2, 1, vuela por
+/// `path` hasta `home`. Necesita el sistema `opening` en el `plugin` del minijuego.
+pub fn premiere(kit: &mut Kit, rig: &mut CameraRig, path: &[Shot], home: Shot) {
+    rig.cut_to(home.0, home.1, home.2);
+    kit.commands.insert_resource(Opening(path.iter().copied().chain([home]).collect()));
+}
+
+/// Suelta el vuelo al empezar la cuenta atrás y luego deja la cámara respirando un poco.
+pub fn opening(run: Res<super::Run>, opening: Option<Res<Opening>>, mut rig: ResMut<CameraRig>, mut flown: Local<bool>) {
+    let counting = run.phase == super::Phase::Countdown;
+    if counting && !*flown && let Some(o) = opening {
+        rig.fly(o.0.clone(), 2.5);
+        rig.drift(0.02, 0.0);
+    }
+    *flown = counting || (*flown && run.phase == super::Phase::Play);
+}
+
+/// Acercamiento al desenlace: encuadra a los que se quiera ver, mirando desde `back`.
+pub fn close_up(rig: &mut CameraRig, who: &[Vec3], back: Vec3, near: f32) {
+    if who.is_empty() {
+        return;
+    }
+    let c = who.iter().sum::<Vec3>() / who.len() as f32 + Vec3::Y * 1.0;
+    let wide = who.iter().map(|p| (p.x - c.x).abs()).fold(0.0, f32::max) + 1.6;
+    let (dir, fov) = (back.normalize(), 0.56f32);
+    let far = (wide / ((fov / 2.0).tan() * 16.0 / 9.0)).max(near);
+    rig.speed = 1.6;
+    rig.aim(c + dir * far, c, fov);
+}
+
+/// Bola de espejos de radio 1.
+pub fn mirror_ball() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Metal).sphere(Vec3::ZERO, 0.95, hex(0x7f86b8));
+    for r in 0..9 {
+        let b = (r as f32 - 4.0) / 4.6 * PI / 2.0;
+        let n = (20.0 * b.cos()).max(4.0) as usize;
+        for k in 0..n {
+            let q = Quat::from_rotation_y(k as f32 / n as f32 * TAU) * Quat::from_rotation_x(-b);
+            let lit = dice(r * 31 + k) > 0.6;
+            let c = if lit { [Color::WHITE, hex(0xffd6f2), hex(0xbfeaff)][k % 3] } else { hex(0xaab4de) };
+            g.tex(if lit { Tex::Lamp } else { Tex::Metal }).block_q(q * Vec3::Z * 0.96, q, Vec3::new(0.125, 0.14, 0.04), c);
+        }
+    }
+    g
+}
+
+/// Primera fila de público, de espaldas a la cámara: solo asoman cabezas y brazos.
+pub fn front_row(g: &mut Geo, half: f32, y: f32, z: f32) {
+    let n = (half * 2.0 / 0.95) as usize;
+    for k in (0..n).filter(|k| dice(k + 610) < 0.85) {
+        let mut f = Geo::new();
+        fan(&mut f, Vec3::ZERO, k * 3 + 400);
+        g.append(&f, put((k as f32 + 0.5) * 0.95 - half, y + 0.2 * dice(k + 90), z + 0.4 * dice(k), PI, 1.15));
+    }
+}
+
+/// Sol (o luna) enorme en el horizonte, con su halo.
+pub fn great_sun(kit: &mut Kit, at: Vec3, r: f32, c: Color) -> Vec<Entity> {
+    let light = light_material(kit);
+    let mut g = Geo::new();
+    g.disc_z(Vec3::ZERO, r, c);
+    let mut h = Geo::new();
+    h.surface(48, 6, true, |u, v| {
+        let a = -u * TAU;
+        Vec3::new(a.cos(), -a.sin(), 0.0) * r * (3.2 - 2.25 * v)
+    }, |p, _| c.with_alpha(0.5 * ((3.2 - p.length() / r) / 2.25).clamp(0.0, 1.0).powi(2)));
+    let (a, b) = (kit.geo(g, &light, Transform::from_translation(at)), kit.geo(h, &light, Transform::from_translation(at - Vec3::Z * 0.5)));
+    for e in [a, b] {
+        kit.commands.entity(e).insert(bevy::light::NotShadowCaster);
+    }
+    vec![a, b]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,7 +692,7 @@ mod tests {
         let c = OAK;
         for p in [lamp_post(), crate_box(1.0, Some(c)), hay(), cactus(1.0), house(3.0, 4.0, c, 1), bench(), column(4.0, 0.4, c), curtain(3.0, 3.0, c),
             stand(4.0, 2, 1), spotlight(c), beam(c, 4.0, 1.0), gift(Vec3::splat(0.3), c, c), bicycle(), wheel(), igloo(), snowman(1.0), lighthouse(),
-            iceberg(2), penguin(c), teddy(c), balloon(c), trophy(), moon(c), star(1.0, c), finish_arch(4.0, 3.0)]
+            iceberg(2), penguin(c), teddy(c), balloon(c), trophy(), moon(c), star(1.0, c), finish_arch(4.0, 3.0), mirror_ball()]
         {
             assert!(p.vertex_count() > 0);
             g.append(&p, Transform::IDENTITY);
