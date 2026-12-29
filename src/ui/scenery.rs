@@ -31,15 +31,36 @@ pub struct CameraRig {
     pub cut: bool,
     /// Sacudida que se amortigua sola.
     pub shake: f32,
-    now: (Vec3, Vec3, f32),
+    now: Framing,
     /// Velocidad de cada cosa: la cámara arranca y frena con suavidad.
-    velocity: (Vec3, Vec3, f32),
+    velocity: Framing,
+    /// Vuelo en marcha: sus puntos, cuánto dura y por dónde va.
+    flight: Option<(Vec<Framing>, f32, f32)>,
+    /// Movimiento lento alrededor de un encuadre quieto.
+    drift: Option<Drift>,
+    /// Cuánto pesa ahora ese movimiento, de 0 a 1.
+    drifting: f32,
+}
+
+/// Ojo, punto de mira y ángulo.
+type Framing = (Vec3, Vec3, f32);
+
+/// Vida para un plano que, si no, estaría congelado.
+#[derive(Clone, Copy)]
+struct Drift {
+    /// Encuadre para el que se pidió: si alguien apunta a otro sitio, se apaga solo.
+    home: Framing,
+    /// Radianes a cada lado, en un vaivén de lado a lado.
+    sway: f32,
+    /// Parte de la distancia que se acerca, muy despacio.
+    push: f32,
+    t: f32,
 }
 
 impl Default for CameraRig {
     fn default() -> Self {
         let (eye, look, fov) = (Vec3::new(0.0, 2.3, 13.0), Vec3::new(0.0, 2.7, 0.0), 0.62);
-        Self { eye, look, fov, speed: 3.0, cut: true, shake: 0.0, now: (eye, look, fov), velocity: (Vec3::ZERO, Vec3::ZERO, 0.0) }
+        Self { eye, look, fov, speed: 3.0, cut: true, shake: 0.0, now: (eye, look, fov), velocity: (Vec3::ZERO, Vec3::ZERO, 0.0), flight: None, drift: None, drifting: 0.0 }
     }
 }
 
@@ -51,7 +72,94 @@ impl CameraRig {
     pub fn cut_to(&mut self, eye: Vec3, look: Vec3, fov: f32) {
         self.aim(eye, look, fov);
         self.cut = true;
+        (self.flight, self.drift, self.drifting) = (None, None, 0.0);
     }
+
+    /// Mece la cámara `sway` radianes a cada lado del encuadre actual y la acerca una parte
+    /// `push` de la distancia, muy despacio. Se apaga sola en cuanto se apunta a otro sitio.
+    pub fn drift(&mut self, sway: f32, push: f32) {
+        // Si ya se mecía, sigue por donde iba: así no hay salto.
+        let t = self.drift.map_or(0.0, |d| d.t);
+        self.drift = Some(Drift { home: (self.eye, self.look, self.fov), sway, push, t });
+    }
+
+    /// Plano secuencia: pasa por todos los encuadres en una sola curva, sale y llega con suavidad
+    /// y se queda en el último. Empieza con un corte al primero. Apuntar a otro sitio lo
+    /// interrumpe sin tirones.
+    pub fn fly(&mut self, path: Vec<Framing>, seconds: f32) {
+        let (Some(first), Some(last)) = (path.first().copied(), path.last().copied()) else { return };
+        self.cut_to(first.0, first.1, first.2);
+        self.aim(last.0, last.1, last.2);
+        self.flight = Some((path, seconds, 0.0));
+    }
+
+    /// Avanza un paso. No depende de los fotogramas por segundo: la solución es exacta.
+    fn step(&mut self, dt: f32) -> Framing {
+        let want = (self.eye, self.look, self.fov);
+        if std::mem::take(&mut self.cut) {
+            self.now = self.flight.as_ref().map_or(want, |f| f.0[0]);
+            self.velocity = default();
+        } else if let Some((path, seconds, t)) = self.flight.as_mut().filter(|f| f.0.last() == Some(&want)) {
+            *t += dt;
+            let k = (*t / *seconds).min(1.0);
+            let next = along(path, k * k * k * (k * (k * 6.0 - 15.0) + 10.0));
+            // Se guarda la velocidad por si alguien interrumpe el vuelo.
+            if dt > 0.0 {
+                self.velocity = ((next.0 - self.now.0) / dt, (next.1 - self.now.1) / dt, (next.2 - self.now.2) / dt);
+            }
+            self.now = next;
+            if k >= 1.0 {
+                (self.flight, self.velocity) = (None, default());
+            }
+        } else {
+            self.flight = None;
+            // Muelle con amortiguación crítica: ni tirones al cambiar de objetivo ni rebotes. La
+            // mirada llega un poco antes que el cuerpo, como al girar la cabeza.
+            let w = self.speed * 1.75;
+            damp(&mut self.now.0, &mut self.velocity.0, want.0, w, dt);
+            damp(&mut self.now.1, &mut self.velocity.1, want.1, w * 1.15, dt);
+            damp(&mut self.now.2, &mut self.velocity.2, want.2, w, dt);
+        }
+        let on = self.drift.is_some_and(|d| d.home == want) && self.flight.is_none();
+        self.drifting += ((on as u8) as f32 - self.drifting) * (1.0 - (-1.3 * dt).exp());
+        if self.flight.is_some() {
+            return self.now;
+        }
+        let Some(d) = self.drift.as_mut().filter(|_| on || self.drifting > 1e-3) else {
+            self.drift = None;
+            return self.now;
+        };
+        d.t += dt;
+        let (eye, look, fov) = self.now;
+        let turn = Quat::from_rotation_y(d.sway * (d.t * 0.32).sin() * self.drifting);
+        let close = 1.0 - d.push * (1.0 - (-0.12 * d.t).exp()) * self.drifting;
+        let hover = Vec3::Y * (d.t * 0.47).sin() * d.sway * 0.8 * self.drifting;
+        (look + turn * (eye - look) * close + hover, look, fov)
+    }
+}
+
+/// Lleva `x` a `to` con un muelle de amortiguación crítica.
+fn damp<V>(x: &mut V, v: &mut V, to: V, w: f32, dt: f32)
+where
+    V: Copy + std::ops::Add<Output = V> + std::ops::Sub<Output = V> + std::ops::Mul<f32, Output = V>,
+{
+    let d = *x - to;
+    let k = (*v + d * w) * dt;
+    let decay = (-w * dt).exp();
+    *v = (*v - k * w) * decay;
+    *x = to + (d + k) * decay;
+}
+
+/// Punto de una curva que pasa por todos los encuadres (Catmull-Rom).
+fn along(path: &[Framing], k: f32) -> Framing {
+    let last = path.len() - 1;
+    let x = k.clamp(0.0, 1.0) * last as f32;
+    let i = (x as usize).min(last.saturating_sub(1));
+    let t = x - i as f32;
+    let at = |j: isize| path[(i as isize + j).clamp(0, last as isize) as usize];
+    let (a, b, c, d) = (at(-1), at(0), at(1), at(2));
+    let curve = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| 0.5 * (b * 2.0 + (c - a) * t + (a * 2.0 - b * 5.0 + c * 4.0 - d) * t * t + (b * 3.0 - a - c * 3.0 + d) * t * t * t);
+    (curve(a.0, b.0, c.0, d.0), curve(a.1, b.1, c.1, d.1), b.2 + (c.2 - b.2) * t)
 }
 
 /// Raíz de la escena 3D actual; al cambiar de escena se borra entera.
@@ -120,33 +228,16 @@ pub fn camera(
 ) {
     let dt = time.delta_secs();
     let rig = &mut *rig;
-    if std::mem::take(&mut rig.cut) {
-        (rig.now, rig.velocity) = ((rig.eye, rig.look, rig.fov), default());
-    } else {
-        // Muelle con amortiguación crítica: ni tirones al cambiar de objetivo ni rebotes.
-        let w = rig.speed * 1.75;
-        let decay = (-w * dt).exp();
-        let damp = |x: &mut Vec3, v: &mut Vec3, to: Vec3| {
-            let d = *x - to;
-            let k = (*v + d * w) * dt;
-            *v = (*v - k * w) * decay;
-            *x = to + (d + k) * decay;
-        };
-        damp(&mut rig.now.0, &mut rig.velocity.0, rig.eye);
-        damp(&mut rig.now.1, &mut rig.velocity.1, rig.look);
-        let (mut f, mut v) = (Vec3::X * rig.now.2, Vec3::X * rig.velocity.2);
-        damp(&mut f, &mut v, Vec3::X * rig.fov);
-        (rig.now.2, rig.velocity.2) = (f.x, v.x);
-    }
+    let (eye, look, fov) = rig.step(dt);
     rig.shake *= (-5.0 * dt).exp();
     let t = time.elapsed_secs();
     let jolt = Vec3::new((t * 61.0).sin(), (t * 73.0).cos(), 0.0) * rig.shake;
-    *cam.0 = Transform::from_translation(rig.now.0 + jolt).looking_at(rig.now.1 + jolt * 0.5, Vec3::Y);
+    *cam.0 = Transform::from_translation(eye + jolt).looking_at(look + jolt * 0.5, Vec3::Y);
     if let Projection::Perspective(p) = &mut *cam.1 {
         // En ventanas estrechas se abre el ángulo para que el lienzo 16:9 siga cabiendo.
         let aspect = (window.width() / window.height().max(1.0)).max(0.2);
         let fit = (16.0 / 9.0 / aspect).max(1.0);
-        p.fov = 2.0 * ((rig.now.2 / 2.0).tan() * fit).atan();
+        p.fov = 2.0 * ((fov / 2.0).tan() * fit).atan();
     }
 }
 
@@ -228,19 +319,19 @@ fn menu_backdrop(
         let r = 17.0 + 3.0 * (i as f32 * 2.7).sin();
         let h = 1.7 + 6.2 * t.abs().powf(1.3) + 1.7 * (i as f32 * 1.9).sin().abs();
         let w = 0.5 + 0.42 * (i as f32 * 3.3).cos().abs();
-        columns.rounded_box_q(
-            Vec3::new(a.sin() * r, h / 2.0 - 1.0, 3.0 - a.cos() * r),
-            Quat::from_rotation_y(-a),
-            Vec3::new(w, h / 2.0 + 1.0, w),
-            0.16,
-            Color::WHITE,
-        );
+        // Torres redondas de caramelo, cada una de su color y con una bola encima.
+        let tint = [hex(0xb9a6ff), hex(0xffb3d1), hex(0xa4c8ff), hex(0xffd3a1), hex(0xa5e6d3)][i * 2 % 5];
+        let at = Vec3::new(a.sin() * r, -1.0, 3.0 - a.cos() * r);
+        let mut tower = Geo::new();
+        tower.cylinder(at, w * 1.15, h + 1.0, 0.22, Color::WHITE);
+        tower.torus(at + Vec3::Y * (h * 0.8 + 1.0), w * 1.15, 0.1, Color::WHITE);
+        if i % 3 != 1 {
+            tower.sphere(at + Vec3::Y * (h + 1.0 + w * 0.62), w * 0.7, Color::WHITE);
+        }
+        // Se funden con el suelo blanco por abajo.
+        tower.paint(|p, _| mix(hex(0xf6f7ff), tint, ((p.y - 0.1) / 4.2).clamp(0.0, 0.85)));
+        columns.append(&tower, Transform::IDENTITY);
     }
-    // Se funden con el suelo blanco por abajo y con el cielo por arriba.
-    columns.paint(|p, n| {
-        let c = mix(Color::WHITE, hex(0xcfd6ff), ((p.y - 0.2) / 4.5).clamp(0.0, 1.0));
-        if n.y > 0.6 { Color::WHITE } else { c }
-    });
     let matte = kit.mats.toy.clone();
     let c = kit.geo(columns, &matte, Transform::IDENTITY);
     kit.commands.entity(c).insert(NotShadowCaster);
@@ -272,6 +363,14 @@ fn menu_backdrop(
         let e = kit.geo(g, &halo, Transform::from_translation(base));
         kit.commands.entity(e).insert((NotShadowCaster, Float { base, amp: 0.5, speed: 0.25 + 0.05 * f, phase: f }));
         kids.push(e);
+    }
+    // Y globos entre las torres.
+    for i in 0..9usize {
+        let f = i as f32;
+        let mesh = kit.cached_kind("globo de menú", i % 8, || crate::minigames::decor::balloon(lighten(PLAYER_COLORS[i % 8], 0.18)));
+        let base = Vec3::new(-10.4 + f * 2.6, 4.2 + 2.0 * (f * 1.9).sin(), -9.5 - 2.0 * (f * 2.7).cos());
+        let e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(matte.clone()), Transform::from_translation(base).with_scale(Vec3::splat(1.25)), NotShadowCaster, Float { base, amp: 0.6, speed: 0.16 + 0.02 * f, phase: f * 1.3 }));
+        kids.push(e.id());
     }
     kit.adopt(root, &kids);
 }
@@ -305,7 +404,8 @@ enum Want {
     #[default]
     Nothing,
     Title,
-    Podiums(Vec<(AvatarSpec, bool)>),
+    /// Reparto y si se aparta a los lados, para que el panel de ajustes no lo tape.
+    Podiums(Vec<(AvatarSpec, bool)>, bool),
     Michael,
     Studio(Box<AvatarSpec>),
 }
@@ -324,7 +424,7 @@ fn menu_cast(
     let want = match screen.get() {
         Screen::Title => Want::Title,
         Screen::Avatars | Screen::Config => {
-            Want::Podiums((0..lobby.players).map(|i| (seats.0[i].spec.clone(), seats.human(i))).collect())
+            Want::Podiums((0..lobby.players).map(|i| (seats.0[i].spec.clone(), seats.human(i))).collect(), *screen.get() == Screen::Config && lobby.players <= 2)
         }
         Screen::Tips => Want::Michael,
         Screen::Studio => Want::Studio(Box::new(studio.draft.clone())),
@@ -341,8 +441,8 @@ fn menu_cast(
     }
     rig.speed = 3.0;
     match &want {
-        Want::Podiums(p) if p.len() > 5 => rig.aim(Vec3::new(0.0, 4.6, 16.6), Vec3::new(0.0, 1.45, 0.0), 0.5),
-        Want::Podiums(_) => rig.aim(Vec3::new(0.0, 2.1, 10.4), Vec3::new(0.0, 1.12, 0.0), 0.5),
+        Want::Podiums(p, _) if p.len() > 5 => rig.aim(Vec3::new(0.0, 4.6, 16.6), Vec3::new(0.0, 1.45, 0.0), 0.5),
+        Want::Podiums(..) => rig.aim(Vec3::new(0.0, 2.1, 10.4), Vec3::new(0.0, 1.12, 0.0), 0.5),
         Want::Studio(_) => rig.aim(Vec3::new(0.0, 1.5, 8.6), Vec3::new(0.0, 0.88, 0.0), 0.44),
         Want::Michael => rig.aim(Vec3::new(0.0, 1.6, 8.0), Vec3::new(0.0, 1.35, 0.0), 0.44),
         _ => rig.aim(Vec3::new(0.0, 2.3, 13.0), Vec3::new(0.0, 2.7, 0.0), 0.62),
@@ -350,14 +450,19 @@ fn menu_cast(
     if *have == want {
         return;
     }
+    // Nunca del todo quieta: un vaivén que apenas se nota.
+    rig.drift(0.03, 0.0);
     let before = std::mem::replace(&mut *have, want.clone());
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
     match want {
         Want::Nothing => {}
         Want::Title => title_cast(&mut kit),
-        Want::Podiums(specs) => {
-            let spots = pedestal_spots(specs.len());
-            let prev = if let Want::Podiums(p) = before { p } else { Vec::new() };
+        Want::Podiums(specs, aside) => {
+            let mut spots = pedestal_spots(specs.len());
+            if aside {
+                spots.iter_mut().zip([-3.85, 3.85]).for_each(|(at, x)| at.x = x);
+            }
+            let prev = if let Want::Podiums(p, was) = before && was == aside { p } else { Vec::new() };
             for (i, (spec, human)) in specs.iter().enumerate() {
                 // Solo cae quien estrena aspecto; al entrar, caen todos escalonados.
                 let drop = if prev.is_empty() {
@@ -481,6 +586,52 @@ fn title_cast(kit: &mut Kit) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un segundo de cámara a otra velocidad de refresco acaba en el mismo sitio.
+    #[test]
+    fn camera_does_not_depend_on_the_frame_rate() {
+        let run = |fps: usize, fly: bool| {
+            let mut rig = CameraRig { cut: false, ..default() };
+            if fly {
+                rig.fly(vec![(Vec3::ZERO, Vec3::X, 0.5), (Vec3::Y * 9.0, Vec3::X, 0.7), (Vec3::Z * 5.0, Vec3::ZERO, 0.6)], 1.6);
+                rig.step(0.0);
+            } else {
+                rig.aim(Vec3::new(5.0, 1.0, 2.0), Vec3::ZERO, 0.4);
+            }
+            (0..fps).for_each(|_| { rig.step(1.0 / fps as f32); });
+            rig.now
+        };
+        for fly in [false, true] {
+            let (slow, fast) = (run(24, fly), run(240, fly));
+            assert!(slow.0.distance(fast.0) < 0.01 && slow.1.distance(fast.1) < 0.01 && (slow.2 - fast.2).abs() < 0.01, "{slow:?} {fast:?}");
+        }
+    }
+
+    #[test]
+    fn a_flight_lands_on_its_last_shot_and_can_be_interrupted() {
+        let end = (Vec3::new(0.0, 2.0, 9.0), Vec3::Y, 0.5);
+        let mut rig = CameraRig::default();
+        rig.fly(vec![(Vec3::new(-9.0, 9.0, 9.0), Vec3::ZERO, 0.8), (Vec3::new(3.0, 3.0, 5.0), Vec3::Y, 0.6), end], 2.0);
+        rig.drift(0.1, 0.1);
+        let mut before = rig.step(0.0);
+        assert_eq!(before.0, Vec3::new(-9.0, 9.0, 9.0));
+        for k in 0..240 {
+            if k == 180 {
+                assert_eq!((rig.now, rig.flight.is_none()), (end, true));
+                assert!(rig.drift.is_some() && before.0 != end.0, "al posarse, la cámara se mece");
+                rig.aim(Vec3::X * 4.0, Vec3::ZERO, 0.5);
+            }
+            let now = rig.step(1.0 / 60.0);
+            assert!(now.0.distance(before.0) < 0.8, "tirón en {k}");
+            before = now;
+        }
+        // Y a medio vuelo: sin saltos.
+        rig.fly(vec![(Vec3::ZERO, Vec3::X, 0.5), end], 2.0);
+        (0..60).for_each(|_| { rig.step(1.0 / 60.0); });
+        let mid = rig.now.0;
+        rig.aim(Vec3::ZERO, Vec3::X, 0.5);
+        assert!(rig.step(1.0 / 60.0).0.distance(mid) < 0.5 && rig.flight.is_none());
+    }
 
     #[test]
     fn pedestals_never_overlap() {

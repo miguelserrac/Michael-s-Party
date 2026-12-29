@@ -2,6 +2,7 @@
 
 use super::decor::*;
 use super::race::{Race, Tapper};
+use super::shared::flurry;
 use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
@@ -108,7 +109,7 @@ fn giant(k: usize) -> Geo {
         g.tex(Tex::Leaf);
         for m in 0..4 {
             let b = a + (m as f32 - 1.5) * 0.35;
-            g.ellipsoid_res(Vec3::new(b.cos() * far, y + 0.3 * m as f32, b.sin() * far), Vec3::new(1.4, 0.55, 1.4) * (0.8 + 0.4 * dice(j + m)), c, 16, 9);
+            g.ellipsoid_res(Vec3::new(b.cos() * far, y + 0.3 * m as f32, b.sin() * far), Vec3::new(1.4, 0.55, 1.4) * (0.8 + 0.4 * dice(j + m)), c, 13, 7);
         }
         // Lianas colgando y alguna flor.
         let h = Vec3::new(a.cos() * far * 1.2, y, a.sin() * far * 1.2);
@@ -150,6 +151,41 @@ fn fern(k: usize) -> Geo {
     g
 }
 
+/// Loro de colores en pleno vuelo hacia +X.
+fn parrot(c: Color, wing: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Hair).ellipsoid(Vec3::ZERO, Vec3::new(0.3, 0.14, 0.14), c).ellipsoid(Vec3::new(0.3, 0.09, 0.0), Vec3::new(0.14, 0.13, 0.12), c);
+    for s in [-1.0f32, 1.0] {
+        for k in 0..4 {
+            let f = k as f32;
+            g.ellipsoid_res(Vec3::new(0.08 - 0.06 * f, 0.08 + 0.1 * f, s * (0.18 + 0.17 * f)), Vec3::new(0.2 - 0.025 * f, 0.03, 0.14), if k < 2 { wing } else { lighten(wing, 0.3) }, 10, 6);
+        }
+        g.tex(Tex::Plain).ball(Vec3::new(0.38, 0.13, s * 0.085), 0.035, Color::WHITE).ball(Vec3::new(0.395, 0.135, s * 0.105), 0.02, COAL).tex(Tex::Hair);
+    }
+    for k in 0..3 {
+        g.capsule(Vec3::new(-0.25, 0.0, 0.0), Vec3::new(-0.72, -0.05, 0.07 * (k as f32 - 1.0)), 0.05, 0.02, if k == 1 { hex(0xffc83a) } else { wing });
+    }
+    g.tex(Tex::Plain).capsule(Vec3::new(0.42, 0.08, 0.0), Vec3::new(0.5, 0.0, 0.0), 0.05, 0.015, hex(0xffa52e));
+    g
+}
+
+/// Mono colgado de su cola: el origen está en la rama de la que cuelga.
+fn monkey(c: Color) -> Geo {
+    let mut g = Geo::new();
+    let face = hex(0xf6d2a8);
+    g.tex(Tex::Hair).tube(&[Vec3::ZERO, Vec3::new(0.1, -0.35, 0.0), Vec3::new(-0.06, -0.7, 0.0), Vec3::new(0.0, -0.95, -0.05)], 0.04, c);
+    g.ellipsoid(Vec3::new(0.0, -1.2, 0.0), Vec3::new(0.2, 0.3, 0.17), c).ellipsoid_res(Vec3::new(0.0, -1.24, 0.1), Vec3::new(0.13, 0.2, 0.09), face, 14, 9);
+    g.ellipsoid(Vec3::new(0.0, -1.66, 0.04), Vec3::new(0.24, 0.22, 0.2), c).ellipsoid_res(Vec3::new(0.0, -1.67, 0.15), Vec3::new(0.18, 0.16, 0.11), face, 16, 10);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Hair).ball(Vec3::new(s * 0.25, -1.64, 0.02), 0.08, face);
+        g.capsule(Vec3::new(s * 0.16, -1.38, 0.03), Vec3::new(s * 0.42, -1.75 + 0.1 * s, 0.1), 0.06, 0.05, c).ball(Vec3::new(s * 0.44, -1.79 + 0.1 * s, 0.11), 0.065, face);
+        g.capsule(Vec3::new(s * 0.12, -0.98, 0.0), Vec3::new(s * 0.24, -0.72, 0.12), 0.07, 0.055, c);
+        g.tex(Tex::Plain).ellipsoid_res(Vec3::new(s * 0.075, -1.7, 0.245), Vec3::new(0.03, 0.04, 0.018), COAL, 10, 7);
+    }
+    g.tex(Tex::Plain).tube(&[Vec3::new(-0.07, -1.58, 0.255), Vec3::new(0.0, -1.555, 0.265), Vec3::new(0.07, -1.58, 0.255)], 0.012, hex(0x9a4a40));
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     ground(&mut g, Tex::Grass, 0.0, 60.0, hex(0xb9d98a));
@@ -176,7 +212,74 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.tex(Tex::Plain).cylinder(at, 0.06, 0.2, 0.02, CREAM);
         g.lathe(at + Vec3::Y * 0.17, &[(0.0, 0.0), (0.19, 0.0), (0.15, 0.11), (0.0, 0.16)], 20, hex(0xe8483f));
     }
+    // Pasarelas y casetas de madera entre los árboles, a varias alturas.
+    for (x, y, z, c) in [(-8.2f32, 6.4f32, -7.4f32, hex(0xffb04a)), (8.6, 11.0, -7.8, hex(0xff7f8d)), (-7.6, 16.2, -7.6, hex(0x5fc8c0))] {
+        let mut hut = Geo::new();
+        hut.tex(Tex::Wood).cylinder(Vec3::ZERO, 1.7, 0.2, 0.04, OAK).cylinder(Vec3::Y * 0.2, 1.05, 1.5, 0.03, hex(0xc98a52));
+        hut.tex(Tex::Leaf).lathe(Vec3::Y * 1.55, &[(1.75, 0.0), (1.0, 0.65), (0.0, 1.25)], 22, hex(0xd8c06a));
+        hut.tex(Tex::Lamp).ellipsoid(Vec3::new(0.0, 1.0, 0.98), Vec3::new(0.34, 0.45, 0.12), hex(0xffd888));
+        for k in 0..12 {
+            let d = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_6) * 1.6;
+            hut.tex(Tex::Wood).capsule(Vec3::new(d.x, 0.2, d.y), Vec3::new(d.x, 0.75, d.y), 0.04, 0.04, WALNUT);
+        }
+        hut.torus(Vec3::Y * 0.75, 1.6, 0.045, WALNUT);
+        bunting(&mut hut, Vec3::new(-1.6, 0.75, 0.5), Vec3::new(1.6, 0.75, 0.5), -0.25);
+        hut.tex(Tex::Cloth).ellipsoid(Vec3::Y * 2.85, Vec3::splat(0.2), c);
+        g.append(&hut, put(x, y, z, -x * 0.04, 1.0));
+        // La liana que la une con el otro lado.
+        let far = Vec3::new(-x * 1.5, y + 3.2, z - 1.4);
+        let near = Vec3::new(x, y + 0.2, z);
+        let rope: Vec<Vec3> = (0..=16).map(|i| { let v = i as f32 / 16.0; near.lerp(far, v) - Vec3::Y * 7.0 * v * (1.0 - v) }).collect();
+        g.tex(Tex::Bark).tube(&rope, 0.07, hex(0x7fae4e));
+        for (i, p) in rope.iter().enumerate().skip(2).step_by(3) {
+            g.append(&bloom(PLAYER_COLORS[(i + 3) % 8]), Transform::from_translation(*p + Vec3::Z * 0.12).with_scale(Vec3::splat(1.6)));
+        }
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // Cascada entre los troncos, de arriba del todo a su charca.
+    let sea = kit.mats.sea.clone();
+    let mut f = Geo::new();
+    f.tex(Tex::Water).surface(10, 40, false, |u, v| {
+        let d = 1.0 - v;
+        Vec3::new((u - 0.5) * (2.6 + 1.2 * d), 0.1 + 33.0 * v, 0.25 * (u * 11.0).sin() + 1.2 * d.powi(6))
+    }, |_, _| Color::WHITE);
+    f.disc(Vec3::new(0.0, 0.06, 1.6), 3.2, Color::WHITE);
+    f.weigh(|_, _| Vec4::new(0.2, 0.0, 0.0, 1.0));
+    // Hilos de espuma sobre la cortina de agua y un hervor al pie.
+    let foam = kit.paint(hex(0xf4fdff), false);
+    for (x, z) in [(4.4f32, -8.0f32), (-13.0, -9.0)] {
+        let mut w = Geo::new();
+        for k in 0..16usize {
+            let (u, y, len) = ((k as f32 + 0.5) / 16.0 - 0.5, 31.0 * dice(k * 3 + 1), 3.0 + 7.0 * dice(k + 8));
+            let at = |y: f32| { let d = 1.0 - y / 33.0; Vec3::new(u * (2.6 + 1.2 * d), y, 0.3 + 1.2 * d.max(0.0).powi(6)) };
+            w.tube_tapered(&[at(y), at(y + len * 0.5), at((y + len).min(33.0))], |t| 0.02 + 0.07 * (1.0 - t), Color::WHITE);
+            let d = Vec2::from_angle(k as f32 * 2.4) * Vec2::new(1.9, 0.6);
+            w.ellipsoid_res(Vec3::new(d.x, 0.1, 1.5 + d.y), Vec3::new(0.5, 0.3 + 0.25 * dice(k), 0.4), Color::WHITE, 12, 8);
+        }
+        kids.push(kit.geo(w, &foam, xyz(x, 0.0, z)));
+        let copy = { let mut c = Geo::new(); c.append(&f, Transform::IDENTITY); c };
+        kids.push(kit.geo(copy, &sea, xyz(x, 0.0, z)));
+    }
+    // Loros que cruzan y monos que se columpian.
+    for k in 0..7usize {
+        let (c, w) = [(hex(0xe8402f), hex(0x3f8fe8)), (hex(0x3fb85a), hex(0xffc83a)), (hex(0x3f7fe8), hex(0xffb03a))][k % 3];
+        let e = kit.toy(parrot(c, w), xyz(-14.0 + 4.6 * k as f32, 3.0 + 2.7 * k as f32, -2.6 - 1.6 * dice(k)).with_scale(Vec3::splat(1.5)));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.5 + 1.1 * dice(k + 3)), limit: 16.0 });
+        kids.push(e);
+    }
+    for (k, (x, y)) in [(-6.4f32, 5.4f32), (6.9, 8.2), (-6.7, 12.6), (6.2, 16.8), (7.4, 4.6)].into_iter().enumerate() {
+        let e = kit.toy(monkey([hex(0x9a6238), hex(0xc08a4c)][k % 2]), xyz(x, y, -2.4).with_scale(Vec3::splat(1.15)));
+        kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.36, speed: 1.6 + 0.3 * dice(k), phase: k as f32 * 1.4 });
+        // La rama de la que cuelga.
+        let mut r = Geo::new();
+        r.tex(Tex::Bark).capsule(Vec3::new(-x.signum() * 0.9, 0.05, 0.0), Vec3::new(x.signum() * 5.0, 0.7, -2.0), 0.09, 0.22, hex(0xa07a4e));
+        for j in 0..5 {
+            r.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x.signum() * (-0.7 + 0.8 * j as f32), 0.32 + 0.1 * j as f32, 0.1 - 0.3 * j as f32), Vec3::new(0.55, 0.24, 0.42), mix(hex(0x4f9b45), hex(0x9bd65a), dice(j + k)), 12, 7);
+        }
+        let r = kit.toy(r, xyz(x, y, -2.4));
+        kids.extend([e, r]);
+    }
+    kids.extend(flurry(kit, 60, hex(0xfff3a0), Vec3::new(9.0, 22.0, 3.0), -0.25, 0.035));
     kids.extend(crate::sky::spawn(kit, hex(0xd9f5dc), hex(0x4fb0d8)));
     // Rayos de sol entre las copas.
     let light = light_material(kit);
@@ -224,6 +327,11 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     kit.adopt(root, &kids);
     let (eye, look) = frame(&vec![0.0; n]);
     rig.cut_to(eye, look, 0.62);
+    // Baja en picado desde la flor de la cima, por donde luego hay que subir.
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(3.6, TOP + 2.2, 6.4), Vec3::new(0.0, TOP + 0.2, 0.0), 0.75),
+        (Vec3::new(1.4, TOP * 0.45, 9.6), Vec3::new(0.0, TOP * 0.4, 0.0), 0.7),
+    ], 0.0);
     let rate = by_level(lobby.difficulty, [2.1, 3.1, 4.3]);
     kit.commands.insert_resource(Jungle { race: Race::new(n, LEAVES, 45.0), sides, bots: (0..n).map(|_| Tapper::new(rate)).collect(), slip: vec![-9.0; n], grab: vec![-9.0; n], height: vec![0.0; n] });
 }
@@ -331,10 +439,10 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     for (i, x) in row(3, 2.4).into_iter().enumerate() {
         let sides: Vec<u8> = (0..LEAVES as usize).map(|k| (dice(k * 3 + i) > 0.5) as u8).collect();
         kids.push(kit.toy(vine(&sides, i), xyz(x, 0.0, 0.0)));
-        let y = [1.2, 2.6, 0.5][i];
+        let y = [2.6, 4.2, 1.6][i];
         kids.push(kit.avatar_playing(&dressed(i + 3, [5, 0, 2][i]), put(x + 0.05, y, 0.42, 2.5, 0.9), Anim::Climb, i as f32 * 0.4));
     }
-    (Vec3::new(0.0, 2.9, 8.8), Vec3::new(0.0, 2.9, 0.0), 0.6, hex(0xb9e8c4))
+    (Vec3::new(0.0, 4.1, 10.8), Vec3::new(0.0, 4.0, 0.0), 0.62, hex(0xb9e8c4))
 }
 
 #[cfg(test)]

@@ -119,6 +119,9 @@ pub fn recast(family: Filter, n: usize, now: (usize, usize)) -> (usize, usize) {
 
 /// Lo que se enseña a cada uno en las instrucciones.
 pub fn role(run: &Run, i: usize, n: usize) -> Option<(String, Color)> {
+    if run.id.family() == Filter::Coop {
+        return Some((run.id.coop_role(i).into(), [PINK, VIOLET][i.min(1)]));
+    }
     let (a, b) = run.roles?;
     Some(match run.id.family() {
         Filter::OneVsAll if i == a => ("¡Tú contra todos!".into(), PINK),
@@ -530,7 +533,7 @@ pub fn last_standing(out: &[Option<f32>]) -> Vec<Outcome> {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, ambience).add_systems(Update, mouse_aim.before(MinigameSet::Play).run_if(in_state(Screen::Minigame)));
+    app.add_systems(Update, (ambience, super::decor::take_off.run_if(in_state(Screen::Minigame)))).add_systems(Update, mouse_aim.before(MinigameSet::Play).run_if(in_state(Screen::Minigame)));
 }
 
 #[cfg(test)]

@@ -109,14 +109,95 @@ fn every_menu_screen_draws() {
         assert!(g.count::<Text>() > 0, "{s:?} está vacía");
     }
     let details = Mode::all().map(|m| Overlay::Detail(Game::Mode(m)));
-    for o in details.chain([Overlay::Qr, Overlay::PickAvatar(1), Overlay::Pause, Overlay::Soon, Overlay::Music, Overlay::MusicPrompt]) {
+    for o in details.chain([Overlay::Qr, Overlay::PickAvatar(1), Overlay::Pause, Overlay::Soon, Overlay::Music, Overlay::MusicPrompt, Overlay::NeedTwo]) {
         g.act(UiAction::Open(o));
         assert!(g.count::<crate::ui::nav::ModalRoot>() == 1, "{o:?}");
         g.act(UiAction::CloseOverlay);
     }
 }
 
-/// Los 44, repartidos en ocho pruebas que corren a la vez.
+/// La ventana de música ni parpadea ni cambia de tamaño: pase lo que pase con sus datos, sus
+/// piezas son siempre las mismas y miden siempre lo mismo. Y lo mismo las demás ventanas.
+#[test]
+fn windows_are_updated_in_place() {
+    use crate::music::Settings;
+    use crate::ui::nav::ModalRoot;
+    type Piece = (Entity, Vec2);
+    fn pieces<M: Component>(g: &mut Playtest) -> Vec<Piece> {
+        g.app.world_mut().run_system_once(|roots: Query<Entity, With<M>>, kids: Query<&Children>, nodes: Query<(&Node, &ComputedNode)>| {
+            // Los textos sí cambian de ancho; las cajas que los llevan, no: miden lo que dice su nodo.
+            let root = roots.single().unwrap();
+            kids.iter_descendants(root)
+                .filter_map(|e| nodes.get(e).ok().map(|(n, c)| (e, if matches!((n.width, n.height), (Val::Px(_), Val::Px(_))) { c.size() } else { Vec2::ZERO })))
+                .collect::<Vec<Piece>>()
+        }).unwrap()
+    }
+    let boxes = |v: &[Piece]| v.iter().filter(|p| p.1 != Vec2::ZERO).copied().collect::<Vec<_>>();
+    let mut g = Playtest::new();
+    // Con una carpeta puesta, que es cuando se veía el fallo.
+    let dir = std::env::temp_dir().join(format!("mp-ventana-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    g.app.world_mut().resource_mut::<Settings>().music_folder = Some(dir.to_string_lossy().into());
+    g.act(UiAction::Goto(Screen::MainMenu));
+    g.act(UiAction::Open(Overlay::Music));
+    // El rato que tarda en mirar la carpeta.
+    std::thread::sleep(Duration::from_millis(200));
+    g.run(1.0);
+    let before = pieces::<ModalRoot>(&mut g);
+    assert!(before.len() > 40 && before.iter().any(|p| p.1.x > 700.0), "la ventana no se ha maquetado");
+    for _ in 0..60 {
+        g.step();
+        assert_eq!(pieces::<ModalRoot>(&mut g), before);
+    }
+    // Volumen, foco y ratón, fotograma a fotograma.
+    for k in 0..60 {
+        match k {
+            5 | 15 => { g.app.world_mut().write_message(Activate(UiAction::MusicVolume(-1))); }
+            25 => { g.app.world_mut().write_message(Activate(UiAction::SfxVolume(1))); }
+            30 => { g.app.world_mut().write_message(Activate(UiAction::CycleVolume)); }
+            35 | 40 => { g.app.world_mut().write_message(crate::input::Nav::Down); }
+            45 => {
+                let e = g.app.world_mut().query_filtered::<Entity, With<Interaction>>().iter(g.app.world()).last().unwrap();
+                g.app.world_mut().entity_mut(e).insert(Interaction::Hovered);
+            }
+            _ => {}
+        }
+        g.step();
+        let now = pieces::<ModalRoot>(&mut g);
+        assert_eq!(now.iter().map(|p| p.0).collect::<Vec<_>>(), before.iter().map(|p| p.0).collect::<Vec<_>>(), "fotograma {k}");
+        assert_eq!(boxes(&now), boxes(&before), "fotograma {k}");
+    }
+    assert!((g.app.world().resource::<Settings>().music_volume - 0.45).abs() < 0.01);
+    // Al silenciar del todo se apaga su botón, pero nadie se mueve de sitio.
+    (0..8).for_each(|_| g.act(UiAction::MusicVolume(-1)));
+    assert_eq!(boxes(&pieces::<ModalRoot>(&mut g)), boxes(&before));
+    g.act(UiAction::CloseOverlay);
+    std::fs::remove_dir_all(&dir).ok();
+    // Llega un móvil o se guarda un récord con otras ventanas y pantallas delante.
+    for o in [Overlay::Pause, Overlay::Qr, Overlay::Detail(Game::Mode(Mode::Island)), Overlay::MusicPrompt, Overlay::Soon] {
+        g.act(UiAction::Open(o));
+        g.run(0.5);
+        let before = pieces::<ModalRoot>(&mut g);
+        g.app.world_mut().resource_mut::<Seats>().join(7, "a");
+        g.app.world_mut().resource_mut::<Records>().minigames_played += 1;
+        g.run(0.2);
+        g.app.world_mut().resource_mut::<Seats>().leave(7);
+        g.run(0.2);
+        assert_eq!(boxes(&pieces::<ModalRoot>(&mut g)), boxes(&before), "{o:?}");
+        g.act(UiAction::CloseOverlay);
+    }
+    for s in [Screen::MainMenu, Screen::Records, Screen::Config, Screen::MinigameSelect] {
+        g.act(UiAction::Goto(s));
+        g.run(0.5);
+        let before = pieces::<crate::ui::ScreenRoot>(&mut g);
+        g.app.world_mut().resource_mut::<Records>().minigames_played += 1;
+        g.app.world_mut().resource_mut::<Lobby>().difficulty = Difficulty::Hard;
+        g.run(0.2);
+        assert_eq!(boxes(&pieces::<crate::ui::ScreenRoot>(&mut g)), boxes(&before), "{s:?}");
+    }
+}
+
+/// Los 62, repartidos en ocho pruebas que corren a la vez.
 const PARTS: usize = 8;
 
 macro_rules! podiums {
@@ -137,7 +218,7 @@ fn to_the_podium(part: usize) {
     let wanted = |id: &MinigameId| only.as_ref().is_none_or(|o| o.split(',').any(|s| s == id.slug()));
     let mine: Vec<MinigameId> = MinigameId::ALL.into_iter().filter(wanted).skip(part).step_by(PARTS).collect();
     for id in mine.clone() {
-        for people in [id.min_players(), 8] {
+        for people in [id.min_players(), id.max_players()] {
             g.act(UiAction::AcceptGame(Game::Minigame(id)));
             g.act(UiAction::SetPlayers(people));
             g.act(UiAction::Start);
@@ -162,7 +243,9 @@ fn to_the_podium(part: usize) {
             g.run(0.3);
             let run = g.app.world().resource::<Run>();
             assert_eq!(run.outcomes.len(), people);
-            assert!(run.outcomes.iter().any(|o| o.place == 1));
+            // Un cooperativo se puede fallar entre los dos, pero siempre deja su rango.
+            let coop = id.family() == crate::catalog::Filter::Coop;
+            assert!(run.coop.is_some() == coop && (coop || run.outcomes.iter().any(|o| o.place == 1)));
             g.run(1.2);
             g.act(UiAction::ExitToMenu);
             assert_eq!(g.screen(), Screen::MinigameSelect);
@@ -275,7 +358,8 @@ macro_rules! parties {
 
 parties!(
     world_tour_for_two WorldTour 2, world_tour_for_eight WorldTour 8, color_trio_for_two ColorTrio 2, color_trio_for_eight ColorTrio 8,
-    lucky_wheel_for_two LuckyWheel 2, lucky_wheel_for_eight LuckyWheel 8, bingo_for_two Bingo 2, bingo_for_eight Bingo 8
+    lucky_wheel_for_two LuckyWheel 2, lucky_wheel_for_eight LuckyWheel 8, bingo_for_two Bingo 2, bingo_for_eight Bingo 8,
+    friendship_test Friendship 2, balance_boat BalanceBoat 2, matching_pairs Pairs 2
 );
 
 /// Los demás modos, enteros: todos los llevan a su ceremonia, con revancha, pausa y salida.
@@ -283,6 +367,13 @@ fn party(mode: Mode, people: usize) {
     use crate::modes::Party;
     let mut g = Playtest::new().coarse(12.0);
     g.act(UiAction::AcceptGame(Game::Mode(mode)));
+    if mode == Mode::Friendship {
+        // Se hace entre dos personas: la segunda, con su tecla.
+        g.act(UiAction::Start);
+        assert_ne!(g.screen(), Screen::Party);
+        g.act(UiAction::CloseOverlay);
+        g.app.world_mut().resource_mut::<Seats>().0[1].keyboard = true;
+    }
     g.act(UiAction::SetPlayers(people));
     g.act(UiAction::Start);
     assert_eq!(g.screen(), Screen::Party);
@@ -304,7 +395,8 @@ fn party(mode: Mode, people: usize) {
     g.run(0.5);
     let f = g.app.world().resource::<Party>().finale.clone().unwrap();
     assert_eq!((f.places.len(), f.details.len()), (people, people));
-    assert!(f.winners() >= 1 && f.places.iter().all(|p| (1..=people).contains(p)));
+    // En el barco se gana o se pierde a la vez: si vuelca, nadie queda primero.
+    assert!((f.winners() >= 1 || mode == Mode::BalanceBoat) && f.places.iter().all(|p| (1..=people).contains(p)));
     g.act(UiAction::Again);
     assert_eq!(g.screen(), Screen::Party);
     assert!(g.app.world().resource::<Party>().finale.is_none());
@@ -313,6 +405,40 @@ fn party(mode: Mode, people: usize) {
     g.act(UiAction::ExitToMenu);
     assert_eq!(g.screen(), Screen::MainMenu);
     assert_eq!(g.count::<crate::minigames::Actor>(), 0, "la escena se queda montada");
+}
+
+/// La tormenta y la contrarreloj, hasta el final, con alguien al móvil que sabe lo que hace.
+#[test]
+fn balance_boat_storm_and_time_trial() {
+    use crate::input::Pick;
+    use crate::modes::{Party, balance_boat::Sailing};
+    for v in [Voyage::Storm, Voyage::TimeTrial] {
+        let mut g = Playtest::new().coarse(12.0);
+        g.app.world_mut().resource_mut::<Records>().boat_expert = v == Voyage::TimeTrial;
+        g.act(UiAction::AcceptGame(Game::Mode(Mode::BalanceBoat)));
+        g.act(UiAction::SetVoyage(v));
+        g.act(UiAction::Start);
+        assert_eq!((g.screen(), g.app.world().resource::<Lobby>().voyage), (Screen::Party, v));
+        let (end, mut asked) = (g.seconds + 9000.0, 0.0);
+        while g.screen() != Screen::Ceremony {
+            assert!(g.seconds < end, "{v:?} no termina");
+            g.step_and_begin();
+            if g.screen() == Screen::Party && g.seconds > asked {
+                asked = g.seconds + 0.6;
+                if let Some(k) = g.app.world().resource::<Sailing>().advice(0) {
+                    g.app.world_mut().write_message(Pick(0, k));
+                }
+            }
+        }
+        let won = g.app.world().resource::<Party>().finale.as_ref().unwrap().winners() == 2;
+        let r = g.app.world().resource::<Records>();
+        println!("{v:?}: {}", if won { "a puerto" } else { "al agua" });
+        // Ganar la tormenta abre la contrarreloj, y la contrarreloj apunta su tiempo.
+        match v {
+            Voyage::Storm => assert_eq!(r.boat_expert, won),
+            _ => assert_eq!(r.boat_time.as_ref().is_some_and(|b| (10.0..200.0).contains(&b.value)), won),
+        }
+    }
 }
 
 /// Las casillas de reto, con el tablero de verdad: llevan a su minijuego, vuelven a la misma

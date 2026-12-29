@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::art;
 use super::rules::*;
-use super::terrain::point;
+use super::terrain::{self, point};
 use super::{Board, Pawn};
 use crate::avatar::build::css;
 use crate::network::{BoardFeed, BoardMap, BoardPlayer, BoardState, KindInfo};
@@ -46,17 +46,73 @@ fn under_places() -> impl Iterator<Item = Place> {
     (1..=UNDER_LEN).map(Place::Under)
 }
 
+/// Líneas de nivel del relieve a tanta altura, como polígonos cerrados y suavizados, de mayor
+/// a menor. Las rocas sueltas no cuentan.
+fn contour(level: f32) -> Vec<Vec<[f32; 2]>> {
+    const N: i32 = 80;
+    const STEP: f32 = 1.4;
+    let at = |x: i32, y: i32| Vec2::new((x - 32) as f32, (y - 38) as f32) * STEP;
+    // Fuera de la rejilla todo es mar: así cada línea se cierra.
+    let mut tall = vec![-9.0; (N * N) as usize];
+    for (i, h) in tall.iter_mut().enumerate() {
+        let (x, y) = (i as i32 % N, i as i32 / N);
+        if x.min(y) > 0 && x.max(y) < N - 1 {
+            *h = terrain::height(at(x, y)) - level;
+        }
+    }
+    let h = |c: IVec2| tall[(c.y * N + c.x) as usize];
+    // Cada cruce queda en una arista de la rejilla; cada celda une los suyos, con lo alto a un lado.
+    let mut next = std::collections::BTreeMap::new();
+    let corner = [IVec2::ZERO, IVec2::X, IVec2::ONE, IVec2::Y];
+    for (x, y) in (0..N - 1).flat_map(|y| (0..N - 1).map(move |x| (x, y))) {
+        let c = corner.map(|k| h(IVec2::new(x, y) + k) > 0.0);
+        let edge = |k: usize| {
+            let (a, b) = (IVec2::new(x, y) + corner[k], IVec2::new(x, y) + corner[(k + 1) % 4]);
+            if (a.y, a.x) < (b.y, b.x) { (a.x, a.y, b.x, b.y) } else { (b.x, b.y, a.x, a.y) }
+        };
+        for k in (0..4).filter(|k| c[*k] && !c[(k + 1) % 4]) {
+            if let Some(out) = (1..4).map(|d| (k + d) % 4).find(|e| !c[*e] && c[(e + 1) % 4]) {
+                next.insert(edge(k), edge(out));
+            }
+        }
+    }
+    let mut loops = Vec::new();
+    while let Some((&first, _)) = next.first_key_value() {
+        let (mut line, mut e) = (Vec::new(), first);
+        while let Some(to) = next.remove(&e) {
+            let (a, b) = (IVec2::new(e.0, e.1), IVec2::new(e.2, e.3));
+            line.push(at(a.x, a.y).lerp(at(b.x, b.y), h(a) / (h(a) - h(b))));
+            e = to;
+        }
+        if line.len() > 9 {
+            let n = line.len();
+            loops.push((0..n).map(|i| flat((line[(i + n - 1) % n] + line[i] * 2.0 + line[(i + 1) % n]) / 4.0)).collect::<Vec<_>>());
+        }
+    }
+    loops.sort_by_key(|l| std::cmp::Reverse(l.len()));
+    loops
+}
+
+/// Una décima de casilla sobra para el móvil.
+fn flat(p: Vec2) -> [f32; 2] {
+    [p.x, p.y].map(|v| (v * 10.0).round() / 10.0)
+}
+
 fn map() -> BoardMap {
-    let round = |v: f32| (v * 10.0).round() / 10.0;
-    let flat = |p| {
-        let v = point(p);
-        [round(v.x), round(v.z)]
-    };
+    let spot = |p| flat(point(p).xz());
     let kinds = isle_places().chain(under_places()).flat_map(|p| [tile(p), erupted(tile(p))]).map(|t| {
         let (key, icon) = kind(t);
         (key, KindInfo { icon, color: css(art::color(t)), text: describe(t) })
     });
-    BoardMap { isle: isle_places().map(flat).collect(), under: under_places().map(flat).collect(), exit: UNDER_EXIT, kinds: kinds.collect() }
+    BoardMap {
+        isle: isle_places().map(spot).collect(),
+        coast: contour(0.05),
+        peaks: contour(7.5),
+        volcano: flat(terrain::CRATER.xz()),
+        under: under_places().map(spot).collect(),
+        exit: UNDER_EXIT,
+        kinds: kinds.collect(),
+    }
 }
 
 fn state(b: &Board, session: &Session, spots: &[Place]) -> BoardState {
@@ -109,6 +165,26 @@ mod tests {
                 assert!(m.kinds[kind(t).0].text.len() > 10);
             }
         }
+    }
+
+    #[test]
+    fn coast_wraps_every_tile() {
+        let m = map();
+        let inside = |l: &[[f32; 2]], p: [f32; 2]| {
+            let cross = |i: usize| {
+                let (a, b) = (l[i], l[(i + 1) % l.len()]);
+                (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+            };
+            (0..l.len()).filter(|i| cross(*i)).count() % 2 == 1
+        };
+        for (n, p) in m.isle.iter().enumerate() {
+            // Las del puente de la cala sí van sobre el agua.
+            let bridge = terrain::BRIDGES.iter().any(|(a, b)| (*a..*b).contains(&(n as f32)));
+            assert!(bridge || inside(&m.coast[0], *p), "{n} en el mar");
+        }
+        assert!(m.peaks.iter().any(|l| inside(l, m.isle[GOAL])));
+        let size: usize = m.coast.iter().chain(&m.peaks).map(Vec::len).sum();
+        assert!((80..900).contains(&size), "{size} puntos para el móvil");
     }
 
     #[test]

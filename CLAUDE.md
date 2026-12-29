@@ -28,7 +28,7 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | --- | --- |
 | `main.rs` | Arranque, ventana, registro en `michaels-party.log`, F11. `build(app, carpeta)` monta los plugins; las pruebas lo usan sin guardar nada |
 | `state.rs` | `Screen`, `Modal`, `Lobby`, `Seats` (8 asientos y el reparto entre personas y CPU), `Session` (jugadores de la partida), `Movement`, niveles de CPU |
-| `catalog.rs` | Modos de juego, pestañas del menú de minijuegos (`Filter`: todos, todos contra todos, 1 contra todos, por equipos y duelos) y lo que falta por hacer (`SOON`) |
+| `catalog.rs` | Modos de juego, pestañas del menú de minijuegos (`Filter`: todos, todos contra todos, 1 contra todos, por equipos, duelos y cooperativos) y lo que falta por hacer (`SOON`) |
 | `input.rs` | Teclado y ratón → `Nav` (menús), `Press(jugador)`, `Pick(jugador, tecla)` y `Motion` (inclinación, palanca, puntería, mantener y agitación) |
 | `storage.rs` | `avatars.json`, `records.json` y `settings.json` (música y volúmenes) junto al ejecutable |
 | `audio.rs` | Efectos de sonido sintetizados al arrancar (`Sfx`), con `sfx(&mut commands, Sfx::…)` y `Volume`. Sin tarjeta de sonido, calla |
@@ -38,17 +38,17 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `geo.rs` | Colores y constructor de mallas `Geo` con color por vértice |
 | `textures.rs` | Texturas procedurales en memoria (hierba, roca, arena, madera, piel, tela, lava, agua…) y `Painter` para dibujar iconos |
 | `surface.rs` + `shaders/surface.wgsl` | Material mate del juego: aplica las texturas por capas, el terreno, el agua, la lava y la luz ambiente del cielo |
-| `sky.rs` | Sol, sombras, bruma, cúpula y nubes. `Mood` elige el ambiente: `Look::MENU`, `DAY`, `ERUPTION`, `INDOOR`, `NIGHT`, `STAGE`, `ARCTIC`, `SUNSET`, `JUNGLE` o `SPACE` |
+| `sky.rs` | Sol, sombras, bruma, cúpula y nubes. `Mood` elige el ambiente: `Look::MENU`, `DAY`, `ISLE` (la isla, con sombras más lejanas: `reach`), `ERUPTION`, `INDOOR`, `NIGHT`, `STAGE`, `ARCTIC`, `SUNSET`, `JUNGLE` o `SPACE` |
 | `props.rs` | Objetos hechos con `Geo`: árboles, palmeras, nubes, barriles, dados… |
 | `kit.rs` | `Kit`: atajo de sistema para crear objetos y avatares, con mallas y materiales guardados por nombre; fuentes incrustadas |
 | `booth.rs` | `Photos`: retratos de avatares y miniaturas de las tarjetas, renderizados a textura |
 | `podium.rs` | Podio, confeti y tabla de resultados, comunes a minijuegos y tablero |
-| `avatar/` | `spec` (rasgos y validación), `build` (modelo 3D de 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
+| `avatar/` | `spec` (rasgos y validación), `rig` (los 23 huesos y el cosido de la malla), `body` (cuerpo, ropa y calzado en una sola malla), `hair` (peinados), `build` (cabeza, sombreros y montaje; 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
 | `network/` | `server` (axum + tokio en su propio hilo, por HTTP y HTTPS), `tls` (certificado autofirmado en memoria), `protocol` (mensajes), `outbox` (buzón de salida de cada móvil), `menu` (botones de cada pantalla para el móvil 1), `sync` (asientos, vistas, acciones, reacciones y vibración), `web/index.html` (mando) |
-| `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D) |
+| `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `morph` (redibujo en su sitio, sin parpadeos), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D; `stack` evita que los nombres se pisen) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `shared` (papeles, equipos, duelos, movimiento con palanca, partículas y piezas de decorado), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
-| `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial y su mapa), `color_trio`, `spin_off` (La rueda de la suerte) y `bingo` |
-| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, río y camino), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
+| `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial: partida y grafo de casillas), `globe_atlas` (costas, climas y mar), `globe_sights` (los 12 monumentos), `globe_life` (transportes y vida del mapa), `color_trio`, `spin_off` y `spin_stage` (La rueda de la suerte: partida y plató con el tambor horizontal), `bingo`, `friend_connection` (Test de la amistad), `balance_boat/` (Barco balancín: `rules`, `ship`, `sea` y `hud`) y `match_up` (Emparejados) |
+| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, costa, río y camino en espiral), `flora` (vegetación, peñascos y horizonte, con mallas compartidas), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
 | `playtest.rs` | Partidas completas sin ventana: recorre todas las pantallas y juega de principio a fin |
 | `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software) |
 
@@ -62,10 +62,11 @@ Detalles que conviene saber:
 - Un minijuego se lanza en dos toques: su tarjeta y «¡Jugar ya!» (`UiAction::Quick`), con la gente que hay y los últimos ajustes. «Elegir jugadores» pasa por la sala.
 - **Número de jugadores**: `Lobby::players` es el total `N`, no los rivales. Con `H` personas (`Seats::humans`), la partida son `H` personas y `N - H` CPU, ni una más. `N` nunca baja de `H`: esos botones salen apagados y, si entra otro móvil, `N` sube solo. Hay un pedestal por jugador, con «J1» o «CPU 1» y su nombre.
 - Un asiento sin móvil lo juega la CPU hasta que alguien pulsa su tecla (`Seat::keyboard`, `Session::automatic`). El asiento 1 siempre espera a su persona, salvo que pierda el móvil. Nada debe quedarse parado esperando a nadie.
-- `Geo::tex(Tex::…)` elige la textura de las piezas que se añadan después. En el terreno y el mar, el color de vértice son pesos de mezcla, no colores.
+- `Geo::tex(Tex::…)` elige la textura de las piezas que se añadan después. En el terreno y el mar, el color de vértice son pesos de mezcla, no colores (en el mar: profundidad, arrecife, rompiente y tierra cercana; un arrecife mayor que 1 es temporal).
 - Toda `Camera3d` lleva su `Tonemapping` explícito: el de Bevy por defecto necesita un recurso que no incluimos.
 - **Nada de mallas ni materiales nuevos en cada golpe**: lo que se repite sale de `kit.cached`, `kit.cached_kind` o `kit.material`, que lo crean una sola vez. Una sola luz con sombras por escena, el sol; la única excepción es El foco cazador, donde la sombra de las estatuas protege de verdad.
 - `Kit` tiene `ResMut<Assets<Image>>`: no pidas ese recurso en el mismo sistema.
+- **Un panel abierto no se borra y se rehace: se retoca.** `ui/morph.rs` compara el árbol nuevo con el que hay y cambia solo lo distinto, así que los botones conservan foco y muelle. Un sistema que toque un recurso en cada fotograma sin haber cambiado nada (`ResMut` sin comparar) hace redibujar toda la interfaz: compara antes de escribir. Lo vigila `windows_are_updated_in_place`.
 - Con una ventana abierta en partida, `Time<Virtual>` se para: así funciona la pausa. La interfaz y el sonido usan `Time<Real>`.
 - `Focusable::mouse(…)` crea un botón solo para el ratón, fuera del foco de flechas e Intro.
 - `Geo::build` comprueba en las pruebas que no haya vértices `NaN`: uno solo hace desaparecer la malla entera. Ojo con `powf` de un seno.
@@ -77,7 +78,7 @@ Detalles que conviene saber:
 ### Añadir un minijuego
 
 1. Crea `src/minigames/nombre.rs` con las reglas en funciones puras y sus pruebas.
-2. En `minigames/info.rs`, añade la variante a `MinigameId` y a `ALL`, y rellena su ficha: `info()`, `family()` (su pestaña), `mark()` (récord), `look()` (ambiente) y `resting_view()` (mando en reposo). Apunta su canción en `Cue::songs` (`music.rs`).
+2. En `minigames/info.rs`, añade la variante a `MinigameId` y a `ALL` (al final, para no mover los números), y rellena su ficha: `info()`, `family()` (su pestaña), `mark()` (récord), `look()` (ambiente) y `resting_view()` (mando en reposo). Apunta su canción en `Cue::songs` (`music.rs`).
 3. Escribe su `plugin` con `install(app, MinigameId::Nombre, setup, play)`. `setup` monta la escena bajo `scene_root`; `play` pide un `Table` y, al acabar, llama a `table.run.finish(...)`: el marco pone podio, récords y premios.
 4. En `play`, da a cada jugador su mando y su marcador con `table.pad` o `table.button` y `table.score`, y a la CPU (`table.bot(i)`) un comportamiento por nivel con `by_level`.
 5. Escribe su `miniature` y engánchala en `minigames/mod.rs`: es la foto de su tarjeta.
@@ -85,9 +86,11 @@ Detalles que conviene saber:
 
 El decorado se hace con `decor.rs`, `props.rs` y las texturas de `textures.rs`. Nada de escenarios vacíos ni cubos lisos: cada minijuego es un pequeño mundo.
 
+Cada uno lleva además su plano de cine: `opening` (o `premiere`) vuela por la escena durante el 3, 2, 1 y termina en el encuadre del juego, y `close_up` o `gather` se acercan al desenlace. Con 8 jugadores, que nadie quede cortado, tapado por el decorado o debajo del marcador: se mira con `PLAYERS=8` en `shots.rs`.
+
 El marco recorre `Instructions → Countdown → Play → Results`. Las instrucciones esperan **sin límite** a que el jugador 1 pulse «¡Comenzar!» (`UiAction::Begin`: móvil 1, clic, Espacio o Intro); es la única espera sin tope del juego. Después, `3, 2, 1, ¡YA!` en 2,6 s. Los resultados duran 5 s si se viene del tablero, o hasta «Continuar».
 
-Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran menos de un minuto. Con uno solo también, salvo los que necesitan rival (`min_players`).
+Todos funcionan hasta 8 jugadores (los cooperativos, con 2), se manejan con el móvil o el teclado y duran alrededor de un minuto como mucho. Con uno solo también, salvo los que necesitan rival (`min_players`).
 
 ### Añadir un modo de fiesta
 
@@ -103,16 +106,17 @@ Todos funcionan hasta 8 jugadores, se manejan con el móvil o el teclado y duran
 - **1 contra todos** (`run.solo()`, `versus`): el resto suma lo mismo sean 1 o 7; la fuerza y los objetivos se escalan con su número.
 - **Por equipos** (`Teams`): Rojo y Azul. Si son impares, `Teams::share` compensa al equipo con uno menos.
 - **Duelos** (`run.duelists()`, `duel`): los demás miran desde la grada (`audience`) y animan con sus reacciones.
+- **Cooperativos**: siempre 2, contra el juego y no entre sí; el segundo puede ser la CPU. Acaban con `table.finish_coop(rank, detalle)` y un rango de la A a la D (`Rank::above` y `Rank::below` lo sacan de tres listones). La marca es de la pareja: `table.record_pair`. Salen en el Test de la amistad y en cada ronda del Barco balancín; en los modos de fiesta, no.
 
 ## Estilo visual
 
 - **Aventura luminosa**: formas redondeadas, colores vivos, sombras suaves y mucho aire. Todo es **mate y con textura**: prohibido el brillo de plástico (rugosidad de 0,72 para arriba, salvo el agua y el oro).
-- **Avatares** de proporción humana estilizada, con cuello, manos y zapatillas, y la cara pintada, con iris y brillo. Cada uno es `Chico` o `Chica` (Trío de colores lo necesita) y tiene más de 15 peinados, 8 colores de ojos, vello o pecas, gafas y sombreros. La lista vive en `avatar/spec.rs`; el móvil la recibe en `welcome`.
+- **Avatares** de proporción humana estilizada, con cuello, manos y zapatillas, y la cara pintada, con iris y brillo. Cada uno es `Chico` o `Chica` (lo primero del Estudio; Trío de colores lo necesita), con cuerpo y ropa propios, lisa y sin costuras chillonas, y una `Prenda` (`cut`): a juego, pantalón largo o corto y, solo Chica, falda o vestido. `AvatarSpec::sanitize` corrige lo que no cuadre y un `avatars.json` antiguo se carga igual. Tiene más de 15 peinados, 8 colores de ojos, vello o pecas, gafas y sombreros. La lista vive en `avatar/spec.rs`; el móvil la recibe en `welcome`.
 - **Luz**: sol cálido con sombras, azul por arriba y rebote cálido por abajo; bruma en el horizonte.
 - **Paleta** en `geo.rs`. Cada zona tiene su color: coral (fiesta), ámbar (pareja), menta (casa), rosa (acciones principales), morado (cabeceras).
 - **Colores de jugador**: azul, rojo, verde, amarillo, morado, naranja, turquesa y rosa. El color siempre va acompañado de nombre o número.
 - **Tipografía** Outfit, en dos pesos (Medium y ExtraBold), también en los móviles: el servidor la da en `/assets/font-regular.ttf` y `/assets/font-bold.ttf`. Los títulos van limpios (`Stroke::title`, `Stroke::light`); el contorno (`Stroke::hero`, `tag`) se guarda para lo que flota sobre el 3D.
-- **Paneles** de cristal: claro en menús y ventanas (`window`, `block`), oscuro en partida (`dark_glass`), con esquinas de 14 a 24 px, filo de luz (`RIM`) y sombra suave. Los datos cortos van en `chip`.
+- **Paneles y botones** de cristal con bisel, reflejo arriba y sombra suave: claros en menús y ventanas (`window`, `block`), oscuros en partida (`dark_glass`), con esquinas de 14 a 24 px. Las miniaturas van recortadas con la curva de su tarjeta. El móvil usa el mismo aire claro. Los datos cortos van en `chip`.
 - **Movimiento**: todo entra con muelle (`Spring`). El foco es un borde azul con un 5 % más de tamaño.
 - La tele se ve desde el sofá: textos de juego de 20 px o más sobre el lienzo de 720.
 - Tono cercano y con humor, en segunda persona.
@@ -153,10 +157,10 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 
 | `t` | Campos | Uso |
 | --- | --- | --- |
-| `welcome` | `seat` `color` `token` `fields` `look` `secure` | Asiento, puerto HTTPS (`secure`), rasgos editables y aspecto de prendas e iris. El editor y el dibujo del avatar salen de aquí: la web no lleva listas propias |
+| `welcome` | `seat` `color` `token` `fields` `look` `secure` | Asiento, puerto HTTPS (`secure`), rasgos editables y aspecto de prendas e iris. El editor y el dibujo del avatar salen de aquí: la web no lleva listas propias. La prenda es `look.cuts[cut]`; con `cut` 0, la de su ropa: `outfits[].bottom` para Chico y `outfits[].girl` para Chica. Un Chico solo puede llevar las `look.boy_cuts` primeras |
 | `avatars` | `mine` `library` | Avatar actual y biblioteca; se reenvía a todos en cuanto cambia |
 | `view` | `view` `tools` `board` `cheer` | Qué pantalla mostrar, atajos del anfitrión en partida (ver isla, pausa), si se está en la isla y si se está animando un duelo |
-| `board_map` | `isle` `under` `exit` `kinds` | Trazado del minimapa y qué es cada tipo de casilla |
+| `board_map` | `isle` `coast` `peaks` `volcano` `under` `exit` `kinds` | Minimapa: camino, contornos de costa y montaña, cráter, Inframundo y qué es cada tipo de casilla |
 | `board_state` | `round` `tiles` `under` `players` `turn` `volcano` | Situación de la partida, con las casillas como estén ahora mismo |
 | `buzz` | `pattern` (ms) | Vibración |
 | — | `type`: `"pong"`, `t` | Respuesta al latido, con su misma `t` |
@@ -184,7 +188,13 @@ En `party`, cada sección lleva `title`, `look` (`cartas`, `caras`, `carton`, `c
 | `arena` | TouchArenaPad | `round`, `hint` y `marks` (obstáculos, de −1 a 1) | Quien va solo en Foco cazador y Lluvia de trampas |
 | `dirs` | DirectionPad4 | `picked` | Maestro de poses, ¡No mires! |
 | `hold` | HoldBalance | `label` | Reparto peligroso |
-| `flick` | GyroFlickUp | `label` y `balance` (además, inclinar a los lados) | Salto de esquí, Duelo en el Oeste |
+| `flick` | GyroFlickUp | `label` y `balance` (además, inclinar a los lados) | Salto de esquí, Duelo en el Oeste, quien lanza en Bolera Humana y Triples en Pareja |
+| `steer` | SteerPad | `action` `ready` `hold` (se mantiene) `flat` (solo a los lados) `gauge` (depósito, de 0 a 100) | Aterrizaje Lunar, Caza de Perlas, Lluvia de Meteoritos, Pinta el Suelo |
+| `upright` | TiltPad de un eje | — | Arriba y abajo en Laberinto Inclinado |
+| `aim` | PointerPad | `action` (botón opcional) | Montaña Rusa de Globos, Linternas contra Fantasmas |
+| `grid` | GridPad | `cols` `cells` `hint` | Batalla Naval Exprés, quien lleva las trampillas en Puente de Trampillas |
+| `bid` | BidPad | `max` `money` `picked` | Subasta a Ciegas |
+| `dash` | DashPad | `label` `stop` (en rojo: ¡quieto!) | ¡Luz Verde, Luz Roja! |
 
 ## Música
 
@@ -193,7 +203,7 @@ El juego no trae canciones. `music.rs` lee una carpeta de cada cual (`.mp3`, `.o
 - **Qué suena**: cada pantalla y cada momento es un `Cue`, y `Cue::songs` da sus números por orden de preferencia. Si falta uno, prueba el siguiente; si no hay ninguno, silencio. Cuando dos archivos comparten número, decide una palabra de su nombre.
 - **Cuándo**: volcán encendido, `006`; apagado, `005`; con alguien en la casilla 68 o más, `007`. Las instrucciones de cualquier minijuego, `037`. Las fanfarrias suenan una vez; lo demás, en bucle.
 - **La `005` tiene presentación**: sus 10 primeros segundos (`ISLAND_LOOP`) son solo para el vuelo sobre la isla al empezar una partida. Si se salta, la música salta con él. Al volver de un minijuego, al apagarse el volcán y al repetirse, entra por el segundo 10.
-- **Modos de fiesta** (`Tune`): Gira mundial `009`, prórroga `010` y foto `077`; Trío de colores `011` y, a uno de cerrar, `012`; La rueda `013`, batalla por el banco `014`, final `015` y premios `078` a `080`; El bingo `016`.
+- **Modos de fiesta** (`Tune`): Gira mundial `009`, prórroga `010` y foto `077`; Trío de colores `011` y, a uno de cerrar, `012`; La rueda `013`, batalla por el banco `014`, final `015` y premios `078` a `080`; El bingo `016`; Test de la amistad `017`, preguntas `018` y nota `081` a `083`; Barco balancín `020` a `022`, contrarreloj `087`, ganado `084` y hundido `085`; Emparejados `023`, últimas tres parejas `024` y resultado `086`.
 - **De una a otra**: fundido de 0,35 s con un filtro paso-bajo que se cierra al salir y se abre al entrar (`deck.rs`), sin cortes ni chasquidos.
 - **Ajustes** (`settings.json`): `music_folder`, `music_prompt_shown`, `music_volume` (0,65), `sfx_volume` (0,85) y `sound`, el botón de la esquina. `music_folder` vacía significa «sin música»; sin decidir, se usa la carpeta `music/` que haya junto al ejecutable.
 - La primera vez se pregunta. Después se cambia desde «Música / Ajustes», en el menú principal y en la pausa. El selector de carpetas nativo (`rfd`) solo existe en Windows; en cualquier sistema se puede escribir la ruta.
@@ -201,7 +211,7 @@ El juego no trae canciones. `music.rs` lee una carpeta de cada cual (`.mp3`, `.o
 
 ## Isla Aventura
 
-76 casillas de la playa a la cima, más 10 en el Inframundo: unos 45 minutos. La fuente es `board/rules.rs` (`tile`), y cada casilla lleva su dibujo pintado (`board/art.rs`). El camino serpentea por seis zonas (`board/terrain.rs`): playa y palmeral, ruinas, valle del río, meseta del puente roto, cuesta del dragón con el volcán y cumbre dorada.
+76 casillas de la playa a la cima, más 10 en el Inframundo: unos 45 minutos. La fuente es `board/rules.rs` (`tile`), y cada casilla lleva su dibujo pintado (`board/art.rs`). El camino sube en espiral por seis zonas (`board/terrain.rs`): playa y palmeral, ruinas, valle del río, meseta del puente roto, cuesta del dragón con el volcán y cumbre dorada.
 
 | Casilla | Qué pasa |
 | --- | --- |
@@ -231,7 +241,7 @@ Paradas obligatorias, en orden. Todas guardan los pasos que quedaban:
 - **Boca del Dragón** (62): 5 o más. Si no, escupe una bola que rueda 10 casillas cuesta abajo y se lleva otras 10 a todos los que pille.
 - **Guardián** (76): 6 o más, con el dado extra sumado; cada intento fallido baja uno el requisito.
 
-Cada ronda: minijuego → dados → casillas. El minijuego sale al azar entre los 27 de todos contra todos que no estén entre los 13 últimos; con 4, 6 u 8 jugadores, uno de cada cinco es por equipos (`Board::next_minigame`). Dado extra: oro (1–6) al 1.º, plata (1–3) al 2.º y bronce (1–2) al 3.º. **Dobles** entre el dado normal y el extra: se repite tirada.
+Cada ronda: minijuego → dados → casillas. El minijuego sale al azar entre los 33 de todos contra todos que no estén entre los 13 últimos; con 4, 6 u 8 jugadores, uno de cada cinco es por equipos (`Board::next_minigame`). Dado extra: oro (1–6) al 1.º, plata (1–3) al 2.º y bronce (1–2) al 3.º. **Dobles** entre el dado normal y el extra: se repite tirada.
 
 **Clásico por turnos** (recomendado hasta 4) o **en paralelo** (recomendado desde 5). La CPU espera de 1,1 a 1,4 s para tirar y 1 s en los retos; una persona tiene 8 s antes de que el dado se pare solo.
 
@@ -254,21 +264,31 @@ De 2 a 8 jugadores, con los minijuegos de todos contra todos como motor. La fuen
 - Las mitades de la rueda se redondean hacia arriba.
 - «Mi color» es, por orden, azul, rojo, verde, amarillo y morado; los jugadores 6 a 8 vuelven a empezar.
 
+## Modos en pareja
+
+De 1 o 2 jugadores; a solas, con la CPU, salvo el Test de la amistad, que exige dos personas (`min_humans`; si falta una, `Overlay::NeedTwo`). Marcas en `records.json`.
+
+| Modo | En qué consiste | Cómo acaba |
+| --- | --- | --- |
+| **Test de la amistad** | Cinco preguntas en secreto de una bolsa de 17 (sin repetir hasta gastarla): tres de 2 opciones, una de 3 y una de 4. Coincidir vale 8, 8, 8, 14 y 20. Después, un minijuego cooperativo que da 42 por la A, 30 por la B, 18 por la C y nada por la D | Nota sobre 100 (58 + 42) y título |
+| **Barco balancín** | 20 personajes, 10 por cabeza y por turnos, en tres vergas de 8 huecos (del −4 al +4). Cada una de las 10 rondas empieza con un cooperativo: superarlo da dos medianos; fallarlo, uno grande y uno pequeño. Par = Σ peso × posición. 10 s por personaje; si se agotan, cae en un hueco libre al azar | Vuelca si \|par\| pasa de 14 (Mar en calma), 11 (Atardecer) u 8 (Tormenta, con olas de ±2). La Contrarreloj se abre al superar la Tormenta: los 20 seguidos, sin minijuegos, con el límite de 11, y guarda el mejor tiempo |
+| **Emparejados** | Memoria en una plaza con 24 paseantes de camiseta negra: 12 parejas de seis colores. 2 puntos por pareja (4 la de platino), +1 si va encadenada y +4 si repite color. 3 corazones; duelo en las rondas 3, 6 y 9 | Más puntos, 57 como máximo |
+
 ## Hoja de ruta de modos
 
 | Modo | Grupo | Estado |
 | --- | --- | --- |
 | Isla Aventura, Gira mundial, Trío de colores, La rueda de la suerte, El bingo | Fiesta | ✅ |
-| Test de la amistad, Barco balancín, Emparejados | Pareja | Pendiente |
+| Test de la amistad, Barco balancín, Emparejados | Pareja | ✅ |
 | Extrañas mascotas, El escondite, El mando explosivo, Pasa la bomba, Tú eres el protagonista | Fiesta en casa | Pendiente |
 
 ## Catálogo oficial de minijuegos
 
 Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *Banderas Locas* están **eliminados** y no se harán.
 
-### Jugables: 44
+### Jugables: 62
 
-**Todos contra todos (27)**
+**Todos contra todos (33)**
 
 | N.º | Minijuego | Cómo se gana |
 | --- | --- | --- |
@@ -299,8 +319,14 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 25 | Detonador explosivo | Pulsadores por turnos: uno explota |
 | 26 | Avalancha de pingüinos | Colarse por los huecos 30 s |
 | 27 | Agitar el refresco | 10 s agitando: gana el chorro más alto |
+| 45 | Aterrizaje Lunar | Nota sobre 100: suavidad 60, precisión 25 y rapidez 15 |
+| 46 | ¡Luz Verde, Luz Roja! | Llegar antes; moverse en rojo manda hacia atrás |
+| 47 | Caza de Perlas | Blanca +1, dorada +3, cangrejo −2 y aturdido; 30 s |
+| 48 | Subasta a Ciegas | 5 cofres, 100 monedas y puja secreta de 0 a 50; un empate arriba se anula |
+| 49 | Lluvia de Meteoritos | Último en pie en un asteroide que se rompe |
+| 50 | Pinta el Suelo | Cada cual con su color: más baldosas en 30 s |
 
-**1 contra todos (6)**
+**1 contra todos (8)**
 
 | N.º | Minijuego | Cómo se gana |
 | --- | --- | --- |
@@ -310,6 +336,8 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 31 | Tira y afloja colosal | Robot contra el resto, con la fuerza igualada |
 | 32 | Maestro de poses | 3 rondas de 4 poses; quien falla la copia queda fuera |
 | 33 | Portero imbatible | 3 tandas a 5 zonas: goles contra paradas |
+| 51 | Bolera Humana | 4 tiros con efecto; el grupo gana si queda alguien en pie |
+| 52 | Puente de Trampillas | Con 0,7 s de aviso; el grupo gana si alguien cruza en 30 s |
 
 **Por equipos (6)**
 
@@ -322,7 +350,7 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 38 | Vagoneta a toda pastilla | Bombea solo quien tiene el turno |
 | 39 | Patata caliente en equipo | Devolver la bomba en la zona verde; al mejor de 3 |
 
-**Duelos (5)**
+**Duelos 1v1 (7)**
 
 | N.º | Minijuego | Cómo se gana |
 | --- | --- | --- |
@@ -331,6 +359,21 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 42 | Pelea en el tronco | Empujar > Finta > Esquivar > Empujar; al mejor de 3 |
 | 43 | Reparto peligroso | Mantener para correr, soltar para equilibrar |
 | 44 | Cerradura relámpago | 3 cofres de 5 símbolos |
+| 53 | Ping-Pong Relámpago | A 5 puntos o 45 s; con empate, punto de oro |
+| 54 | Batalla Naval Exprés | 3 barcos (2, 2 y 1) en 4×4; dar repite turno |
+
+**Cooperativos (8)**, siempre de 2 y con rango de la A a la D
+
+| N.º | Minijuego | De qué depende el rango |
+| --- | --- | --- |
+| 55 | Barca Remadora | Tiempo hasta la meta; remar uno solo hace girar |
+| 56 | Triples en Pareja | Canastas en 30 s; tirar a la vez hace chocar los balones |
+| 57 | Montaña Rusa de Globos | Botín entre los dos |
+| 58 | Templo en Dos Niveles | Tiempo; lo de un piso abre el camino en el otro |
+| 59 | Fábrica de Colores | Cajas en su tolva, menos las coladas |
+| 60 | Linternas contra Fantasmas | Fantasmas esfumados; los grandes, entre los dos |
+| 61 | Laberinto Inclinado | Tiempo y monedas; cada cual inclina un eje |
+| 62 | Pulso Sincronizado | Aciertos a la vez, con combo |
 
 **Escondite explosivo.** Con `H` escondidos hay `H + 2` escondites opacos y 1 **visible para todos**, y quien busca tiene `H + 1` intentos para pillar a **todos**. Varios pueden compartir un opaco: al abrirlo caen juntos.
 

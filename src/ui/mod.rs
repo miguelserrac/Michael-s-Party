@@ -1,9 +1,11 @@
 //! Interfaz: acciones, flujo entre pantallas y redibujado.
 //!
 //! Cada pantalla es una función pura `datos -> nodos` (`screens.rs`, `overlays.rs`).
-//! Cuando cambia algo que se muestra, se borra la raíz y se vuelve a dibujar.
+//! Cuando cambia algo que se muestra se vuelve a dibujar, y `morph.rs` lleva las diferencias a lo
+//! que ya había: ni un panel se borra por un cambio de datos.
 
 mod corner;
+mod morph;
 pub mod nav;
 mod overlays;
 pub mod scenery;
@@ -45,6 +47,7 @@ pub enum UiAction {
     SetDifficulty(Difficulty),
     SetMovement(Movement),
     SetSeries(usize),
+    SetVoyage(Voyage),
     Start,
     NextNetwork,
     /// Conexión de los móviles: normal o cifrada, que es la que da acceso a sus sensores.
@@ -57,6 +60,7 @@ pub enum UiAction {
     PickTime(u8),
     StudioPick(String),
     StudioStep(Field, i32),
+    StudioSet(Field, u8),
     StudioRandom,
     StudioNew,
     StudioSave,
@@ -108,8 +112,9 @@ impl Default for UiPrefs {
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UiFlow;
 
+/// Raíz de la pantalla de menú que se está viendo.
 #[derive(Component)]
-struct ScreenRoot;
+pub struct ScreenRoot;
 
 pub struct UiPlugin;
 
@@ -132,6 +137,7 @@ impl Plugin for UiPlugin {
                     draw_screen,
                     draw_overlay,
                     corner::draw,
+                    nav::glints,
                     nav::springs,
                 )
                     .chain()
@@ -204,25 +210,40 @@ pub fn canvas(commands: &mut Commands, z: i32, body: impl FnOnce(&mut Ui)) -> En
         .id()
 }
 
+/// Cambia un dibujo por otro. Si enseñan lo mismo, el antiguo se retoca en su sitio; si no, se va
+/// y el nuevo entra con su animación.
+pub fn swap(commands: &mut Commands, old: impl Iterator<Item = Entity>, new: Entity, same: bool) {
+    let mut keep = same;
+    for e in old {
+        if keep {
+            morph::morph(commands, e, new);
+            keep = false;
+        } else {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
 fn draw_screen(
     mut commands: Commands,
     screen: Res<State<Screen>>,
     mut data: Data,
     old: Query<Entity, With<ScreenRoot>>,
+    mut shown: Local<Option<Screen>>,
 ) {
-    if !screen.is_changed() && !data.changed() {
-        return;
-    }
-    if screen.get().in_game() && !screen.is_changed() {
-        return;
-    }
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    if screen.get().in_game() {
-        return;
-    }
     let s = *screen.get();
+    let same = *shown == Some(s);
+    if same && (s.in_game() || !data.changed()) {
+        return;
+    }
+    *shown = Some(s);
+    if s.in_game() {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    }
     let root = canvas(&mut commands, 0, |p| screens::draw(p, s, &mut data));
     commands.entity(root).insert(ScreenRoot);
+    swap(&mut commands, old.iter(), root, same);
 }
 
 fn draw_overlay(
@@ -233,28 +254,33 @@ fn draw_overlay(
     mut images: Local<Option<(String, Handle<Image>)>>,
     old: Query<Entity, With<nav::ModalRoot>>,
     mut extra: ResMut<nav::Focus>,
+    mut shown: Local<Option<std::mem::Discriminant<Overlay>>>,
 ) {
     // El estado de la carpeta cambia solo mientras se busca en ella.
     let music = matches!(modal.0, Some(Overlay::Music)) && data.music.is_changed();
     if !modal.is_changed() && !data.changed() && !music {
         return;
     }
-    if modal.is_changed() {
+    let kind = modal.0.as_ref().map(std::mem::discriminant);
+    let same = *shown == kind;
+    if !same {
         extra.action = None;
     }
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    if let Some(o) = modal.0 {
-        let qr = data.net.url().map(|url| match &*images {
-            Some((u, h)) if *u == url => h.clone(),
-            _ => {
-                let h = data.photos.add_image(overlays::qr_image(&url));
-                *images = Some((url, h.clone()));
-                h
-            }
-        });
-        let in_game = screen.get().in_game();
-        overlays::draw(&mut commands, o, in_game, qr, &mut data);
-    }
+    *shown = kind;
+    let Some(o) = modal.0 else {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    };
+    let qr = data.net.url().map(|url| match &*images {
+        Some((u, h)) if *u == url => h.clone(),
+        _ => {
+            let h = data.photos.add_image(overlays::qr_image(&url));
+            *images = Some((url, h.clone()));
+            h
+        }
+    });
+    let root = overlays::draw(&mut commands, o, screen.get().in_game(), qr, &mut data);
+    swap(&mut commands, old.iter(), root, same);
 }
 
 #[derive(SystemParam)]
@@ -274,6 +300,7 @@ struct Flow<'w> {
     board: ResMut<'w, Board>,
     party: ResMut<'w, Party>,
     settings: ResMut<'w, Settings>,
+    records: Res<'w, Records>,
 }
 
 impl Flow<'_> {
@@ -323,7 +350,11 @@ impl Flow<'_> {
                 let to = self.origin();
                 self.go(to);
             }
-            Screen::Avatars => self.go(Screen::Players),
+            // Con un solo total posible no hay nada que elegir en la primera pantalla.
+            Screen::Avatars => {
+                let to = if self.lobby.game.max_players() == 2 { self.origin() } else { Screen::Players };
+                self.go(to);
+            }
             Screen::Config => self.go(Screen::Avatars),
             Screen::Board | Screen::Party | Screen::Minigame | Screen::Ceremony => self.modal.0 = Some(Overlay::Pause),
         }
@@ -331,6 +362,10 @@ impl Flow<'_> {
 }
 
 fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
+    // En cuanto llega la segunda persona, el aviso de que faltaba se va solo.
+    if f.modal.0 == Some(Overlay::NeedTwo) && (2..=f.seats.humans()).contains(&f.lobby.game.min_humans()) {
+        f.modal.0 = None;
+    }
     for Activate(action) in events.read() {
         let screen = *f.screen.get();
         match action.clone() {
@@ -339,6 +374,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 (_, Some(_)) => f.close(),
                 (Screen::Title, _) => f.go(Screen::MainMenu),
                 (Screen::Players, _) => f.go(Screen::Avatars),
+                (Screen::Avatars, _) if !f.lobby.game.has_settings() => start(&mut f),
                 (Screen::Avatars, _) => f.go(Screen::Config),
                 (Screen::Config, _) => start(&mut f),
                 (s, _) if !s.in_game() => f.focus.first = true,
@@ -350,6 +386,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 *f.studio = Studio { draft: first, seat: None, ..default() };
                 f.go(Screen::Studio);
             }
+            UiAction::Goto(Screen::Config) if !f.lobby.game.has_settings() => start(&mut f),
             UiAction::Goto(s) => f.go(s),
             UiAction::Open(o) => f.modal.0 = Some(o),
             UiAction::CloseOverlay => f.close(),
@@ -377,6 +414,11 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             UiAction::SetDifficulty(d) => f.lobby.difficulty = d,
             UiAction::SetMovement(m) => f.lobby.movement = Some(m),
             UiAction::SetSeries(n) => f.lobby.series = n,
+            UiAction::SetVoyage(v) => {
+                if v != Voyage::TimeTrial || f.records.boat_expert {
+                    f.lobby.voyage = v;
+                }
+            }
             UiAction::Start => start(&mut f),
             UiAction::NextNetwork => {
                 f.net.selected = (f.net.selected + 1) % f.net.ips.len().max(1);
@@ -398,6 +440,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                 }
             }
             UiAction::StudioStep(field, d) => f.studio.draft.step(field, d),
+            UiAction::StudioSet(field, v) => f.studio.draft.set(field, v),
             UiAction::StudioRandom => {
                 let (id, name) = (f.studio.draft.id.clone(), f.studio.draft.name.clone());
                 f.studio.draft = AvatarSpec { id, name, ..AvatarSpec::random(&mut rand::rng()) };
@@ -457,11 +500,15 @@ fn accept(f: &mut Flow, game: Game) {
     }
     f.lobby.game = game;
     f.fit();
-    f.go(Screen::Players);
+    f.go(if game.max_players() == 2 { Screen::Avatars } else { Screen::Players });
 }
 
 fn start(f: &mut Flow) {
     f.fit();
+    if f.seats.humans() < f.lobby.game.min_humans() {
+        f.modal.0 = Some(Overlay::NeedTwo);
+        return;
+    }
     *f.session = Session::start(&f.lobby, &f.seats);
     match f.lobby.game {
         Game::Mode(Mode::Island) => {
@@ -527,6 +574,7 @@ mod tests {
             .init_resource::<Board>()
             .init_resource::<Party>()
             .init_resource::<Settings>()
+            .init_resource::<Records>()
             .add_message::<Activate>()
             .add_systems(Update, flow);
         let mut go = |a: UiAction, expected: Screen| {
@@ -538,8 +586,17 @@ mod tests {
         let island = Game::Mode(Mode::Island);
         go(UiAction::Default, Screen::MainMenu);
         go(UiAction::Default, Screen::MainMenu); // solo enfoca
-        go(UiAction::AcceptGame(Game::Mode(Mode::Friendship)), Screen::MainMenu); // próximamente
+        go(UiAction::AcceptGame(Game::Mode(Mode::OddPets)), Screen::MainMenu); // próximamente
         go(UiAction::Back, Screen::MainMenu); // cierra el aviso
+        // En pareja no se elige cuántos sois, y el test pide dos personas de verdad.
+        go(UiAction::AcceptGame(Game::Mode(Mode::Friendship)), Screen::Avatars);
+        go(UiAction::Default, Screen::Avatars); // falta alguien
+        go(UiAction::Back, Screen::Avatars); // cierra el aviso
+        go(UiAction::Back, Screen::MainMenu);
+        go(UiAction::AcceptGame(Game::Mode(Mode::Pairs)), Screen::Avatars);
+        go(UiAction::Default, Screen::Config);
+        go(UiAction::Start, Screen::Party);
+        go(UiAction::ExitToMenu, Screen::MainMenu);
         // Un minijuego, en dos toques.
         go(UiAction::Goto(Screen::MinigameSelect), Screen::MinigameSelect);
         let barrels = Game::Minigame(MinigameId::Barrels);

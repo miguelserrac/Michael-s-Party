@@ -2,9 +2,12 @@
 
 use bevy::prelude::*;
 
-use super::decor::{balloon, moon, put, star, string_lights};
+use super::decor::*;
+use super::shared::flurry;
+use super::table::{Bob, Cross, Spin, Sway, lamp};
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
+use crate::booth::dressed;
 use crate::props;
 use crate::textures::Tex;
 use crate::ui::world::{WorldLabel, tag};
@@ -85,54 +88,148 @@ fn spot(i: usize, n: usize) -> Vec3 {
     Vec3::new(x, 0.0, 1.0 + x * x * 0.035)
 }
 
+/// Reloj de pie con la caja abierta; el péndulo va aparte. De unos 4,6 de alto.
+fn tall_clock(c: Color) -> Geo {
+    let mut g = Geo::new();
+    let trim = hex(0xf2c14e);
+    g.tex(Tex::Wood).rounded_box(Vec3::Y * 0.35, Vec3::new(0.85, 0.35, 0.5), 0.06, c);
+    g.rounded_box(Vec3::new(0.0, 1.75, -0.22), Vec3::new(0.62, 1.15, 0.2), 0.05, darken(c, 0.35));
+    for s in [-1.0f32, 1.0] {
+        g.rounded_box(Vec3::new(s * 0.6, 1.75, 0.05), Vec3::new(0.1, 1.15, 0.42), 0.04, c);
+        g.tex(Tex::Metal).ball(Vec3::new(s * 0.72, 4.35, 0.1), 0.13, trim).tex(Tex::Wood);
+    }
+    g.rounded_box(Vec3::Y * 3.55, Vec3::new(0.88, 0.78, 0.5), 0.1, c);
+    g.prism(&[Vec2::new(-1.0, 0.0), Vec2::new(1.0, 0.0), Vec2::new(0.0, 0.75)], 1.1, xyz(0.0, 4.25, 0.0), lighten(c, 0.15));
+    g.tex(Tex::Metal).cylinder_z(Vec3::new(0.0, 3.55, 0.5), 0.66, 0.06, trim);
+    g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 3.55, 0.565), 0.56, hex(0xfff0c4));
+    for k in 0..12 {
+        let q = Quat::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_6);
+        g.tex(Tex::Plain).block_q(Vec3::new(0.0, 3.55, 0.57) + q * Vec3::Y * 0.46, q, Vec3::new(0.02, 0.05, 0.01), hex(0x6a4a9c));
+    }
+    g.capsule(Vec3::new(0.0, 3.55, 0.59), Vec3::new(-0.2, 3.8, 0.59), 0.03, 0.02, hex(0x4a3380)).capsule(Vec3::new(0.0, 3.55, 0.59), Vec3::new(0.18, 3.95, 0.59), 0.022, 0.014, hex(0x4a3380));
+    g
+}
+
+fn pendulum() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Metal).capsule(Vec3::ZERO, Vec3::NEG_Y * 1.5, 0.03, 0.03, hex(0xe0ac3a));
+    g.cylinder_z(Vec3::NEG_Y * 1.6, 0.26, 0.05, hex(0xffcf4a));
+    g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, -1.6, 0.056), 0.15, hex(0xffe9a8));
+    g
+}
+
+/// Reloj de arena de 2,2 de alto: armazón y arena por un lado, y el cristal por otro.
+fn sandglass(c: Color) -> (Geo, Geo) {
+    let (mut g, mut glass) = (Geo::new(), Geo::new());
+    for y in [0.0, 2.02] {
+        g.tex(Tex::Wood).cylinder(Vec3::Y * y, 0.78, 0.18, 0.05, c);
+    }
+    for k in 0..4 {
+        let d = Vec2::from_angle(k as f32 * 1.571 + 0.785) * 0.66;
+        g.tex(Tex::Metal).capsule(Vec3::new(d.x, 0.15, d.y), Vec3::new(d.x, 2.05, d.y), 0.045, 0.045, hex(0xf2c14e));
+    }
+    g.tex(Tex::Sand).lathe(Vec3::Y * 0.19, &[(0.52, 0.0), (0.5, 0.16), (0.0, 0.52)], 28, hex(0xffb3d9));
+    g.lathe(Vec3::Y * 1.12, &[(0.03, 0.0), (0.34, 0.4), (0.0, 0.44)], 28, hex(0xffb3d9));
+    g.capsule(Vec3::Y * 0.6, Vec3::Y * 1.14, 0.018, 0.018, hex(0xffd0e8));
+    glass.lathe(Vec3::Y * 0.18, &[(0.56, 0.0), (0.56, 0.3), (0.07, 0.92), (0.56, 1.54), (0.56, 1.84)], 32, Color::WHITE);
+    (g, glass)
+}
+
+/// El reino de los relojes, al caer la noche: engranajes, péndulos y relojes de arena entre nubes.
+fn scenery(kit: &mut Kit) -> Vec<Entity> {
+    let mut kids = vec![crate::sky::dome(kit, hex(0xff9ccf), hex(0x3f35b8))];
+    let mut g = Geo::new();
+    ground(&mut g, Tex::Cloth, -0.05, 90.0, hex(0xb7a2f0));
+    // El suelo es la esfera de un reloj: aros, y las horas encendidas.
+    g.tex(Tex::Cloth);
+    for (r, c) in [(9.6, 0xf6d9f2), (9.1, 0x8a6fd8), (6.3, 0xa88ee8), (5.9, 0xf0dcff), (5.6, 0xc3aef4)] {
+        g.lathe(Vec3::new(0.0, 0.006 * (12.0 - r), -0.6), &[(r, 0.0), (0.0, 0.0)], 72, hex(c));
+    }
+    for k in 0..12 {
+        let q = Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_6);
+        let long = if k % 3 == 0 { 0.95 } else { 0.5 };
+        g.tex(Tex::Lamp).block_q(Vec3::new(0.0, 0.045, -0.6) + q * Vec3::Z * 7.7, q, Vec3::new(if k % 3 == 0 { 0.22 } else { 0.12 }, 0.02, long), hex(0xffe08a));
+    }
+    // Bancos de nubes que lo abrazan todo.
+    g.tex(Tex::Plain);
+    for s in [-1.0f32, 1.0] {
+        for k in 0..13usize {
+            let f = k as f32;
+            let at = Vec3::new(s * (9.6 + 1.5 * (f % 5.0) + dice(k)), -0.5 + 0.3 * dice(k + 3), 3.4 - 1.35 * f);
+            let r = 1.25 + 0.95 * dice(k + 20);
+            g.ellipsoid(at, Vec3::new(r * 1.25, r, r), mix(hex(0xffe3f4), hex(0xcfc4ff), dice(k + 40)));
+        }
+    }
+    for k in 0..16usize {
+        let x = (k as f32 - 7.5) * 2.7;
+        let r = 1.7 + 1.1 * dice(k + 70);
+        g.ellipsoid(Vec3::new(x, -0.5, -12.5 - 2.0 * dice(k + 11)), Vec3::new(r * 1.4, r, r), mix(hex(0xffc9e6), hex(0xb9a8f8), dice(k + 80)));
+    }
+    // Torre del gran reloj: dos columnas, un arco y una corona de luces por detrás.
+    let halo = CLOCK - Vec3::Z * 0.45;
+    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    g.tex(Tex::Metal).torus_oriented(halo, flat, 3.1, 0.2, hex(0xe9b23e));
+    g.tex(Tex::Velvet).disc_z(halo - Vec3::Z * 0.05, 3.1, hex(0x5a3fb8));
+    for k in 0..24 {
+        let a = k as f32 / 24.0 * std::f32::consts::TAU;
+        g.tex(Tex::Lamp).ball(halo + Vec3::new(a.cos() * 3.1, a.sin() * 3.1, 0.2), 0.12, if k % 2 == 0 { hex(0xfff0b0) } else { hex(0xff9fd4) });
+    }
+    for s in [-1.0f32, 1.0] {
+        g.append(&column(4.4, 0.42, hex(0xf3e4ff)), xyz(s * 3.55, 0.0, -5.1));
+        g.tex(Tex::Metal).ball(Vec3::new(s * 3.55, 4.75, -5.1), 0.42, hex(0xe9b23e));
+        g.append(&star(0.3, hex(0xffe08a)), xyz(s * 3.55, 5.5, -5.1));
+        g.append(&tall_clock(if s < 0.0 { hex(0xd8629c) } else { hex(0x4f86d8) }), put(s * 6.1, 0.0, -4.6, -s * 0.22, 1.0));
+        string_lights(&mut g, Vec3::new(s * 11.5, 6.6, -7.5), Vec3::new(s * 3.0, 7.7, -7.5), 0.9);
+    }
+    for k in 0..34usize {
+        let at = Vec3::new((dice(k) - 0.5) * 34.0, 3.6 + 8.0 * dice(k + 100), -16.0 - 3.0 * dice(k + 200));
+        g.append(&star(0.1 + 0.16 * dice(k + 300), hex(0xfff0b8)), Transform::from_translation(at).with_rotation(Quat::from_rotation_z(dice(k + 9))));
+    }
+    g.append(&moon(hex(0xfff0b4)), put(-8.6, 8.6, -14.0, 0.25, 1.5));
+    kids.push(kit.toy(g, Transform::IDENTITY));
+
+    // Engranajes que giran despacio, cada uno a su aire: no sirven para contar.
+    for (x, y, z, r, teeth, c, w) in [
+        (-5.3, 6.1, -8.6, 1.9, 14, 0xf0b64a, 0.31), (-8.2, 4.3, -8.9, 1.35, 10, 0xf08ab4, -0.43), (-9.9, 6.9, -9.4, 1.5, 11, 0x8fa8ff, 0.39),
+        (5.3, 6.3, -8.6, 1.8, 13, 0x8fa8ff, -0.33), (8.1, 4.4, -8.9, 1.45, 11, 0xf0b64a, 0.41), (10.0, 7.0, -9.4, 1.4, 10, 0xf08ab4, -0.42),
+    ] {
+        let e = kit.toy(gear(r, teeth, hex(c)), xyz(x, y, z));
+        kit.commands.entity(e).insert(Spin(Vec3::Z * w));
+        kids.push(e);
+    }
+    let glass = kit.mats.glass.clone();
+    for s in [-1.0f32, 1.0] {
+        let turn = Quat::from_rotation_y(-s * 0.22);
+        let p = kit.toy(pendulum(), Transform::from_translation(Vec3::new(s * 6.1, 0.0, -4.6) + turn * Vec3::new(0.0, 2.75, 0.12)).with_rotation(turn));
+        kit.commands.entity(p).insert(Sway { base: turn, axis: Vec3::Z, amp: 0.17, speed: 1.7 + 0.25 * s, phase: s });
+        kids.push(p);
+        let (frame, bulb) = sandglass(if s < 0.0 { hex(0x7a55d8) } else { hex(0xe0589a) });
+        let at = put(s * 8.4, 0.0, -1.0, s * 0.3, 1.15);
+        kids.push(kit.toy(frame, at));
+        kids.push(kit.geo(bulb, &glass, at));
+        kids.push(lamp(kit, Vec3::new(s * 6.3, 3.4, -2.4), hex(0xffc98a), 420_000.0, 9.0));
+    }
+    kids.push(lamp(kit, Vec3::new(0.0, 6.2, -1.0), hex(0xffc4e8), 900_000.0, 13.0));
+    for (k, (x, y, z)) in [(-7.3, 2.9, -3.4), (-7.9, 3.8, -4.2), (7.4, 3.0, -3.4), (8.1, 3.9, -4.3)].into_iter().enumerate() {
+        let mut b = balloon(PLAYER_COLORS[(k * 3 + 1) % 8]);
+        b.tex(Tex::Cloth).tube(&[Vec3::ZERO, Vec3::new(0.12, -1.5, 0.0), Vec3::new(-0.05, -3.2, 0.0)], 0.02, CREAM);
+        let e = kit.toy(b, xyz(x, y, z).with_scale(Vec3::splat(0.62)));
+        kit.commands.entity(e).insert(Bob { base: Vec3::new(x, y, z), amp: 0.16, speed: 0.9 + 0.13 * k as f32, phase: k as f32 * 1.9 });
+        kids.push(e);
+    }
+    for k in 0..5usize {
+        let e = kit.toy(props::cloud(k), xyz(-14.0 + 6.5 * k as f32, 8.0 + 1.6 * dice(k), -11.5).with_scale(Vec3::splat(1.0 + 0.5 * dice(k + 2))));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (0.25 + 0.2 * dice(k + 5)), limit: 17.0 });
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 46, hex(0xffe9b0), Vec3::new(11.0, 9.0, 7.0), -0.1, 0.028));
+    kids
+}
+
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
     let root = scene_root(&mut kit);
-    sky(&mut kit, root, hex(0xfff0fb), hex(0x9a86f5), 1.0);
     let n = session.len();
-    let mut kids = Vec::new();
-    let mut g = Geo::new();
-    g.cylinder(Vec3::NEG_Y * 0.2, 70.0, 0.2, 0.01, hex(0xc9b4f2));
-    // Alfombra de punto con aros.
-    g.tex(Tex::Cloth);
-    for (r, c) in [(9.5, 0xdccbf8), (7.0, 0xb79cee), (4.4, 0xe6d9fb)] {
-        g.lathe(Vec3::new(0.0, 0.01 * (10.0 - r), -1.5), &[(r, 0.0), (0.0, 0.0)], 64, hex(c));
-    }
-    // Colinas de nube a los lados.
-    g.tex(Tex::Plain);
-    for s in [-1.0f32, 1.0] {
-        for i in 0..4 {
-            let f = i as f32;
-            g.sphere(Vec3::new(s * (8.0 + f * 1.9), -0.2 + 0.25 * f, -8.0 - f), 1.9 + 0.35 * f, Color::WHITE);
-        }
-    }
-    // Un reino de relojes sobre las nubes: engranajes, relojitos, globos, estrellas y bombillas.
-    g.tex(Tex::Wood);
-    for (x, y, z, r, c) in [(-7.4, 2.2, -8.6, 1.7, 0xf0b64a), (-9.6, 4.1, -9.2, 1.15, 0xe88aa8), (7.6, 2.3, -8.8, 1.6, 0x8fb4f2), (9.7, 4.3, -9.3, 1.2, 0xf0b64a)] {
-        let at = Vec3::new(x, y, z);
-        g.disc_z(at + Vec3::Z * 0.17, r * 0.8, lighten(hex(c), 0.2)).disc_z(at + Vec3::Z * 0.2, r * 0.25, darken(hex(c), 0.25));
-        g.torus_oriented(at, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), r * 0.84, r * 0.16, hex(c));
-        for k in 0..10 {
-            let a = Vec2::from_angle(k as f32 / 10.0 * std::f32::consts::TAU).extend(0.0) * r;
-            g.sphere(at + a, r * 0.15, hex(c));
-        }
-    }
-    g.tex(Tex::Plain);
-    for (x, z, s) in [(-4.6, -5.8, 0.42), (4.7, -5.8, 0.42)] {
-        g.append(&props::clock(), put(x, 2.0, z, -x * 0.07, s));
-    }
-    for (k, (x, y, z)) in [(-5.9, 1.9, -4.6), (-6.6, 2.7, -5.2), (6.1, 2.0, -4.6), (6.8, 2.8, -5.3), (-3.9, 5.9, -7.4), (4.0, 6.2, -7.6)].into_iter().enumerate() {
-        g.append(&balloon(PLAYER_COLORS[(k * 3 + 1) % 8]), put(x, y, z, 0.0, 0.85));
-    }
-    g.append(&moon(hex(0xffe9a8)), put(-6.6, 7.6, -11.0, 0.3, 1.2));
-    for k in 0..12 {
-        let x = k as f32 * 1.7 - 9.4;
-        g.append(&star(0.2, hex(0xffd75e)), put(x, 6.2 + 1.5 * (k as f32 * 2.1).sin(), -10.5, 0.0, 1.0));
-    }
-    for s in [-1.0f32, 1.0] {
-        string_lights(&mut g, Vec3::new(s * 11.0, 6.4, -7.5), Vec3::new(s * 2.4, 7.6, -7.5), 0.9);
-    }
-    let matte = kit.mats.toy.clone();
-    kids.push(kit.geo(g, &matte, Transform::IDENTITY));
+    let mut kids = scenery(&mut kit);
     let gloss = kit.mats.satin.clone();
     kids.push(kit.geo(props::clock(), &gloss, Transform::from_translation(CLOCK).with_scale(Vec3::splat(1.12))));
     let hand = kit.toy(props::clock_hand(), Transform::from_translation(CLOCK + Vec3::Z * 0.62));
@@ -149,14 +246,18 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     }
     for (i, p) in session.players.iter().enumerate() {
         let at = spot(i, n);
-        let h = 0.32;
-        kids.push(kit.geo(props::pedestal(0.7, h, PLAYER_COLORS[i]), &gloss, Transform::from_translation(at)));
-        let a = kit.avatar_playing(&p.spec, Transform::from_translation(at + Vec3::Y * h), Anim::Idle, i as f32);
+        kids.push(plinth(&mut kit, i, at));
+        let a = kit.avatar_playing(&p.spec, Transform::from_translation(at + Vec3::Y * PLINTH), Anim::Idle, i as f32);
         kit.commands.entity(a).insert(Actor(i));
         kids.push(a);
     }
     kit.adopt(root, &kids);
-    front_camera(&mut rig, spot(0, n).x.abs() * 2.35 + 3.0, 13.2, Vec3::new(0.0, 2.95, 0.0), 0.5);
+    front_camera(&mut rig, spot(0, n).x.abs() * 2.35 + 3.0, 13.6, Vec3::new(0.0, 3.2, 0.0), 0.5);
+    // Baja desde la esfera del gran reloj hasta la gente.
+    opening(&mut kit, &rig, vec![
+        (CLOCK + Vec3::new(-1.6, 1.2, 4.6), CLOCK + Vec3::new(0.0, 0.2, 0.0), 0.8),
+        (Vec3::new(3.4, 4.6, 7.4), Vec3::new(0.0, 3.6, -2.4), 0.7),
+    ], 0.02);
 
     kit.commands.spawn((
         Text::new(""),
@@ -180,6 +281,34 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     });
 }
 
+const PLINTH: f32 = 0.32;
+
+/// Peana con forma de corona de reloj de bolsillo, dentada y del color de cada uno.
+fn plinth(kit: &mut Kit, i: usize, at: Vec3) -> Entity {
+    let mut g = Geo::new();
+    g.tex(Tex::Plain).append(&props::pedestal(0.7, PLINTH, PLAYER_COLORS[i]), Transform::IDENTITY);
+    for k in 0..18 {
+        let q = Quat::from_rotation_y(k as f32 / 18.0 * std::f32::consts::TAU);
+        g.rounded_box_q(q * Vec3::Z * 0.72 + Vec3::Y * 0.14, q, Vec3::new(0.06, 0.12, 0.04), 0.02, darken(PLAYER_COLORS[i], 0.15));
+    }
+    kit.toy(g, Transform::from_translation(at))
+}
+
+pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
+    kids.extend(scenery(kit));
+    kids.push(kit.toy(props::clock(), Transform::from_translation(CLOCK).with_scale(Vec3::splat(1.12))));
+    kids.push(kit.toy(props::clock_hand(), Transform::from_translation(CLOCK + Vec3::Z * 0.62).with_rotation(Quat::from_rotation_z(-0.9)).with_scale(Vec3::splat(1.15))));
+    for i in 0..3usize {
+        let at = Vec3::new((i as f32 - 1.0) * 1.75, 0.0, 1.6 - 0.25 * (i % 2) as f32);
+        kids.push(plinth(kit, i, at));
+        kids.push(kit.avatar_playing(&dressed(i + 3, [3, 4, 6][i]), Transform::from_translation(at + Vec3::Y * PLINTH), Anim::Think, i as f32 * 1.3));
+    }
+    for (x, y, s) in [(2.5, 3.3, 1.15), (-2.9, 6.3, 0.95)] {
+        kids.push(kit.toy(props::cloud(0), Transform::from_translation(Vec3::new(x, y, CLOCK.z + 1.7)).with_scale(Vec3::splat(s))));
+    }
+    (Vec3::new(0.0, 3.3, 11.4), Vec3::new(0.0, 2.85, 0.0), 0.62, hex(0xc48fe6))
+}
+
 fn play(
     mut kit: Kit,
     time: Res<Time>,
@@ -188,6 +317,7 @@ fn play(
     session: Res<Session>,
     seats: Res<Seats>,
     mut records: ResMut<Records>,
+    mut rig: ResMut<CameraRig>,
     mut views: ResMut<PhoneViews>,
     mut presses: MessageReader<Press>,
     mut hand: Single<&mut Transform, (With<Hand>, Without<Curtain>)>,
@@ -283,6 +413,7 @@ fn play(
                 }
                 sfx(&mut kit.commands, if win { Sfx::Good } else { Sfx::Land });
                 if win {
+                    close_up(&mut rig, spot(i, n) + Vec3::Y * 1.5, 9.0);
                     crate::podium::confetti(&mut kit, spot(i, n) + Vec3::Y * 2.0, 50, false);
                 }
                 for (a, mut anim) in &mut actors {

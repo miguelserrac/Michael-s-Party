@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use super::models;
 use super::rules::{DRAGON, Move, Place, RIVER, Report, SLOPE, Style, Tile, WALL};
 use super::scene::{Flap, GATE, Gate, Puff, Raft};
-use super::terrain::{RIVER_LEVEL, dragon_den, isle, outward, point, raft};
+use super::terrain::{river_level, dragon_den, isle, outward, point, raft};
 use crate::avatar::Anim;
 use crate::geo::*;
 use crate::kit::Kit;
@@ -187,8 +187,8 @@ pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
             let which = which as usize;
             let shore = isle(RIVER as f32 + 1.0);
             let hole = raft(which, 0.36);
-            let deep = Vec3::new(hole.x, RIVER_LEVEL - 0.85, hole.z);
-            let near = { let p = raft(which, 1.0); Vec3::new(p.x, RIVER_LEVEL - 0.85, p.z) };
+            let deep = Vec3::new(hole.x, river_level() - 0.85, hole.z);
+            let near = { let p = raft(which, 1.0); Vec3::new(p.x, river_level() - 0.85, p.z) };
             s.dir = shore - isle(RIVER as f32);
             if t < 2.0 * HOP {
                 s.at = crossing(which, t / HOP);

@@ -1,6 +1,7 @@
 //! Bola en equilibrio: un circuito sobre las nubes, cada cual dentro de su esfera.
 
 use super::decor::*;
+use super::shared::{blimp, flag, gull};
 use super::table::*;
 use crate::props;
 use super::*;
@@ -280,6 +281,56 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Pasarelas de tabla y piedra, barandillas, arcos y banderines sobre un mar de nubes.
+/// Suelo del valle que se ve muy abajo, entre las pasarelas.
+const FLOOR: f32 = -27.0;
+
+/// El valle, a vista de pájaro: huertas de colores, un río, bosquecillos y aldeas de juguete.
+fn valley() -> Geo {
+    let mut g = Geo::new();
+    let river = |z: f32| 5.0 * (z * 0.12).sin() + 2.0 * (z * 0.31).cos();
+    let crops = [hex(0x6fae3c), hex(0xc9a63a), hex(0x4b9440), hex(0xb8893a), hex(0x8cbc48), hex(0x589f4c), hex(0xc87a48)];
+    g.tex(Tex::Plain).surface(190, 140, false, |u, v| {
+        let p = Vec2::new((u - 0.5) * 130.0, 26.0 - v * 96.0);
+        let far = ((-p.y - 34.0) / 30.0).clamp(0.0, 1.0);
+        let bed = 1.0 - ((p.x - river(p.y)).abs() / 4.2).min(1.0);
+        Vec3::new(p.x, FLOOR + 9.0 * far * (0.6 + 0.4 * (p.x * 0.14).sin()) + 0.5 * (p.x * 0.3).sin() * (p.y * 0.25).cos() - 1.6 * bed * bed, p.y)
+    }, move |p, _| {
+        let d = (p.x - river(p.z)).abs();
+        if d < 3.4 {
+            return hex(0xd8bc7c);
+        }
+        // Parcelas torcidas, cada una con su cultivo a surcos.
+        let q = Vec2::from_angle(0.32).rotate(Vec2::new(p.x, p.z)) / Vec2::new(8.5, 6.4);
+        let id = (q.x.floor() * 7.0 + q.y.floor() * 13.0) as i32;
+        let c = crops[id.rem_euclid(7) as usize];
+        if (q.x * if id % 2 == 0 { 3.0 } else { 0.0 } + q.y * if id % 2 == 0 { 0.0 } else { 3.0 }).fract().abs() < 0.5 { c } else { darken(c, 0.12) }
+    });
+    g.tex(Tex::Plain).surface(4, 60, false, |u, v| {
+        let z = 26.0 - v * 90.0;
+        Vec3::new(river(z) + (u - 0.5) * 4.6, FLOOR - 0.35, z)
+    }, |_, _| hex(0x2f96cc));
+    for k in 0..150usize {
+        let p = Vec2::new((dice(k) - 0.5) * 92.0, 16.0 - 62.0 * dice(k + 500));
+        // A corros, y lejos del río.
+        if (p.x * 0.21).sin() * (p.y * 0.19).cos() > -0.1 && (p.x - river(p.y)).abs() > 4.4 {
+            let r = 0.8 + 0.7 * dice(k + 90);
+            g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(p.x, FLOOR + r, p.y), Vec3::new(r, r * 1.15, r), mix(hex(0x4f9f48), hex(0x9ccf58), dice(k + 41)), 9, 6);
+        }
+    }
+    for (x, z) in [(-20.0f32, 2.0f32), (17.0, -4.0), (-15.0, -18.0), (22.0, -22.0), (13.0, 9.0)] {
+        for k in 0..6usize {
+            let d = Vec2::from_angle(k as f32 * 1.1 + x) * (1.4 + 2.2 * dice(k + x.abs() as usize));
+            let mut h = Geo::new();
+            h.tex(Tex::Concrete).block(Vec3::Y * 0.5, Vec3::new(0.8, 0.5, 0.6), CREAM);
+            h.tex(Tex::Brick).prism(&[Vec2::new(-0.95, 0.0), Vec2::new(0.95, 0.0), Vec2::new(0.0, 0.8)], 1.4, xyz(0.0, 1.0, 0.0), [hex(0xff8f70), hex(0xf0b060), hex(0xc87a9a)][k % 3]);
+            g.append(&h, put(x + d.x, FLOOR + 0.2, z + d.y, k as f32, 1.3));
+        }
+        g.tex(Tex::Concrete).block(Vec3::new(x, FLOOR + 2.0, z), Vec3::new(0.6, 2.0, 0.6), Color::WHITE);
+        g.tex(Tex::Brick).cone(Vec3::new(x, FLOOR + 4.0, z), 1.0, 1.7, hex(0xff8f70));
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     for d in DECKS {
@@ -369,21 +420,50 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         isle.append(&props::bush(hex(0x72b84a), k as f32), put(1.0, 0.2, 0.3, 0.0, 0.4));
         g.append(&isle, put(x, y, z, 0.3 * k as f32, s));
     }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // Banderas en las esquinas y tiestos en los rellanos.
+    for (k, (x, z)) in [(-11.4f32, 6.6f32), (11.2, 6.6), (-11.4, -6.8), (11.2, -3.4)].into_iter().enumerate() {
+        g.append(&flag(PLAYER_COLORS[(k * 3 + 1) % 8], 2.3), put(x, 0.0, z, if x > 0.0 { std::f32::consts::PI } else { 0.0 }, 1.0));
+    }
+    let mut kids = vec![kit.toy(g, Transform::IDENTITY), kit.toy(valley(), Transform::IDENTITY)];
     kids.extend(crate::sky::spawn(kit, hex(0xf6fbff), hex(0x4aa6f2)));
-    // Mar de nubes, espeso y en movimiento lento.
-    let soft = kit.materials.add(StandardMaterial { perceptual_roughness: 1.0, reflectance: 0.0, emissive: LinearRgba::rgb(0.2, 0.23, 0.3), ..default() });
+    // Cascadas que caen de los rellanos al valle.
+    let sea = kit.mats.sea.clone();
+    for (x, z, w) in [(-11.2f32, 4.4f32, 1.1f32), (10.6, -4.2, 1.2), (-10.2, -5.6, 0.9)] {
+        let out = x.signum();
+        let mut f = Geo::new();
+        f.tex(Tex::Water).surface(6, 22, false, |u, v| {
+            let d = 1.0 - v;
+            Vec3::new(x + out * (0.55 + 2.4 * d.sqrt()), -0.45 - 24.0 * d, z + out * (0.5 - u) * w * (1.0 + 1.6 * d))
+        }, |_, _| Color::WHITE);
+        f.weigh(|_, _| Vec4::new(0.15, 0.0, 0.0, 1.0));
+        let e = kit.geo(f, &sea, Transform::IDENTITY);
+        kit.commands.entity(e).insert(NotShadowCaster);
+        kids.push(e);
+    }
+    // Nubes sueltas a media altura: dejan ver el valle.
+    let soft = kit.materials.add(StandardMaterial { perceptual_roughness: 1.0, reflectance: 0.0, emissive: LinearRgba::rgb(0.1, 0.1, 0.14), ..default() });
     let shapes = [0, 1, 2].map(|i| kit.meshes.add(props::cloud(i).build()));
-    for k in 0..90usize {
-        let at = Vec3::new((dice(k) - 0.5) * 76.0, -5.6 - 2.2 * dice(k + 100), 14.0 - 52.0 * dice(k + 200));
-        let s = 3.4 + 3.4 * dice(k + 300);
+    for k in 0..26usize {
+        let at = Vec3::new((k as f32 / 25.0 - 0.5) * 72.0, -9.0 - 6.0 * dice(k + 100), 10.0 - 40.0 * dice(k + 200));
+        let s = 1.3 + 1.7 * dice(k + 300);
         kids.push(kit.commands.spawn((
             Mesh3d(shapes[k % 3].clone()),
             MeshMaterial3d(soft.clone()),
-            Transform::from_translation(at).with_scale(Vec3::new(s, s * 0.6, s)).with_rotation(Quat::from_rotation_y(k as f32)),
+            Transform::from_translation(at).with_scale(Vec3::new(s, s * 0.7, s)).with_rotation(Quat::from_rotation_y(k as f32)),
             NotShadowCaster,
-            Cross { velocity: Vec3::X * (0.25 + 0.2 * dice(k + 7)), limit: 40.0 },
+            Cross { velocity: Vec3::X * (0.35 + 0.3 * dice(k + 7)), limit: 37.0 },
         )).id());
+    }
+    // Dirigibles y gaviotas, por debajo de las pasarelas.
+    for (k, (x, y, z, c)) in [(-16.0f32, -5.0f32, 2.4f32, hex(0xff7a6a)), (9.0, -6.5, -2.4, hex(0xffc83a)), (-3.0, -4.6, -11.0, hex(0x8a7af0))].into_iter().enumerate() {
+        let e = kit.toy(blimp(c), put(x, y, z, std::f32::consts::PI, 0.95));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (0.7 + 0.2 * k as f32), limit: 21.0 });
+        kids.push(e);
+    }
+    for k in 0..6usize {
+        let e = kit.toy(gull(), xyz(-19.0 + 6.5 * k as f32, -3.4 - 1.5 * dice(k), 7.0 - 3.4 * k as f32));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.7 + 0.8 * dice(k + 3)), limit: 21.0 });
+        kids.push(e);
     }
     for (k, (c, _)) in ARMS.into_iter().enumerate() {
         let mut a = Geo::new();
@@ -430,6 +510,12 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     }
     kit.adopt(root, &kids);
     rig.cut_to(Vec3::new(0.0, 18.6, 16.8), Vec3::new(0.0, 0.0, 0.6), 0.6);
+    // De la copa de la meta, marcha atrás por el circuito, hasta la salida.
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(13.6, 3.4, -1.2), Vec3::new(8.6, 0.9, -5.4), 0.7),
+        (Vec3::new(-2.0, 6.0, 5.4), Vec3::new(-3.4, 0.0, -1.6), 0.8),
+        (Vec3::new(-7.4, 7.6, 14.0), Vec3::new(-5.0, 0.0, 3.6), 0.7),
+    ], 0.0);
     kit.commands.insert_resource(Circuit { balls, drivers: (0..n).map(|_| Driver::new(lobby.difficulty)).collect(), knock: 0.0 });
 }
 
@@ -523,7 +609,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
         kids.push(kit.avatar_playing(&dressed(i + 2, [0, 5, 1][i]), put(x, 0.04, z, 1.2, INSIDE), Anim::Run, i as f32 * 0.3));
         kids.push(shell(kit, PLAYER_COLORS[i], xyz(x, R, z).with_rotation(Quat::from_rotation_z(i as f32))));
     }
-    (Vec3::new(1.6, 5.2, 13.6), Vec3::new(0.9, -0.1, 2.4), 0.62, hex(0x9fd6ff))
+    (Vec3::new(1.6, 8.4, 12.4), Vec3::new(0.9, -0.6, 1.5), 0.62, hex(0x9fd6ff))
 }
 
 #[cfg(test)]
@@ -576,7 +662,7 @@ mod tests {
 
     #[test]
     fn bots_reach_the_finish() {
-        let [easy, medium, hard] = [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard].map(race);
+        let [easy, medium, hard] = [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard].map(|l| (0..5).map(|_| race(l)).sum::<f32>() / 5.0);
         assert!(hard < medium && medium < easy, "{hard} {medium} {easy}");
         assert!(hard > 12.0, "{hard}");
     }

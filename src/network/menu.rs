@@ -17,10 +17,23 @@ pub struct Menu<'a> {
     pub library: &'a AvatarLibrary,
     pub prefs: &'a UiPrefs,
     pub settings: &'a Settings,
+    /// Ya se ha superado Barco balancín en Experto.
+    pub trial: bool,
     /// Qué hay en la carpeta de música.
     pub music: String,
     /// El QR de la tele es el de los sensores.
     pub secure: bool,
+}
+
+/// Color de los botones de cada familia de minijuegos.
+fn family_style(family: Filter) -> &'static str {
+    match family {
+        Filter::All | Filter::Everyone => "coral",
+        Filter::OneVsAll => "morado",
+        Filter::Teams => "azul",
+        Filter::Duels => "",
+        Filter::Coop => "verde",
+    }
 }
 
 fn group(title: impl Into<String>, buttons: Vec<Button>) -> Group {
@@ -151,16 +164,17 @@ impl Menu<'_> {
                 "Puedes elegir una carpeta con tus canciones en el PC, ahora o más tarde.".into(),
                 vec![group("", vec![Button::new("folder", "Seleccionar carpeta…", UiAction::PickMusicFolder).style("grande"), close("Jugar sin música")])],
             ),
+            Overlay::NeedTwo => ("¡Falta tu pareja!".into(), "Este test se hace entre dos personas. Que alguien más escanee el QR con su móvil, o que pulse la L en el PC.".into(), vec![group("", vec![self.qr(), close("¡Vale!")])]),
             Overlay::Soon => ("¡Paciencia!".into(), "Este modo llegará muy pronto.".into(), vec![group("", vec![close("¡Vale!")])]),
         }
     }
 
     fn screen(&self) -> (String, String, Vec<Group>) {
-        let modes = |list: &[Mode]| -> Vec<Button> {
+        let modes = |list: &[Mode], style| -> Vec<Button> {
             list.iter()
                 .map(|m| {
                     let i = m.info();
-                    Button::new(format!("mode:{m:?}"), i.title, UiAction::Open(Overlay::Detail(Game::Mode(*m)))).soon(!i.playable)
+                    Button::new(format!("mode:{m:?}"), i.title, UiAction::Open(Overlay::Detail(Game::Mode(*m)))).style(style).soon(!i.playable)
                 })
                 .collect()
         };
@@ -174,16 +188,16 @@ impl Menu<'_> {
                 "Menú principal".into(),
                 "Elige a qué jugáis.".into(),
                 vec![
-                    group("Juegos de fiesta", modes(&Mode::PARTY)),
+                    group("Juegos de fiesta", modes(&Mode::PARTY, "coral")),
                     group(
                         "Más diversión",
-                        vec![go(Screen::MinigameSelect, "minigames", "Minijuegos").style("oro"), go(Screen::HomeParty, "home", "Fiesta en casa").style("verde")],
+                        vec![go(Screen::MinigameSelect, "minigames", "Minijuegos"), go(Screen::HomeParty, "home", "Fiesta en casa").style("verde")],
                     ),
-                    group("Juegos en pareja", modes(&Mode::PAIR)),
+                    group("Juegos en pareja", modes(&Mode::PAIR, "oro")),
                     group(
                         "Y además",
                         vec![
-                            go(Screen::Tips, "tips", "Sugerencias").style("azul"),
+                            go(Screen::Tips, "tips", "Sugerencias").style("morado"),
                             go(Screen::Records, "records", "Récords").style("azul"),
                             go(Screen::Studio, "studio", "Estudio de Avatares").style("azul"),
                             self.qr(),
@@ -194,12 +208,12 @@ impl Menu<'_> {
                     ),
                 ],
             ),
-            Screen::HomeParty => ("Fiesta en casa".into(), "Juegos con los móviles por la habitación.".into(), vec![group("", modes(&Mode::HOME)), group("", vec![back()])]),
+            Screen::HomeParty => ("Fiesta en casa".into(), "Juegos con los móviles por la habitación.".into(), vec![group("", modes(&Mode::HOME, "verde")), group("", vec![back()])]),
             Screen::MinigameSelect => {
                 // Dos toques: el minijuego y «Aceptar».
                 let filter = self.prefs.filter;
                 let tabs = Filter::ALL.map(|f| Button::new(format!("filter:{f:?}"), f.label(), UiAction::PickFilter(f)).style("azul").on(f == filter));
-                let ready = filter.games().map(|m| Button::new(format!("game:{m:?}"), m.info().title, UiAction::Open(Overlay::Detail(Game::Minigame(m)))).style("oro")).collect();
+                let ready = filter.games().map(|m| Button::new(format!("game:{m:?}"), m.info().title, UiAction::Open(Overlay::Detail(Game::Minigame(m)))).style(family_style(m.family()))).collect();
                 ("Minijuegos".into(), "Toca uno para jugarlo.".into(), vec![group("Categorías", tabs.into()), group(filter.label(), ready), group("", vec![back()])])
             }
             Screen::Tips => {
@@ -229,12 +243,20 @@ impl Menu<'_> {
         // Por debajo de la gente que hay no se puede elegir: esos números van apagados.
         let least = l.least(self.seats);
         let players = (1..=MAX_PLAYERS).map(|n| Button::new(format!("players:{n}"), n.to_string(), UiAction::SetPlayers(n)).style("azul").on(n == l.players).off(n < least)).collect();
+        let pair = l.game.max_players() == 2;
         let levels = Difficulty::ALL.into_iter().map(|d| Button::new(format!("level:{d:?}"), d.label(), UiAction::SetDifficulty(d)).style("azul").on(d == l.difficulty)).collect();
         let mut groups = vec![
             group("", vec![Button::new("start", "¡Empezar partida!", UiAction::Start).style("grande")]),
-            group("Jugadores en total", players),
-            group("Nivel de los rivales", levels),
         ];
+        if !pair {
+            groups.push(group("Jugadores en total", players));
+        }
+        if l.game == Game::Mode(Mode::BalanceBoat) {
+            let ways = Voyage::ALL.map(|v| Button::new(format!("voyage:{v:?}"), v.label(), UiAction::SetVoyage(v)).style("azul").on(l.voyage == v).off(v == Voyage::TimeTrial && !self.trial));
+            groups.push(group("Travesía", ways.into()));
+        } else if l.game.has_settings() {
+            groups.push(group(if pair { "Nivel de la CPU" } else { "Nivel de los rivales" }, levels));
+        }
         if l.game == Game::Mode(Mode::Island) {
             let ways = [(Movement::Classic, "Por turnos"), (Movement::Parallel, "Paralelo")];
             groups.push(group("Movimiento", ways.into_iter().map(|(m, t)| Button::new(format!("move:{m:?}"), t, UiAction::SetMovement(m)).style("azul").on(l.movement() == m)).collect()));
@@ -260,7 +282,7 @@ mod tests {
     fn ids(screen: Screen, overlay: Option<Overlay>, lobby: &Lobby) -> Vec<(String, bool)> {
         let library = AvatarLibrary::default();
         let seats = Seats::new(&library);
-        let m = Menu { screen, overlay, lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), settings: &Settings::default(), music: String::new(), secure: false };
+        let m = Menu { screen, overlay, lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), settings: &Settings::default(), trial: false, music: String::new(), secure: false };
         let v = m.view();
         let list: Vec<_> = v.buttons().iter().map(|b| (b.id.clone(), b.soon)).collect();
         let mut unique = list.clone();
@@ -282,9 +304,10 @@ mod tests {
         has(&ids(Screen::Title, None, &island), &["enter", "avatar"]);
         let menu = ids(Screen::MainMenu, None, &island);
         has(&menu, &["mode:Island", "minigames", "tips", "records", "studio", "home"]);
-        // Lo que aún no existe va marcado; lo que se puede jugar, no.
-        assert!(menu.iter().any(|b| b.1) && menu.contains(&("mode:Island".into(), false)));
-        has(&ids(Screen::MinigameSelect, None, &island), &["filter:All", "filter:Everyone", "filter:OneVsAll", "filter:Teams", "filter:Duels", "game:Barrels", "game:MentalCount", "game:SeismicRing", "game:SimonSays", "game:HideAndPeek", "game:VaultRush", "game:ForbiddenNumber", "back"]);
+        // Lo que se puede jugar no lleva marca; lo que aún no existe, sí.
+        assert!(menu.iter().all(|b| !b.1) && menu.contains(&("mode:Friendship".into(), false)));
+        assert!(ids(Screen::HomeParty, None, &island).iter().any(|b| b.1));
+        has(&ids(Screen::MinigameSelect, None, &island), &["filter:All", "filter:Everyone", "filter:OneVsAll", "filter:Teams", "filter:Duels", "filter:Coop", "game:CoopTiltMaze", "game:Barrels", "game:MentalCount", "game:SeismicRing", "game:SimonSays", "game:HideAndPeek", "game:VaultRush", "game:ForbiddenNumber", "back"]);
         has(&ids(Screen::MainMenu, Some(Overlay::Detail(Game::Mode(Mode::Island))), &island), &["accept", "close"]);
         has(&ids(Screen::MinigameSelect, Some(Overlay::Detail(Game::Minigame(MinigameId::Barrels))), &island), &["quick", "accept", "close"]);
         for s in [Screen::Players, Screen::Avatars, Screen::Config] {
@@ -296,6 +319,12 @@ mod tests {
         for s in [Screen::HomeParty, Screen::Tips, Screen::Records, Screen::Studio] {
             has(&ids(s, None, &island), &["back"]);
         }
+        // En pareja no se elige cuántos, y el barco pregunta por la travesía.
+        let boat = Lobby { game: Game::Mode(Mode::BalanceBoat), ..Default::default() };
+        let b = ids(Screen::Config, None, &boat);
+        has(&b, &["start", "voyage:Calm", "voyage:Sunset", "voyage:Storm", "voyage:TimeTrial"]);
+        assert!(!b.iter().any(|b| b.0.starts_with("players:")));
+        has(&ids(Screen::Avatars, Some(Overlay::NeedTwo), &boat), &["qr", "close"]);
         // Un minijuego suelto no pregunta cómo se mueve nadie por la isla.
         let single = Lobby { game: Game::Minigame(MinigameId::Barrels), ..Default::default() };
         assert!(!ids(Screen::Config, None, &single).iter().any(|b| b.0.starts_with("move:")));
@@ -310,7 +339,7 @@ mod tests {
         let mut seats = Seats::new(&library);
         (0..3).for_each(|i| { seats.join(i, &format!("t{i}")); });
         let lobby = Lobby { players: 5, ..Default::default() };
-        let v = Menu { screen: Screen::Players, overlay: None, lobby: &lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), settings: &Settings::default(), music: String::new(), secure: false }.view();
+        let v = Menu { screen: Screen::Players, overlay: None, lobby: &lobby, seats: &seats, library: &library, prefs: &UiPrefs::default(), settings: &Settings::default(), trial: false, music: String::new(), secure: false }.view();
         let off = |n: usize| v.buttons().iter().find(|b| b.id == format!("players:{n}")).unwrap().off;
         assert_eq!([1, 2, 3, 8].map(off), [true, true, false, false]);
         let PhoneView::Menu { text, .. } = v else { panic!() };

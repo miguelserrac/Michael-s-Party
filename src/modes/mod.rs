@@ -4,11 +4,18 @@
 //! en su propio recurso, así que al volver de un minijuego solo hay que montar otra vez la
 //! escena.
 
+pub mod balance_boat;
 pub mod bingo;
 pub mod color_trio;
+pub mod friend_connection;
+mod globe_atlas;
+mod globe_life;
 pub mod globe_map;
+pub mod globe_sights;
 pub mod globe_trot;
+pub mod match_up;
 pub mod spin_off;
+pub mod spin_stage;
 
 use std::f32::consts::TAU;
 
@@ -27,7 +34,7 @@ use crate::geo::*;
 use crate::input::{DIGITS, Press};
 use crate::kit::Kit;
 use crate::minigames::decor::{beam, curtain, light_material, spotlight, stand, string_lights};
-use crate::minigames::{MinigameId, Outcome, Run, accent};
+use crate::minigames::{Coop, MinigameId, Outcome, Run, accent};
 use crate::music::Tune;
 use crate::network::{Buzz, Cell, Haptic};
 use crate::state::*;
@@ -47,8 +54,11 @@ pub struct Party {
     pub tune: Tune,
     recent: Vec<MinigameId>,
     back: Option<Vec<Outcome>>,
+    coop: Option<Coop>,
     notice: Option<(Notice, f32)>,
     pub finale: Option<Finale>,
+    /// Música de la ceremonia, si el modo tiene la suya.
+    pub finale_tune: Option<Tune>,
 }
 
 impl Default for Party {
@@ -93,13 +103,17 @@ impl Party {
             Mode::WorldTour => Tune::WorldTour,
             Mode::ColorTrio => Tune::ColorTrio,
             Mode::LuckyWheel => Tune::LuckyWheel,
+            Mode::Friendship => Tune::Friendship,
+            Mode::BalanceBoat => Tune::Boat(0),
+            Mode::Pairs => Tune::Pairs,
             _ => Tune::Bingo,
         };
-        Self { mode, fresh: true, tune, recent: vec![], back: None, notice: None, finale: None }
+        Self { mode, fresh: true, tune, recent: vec![], back: None, coop: None, notice: None, finale: None, finale_tune: (mode == Mode::LuckyWheel).then_some(Tune::WheelResults) }
     }
 
     /// El minijuego que se acaba de jugar deja aquí su resultado.
-    pub fn minigame_done(&mut self, outcomes: &[Outcome]) {
+    pub fn minigame_done(&mut self, outcomes: &[Outcome], coop: Option<Coop>) {
+        self.coop = coop;
         self.back = Some(outcomes.to_vec());
     }
 
@@ -211,6 +225,12 @@ impl Stage<'_, '_> {
     /// Resultado del minijuego, una sola vez.
     pub fn back(&mut self) -> Option<Vec<Outcome>> {
         self.party.back.take()
+    }
+
+    /// Rango del último cooperativo, también una sola vez.
+    pub fn back_coop(&mut self) -> Option<Coop> {
+        self.party.back.take()?;
+        self.party.coop.take()
     }
 
     /// Monta otra vez la escena de este modo.
@@ -365,7 +385,7 @@ impl Party {
     }
 }
 
-const MODES: [&str; 4] = ["Gira mundial", "Trío de colores", "La rueda de la suerte", "El bingo"];
+const MODES: [&str; 7] = ["Gira mundial", "Trío de colores", "La rueda de la suerte", "El bingo", "Test de la amistad", "Barco balancín", "Emparejados"];
 
 /// Una línea del marcador: quién, su cifra grande y un dato pequeño.
 pub struct Line {
@@ -444,7 +464,7 @@ pub fn crowd(first: &[AvatarSpec], n: usize, rng: &mut impl Rng) -> Vec<AvatarSp
     let mut all: Vec<AvatarSpec> = Vec::with_capacity(n);
     let fits = |all: &[AvatarSpec], a: &AvatarSpec| {
         // La ropa y la altura no cuentan: en un retrato no se distinguen.
-        let face = |s: &AvatarSpec| AvatarSpec { outfit: 0, height: 0, ..s.clone() }.look_key();
+        let face = |s: &AvatarSpec| AvatarSpec { outfit: 0, cut: 0, height: 0, ..s.clone() }.look_key();
         all.iter().all(|b| b.name != a.name && face(b) != face(a))
     };
     for a in first.iter().cloned().chain(spec::presets()) {
@@ -456,11 +476,7 @@ pub fn crowd(first: &[AvatarSpec], n: usize, rng: &mut impl Rng) -> Vec<AvatarSp
     names.shuffle(rng);
     while all.len() < n {
         let Some((name, body)) = names.pop() else { break };
-        let mut a = AvatarSpec { name: name.into(), body, id: format!("x-{}", all.len()), height: rng.random_range(1..4), ..AvatarSpec::random(rng) };
-        if body == 1 && matches!(a.detail, 3..=5) {
-            // Ni bigotes ni barbas.
-            a.detail = 0;
-        }
+        let a = AvatarSpec { name: name.into(), body, id: format!("x-{}", all.len()), height: rng.random_range(1..4), ..AvatarSpec::random_as(rng, body) };
         if fits(&all, &a) {
             all.push(a);
         }
@@ -558,6 +574,9 @@ pub fn plugin(app: &mut App) {
     color_trio::plugin(app);
     spin_off::plugin(app);
     globe_trot::plugin(app);
+    friend_connection::plugin(app);
+    balance_boat::plugin(app);
+    match_up::plugin(app);
 }
 
 #[cfg(test)]

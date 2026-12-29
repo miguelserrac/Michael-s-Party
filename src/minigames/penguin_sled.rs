@@ -1,6 +1,7 @@
 //! Trineo de pingüinos: a toda velocidad hacia el precipicio. Gana quien pare más cerca.
 
 use super::decor::*;
+use super::shared::{flame, flurry};
 use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
@@ -195,7 +196,56 @@ fn scenery(kit: &mut Kit, c: Course, n: usize) -> Vec<Entity> {
         }, |p, nn| if nn.y > 0.35 || p.y > 0.6 { Color::WHITE } else { hex(0x8fb3d6) });
         g.append(&m, Transform::from_xyz(x, -1.0, -half - 38.0 - 10.0 * dice(k)).with_scale(Vec3::new(r, h, r)));
     }
+    // Refugio de madera junto a la salida, con la chimenea y las ventanas encendidas.
+    let mut hut = Geo::new();
+    hut.tex(Tex::Wood);
+    for k in 0..8 {
+        hut.capsule(Vec3::new(-2.1, 0.2 + 0.32 * k as f32, 0.0), Vec3::new(2.1, 0.2 + 0.32 * k as f32, 0.0), 0.18, 0.18, if k % 2 == 0 { hex(0xb4764a) } else { hex(0xc88a5a) });
+    }
+    hut.block(Vec3::new(0.0, 1.3, -1.4), Vec3::new(2.0, 1.3, 1.3), hex(0xb4764a));
+    hut.prism(&[Vec2::new(-2.2, 0.0), Vec2::new(2.2, 0.0), Vec2::new(0.0, 1.7)], 2.8, xyz(0.0, 2.6, -1.4), hex(0xb4764a));
+    for s in [-1.0f32, 1.0] {
+        let q = Quat::from_rotation_z(-s * 0.658);
+        hut.tex(Tex::Snow).rounded_box_q(Vec3::new(s * 1.3, 3.6, -1.3), q, Vec3::new(1.78, 0.17, 1.85), 0.14, Color::WHITE);
+        hut.tex(Tex::Wood).block(Vec3::new(s * 1.2, 1.5, 0.17), Vec3::new(0.52, 0.5, 0.05), Color::WHITE);
+        hut.tex(Tex::Lamp).block(Vec3::new(s * 1.2, 1.5, 0.21), Vec3::new(0.42, 0.4, 0.03), hex(0xffc96a));
+    }
+    hut.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.95, 0.2), Vec3::new(0.45, 0.9, 0.05), 0.04, hex(0xd8453f));
+    hut.tex(Tex::Masonry).block(Vec3::new(1.2, 4.2, -1.6), Vec3::new(0.32, 0.9, 0.32), hex(0xd8cfc8));
+    hut.tex(Tex::Snow).ellipsoid(Vec3::new(1.2, 5.1, -1.6), Vec3::new(0.42, 0.16, 0.42), Color::WHITE);
+    g.append(&hut, put(-4.8, 0.45, -half - 3.8, 0.18, 1.15));
+    // Valla de esquíes y tablas clavados en la nieve, solo en la salida.
+    for k in 0..7usize {
+        let x = -9.4 + 0.42 * k as f32;
+        let mut ski = Geo::new();
+        ski.tex(Tex::Plain).rounded_box(Vec3::Y * 0.8, Vec3::new(0.1, 0.8, 0.03), 0.03, PLAYER_COLORS[k]);
+        g.append(&ski, Transform::from_xyz(x, 0.4, -half - 1.7).with_rotation(Quat::from_rotation_z(0.12 * (dice(k) - 0.5)) * Quat::from_rotation_x(-0.12)));
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // Afición con bufanda que da saltitos, repartida a los dos lados de la salida.
+    let mesh: Vec<Handle<Mesh>> = (0..4).map(|k| kit.meshes.add(penguin([hex(0xff5a6a), hex(0xffc83a), hex(0x35c0a5), hex(0xb07aff)][k]).build())).collect();
+    let toy = kit.mats.toy.clone();
+    for k in 0..15usize {
+        let near = k % 5 == 4;
+        let base = if near { Vec3::new(-7.4 + 0.5 * k as f32, 0.28, half + 1.6) } else { Vec3::new(-2.4 + 0.5 * k as f32, 0.42, -half - 1.3 - 0.75 * (k % 2) as f32) };
+        let turn = Quat::from_rotation_y(if near { std::f32::consts::PI } else { 0.0 } + 0.7 * (dice(k) - 0.5));
+        let e = kit.commands.spawn((Mesh3d(mesh[k % 4].clone()), MeshMaterial3d(toy.clone()), Transform::from_translation(base).with_rotation(turn).with_scale(Vec3::splat(0.85 + 0.35 * dice(k + 4))))).id();
+        kit.commands.entity(e).insert(Bob { base: base + Vec3::Y * 0.13, amp: 0.13, speed: 5.0 + 2.0 * dice(k + 8), phase: k as f32 * 1.7 });
+        kids.push(e);
+    }
+    // Antorchas en la línea de salida y nieve menuda.
+    for s in [-1.0f32, 1.0] {
+        let at = Vec3::new(0.2, 0.0, s * (half + 0.8));
+        let mut t = Geo::new();
+        t.tex(Tex::Wood).capsule(Vec3::ZERO, Vec3::Y * 1.3, 0.07, 0.1, WALNUT);
+        t.tex(Tex::Metal).lathe(Vec3::Y * 1.25, &[(0.0, 0.0), (0.12, 0.0), (0.22, 0.2), (0.0, 0.16)], 18, hex(0x5a5f6c));
+        kids.push(kit.toy(t, Transform::from_translation(at)));
+        flame(kit, at + Vec3::Y * 1.4, 1.5, 260_000.0, &mut kids);
+    }
+    let snow = flurry(kit, 90, Color::WHITE, Vec3::new(c.edge / 2.0 + 10.0, 10.0, 9.0), 0.8, 0.045);
+    let cloud = kit.root(xyz(c.edge / 2.0, 0.0, 2.0));
+    kit.adopt(cloud, &snow);
+    kids.push(cloud);
 
     // Mar gélido con témpanos.
     let mut sea = Geo::new();
@@ -244,8 +294,16 @@ fn sled(c: Color) -> Geo {
     }
     g.tex(Tex::Wood);
     for k in 0..4 {
-        g.rounded_box(Vec3::new(0.0, 0.32, -0.27 + k as f32 * 0.18), Vec3::new(0.75, 0.035, 0.08), 0.02, if k % 2 == 0 { c } else { lighten(c, 0.35) });
+        // Asiento detrás y repisa delante; en medio, el hueco para las piernas.
+        for (x, half) in [(-0.43, 0.32), (0.53, 0.23)] {
+            g.rounded_box(Vec3::new(x, 0.32, -0.27 + k as f32 * 0.18), Vec3::new(half, 0.035, 0.08), 0.02, if k % 2 == 0 { c } else { lighten(c, 0.35) });
+        }
     }
+    for z in [-0.35f32, 0.35] {
+        g.rounded_box(Vec3::new(0.0, 0.32, z), Vec3::new(0.75, 0.04, 0.025), 0.02, darken(c, 0.15));
+    }
+    // Reposapiés, a ras de los patines.
+    g.rounded_box(Vec3::new(0.12, 0.07, 0.0), Vec3::new(0.16, 0.02, 0.28), 0.015, darken(c, 0.15));
     g.rounded_box_q(Vec3::new(-0.72, 0.62, 0.0), Quat::from_rotation_z(0.2), Vec3::new(0.035, 0.32, 0.34), 0.03, c);
     g.append(&penguin(c), put(0.5, 0.35, 0.0, std::f32::consts::FRAC_PI_2, 0.62));
     g
@@ -257,9 +315,9 @@ fn rider(kit: &mut Kit, avatar: Entity, c: Color, at: Transform) -> Entity {
     s
 }
 
-/// Sentado: las piernas van dobladas, así que el cuerpo baja.
+/// Sentado: la cadera descansa en las tablas y las piernas bajan por el hueco.
 fn seat() -> Transform {
-    put(-0.36, -0.42, 0.0, std::f32::consts::FRAC_PI_2, 0.92)
+    put(-0.36, -0.25, 0.0, std::f32::consts::FRAC_PI_2, 0.92)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {

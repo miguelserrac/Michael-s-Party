@@ -1,6 +1,7 @@
 //! Escaleras traicioneras: 1, 3 o 5 escalones en secreto; quien coincide, no sube.
 
 use super::decor::*;
+use super::shared::flurry;
 use super::table::*;
 use super::vote::Vote;
 use super::*;
@@ -98,6 +99,13 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         for k in 0..13 {
             g.tex(Tex::Concrete).block(Vec3::new((k as f32 - 6.0) * 0.9, y - RISE * 0.5, z + DEEP / 2.0 + 0.025), Vec3::new(0.27, 0.05, 0.012), lighten(c, 0.3));
         }
+        // Alfombra de gala por el centro.
+        g.tex(Tex::Velvet).block(Vec3::new(0.0, y + 0.012, z), Vec3::new(1.25, 0.012, DEEP / 2.0 + 0.045), hex(0xc23a4a));
+        g.block(Vec3::new(0.0, y - RISE * 0.5, z + DEEP / 2.0 + 0.035), Vec3::new(1.25, RISE * 0.5, 0.012), hex(0xb03044));
+        for d in [-1.0f32, 1.0] {
+            g.tex(Tex::Metal).block(Vec3::new(d * 1.25, y + 0.016, z), Vec3::new(0.06, 0.016, DEEP / 2.0 + 0.05), hex(0xf2c14e));
+            g.block(Vec3::new(d * 1.25, y - RISE * 0.5, z + DEEP / 2.0 + 0.04), Vec3::new(0.06, RISE * 0.5, 0.014), hex(0xf2c14e));
+        }
         // Marcas cada cinco escalones.
         if s % 5 == 0 || s == TOP {
             for d in [-1.0f32, 1.0] {
@@ -148,6 +156,27 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             }
         }
     }
+    // Dos cabezotas de piedra guardan la entrada, con musgo por sombrero.
+    for s in [-1.0f32, 1.0] {
+        let mut h = Geo::new();
+        let stone = hex(0xe6dcc0);
+        h.tex(Tex::Concrete).rounded_box(Vec3::Y * 1.35, Vec3::new(0.95, 1.35, 0.8), 0.32, stone);
+        h.rounded_box(Vec3::new(0.0, 1.95, 0.72), Vec3::new(0.86, 0.16, 0.22), 0.12, lighten(stone, 0.15));
+        h.rounded_box(Vec3::new(0.0, 1.35, 0.86), Vec3::new(0.2, 0.42, 0.24), 0.14, lighten(stone, 0.1));
+        h.rounded_box(Vec3::new(0.0, 0.62, 0.8), Vec3::new(0.52, 0.16, 0.1), 0.08, hex(0x5a5244));
+        for e in [-1.0f32, 1.0] {
+            h.tex(Tex::Lamp).ellipsoid_res(Vec3::new(e * 0.44, 1.62, 0.78), Vec3::new(0.17, 0.13, 0.08), hex(0x6affc8), 16, 9);
+            h.tex(Tex::Concrete).rounded_box(Vec3::new(e * 1.0, 1.4, 0.0), Vec3::new(0.14, 0.62, 0.3), 0.1, stone);
+        }
+        h.tex(Tex::Leaf).ellipsoid(Vec3::Y * 2.68, Vec3::new(1.02, 0.24, 0.86), hex(0x6fae48));
+        g.append(&h, put(s * 5.55, 0.0, 1.5, -s * 0.35, 0.62));
+    }
+    // Muro de selva: copas grandes que cierran el fondo.
+    for k in 0..26usize {
+        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+        let at = Vec3::new(s * (11.0 + 0.9 * (k / 2) as f32 + 3.0 * dice(k + 60)), 0.0, -6.0 - 1.4 * (k / 2) as f32);
+        g.append(&props::tree(mix(hex(0x2f7a3c), hex(0x5fa844), dice(k + 8)), k as f32 + 0.5), put(at.x, 0.0, at.z, k as f32, 2.9 + 1.2 * dice(k + 13)));
+    }
     // Selva y ruinas alrededor.
     for k in 0..30usize {
         let s = if k % 2 == 0 { -1.0 } else { 1.0 };
@@ -165,7 +194,16 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     hills(&mut g, Tex::Grass, 0.0, -46.0, hex(0xa8c86a));
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.extend(crate::sky::spawn(kit, hex(0xfff2d0), hex(0x5ab4e8)));
+    kids.extend(crate::sky::spawn(kit, hex(0xffd2a0), hex(0x5a86dc)));
+    // Rayos de sol entre las copas y polen dorado.
+    let light = light_material(kit);
+    for (k, x) in [-9.0f32, -4.5, 3.5, 8.5].into_iter().enumerate() {
+        let base = Quat::from_rotation_z(0.5) * Quat::from_rotation_x(0.12);
+        let e = kit.geo(beam(hex(0x8a7440), 17.0, 1.7), &light, xyz(x - 5.0, 15.0, -5.0 - 1.3 * k as f32).with_rotation(base));
+        kit.commands.entity(e).insert((NotShadowCaster, Sway { base, axis: Vec3::Z, amp: 0.035, speed: 0.35, phase: k as f32 * 1.6 }));
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 60, hex(0xffe88a), Vec3::new(8.0, 9.0, 7.0), -0.16, 0.035));
     let glow = kit.mats.glow.clone();
     for (k, f) in fires.into_iter().enumerate() {
         let e = kit.geo(props::flame(), &glow, Transform::from_translation(f - Vec3::Y * 0.12).with_scale(Vec3::splat(1.3)));
@@ -176,6 +214,15 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
     }
     kids
+}
+
+/// Encuadra desde el más rezagado hasta el que va en cabeza.
+fn camera(y: &[f32]) -> Framing {
+    let low = y.iter().copied().fold(TOP as f32, f32::min);
+    let high = y.iter().copied().fold(0.0, f32::max);
+    let (mid, spread) = ((low + high) / 2.0, high - low);
+    let look = Vec3::new(0.0, mid * RISE + 1.75, -mid * DEEP - 1.6);
+    (look + Vec3::new(0.0, 0.37, 1.0) * (13.2 + spread * 0.62), look, 0.6)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
@@ -190,7 +237,8 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         kids.extend([e, kit.toy(h, Transform::IDENTITY)]);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 9.6, 16.6), Vec3::new(0.0, 2.95, -4.4), 0.6);
+    let top = Vec3::new(0.0, TOP as f32 * RISE, -(TOP as f32) * DEEP);
+    premiere(&mut kit, &mut rig, &[(top + Vec3::new(2.4, 2.4, 3.6), top + Vec3::new(0.0, 2.2, -1.9), 0.62), (Vec3::new(1.4, 8.6, 5.0), Vec3::new(0.0, 6.2, -8.5), 0.64)], camera(&[0.0]));
     kit.commands.insert_resource(Temple { vote: Vote::new(n, THINK, false), steps: vec![0; n], climb: vec![0; n], round: 1, reveal: None, hops: vec![0; n], y: vec![0.0; n] });
 }
 
@@ -252,6 +300,14 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Temple>, mut actors: Query
         table.button(i, if s.climb[i] == 0 { format!("¡Alguien más eligió {k}! No subes") } else { format!("¡Subes {k}!") }, false);
     }
     table.clock(if s.climb.iter().all(|c| *c == 0) { "¡No sube nadie!" } else { "¡Arriba!" });
+    let stars: Vec<Vec3> = (0..n).filter(|i| s.y[*i] >= TOP as f32).map(|i| place(TOP as f32, xs[i])).collect();
+    if stars.is_empty() {
+        let (eye, look, fov) = camera(&s.y);
+        table.rig.speed = 2.6;
+        table.rig.aim(eye, look, fov);
+    } else {
+        gather(&mut table.rig, &stars, Vec3::new(0.0, 0.3, 1.0), 7.0);
+    }
     for (a, mut at, mut anim) in &mut actors {
         let i = a.0;
         at.translation = place(s.y[i], xs[i]);

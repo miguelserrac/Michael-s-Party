@@ -10,14 +10,19 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
   - **Isla Aventura** (45 min): 76 casillas de la playa a la cima, con un muro que derribar, un río que cruzar sobre barriles o cajas, un puente roto, un dragón de piedra que escupe bolas cuesta abajo, un volcán y un Guardián al final. Si caes en el Inframundo, toca salir andando.
   - **Gira mundial** (60 min): recorre el mapamundi en tren, globo, avión o barco y hazte fotos en los destinos antes que nadie.
   - **Trío de colores** (40 min): completa tus dos filas de personajes del mismo color.
-  - **La rueda de la suerte** (40 min): gira una rueda de 22 sectores y pelea por el banco.
+  - **La rueda de la suerte** (40 min): gira un tambor de 22 sectores y pelea por el bote.
   - **El bingo** (15 min): caras en vez de números, y el cartón en tu móvil.
+- **Tres modos en pareja**, para dos (o para ti y la CPU, menos el test):
+  - **Test de la amistad**: preguntas en secreto, un minijuego a dúo y una nota de 0 a 100.
+  - **Barco balancín**: subid a la tripulación al palo sin que el barco vuelque, con mar en calma, al atardecer, en plena tormenta o a contrarreloj.
+  - **Emparejados**: memoria en una plaza llena de paseantes con camiseta negra. ¿Quién va con quién?
 - En la isla, los minijuegos dan dados de oro, plata y bronce, y hay casillas que te enfrentan a todos los demás o te llevan a un duelo.
-- **44 minijuegos** completos, que también se pueden jugar sueltos:
-  - **Todos contra todos (27)**: *Barriles*, *Bolas chocadoras*, *Salto de esquí*, *Pilla-pilla zombi*, *Número prohibido*, *Agitar el refresco*…
-  - **1 contra todos (6)**: *¡Escondite explosivo!*, *El foco cazador*, *Lluvia de trampas*, *Tira y afloja colosal*, *Maestro de poses* y *Portero imbatible*.
+- **62 minijuegos** completos, que también se pueden jugar sueltos:
+  - **Todos contra todos (33)**: *Barriles*, *Bolas chocadoras*, *Pilla-pilla zombi*, *Aterrizaje Lunar*, *¡Luz Verde, Luz Roja!*, *Caza de Perlas*, *Lluvia de Meteoritos*, *Pinta el Suelo*…
+  - **1 contra todos (8)**: *¡Escondite explosivo!*, *El foco cazador*, *Lluvia de trampas*, *Tira y afloja colosal*, *Maestro de poses*, *Portero imbatible*, *Bolera Humana* y *Puente de Trampillas*.
   - **Por equipos (6)**: *Soga-tira de secuencia*, *Remo sincronizado*, *Torre de pizzas*, *Salto a la comba*, *Vagoneta a toda pastilla* y *Patata caliente en equipo*.
-  - **Duelos (5)**: *Duelo en el Oeste*, *¡No mires!*, *Pelea en el tronco*, *Reparto peligroso* y *Cerradura relámpago*. Los demás animan desde el móvil.
+  - **Duelos (7)**: *Duelo en el Oeste*, *¡No mires!*, *Pelea en el tronco*, *Reparto peligroso*, *Cerradura relámpago*, *Ping-Pong Relámpago* y *Batalla Naval Exprés*. Los demás animan desde el móvil.
+  - **Cooperativos (8)**, para dos: *Barca Remadora*, *Triples en Pareja*, *Montaña Rusa de Globos*, *Templo en Dos Niveles*, *Fábrica de Colores*, *Linternas contra Fantasmas*, *Laberinto Inclinado* y *Pulso Sincronizado*. Se superan juntos, con nota de la A a la D.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
 - **CPU** con tres niveles de rival. Eliges cuántos vais a ser en total y solo rellena los sitios que faltan: con 2 móviles y 3 jugadores, juegan 2 personas y 1 CPU.
 - **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, un mando distinto para cada minijuego, minimapa de la isla, tu mano de cartas o tu cartón, reacciones (😂 😱 👏 🔥) y vibración.
@@ -118,7 +123,7 @@ En Debian o Ubuntu instala antes las dependencias del sistema:
 sudo apt-get install libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
 ```
 
-GitHub Actions ejecuta las pruebas y compila el ejecutable de Windows con cada `push` a `main`. Al publicar una etiqueta `v*`, adjunta el zip a la Release.
+GitHub Actions ejecuta las pruebas y compila el ejecutable de Windows con cada `push` a `main`. Al publicar una Release, compila su etiqueta y le adjunta `michaels-party-windows-x86_64.zip`.
 
 ## Licencia
 

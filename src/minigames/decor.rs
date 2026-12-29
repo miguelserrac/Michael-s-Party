@@ -3,14 +3,18 @@
 
 use std::f32::consts::{PI, TAU};
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
+use super::table::{Cross, Sway};
+use super::{Phase, Run};
 use crate::avatar::spec::SKINS;
 use crate::geo::*;
 use crate::kit::Kit;
 use crate::props;
-use crate::state::PLAYER_COLORS;
+use crate::state::{PLAYER_COLORS, Screen};
 use crate::textures::Tex;
+use crate::ui::scenery::{CameraRig, SceneRoot};
 
 /// Rojo, azul, verde y amarillo: los cuatro botones de Simón y de las teclas relámpago.
 pub fn four(k: usize) -> Color {
@@ -242,6 +246,10 @@ fn fan(g: &mut Geo, at: Vec3, k: usize) {
     g.tex(Tex::Skin).ellipsoid_res(at + Vec3::Y * 0.98, Vec3::new(0.18, 0.21, 0.18), skin, 10, 8);
     let hair = [hex(0x3a2a22), hex(0x7a4a2a), hex(0xe0b050), hex(0xb04a2a)][k % 4];
     g.tex(Tex::Hair).ellipsoid_res(at + Vec3::new(0.0, 1.06, -0.04), Vec3::new(0.2, 0.19, 0.19), hair, 10, 6);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(s * 0.068, 1.0, 0.165), Vec3::new(0.026, 0.038, 0.02), COAL, 6, 4);
+    }
+    g.ellipsoid_res(at + Vec3::new(0.0, 0.9, 0.158), Vec3::new(0.055, 0.03, 0.02), hex(0x8a2f3a), 6, 4);
     if dice(k + 5) > 0.5 {
         for s in [-1.0f32, 1.0] {
             g.tex(Tex::Skin).capsule(at + Vec3::new(s * 0.22, 0.62, 0.0), at + Vec3::new(s * 0.38, 1.18 + 0.15 * dice(k + 8), 0.05), 0.055, 0.05, skin);
@@ -579,6 +587,134 @@ pub fn hills(g: &mut Geo, t: Tex, y: f32, z: f32, c: Color) {
     }
 }
 
+// ---------------------------------------------------------------- Cámara y piezas de ambiente
+
+/// Ojo, punto de mira y ángulo.
+pub type Framing = (Vec3, Vec3, f32);
+
+/// Plano de entrada: mientras se cuenta 3, 2, 1, la cámara vuela por estos encuadres.
+#[derive(Component)]
+pub struct Opening {
+    path: Vec<Framing>,
+    sway: f32,
+}
+
+/// Encarga el plano de entrada. Se llama con la cámara ya colocada para jugar: ahí se posa, y
+/// ahí se queda meciéndose `sway` radianes.
+pub fn opening(kit: &mut Kit, rig: &CameraRig, mut path: Vec<Framing>, sway: f32) {
+    path.push((rig.eye, rig.look, rig.fov));
+    kit.commands.spawn((Opening { path, sway }, SceneRoot, DespawnOnExit(Screen::Minigame)));
+}
+
+pub(super) fn take_off(mut commands: Commands, run: Res<Run>, mut rig: ResMut<CameraRig>, q: Query<(Entity, &Opening)>) {
+    if run.phase != Phase::Countdown {
+        return;
+    }
+    for (e, o) in &q {
+        rig.fly(o.path.clone(), 2.35);
+        if o.sway > 0.0 {
+            rig.drift(o.sway, 0.0);
+        }
+        commands.entity(e).despawn();
+    }
+}
+
+/// Acerca la cámara a un punto hasta quedar a `far`, sin cambiar de lado: para el desenlace.
+pub fn close_up(rig: &mut CameraRig, at: Vec3, far: f32) {
+    let from = (rig.eye - rig.look).normalize_or(Vec3::Z);
+    let fov = rig.fov;
+    rig.speed = 1.5;
+    rig.aim(at + from * far, at, fov);
+}
+
+/// Banderín que agita alguien de la grada, para que la afición no parezca de piedra.
+pub fn pennant(kit: &mut Kit, k: usize, at: Vec3) -> Entity {
+    let mesh = kit.cached_kind("banderín de grada", k % 8, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Wood).capsule(Vec3::ZERO, Vec3::Y * 1.1, 0.025, 0.02, CREAM);
+        g.tex(Tex::Cloth).prism(&[Vec2::new(0.0, 1.1), Vec2::new(0.0, 0.62), Vec2::new(0.75, 0.86)], 0.03, Transform::IDENTITY, PLAYER_COLORS[k % 8]);
+        g
+    });
+    let m = kit.mats.toy.clone();
+    let sway = Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.5, speed: 4.0 + 2.0 * dice(k + 9), phase: k as f32 * 1.3 };
+    kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::from_translation(at), sway)).id()
+}
+
+/// Surtidor de fuente: un chorro que sube y una corona de arcos que caen a `r` del centro.
+pub fn fountain_jet(h: f32, r: f32) -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xe2f6ff);
+    g.tex(Tex::Snow).capsule(Vec3::ZERO, Vec3::Y * h, 0.07, 0.05, c).ball(Vec3::Y * h, 0.1, Color::WHITE);
+    for k in 0..10 {
+        let a = k as f32 / 10.0 * TAU;
+        let line: Vec<Vec3> = (0..=9).map(|j| { let q = j as f32 / 9.0; Vec3::new(a.cos() * r * q, h * (1.0 + 0.9 * q - 2.2 * q * q), a.sin() * r * q) }).collect();
+        g.tube_tapered(&line, |q| 0.022 + 0.03 * q, c);
+        g.ball(line[9], 0.07, Color::WHITE);
+    }
+    g
+}
+
+/// Jirones de niebla a ras de suelo que cruzan despacio el escenario; `half` es lo que ocupan.
+pub fn mist(kit: &mut Kit, n: usize, c: Color, half: Vec3) -> Vec<Entity> {
+    let mesh = kit.cached("niebla", || {
+        let mut g = Geo::new();
+        g.surface(32, 8, true, |u, v| {
+            let a = -u * TAU;
+            Vec3::new(a.cos(), 0.0, a.sin()) * (1.0 - v) * (1.0 + 0.12 * (a * 3.0).sin())
+        }, |p, _| Color::WHITE.with_alpha((1.0 - p.length() / 1.12).clamp(0.0, 1.0).powi(2)));
+        g
+    });
+    let m = kit.material("niebla", c, |c| StandardMaterial { base_color: c, unlit: true, alpha_mode: AlphaMode::Add, cull_mode: None, fog_enabled: false, ..default() });
+    (0..n)
+        .map(|k| {
+            let at = Vec3::new((dice(k + 11) * 2.0 - 1.0) * half.x, half.y * (0.4 + 0.6 * dice(k + 21)), (dice(k + 31) * 2.0 - 1.0) * half.z);
+            let pace = (0.25 + 0.35 * dice(k)) * if k % 2 == 0 { 1.0 } else { -1.0 };
+            kit.commands
+                .spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(m.clone()),
+                    Transform::from_translation(at).with_scale(Vec3::new(3.2 + 2.4 * dice(k + 3), 1.0, 1.3 + 1.1 * dice(k + 5))),
+                    Cross { velocity: Vec3::X * pace, limit: half.x },
+                    NotShadowCaster,
+                ))
+                .id()
+        })
+        .collect()
+}
+
+/// Mata de hierba alta, con sus briznas dobladas.
+pub fn tuft(c: Color, seed: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Leaf);
+    for k in 0..9 {
+        let (a, h) = (dice(seed + k) * TAU, 0.3 + 0.28 * dice(seed + k + 30));
+        let d = Vec3::new(a.cos(), 0.0, a.sin());
+        g.tube_tapered(&[d * 0.05, d * 0.1 + Vec3::Y * h * 0.6, d * (0.16 + 0.2 * h) + Vec3::Y * h], |t| 0.03 * (1.0 - 0.85 * t), mix(c, lighten(c, 0.25), dice(seed + k + 60)));
+    }
+    g
+}
+
+/// Dientes de un engranaje de radio `r`, de cara a +Z, con sus radios y su buje.
+pub fn gear(r: f32, teeth: usize, c: Color) -> Geo {
+    let mut g = Geo::new();
+    let q = Quat::from_rotation_x(PI / 2.0);
+    let ring = r * 0.8;
+    g.tex(Tex::Metal).lathe(Vec3::ZERO, &[(ring * 0.78, -r * 0.1), (ring, -r * 0.1), (ring, r * 0.1), (ring * 0.78, r * 0.1), (ring * 0.78, -r * 0.1)], 40, c);
+    let mut out = Geo::new();
+    out.append(&g, Transform::from_rotation(q));
+    out.tex(Tex::Metal);
+    for k in 0..teeth {
+        let a = Quat::from_rotation_z(k as f32 / teeth as f32 * TAU);
+        out.rounded_box_q(a * Vec3::Y * r * 0.88, a, Vec3::new(r * PI * 0.4 / teeth as f32, r * 0.14, r * 0.1), r * 0.03, c);
+    }
+    for k in 0..5 {
+        let a = Quat::from_rotation_z(k as f32 / 5.0 * TAU);
+        out.block_q(a * Vec3::Y * r * 0.36, a, Vec3::new(r * 0.07, r * 0.32, r * 0.06), darken(c, 0.12));
+    }
+    out.cylinder_z(Vec3::ZERO, r * 0.2, r * 0.13, lighten(c, 0.2));
+    out
+}
+
 impl Geo {
     /// Disco vertical mirando a +Z.
     pub fn disc_z(&mut self, c: Vec3, r: f32, color: Color) -> &mut Self {
@@ -592,6 +728,69 @@ impl Geo {
         g.cylinder(Vec3::NEG_Y * half, r, half * 2.0, (r * 0.15).min(half * 0.3), color);
         self.append(&g, Transform::from_translation(c).with_rotation(Quat::from_rotation_x(PI / 2.0)))
     }
+}
+
+/// Como `opening`, dando también el encuadre del juego: `home`.
+pub fn premiere(kit: &mut Kit, rig: &mut CameraRig, path: &[Framing], home: Framing) {
+    rig.cut_to(home.0, home.1, home.2);
+    opening(kit, rig, path.to_vec(), 0.02);
+}
+
+/// Acercamiento al desenlace: encuadra a los que se quiera ver, mirando desde `back`.
+pub fn gather(rig: &mut CameraRig, who: &[Vec3], back: Vec3, near: f32) {
+    if who.is_empty() {
+        return;
+    }
+    let c = who.iter().sum::<Vec3>() / who.len() as f32 + Vec3::Y * 1.0;
+    let wide = who.iter().map(|p| (p.x - c.x).abs()).fold(0.0, f32::max) + 1.6;
+    let (dir, fov) = (back.normalize(), 0.56f32);
+    let far = (wide / ((fov / 2.0).tan() * 16.0 / 9.0)).max(near);
+    rig.speed = 1.6;
+    rig.aim(c + dir * far, c, fov);
+}
+
+/// Bola de espejos de radio 1.
+pub fn mirror_ball() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Metal).sphere(Vec3::ZERO, 0.95, hex(0x7f86b8));
+    for r in 0..9 {
+        let b = (r as f32 - 4.0) / 4.6 * PI / 2.0;
+        let n = (20.0 * b.cos()).max(4.0) as usize;
+        for k in 0..n {
+            let q = Quat::from_rotation_y(k as f32 / n as f32 * TAU) * Quat::from_rotation_x(-b);
+            let lit = dice(r * 31 + k) > 0.6;
+            let c = if lit { [Color::WHITE, hex(0xffd6f2), hex(0xbfeaff)][k % 3] } else { hex(0xaab4de) };
+            g.tex(if lit { Tex::Lamp } else { Tex::Metal }).block_q(q * Vec3::Z * 0.96, q, Vec3::new(0.125, 0.14, 0.04), c);
+        }
+    }
+    g
+}
+
+/// Primera fila de público, de espaldas a la cámara: solo asoman cabezas y brazos.
+pub fn front_row(g: &mut Geo, half: f32, y: f32, z: f32) {
+    let n = (half * 2.0 / 0.95) as usize;
+    for k in (0..n).filter(|k| dice(k + 610) < 0.85) {
+        let mut f = Geo::new();
+        fan(&mut f, Vec3::ZERO, k * 3 + 400);
+        g.append(&f, put((k as f32 + 0.5) * 0.95 - half, y + 0.2 * dice(k + 90), z + 0.4 * dice(k), PI, 1.15));
+    }
+}
+
+/// Sol (o luna) enorme en el horizonte, con su halo.
+pub fn great_sun(kit: &mut Kit, at: Vec3, r: f32, c: Color) -> Vec<Entity> {
+    let light = light_material(kit);
+    let mut g = Geo::new();
+    g.disc_z(Vec3::ZERO, r, c);
+    let mut h = Geo::new();
+    h.surface(48, 6, true, |u, v| {
+        let a = -u * TAU;
+        Vec3::new(a.cos(), -a.sin(), 0.0) * r * (3.2 - 2.25 * v)
+    }, |p, _| c.with_alpha(0.5 * ((3.2 - p.length() / r) / 2.25).clamp(0.0, 1.0).powi(2)));
+    let (a, b) = (kit.geo(g, &light, Transform::from_translation(at)), kit.geo(h, &light, Transform::from_translation(at - Vec3::Z * 0.5)));
+    for e in [a, b] {
+        kit.commands.entity(e).insert(bevy::light::NotShadowCaster);
+    }
+    vec![a, b]
 }
 
 #[cfg(test)]
@@ -610,7 +809,7 @@ mod tests {
         let c = OAK;
         for p in [lamp_post(), crate_box(1.0, Some(c)), hay(), cactus(1.0), house(3.0, 4.0, c, 1), bench(), column(4.0, 0.4, c), curtain(3.0, 3.0, c),
             stand(4.0, 2, 1), spotlight(c), beam(c, 4.0, 1.0), gift(Vec3::splat(0.3), c, c), bicycle(), wheel(), igloo(), snowman(1.0), lighthouse(),
-            iceberg(2), penguin(c), teddy(c), balloon(c), trophy(), moon(c), star(1.0, c), finish_arch(4.0, 3.0)]
+            iceberg(2), penguin(c), teddy(c), balloon(c), trophy(), moon(c), star(1.0, c), finish_arch(4.0, 3.0), mirror_ball(), tuft(c, 3), gear(1.0, 12, c)]
         {
             assert!(p.vertex_count() > 0);
             g.append(&p, Transform::IDENTITY);

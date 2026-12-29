@@ -2,6 +2,7 @@
 
 use super::decor::*;
 use super::race::Tapper;
+use super::shared::flurry;
 use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim, AvatarSpec};
@@ -175,6 +176,23 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
     }
     g.append(&star(0.42, hex(0xffe14a)), xyz(0.0, 0.32, HOST.z + 1.78));
+    // Sol de rayos dorados detrás de Michael.
+    for k in 0..16 {
+        let q = Quat::from_rotation_z(k as f32 / 16.0 * std::f32::consts::TAU);
+        let far = if k % 2 == 0 { 3.5 } else { 2.9 };
+        g.tex(Tex::Metal).prism(&[Vec2::new(-0.1, 1.5), Vec2::new(0.1, 1.5), Vec2::new(0.24, far), Vec2::new(-0.24, far)], 0.06, Transform::from_xyz(0.0, 3.3, -5.75).with_rotation(q), if k % 2 == 0 { hex(0xffcf4a) } else { hex(0xe08a2e) });
+    }
+    g.tex(Tex::Metal).torus_oriented(Vec3::new(0.0, 3.3, -5.7), Quat::from_rotation_x(1.571), 1.42, 0.09, hex(0xffcf4a));
+    for k in 0..24 {
+        let a = Vec2::from_angle(k as f32 / 24.0 * std::f32::consts::TAU) * 1.42;
+        g.tex(Tex::Lamp).ball(Vec3::new(a.x, 3.3 + a.y, -5.6), 0.06, hex(0xfff0b8));
+    }
+    // Candilejas al borde del escenario.
+    for k in 0..9 {
+        let at = Vec3::new((k as f32 - 4.0) * 1.7, 0.0, 3.95);
+        g.tex(Tex::Metal).lathe(at + Vec3::Z * 0.1, &[(0.3, 0.0), (0.26, 0.24), (0.0, 0.3)], 18, hex(0xe0a83a));
+        g.tex(Tex::Lamp).ellipsoid_res(at + Vec3::new(0.0, 0.14, -0.12), Vec3::new(0.2, 0.12, 0.06), hex(0xffe6a8), 14, 7);
+    }
     // Telones, bambalina y arco del escenario.
     for k in 0..4 {
         g.append(&curtain(4.3, 8.6, hex(0xc02a3e)), xyz((k as f32 - 1.5) * 4.2, 0.0, -6.4));
@@ -219,6 +237,10 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kids.push(b);
     }
     kids.push(lamp(kit, Vec3::new(0.0, 6.2, 0.4), hex(0xffe6c0), 900_000.0, 14.0));
+    let ball = kit.toy(mirror_ball(), xyz(0.0, 6.75, -2.6).with_scale(Vec3::splat(0.6)));
+    kit.commands.entity(ball).insert(Spin(Vec3::Y * 0.8));
+    kids.push(ball);
+    kids.extend(flurry(kit, 46, hex(0xffe2a0), Vec3::new(8.0, 7.0, 4.0), -0.22, 0.032));
     kids
 }
 
@@ -245,6 +267,9 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     for k in 0..4 {
         let e = kit.toy(lit_panel(k), Transform::from_translation(panel(k)));
         kit.commands.entity(e).insert((Part::Light(k as u8), Visibility::Hidden));
+        // Y tiñe el escenario de su color.
+        let wash = lamp(&mut kit, Vec3::new(-panel(k).x * 0.4, -0.6, 4.6), four(k), 2_400_000.0, 15.0);
+        kit.adopt(e, &[wash]);
         kids.push(e);
     }
     for (i, x) in row(n, GAP).into_iter().enumerate() {
@@ -254,7 +279,8 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(kit.toy(h, Transform::IDENTITY));
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 3.5, 10.8), Vec3::new(0.0, 2.35, -2.0), 0.6);
+    let home = (Vec3::new(0.0, 3.6, 10.9), Vec3::new(0.0, 2.1, -2.0), 0.6);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(1.6, 5.2, 0.6), HOST + Vec3::Y * 1.5, 0.5), (Vec3::new(-4.6, 1.3, 5.4), Vec3::new(0.0, 2.0, -1.2), 0.66)], home);
     let rate = by_level(lobby.difficulty, [2.0, 2.6, 3.3]);
     let mut s = Simon::new(n);
     s.grow(|| rand::random_range(0..4));
@@ -326,6 +352,11 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut parts: Query<(&
             }
         }
         Stage::Verdict => {
+            if s.s.over() {
+                let top = s.s.rounds.iter().max().copied().unwrap_or(0);
+                let stars: Vec<Vec3> = (0..n).filter(|i| s.s.rounds[*i] == top && s.out[*i].is_none()).map(|i| Vec3::new(row(n, GAP)[i], 0.0, 0.9)).collect();
+                gather(&mut table.rig, &stars, Vec3::new(0.0, 0.16, 1.0), 6.6);
+            }
             if s.t > if s.s.over() { 2.0 } else { 0.95 } {
                 if s.s.over() {
                     table.run.finish(s.s.outcomes());

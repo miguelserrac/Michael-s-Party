@@ -79,10 +79,37 @@ impl Geo {
         self.layer.resize(self.pos.len(), self.tex.layer());
     }
 
+    /// Repite `k` veces más menudas las texturas de lo que hay hasta ahora: para piezas que
+    /// luego se agrandan.
+    pub fn finer(&mut self, k: f32) -> &mut Self {
+        self.settle();
+        self.grain.iter_mut().for_each(|g| *g *= k);
+        self
+    }
+
     /// Coordenadas propias (0 a 1, con V hacia abajo) para un material con su textura.
     pub fn map_uv(&mut self, f: impl Fn(Vec3) -> Vec2) -> &mut Self {
         self.grain = self.pos.iter().map(|p| f(*p).extend(0.0)).collect();
         self.layer = vec![Tex::Own.layer(); self.pos.len()];
+        self
+    }
+
+    /// Dónde está cada vértice, para quien tenga que coserle algo más (los huesos).
+    pub fn points(&self) -> &[Vec3] {
+        &self.pos
+    }
+
+    /// Mueve los vértices ya puestos; las normales se quedan como estaban.
+    pub fn nudge(&mut self, f: impl Fn(Vec3) -> Vec3) -> &mut Self {
+        self.pos.iter_mut().for_each(|p| *p = f(*p));
+        self
+    }
+
+    /// Cambia las normales: varias piezas de una misma forma se funden sin que se note la junta.
+    pub fn relight(&mut self, f: impl Fn(Vec3, Vec3) -> Vec3) -> &mut Self {
+        for (p, n) in self.pos.iter().zip(&mut self.nor) {
+            *n = f(*p, *n);
+        }
         self
     }
 
@@ -94,6 +121,12 @@ impl Geo {
     #[cfg(test)]
     pub fn vertex_count(&self) -> usize {
         self.pos.len()
+    }
+
+    /// Caja que lo contiene todo.
+    #[cfg(test)]
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        (self.pos.iter().copied().fold(Vec3::MAX, Vec3::min), self.pos.iter().copied().fold(Vec3::MIN, Vec3::max))
     }
 
     /// Superficie paramétrica `f(u, v)` con `u, v` en `[0, 1]`. Las normales se suavizan
@@ -146,6 +179,32 @@ impl Geo {
             let n = n.normalize_or(Vec3::Y);
             self.nor.push(n);
             self.col.push(rgba(color(self.pos[base + k], n)));
+        }
+        self
+    }
+
+    /// Malla en rejilla con normales y colores ya calculados. Donde `at` no da nada queda un
+    /// hueco: sirve para relieves enormes de los que solo se ve una parte.
+    pub fn grid(&mut self, nu: usize, nv: usize, at: impl Fn(usize, usize) -> Option<(Vec3, Vec3, Color)>) -> &mut Self {
+        let mut ids = vec![u32::MAX; (nu + 1) * (nv + 1)];
+        for j in 0..=nv {
+            for i in 0..=nu {
+                if let Some((p, n, c)) = at(i, j) {
+                    ids[j * (nu + 1) + i] = self.pos.len() as u32;
+                    self.pos.push(p);
+                    self.nor.push(n);
+                    self.col.push(rgba(c));
+                }
+            }
+        }
+        for j in 0..nv {
+            for i in 0..nu {
+                let k = j * (nu + 1) + i;
+                let [a, b, c, d] = [k, k + 1, k + nu + 2, k + nu + 1].map(|k| ids[k]);
+                if [a, b, c, d].iter().all(|v| *v != u32::MAX) {
+                    self.idx.extend([a, c, b, a, d, c]);
+                }
+            }
         }
         self
     }
@@ -323,6 +382,11 @@ impl Geo {
 
     pub fn block_q(&mut self, c: Vec3, q: Quat, half: Vec3, color: Color) -> &mut Self {
         self.box_res::<1>(c, q, half, (half.min_element() * 0.3).min(0.05), color)
+    }
+
+    /// Sillar: pocos polígonos, girado y con el canto tan mellado como se pida.
+    pub fn stone(&mut self, c: Vec3, q: Quat, half: Vec3, radius: f32, color: Color) -> &mut Self {
+        self.box_res::<1>(c, q, half, radius, color)
     }
 
     /// Disco plano mirando hacia arriba.
