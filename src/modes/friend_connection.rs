@@ -353,13 +353,22 @@ fn heart(kit: &mut Kit) -> Vec<Entity> {
     let mut all = vec![e, kit.toy(frame, Transform::IDENTITY)];
     let ball = kit.ball();
     let (dark, lit) = (kit.paint(hex(0x7d2147), false), kit.paint(LIT, true));
-    let line = heart_outline(2.62);
+    // Media silueta, de la punta de abajo al hoyuelo, a pasos iguales.
+    let side = &heart_outline(2.62)[..=20];
+    let long: f32 = side.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let along = |mut d: f32| {
+        for w in side.windows(2).rev() {
+            let l = w[0].distance(w[1]);
+            if d <= l {
+                return w[1].lerp(w[0], d / l);
+            }
+            d -= l;
+        }
+        side[0]
+    };
     for k in 0..BULBS {
-        // Desde la punta de abajo, por los dos lados a la vez.
-        let half = (k / 2) as f32 / (BULBS / 2 - 1) as f32 * 19.0;
-        let j = if k % 2 == 0 { 20.0 + half } else { 20.0 - half };
-        let (a, b) = (line[j as usize % 40], line[(j as usize + 1) % 40]);
-        let p = a.lerp(b, j.fract());
+        // Por los dos lados a la vez. La punta la tapa la peana: se empieza algo más arriba.
+        let p = along(long * (0.1 + 0.88 * (k / 2) as f32 / (BULBS / 2 - 1) as f32)) * Vec2::new(if k % 2 == 0 { 1.0 } else { -1.0 }, 1.0);
         all.push(kit.commands.spawn((Mesh3d(ball.clone()), MeshMaterial3d(if k % 4 < 2 { lit.clone() } else { dark.clone() }), Transform::from_translation(HEART + p.extend(-0.16)).with_scale(Vec3::splat(0.13)), NotShadowCaster, Bulb(k))).id());
     }
     all
@@ -668,17 +677,19 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
         }
         Step::Reveal => {
             let (k, [a, b, c]) = (g.q, g.beats());
+            // Algo más bajo que en las preguntas: abajo van las dos respuestas.
+            let low = FAR.1 - Vec3::Y * 0.45;
             let clock = g.t;
             let now = |at: f32| clock >= at && clock - dt < at;
             if first {
                 s.hush();
                 s.sound(Sfx::Whoosh);
                 s.rig.speed = 1.9;
-                s.rig.aim(FAR.0, FAR.1, 0.6);
+                s.rig.aim(FAR.0, low, 0.6);
             }
             if now(a) {
                 s.sound(Sfx::Pop);
-                s.rig.aim(FAR.0 + Vec3::new(-1.8, -0.3, -1.6), FAR.1 + Vec3::new(-0.6, -0.1, 0.0), 0.6);
+                s.rig.aim(FAR.0 + Vec3::new(-1.8, -0.3, -1.6), low + Vec3::new(-0.6, -0.1, 0.0), 0.6);
             }
             for beat in 0..4 {
                 if now(a + 0.35 + beat as f32 * 0.36) && a + 0.35 + (beat as f32 * 0.36) < b - 0.1 {
@@ -690,7 +701,7 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
             if now(b) {
                 s.sound(Sfx::Pop);
                 s.rig.speed = 2.6;
-                s.rig.aim(FAR.0, FAR.1, 0.6);
+                s.rig.aim(FAR.0, low, 0.6);
             }
             let same = matched(&g.answers, k);
             if now(c) {
