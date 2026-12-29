@@ -505,7 +505,9 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             let q = Vec2::new(off - s.off, (d - s.d) * if d > s.d { 0.45 } else { 1.0 });
             1.0 - smooth(0.1, 0.75, q.length() - s.r)
         }).fold(0.0, f32::max);
-        Vec4::new(0.08 + 0.8 * rough.max(0.55 * rock), (off.abs() / (half(d) + 0.15)).max(rock).min(1.0), 0.0, 1.0)
+        let bank = off.abs() / (half(d) + 0.15);
+        let deep = 0.12 + 0.88 * smooth(1.0, 0.45, bank) * (1.0 - 0.35 * rough);
+        Vec4::new(0.08 + 0.62 * rough.max(0.55 * rock), smooth(0.87, 1.08, bank).max(0.9 * rock), deep, 1.0)
     });
     let flowing = kit.mats.waterfall.clone();
     kids.push(kit.geo(w, &flowing, Transform::IDENTITY));
@@ -654,9 +656,9 @@ fn landmarks(kit: &mut Kit, g: &mut Geo, kids: &mut Vec<Entity>) {
     for s in [-1.0f32, 1.0] {
         g.append(&stand(5.0, 3, 33 + s as usize), Transform::from_translation(bank(1.5, 1.0, 4.0 + 0.5 * s)).with_rotation(Quat::from_rotation_y(-1.2)));
         let p = bank(9.0, s, 0.9);
-        g.tex(Tex::Wood).capsule(p, p + Vec3::Y * 4.4, 0.11, 0.09, WALNUT);
+        g.tex(Tex::Wood).capsule(p, p + Vec3::Y * 5.5, 0.11, 0.09, WALNUT);
     }
-    bunting(g, bank(9.0, -1.0, 0.9) + Vec3::Y * 4.3, bank(9.0, 1.0, 0.9) + Vec3::Y * 4.3, 1.0);
+    bunting(g, bank(9.0, -1.0, 0.9) + Vec3::Y * 5.4, bank(9.0, 1.0, 0.9) + Vec3::Y * 5.4, 0.6);
     // Meta: arco de globos, pancarta a cuadros, gradas y farolillos.
     let end = spot(Vec2::new(0.0, LENGTH), 0.0);
     g.append(&finish_arch(2.0 * half(LENGTH) + 1.0, 5.6), Transform::from_translation(end + Vec3::Y * 0.2));

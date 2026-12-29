@@ -490,7 +490,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         let p = stand_at(i);
         // De espaldas, pero lo bastante ladeados para verles la cara.
         let e = player(&mut kit, &session, i, put(p.x, 0.0, p.z, PI + p.x.signum() * 0.5, 0.98), Anim::Carry);
-        name_over(&mut kit, e, i, &session, 2.75);
+        name_over(&mut kit, e, i, &session, 2.2);
         kids.push(e);
         let mut h = Geo::new();
         halo(&mut h, p, 0.62, i);
@@ -504,12 +504,12 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         kids.push(b);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(EYE, LOOK, 0.66);
+    rig.cut_to(EYE, LOOK, 0.62);
     kit.commands.insert_resource(Street { court: default(), minds: default(), flights: vec![], held, cart, net, lights, pupils, shaken: -9.0, mood: [(-9.0, Fate::Flying); 2] });
 }
 
-const EYE: Vec3 = Vec3::new(0.0, 3.7, 10.0);
-const LOOK: Vec3 = Vec3::new(0.0, 2.35, -1.5);
+const EYE: Vec3 = Vec3::new(0.0, 4.1, 12.3);
+const LOOK: Vec3 = Vec3::new(0.0, 1.6, -1.5);
 
 fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query<(&Actor, &mut Transform, &mut AvatarAnim)>, mut tf: Query<&mut Transform, Without<Actor>>) {
     let s = &mut *s;
@@ -586,7 +586,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query
                 if side < 0.0 {
                     burst(&mut kit, at, hex(0xffd23f), 18, 0.13, 4.6);
                     burst(&mut kit, at, hex(0xff7a2f), 12, 0.17, 3.2);
-                    pop_text(&mut kit, at + Vec3::Y * 0.5, "¡PUMBA!", 78.0, CORAL, 1.1);
+                    pop_text(&mut kit, at - Vec3::Y * 0.35, "¡PUMBA!", 78.0, CORAL, 1.1);
                     sfx(&mut kit.commands, Sfx::Bonk);
                     sfx(&mut kit.commands, Sfx::Bell);
                 }
