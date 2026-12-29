@@ -657,7 +657,7 @@ mod tests {
         app.update();
         enter(&mut app, Screen::Board, 1);
         let state = BoardState { tiles: vec!["start", "minus"], ..default() };
-        let map = BoardMap { isle: vec![[0.0, 1.0]], under: vec![], exit: 38, kinds: default() };
+        let map = BoardMap { isle: vec![[0.0, 1.0]], coast: vec![], peaks: vec![], volcano: [0.0; 2], under: vec![], exit: 38, kinds: default() };
         app.insert_resource(BoardFeed { map: Some(map), state: Some(state) });
         drain(&mut a);
         app.update();

@@ -237,8 +237,14 @@ pub fn look_info() -> LookInfo {
 /// Trazado de la isla visto desde arriba, en unidades del mundo.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct BoardMap {
-    /// Centro de las casillas 0 a 73.
+    /// Centro de las casillas 0 a 76.
     pub isle: Vec<[f32; 2]>,
+    /// Orillas de la isla y de sus islotes: polígonos cerrados, la isla grande el primero.
+    pub coast: Vec<Vec<[f32; 2]>>,
+    /// Lo mismo para la montaña, a media altura.
+    pub peaks: Vec<Vec<[f32; 2]>>,
+    /// Centro del cráter del volcán.
+    pub volcano: [f32; 2],
     /// Y de las 10 del Inframundo.
     pub under: Vec<[f32; 2]>,
     /// Casilla de la isla en la que desemboca el Inframundo.

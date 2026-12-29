@@ -617,7 +617,7 @@ pub fn raft(which: usize, t: f32) -> Vec3 {
 pub fn dragon_den() -> (Vec3, Vec3) {
     let p = isle(DRAGON as f32 + 0.75);
     let back = heading(DRAGON as f32 - 2.0);
-    let at = p - outward(p) * 3.4;
+    let at = p - outward(p) * 4.4;
     (Vec3::new(at.x, p.y - LIFT, at.z), (-back + outward(p) * 0.75).normalize())
 }
 

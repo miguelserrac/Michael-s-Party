@@ -325,6 +325,11 @@ impl Geo {
         self.box_res::<1>(c, q, half, (half.min_element() * 0.3).min(0.05), color)
     }
 
+    /// Sillar: pocos polígonos, girado y con el canto tan mellado como se pida.
+    pub fn stone(&mut self, c: Vec3, q: Quat, half: Vec3, radius: f32, color: Color) -> &mut Self {
+        self.box_res::<1>(c, q, half, radius, color)
+    }
+
     /// Disco plano mirando hacia arriba.
     pub fn disc(&mut self, c: Vec3, r: f32, color: Color) -> &mut Self {
         self.lathe(c, &[(r, 0.0), (0.0, 0.0)], 40, color)

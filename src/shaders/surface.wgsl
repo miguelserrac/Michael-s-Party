@@ -80,48 +80,91 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     } else if kind == 1 {
         // Color de vértice: arena, piedra volcánica, sombra al pie de las paredes, verdor.
         let w = in.color;
+#ifdef VERTEX_UVS_A
+        // Lo pisada que está la tierra y lo cerrada que es la espesura.
+        let trod = in.uv.x;
+        let shade = in.uv.y;
+#else
+        let trod = 0.0;
+        let shade = 0.0;
+#endif
         let n = normalize(in.world_normal);
         let big = tap(0, p.xz * 0.021).a;
+        let mid = tap(0, p.zx * 0.09 + 0.2).a;
         let g1 = tap(GRASS, p.xz * 0.27);
         let g2 = tap(GRASS, p.zx * 0.083 + 0.37);
-        let grass = vec4(mix(g1.rgb, g2.rgb, 0.4) * mix(vec3(0.74, 0.86, 0.62), vec3(1.2, 1.12, 0.92), w.a * 0.55 + big * 0.45), g1.a);
+        // Pradera soleada en los claros y verde hondo bajo los árboles, con calvas secas.
+        let lush = clamp(w.a * 0.5 + big * 0.5 + 0.25 - 0.55 * shade, 0.0, 1.0);
+        var tone = mix(vec3(0.44, 0.70, 0.40), vec3(1.06, 1.05, 0.74), lush);
+        tone = mix(tone, vec3(1.35, 1.08, 0.72), smoothstep(0.58, 0.78, mid) * 0.45 * (1.0 - shade));
+        let grass = vec4(mix(g1.rgb, g2.rgb, 0.4) * tone, g1.a);
         let sand = tap(SAND, p.xz * 0.31);
         // Las paredes se texturizan de lado, para que las vetas queden horizontales.
         let sx = abs(n.x) / (abs(n.x) + abs(n.z) + 0.001);
         let blend = smoothstep(0.35, 0.65, sx);
         let side = vec4(p.zy, p.xy) * vec4(0.17, 0.2, 0.17, 0.2);
-        let rock = mix(tap(ROCK, side.zw), tap(ROCK, side.xy), blend);
+        let stone = mix(tap(ROCK, side.zw), tap(ROCK, side.xy), blend);
+        // Estratos anchos: vetas claras y rojizas que recorren todo el acantilado.
+        let layers = 0.5 + 0.5 * sin(p.y * 2.3 + 2.2 * mid + 0.5 * sin(p.y * 5.1));
+        let rock = vec4(stone.rgb * mix(vec3(0.90, 0.80, 0.68), vec3(1.26, 1.14, 0.95), layers), stone.a);
         let dark = mix(tap(BASALT, side.zw), tap(BASALT, side.xy), blend);
         let floor_dark = tap(BASALT, p.xz * 0.2);
-        let steep = smoothstep(0.86, 0.66, n.y + (g1.a - 0.5) * 0.2 + (big - 0.5) * 0.15);
+        let steep = smoothstep(0.84, 0.62, n.y + (g1.a - 0.5) * 0.22 + (big - 0.5) * 0.15);
         let beach = smoothstep(0.35, 0.65, w.r + (sand.a - 0.5) * 0.3);
-        var top = mix(grass, sand, beach);
+        // La arena mojada se oscurece junto al agua, con el borde que dejó la última ola.
+        let swash = 0.30 + 0.09 * sin(t * 0.55 + p.x * 0.16 + p.z * 0.11) + 0.1 * (mid - 0.5);
+        let wet = smoothstep(swash + 0.1, swash - 0.06, level);
+        let shore = vec4(sand.rgb * mix(vec3(1.04, 1.0, 0.94), vec3(0.60, 0.53, 0.45), wet), sand.a);
+        var top = mix(grass, shore, beach);
+        // Senda de tierra clara bajo las casillas, con el borde comido por la hierba.
+        let path = smoothstep(0.42, 0.62, trod + (g1.a - 0.5) * 0.5 + (mid - 0.5) * 0.3) * (1.0 - beach);
+        top = mix(top, vec4(sand.rgb * vec3(0.80, 0.66, 0.48), sand.a), path * 0.85);
         // La arena solo se sostiene en cuestas suaves: lo vertical es roca.
-        var wall = mix(rock, sand, beach * smoothstep(0.5, 0.72, n.y));
+        var wall = mix(rock, shore, beach * smoothstep(0.5, 0.72, n.y));
+        // Musgo en las cornisas.
+        wall = mix(wall, vec4(grass.rgb * 0.8, grass.a), smoothstep(0.38, 0.6, n.y + (mid - 0.5) * 0.4) * 0.55 * (1.0 - beach));
         let ashes = smoothstep(0.35, 0.65, w.g + (g1.a - 0.5) * 0.35);
         top = mix(top, floor_dark, ashes);
         wall = mix(wall, dark, ashes);
         let c = mix(top, wall, steep);
-        albedo = vec4(c.rgb * (1.0 - 0.5 * w.b), 1.0);
+        albedo = vec4(c.rgb * (1.0 - 0.62 * w.b), 1.0);
         // Por debajo del nivel del mar todo se vuelve azulado.
-        albedo = vec4(mix(albedo.rgb, vec3(0.1, 0.42, 0.5), smoothstep(0.1, -1.6, level)), 1.0);
+        albedo = vec4(mix(albedo.rgb, vec3(0.1, 0.42, 0.5), smoothstep(0.02, -1.4, level)), 1.0);
         finish = mix(surface.finish[GRASS], surface.finish[ROCK], steep);
-        height = c.a * mix(0.05, 0.2, steep);
+        finish.x = mix(finish.x, 0.72, wet * beach);
+        height = c.a * mix(0.05, 0.22, steep);
     } else if kind == 2 {
-        // Color de vértice rojo: profundidad de 0 (orilla) a 1.
+        // Color de vértice: profundidad de 0 (orilla) a 1, arrecife y tierra cercana.
         let depth = in.color.r;
+        let reef = in.color.g;
         let a = tap(WATER, p.xz * 0.075 + vec2(t * 0.012, t * 0.009));
         let b = tap(WATER, p.zx * 0.117 + vec2(-t * 0.014, t * 0.011));
-        let far = select(smoothstep(30.0, 110.0, length(p.xz)), 0.0, booth);
-        var c = mix(vec3(0.17, 0.74, 0.74), vec3(0.02, 0.30, 0.56), smoothstep(0.05, 0.8, depth));
-        c = mix(c, vec3(0.012, 0.22, 0.5), far * 0.6);
-        c += vec3(0.5, 0.62, 0.6) * a.r * b.r * mix(1.0, 0.22, smoothstep(0.1, 0.9, depth));
+        let far = select(smoothstep(45.0, 120.0, length(p.xz)), 0.0, booth) * in.color.a;
+        // Arena clara en la orilla, turquesa en el bajío y azul hondo mar adentro.
+        var c = mix(vec3(0.36, 0.80, 0.72), vec3(0.05, 0.56, 0.62), smoothstep(0.02, 0.34, depth));
+        c = mix(c, vec3(0.012, 0.27, 0.46), smoothstep(0.3, 0.95, depth));
+        c = mix(c, vec3(0.010, 0.19, 0.42), far * 0.7);
+        // Corales y algas que se adivinan bajo la superficie, movidos por las ondas.
+        let sway = vec2(a.a - 0.5, b.a - 0.5) * 0.5;
+        let clump = tap(0, p.xz * 0.16 + sway * 0.12).a;
+        let bits = tap(BASALT, p.xz * 0.24 + sway * 0.16).a;
+        let coral = smoothstep(0.40, 0.72, reef * (0.45 + 0.9 * clump));
+        let weed = mix(vec3(0.03, 0.23, 0.22), vec3(0.34, 0.36, 0.20), smoothstep(0.35, 0.8, bits));
+        c = mix(c, weed, coral * 0.62 * smoothstep(1.0, 0.35, depth));
+        // Luz que baila en el fondo.
+        let web = a.r * b.r;
+        c += vec3(0.5, 0.62, 0.55) * web * mix(0.75, 0.14, smoothstep(0.1, 0.9, depth));
         // Espuma: la línea de la orilla y olas que llegan hasta ella.
         let lace = (a.a + b.a) * 0.5;
         let roll = fract(depth * 5.5 + t * 0.16 + lace * 0.5);
         let wave = smoothstep(0.74, 0.97, roll) * smoothstep(0.34, 0.06, depth);
         let shore = smoothstep(0.085 + 0.02 * sin(t * 1.3 + p.x * 0.5), 0.02, depth - lace * 0.05);
-        let foam = clamp(max(shore, wave * smoothstep(0.3, 0.62, lace)), 0.0, 1.0);
+        // Donde rompe contra la roca, cresta blanca que va y viene, y restos de encaje.
+        let beat = 0.5 + 0.5 * sin(t * 0.9 + p.x * 0.35 + p.z * 0.27 + lace * 5.0);
+        let surf = in.color.b;
+        let crash = smoothstep(0.62, 0.95, surf + (lace - 0.5) * 0.9 + 0.16 * beat);
+        let trail = smoothstep(0.16, 0.6, surf) * smoothstep(0.5, 0.78, max(a.r, b.r) + 0.25 * beat) * 0.55;
+        let foam = clamp(max(max(shore, wave * smoothstep(0.3, 0.62, lace)), max(crash, trail)), 0.0, 1.0);
         c = mix(c, vec3(0.93, 0.98, 1.0), foam);
         albedo = vec4(c, 1.0);
         finish = mix(surface.finish[WATER], vec4(0.95, 0.1, 0.0, 0.0), foam);

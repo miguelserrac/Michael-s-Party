@@ -8,6 +8,7 @@
 pub mod art;
 mod ceremony;
 mod emotes;
+mod flora;
 mod fx;
 mod hud;
 mod minimap;
@@ -411,7 +412,7 @@ fn enter(mut kit: Kit, mut board: ResMut<Board>, session: Res<Session>, lobby: R
     let mut kids = Vec::new();
     scene::spawn_island(&mut kit, &mut kids, Some(&board.world));
     kids.extend(sky::spawn(&mut kit, hex(0xb4e6ff), hex(0x2584ee)));
-    mood.cut(if board.world.lit { Look::ERUPTION } else { Look::DAY });
+    mood.cut(if board.world.lit { Look::ERUPTION } else { Look::ISLE });
     for (i, p) in session.players.iter().enumerate() {
         let at = board.place(i);
         let offset = slot(i, &board.world.runners);
@@ -461,32 +462,38 @@ fn slot(i: usize, runners: &[Runner]) -> Vec3 {
 
 /// Vista general de la isla, volcán incluido.
 fn overview() -> (Vec3, Vec3) {
-    (Vec3::new(0.0, 32.0, 66.0), Vec3::new(-4.0, 4.6, 5.0))
+    (Vec3::new(4.0, 54.0, 62.0), Vec3::new(5.0, 3.0, 2.0))
 }
 
-/// La isla entera desde el aire.
+/// La isla entera desde el aire, a la izquierda de la clasificación.
 fn aerial() -> (Vec3, Vec3) {
-    (Vec3::new(0.0, 78.0, 62.0), Vec3::new(0.0, 0.0, 7.0))
+    (Vec3::new(16.0, 80.0, 73.0), Vec3::new(16.0, 0.0, 6.0))
 }
 
-/// Vuelo de presentación: de la playa a la cumbre pasando por los cinco obstáculos y el
-/// volcán, y de vuelta con los jugadores. Cada parada lleva su segundo.
+/// Plano de un punto del camino desde el mar, a tanta distancia y altura. `along` adelanta la
+/// cámara por el camino o, si es negativo, la deja atrás.
+fn from_sea(at: f32, away: f32, along: f32, up: f32) -> Vec3 {
+    let p = isle(at);
+    p + (outward(p) + terrain::heading(at) * along).normalize_or(Vec3::Z) * away + Vec3::Y * up
+}
+
+/// Vuelo de presentación: entra por la playa, rodea la isla siguiendo la espiral con sus cinco
+/// obstáculos y corona el templo antes de volver con los jugadores. Cada parada lleva su
+/// segundo.
 fn fly_over(t: f32) -> (Vec3, Vec3) {
-    let v = Vec3::new;
-    let spot = |n: usize| isle(n as f32 + 0.5);
-    let crater = terrain::CRATER;
+    let spot = |n: usize, up: f32| isle(n as f32 + 0.5) + Vec3::Y * up;
     let den = terrain::dragon_den().0;
-    let (guardian, _) = scene::guardian();
+    let crown = Vec3::new(terrain::HUB.x, terrain::SUMMIT, terrain::HUB.y);
     let end = frame(&[isle(0.0)]);
     let stops: [(f32, Vec3, Vec3); 9] = [
-        (0.0, v(-42.0, 13.0, 56.0), v(-12.0, 2.0, 24.0)),
-        (1.5, spot(4) + v(-4.0, 7.0, 17.0), spot(7)),
-        (2.9, spot(WALL) + v(-3.0, 6.5, 14.0), spot(WALL) + Vec3::Y * 1.2),
-        (4.2, spot(RIVER) + v(4.0, 6.5, 14.0), spot(RIVER) + Vec3::Y * 0.6),
-        (5.5, spot(CLIFF) + v(-4.0, 6.5, 14.0), spot(CLIFF)),
-        (6.7, den + v(1.5, 5.5, 14.5), den + Vec3::Y * 2.5),
-        (7.7, crater + v(17.0, 5.0, 24.0), crater),
-        (8.7, guardian + v(-3.0, 5.5, 15.0), guardian + Vec3::Y * 1.8),
+        (0.0, Vec3::new(2.0, 7.0, 72.0), Vec3::new(-4.0, 9.0, 10.0)),
+        (1.5, Vec3::new(-19.0, 9.0, 41.0), spot(9, 1.0)),
+        (2.9, from_sea(WALL as f32 + 0.5, 15.0, -0.7, 5.5), spot(WALL, 1.2)),
+        (4.3, from_sea(RIVER as f32 + 0.5, 14.5, -0.35, 6.0), spot(RIVER, 0.6)),
+        (5.5, Vec3::new(41.0, 17.0, 27.0), isle(terrain::STREAM) + Vec3::Y),
+        (6.5, from_sea(CLIFF as f32 + 0.5, 15.0, -0.3, 5.5), spot(CLIFF, 0.0)),
+        (7.6, from_sea(DRAGON as f32 - 1.0, 14.0, -0.5, 6.0), den + Vec3::Y * 2.2),
+        (8.7, crown + Vec3::new(-9.0, 10.0, 19.0), crown + Vec3::new(1.0, 1.8, 3.0)),
         (OPENING, end.0, end.1),
     ];
     let t = t.clamp(0.0, OPENING);
@@ -506,26 +513,50 @@ fn fly_over(t: f32) -> (Vec3, Vec3) {
     (eye, look)
 }
 
-/// Encuadre que abarca a todos los puntos, visto desde fuera de la isla.
+/// Encuadre que abarca a todos los puntos. La cámara se pone del lado del mar que les toca,
+/// con la montaña de fondo; si aun así algo se interpone, se ladea o se eleva lo justo.
 fn frame(points: &[Vec3]) -> (Vec3, Vec3) {
-    let c = points.iter().sum::<Vec3>() / points.len().max(1) as f32;
+    let n = points.len().max(1) as f32;
+    let c = points.iter().sum::<Vec3>() / n;
     let spread = points.iter().map(|p| p.distance(c)).fold(0.0, f32::max);
-    if spread > 15.0 {
+    // Repartidos por medio camino, o a un lado y a otro de la montaña: la isla entera.
+    let out = points.iter().map(|p| outward(*p)).sum::<Vec3>() / n;
+    if spread > 15.0 || out.length() < 0.6 {
         return overview();
     }
-    // Con el grupo muy repartido la dirección se estabiliza hacia el frente.
-    let out = (outward(c) + Vec3::Z * spread * 0.08).normalize_or(Vec3::Z);
+    let out = out.normalize_or(Vec3::Z);
     let dist = 10.5 + spread * 2.0;
     let look = c + Vec3::Y * 0.7;
-    let mut tilt = (0.62 + spread * 0.02).min(1.0);
-    loop {
-        let eye = look + (out * tilt.cos() + Vec3::Y * tilt.sin()) * dist;
-        // Si una ladera se interpone, la cámara se eleva.
-        if tilt >= 1.3 || points.iter().all(|p| visible(eye, *p + Vec3::Y)) {
-            return (eye, look);
+    let base = (0.6 + spread * 0.02).min(1.0);
+    let mut best = (f32::MAX, look + Vec3::Y * dist + out * 0.5);
+    for k in 0..10 {
+        let tilt = base + k as f32 * 0.08;
+        for yaw in [0.0, 0.3, -0.3, 0.6, -0.6] {
+            let cost = k as f32 * 0.08 + 0.4 * f32::abs(yaw);
+            let eye = look + (Quat::from_rotation_y(yaw) * out * tilt.cos() + Vec3::Y * tilt.sin()) * dist;
+            if cost < best.0 && eye.y > terrain::height(eye.xz()) + 1.4 && points.iter().all(|p| visible(eye, *p + Vec3::Y)) {
+                best = (cost, eye);
+            }
         }
-        tilt += 0.08;
     }
+    (best.1, look)
+}
+
+/// Plano propio de cada obstáculo: se ve a quien lo reta y todo lo que tiene delante.
+fn portrait_of(t: Tile) -> Option<(Vec3, Vec3)> {
+    let lerp = |a: f32, up: f32| isle(a) + Vec3::Y * up;
+    Some(match t {
+        Tile::Wall => (from_sea(WALL as f32, 11.0, -1.1, 5.2), lerp(WALL as f32 + 0.35, 1.4)),
+        // Río abajo, con la cascada de fondo.
+        Tile::River => (from_sea(RIVER as f32 + 0.5, 13.0, -0.25, 7.5), lerp(RIVER as f32 + 0.4, -0.2)),
+        Tile::Cliff => (from_sea(CLIFF as f32, 12.0, -0.7, 5.6), lerp(CLIFF as f32 + 0.4, 0.2)),
+        // La cabeza entera del dragón y, a sus pies, quien lo desafía.
+        Tile::Dragon => {
+            let (den, _) = terrain::dragon_den();
+            (from_sea(DRAGON as f32, 14.0, -0.55, 4.6), den.lerp(isle(DRAGON as f32), 0.45) + Vec3::Y * 2.3)
+        }
+        _ => return None,
+    })
 }
 
 fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Transform, With<fx::Boulder>>, question: Res<Question>, mut rig: ResMut<CameraRig>) {
@@ -541,21 +572,21 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
     }
     let bursting = board.phase == Phase::Outcome && board.banner.as_ref().is_some_and(|b| b.tile == Tile::Volcano);
     if bursting && board.t < 2.0 || board.phase == Phase::Calm {
-        rig.aim(terrain::CRATER + Vec3::new(13.0, 3.0, 27.0), terrain::CRATER + Vec3::Y * 2.0, 0.7);
+        // Desde el sur, con la gruta y la lengua de lava a los pies del volcán.
+        rig.aim(terrain::CRATER + Vec3::new(-7.0, 7.0, 34.0), terrain::CRATER + Vec3::new(-2.0, 0.0, 0.0), 0.7);
         return;
     }
     if let Some(at) = boulder.iter().next() {
         // La bola del dragón se sigue cuesta abajo, con quien va llevándose por delante.
         let look = at.translation;
         let out = outward(look);
-        rig.aim(look + out * 13.5 + Vec3::Y * 8.5, look, 0.7);
+        rig.aim(look + out * 13.5 + Vec3::Y * 9.0, look, 0.7);
         return;
     }
     if question.open() {
         // Las dos pasarelas y las dos orillas, por encima del panel.
-        let (a, b) = (isle(RIVER as f32), isle(RIVER as f32 + 1.0));
-        let c = a.lerp(b, 0.42);
-        rig.aim(c + Vec3::new(1.5, 11.5, 14.5), c - Vec3::Y * 1.1, 0.7);
+        let c = isle(RIVER as f32 + 0.45);
+        rig.aim(c + outward(c) * 14.0 + Vec3::Y * 11.0, c - Vec3::Y * 1.3, 0.7);
         return;
     }
     let all = board.phase == Phase::Announce;
@@ -579,11 +610,14 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
         look = g + o * 1.0 + Vec3::Y * 2.0;
         eye = look + Quat::from_rotation_y(0.55) * o * 11.6 + Vec3::Y * 3.4;
     }
-    if board.facing_dragon() || board.shown(Tile::Dragon) && board.focus.len() == 1 && points[0].distance(isle(DRAGON as f32)) < 1.5 {
-        // La cabeza entera del dragón y, a sus pies, quien lo desafía.
-        let (den, _) = terrain::dragon_den();
-        look = den.lerp(isle(DRAGON as f32), 0.55) + Vec3::Y * 2.0;
-        eye = look + Vec3::new(3.5, 4.2, 15.5);
+    // Ante un obstáculo, su propio plano, mientras quien lo reta siga delante.
+    let trial = match (&board.event, &board.banner) {
+        (Some(e), _) if board.phase == Phase::Event => Some(e.tile),
+        (_, Some(b)) if board.phase == Phase::Outcome => Some(b.tile),
+        _ => None,
+    };
+    if let Some((e, l)) = trial.filter(|_| board.focus.len() == 1).and_then(portrait_of) && points[0].distance(l) < 5.5 {
+        (eye, look) = (e, l);
     }
     if board.focus.len() == 1 && matches!(board.phase, Phase::Roll | Phase::Show) {
         // Un poco más cerca mientras rueda el dado.
@@ -1053,7 +1087,7 @@ fn step(
         }
         Phase::Calm => {
             if first {
-                mood.want = Look::DAY;
+                mood.want = Look::ISLE;
                 shout(&mut kit.commands, "El volcán se apaga", hex(0x2f9e3f), CALM - 0.2);
                 fx::steam(&mut kit, terrain::CRATER);
                 sfx(&mut kit.commands, Sfx::Whoosh);
@@ -1367,7 +1401,7 @@ mod tests {
     fn aerial_view_shows_the_whole_island() {
         let (eye, look) = aerial();
         let view = Transform::from_translation(eye).looking_at(look, Vec3::Y).to_matrix().inverse();
-        let clip = Mat4::perspective_rh(0.62, 16.0 / 9.0, 0.1, 480.0) * view;
+        let clip = Mat4::perspective_rh(0.7, 16.0 / 9.0, 0.1, 480.0) * view;
         let tiles = (0..=GOAL).map(Place::Isle).chain((1..=UNDER_LEN).map(Place::Under)).map(point);
         for at in tiles.chain([terrain::CRATER]) {
             let p = clip.project_point3(at);
