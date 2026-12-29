@@ -420,9 +420,27 @@ fn boat(w: &mut World, v: Voyage, aboard: usize, end: &str) {
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
     use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::{Sector, Wheel}};
+    if s.wants("wt-sights") {
+        for (k, name) in ["wt-sights-a", "wt-sights-b"].into_iter().enumerate() {
+            s.stage(name, Vec3::new(0.0, 4.6, 11.6), Vec3::new(0.0, 0.5, 0.2), 0.52, move |kit| {
+                let mut v = vec![floor(kit, Tex::Grass)];
+                for i in 0..6usize {
+                    let at = Transform::from_xyz((i % 3) as f32 * 3.2 - 3.2, 0.0, if i < 3 { -2.4 } else { 1.7 });
+                    v.push(kit.toy(crate::modes::globe_sights::monument(k * 6 + i), at));
+                }
+                v
+            });
+        }
+    }
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
     let views: &[(&str, Mode, fn(&mut World), &[f32])] = &[
-        ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
+        ("wt-intro", Mode::WorldTour, |_| (), &[1.2, 3.4, 5.6, 9.6]),
+        ("wt-fly", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(4), &[1.2, 2.6]),
+        ("wt-sail", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(5), &[2.4]),
+        ("wt-ride-balloon", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(6), &[2.6]),
+        ("wt-ride-train", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(7), &[2.6]),
+        ("wt-ride-copter", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(8), &[2.6]),
+        ("wt-ride-taxi", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(9), &[2.6]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
         ("wt-photo", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(2), &[1.8, 4.4]),
