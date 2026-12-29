@@ -32,7 +32,7 @@ const BAG: [Quiz; 17] = [
     Quiz { text: "Piña en la pizza. ¿Veredicto?", options: &[("Que venga más", "🍍"), ("Ni hablar", "🙅"), ("Si invitan, sí", "🤝")] },
     Quiz { text: "Os perdéis en el monte. ¿Tu plan?", options: &[("Mirar el mapa", "🗺️"), ("Seguir a una cabra", "🐐"), ("Gritar muy fuerte", "📣")] },
     Quiz { text: "El grupo del móvil echa humo. ¿Y tú?", options: &[("Contesto a todo", "💬"), ("Mando memes", "😹"), ("Lo silencio", "🔕")] },
-    Quiz { text: "Te regalan un superpoder. ¿Cuál quieres?", options: &[("Volar", "🦅"), ("Ser invisible", "👻"), ("Parar el tiempo", "⏱️"), ("Hablar con animales", "🦜")] },
+    Quiz { text: "Te regalan un superpoder. ¿Cuál quieres?", options: &[("Volar", "🦅"), ("Ser invisible", "👻"), ("Parar el tiempo", "⏱️"), ("Hablar con bichos", "🦜")] },
     Quiz { text: "Falta gente para el fútbol. ¿Dónde te pones?", options: &[("En la portería", "🧤"), ("En defensa", "🛡️"), ("En el centro", "🎯"), ("En la delantera", "⚽")] },
     Quiz { text: "Isla desierta y un solo objeto. ¿Qué te llevas?", options: &[("Un buen libro", "📖"), ("Una hamaca", "😴"), ("Una navaja", "🔪"), ("Mi almohada", "🛏️")] },
     Quiz { text: "Hoy cocináis en casa. ¿Qué cae?", options: &[("Pasta", "🍝"), ("Tacos", "🌮"), ("Sushi", "🍣"), ("Pedimos algo", "🛵")] },
@@ -217,6 +217,7 @@ struct Bob(Vec3, f32);
 struct Petal(f32);
 
 const BULBS: usize = 50;
+const LIT: Color = hex(0xffe04a);
 const HEART: Vec3 = Vec3::new(0.0, 3.55, -2.3);
 const ROSE: Color = hex(0xff4d7e);
 
@@ -231,7 +232,10 @@ fn swell(g: &mut Geo, size: f32, depth: f32, c: Color) {
     g.surface(72, 26, true, |u, v| {
         let (t, b) = (-u * TAU, (v - 0.5) * std::f32::consts::PI);
         let p = Vec2::new(16.0 * t.sin().powi(3), 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos() + 2.0) / 17.0;
-        (p * size * b.cos().max(0.0).powf(0.62)).extend(depth * b.sin())
+        // Hacia el centro el contorno se redondea: así no queda una arista de arriba abajo.
+        let c = b.cos().max(0.0);
+        let p = (p.normalize_or_zero() * 0.72).lerp(p, c * c);
+        (p * size * c.powf(0.62)).extend(depth * b.sin())
     }, |p, n| mix(darken(c, 0.2), lighten(c, 0.22), (0.45 + 0.3 * p.y / size + 0.3 * n.y).clamp(0.0, 1.0)));
 }
 
@@ -345,10 +349,10 @@ fn heart(kit: &mut Kit) -> Vec<Entity> {
     let e = kit.commands.spawn((Mesh3d(big), MeshMaterial3d(toy), Transform::from_translation(HEART), Beat(Vec3::ONE))).id();
     let mut frame = Geo::new();
     let rim: Vec<Vec3> = heart_outline(2.62).iter().chain(heart_outline(2.62).first()).map(|p| HEART + Vec3::new(p.x, p.y + 0.02, -0.35)).collect();
-    frame.tex(Tex::Metal).tube(&rim, 0.17, hex(0xf5c25a));
+    frame.tex(Tex::Plain).tube(&rim, 0.19, hex(0xb8285a));
     let mut all = vec![e, kit.toy(frame, Transform::IDENTITY)];
     let ball = kit.ball();
-    let dark = kit.paint(hex(0xc58b3c), false);
+    let (dark, lit) = (kit.paint(hex(0x7d2147), false), kit.paint(LIT, true));
     let line = heart_outline(2.62);
     for k in 0..BULBS {
         // Desde la punta de abajo, por los dos lados a la vez.
@@ -356,7 +360,7 @@ fn heart(kit: &mut Kit) -> Vec<Entity> {
         let j = if k % 2 == 0 { 20.0 + half } else { 20.0 - half };
         let (a, b) = (line[j as usize % 40], line[(j as usize + 1) % 40]);
         let p = a.lerp(b, j.fract());
-        all.push(kit.commands.spawn((Mesh3d(ball.clone()), MeshMaterial3d(dark.clone()), Transform::from_translation(HEART + p.extend(-0.16)).with_scale(Vec3::splat(0.1)), NotShadowCaster, Bulb(k))).id());
+        all.push(kit.commands.spawn((Mesh3d(ball.clone()), MeshMaterial3d(if k % 4 < 2 { lit.clone() } else { dark.clone() }), Transform::from_translation(HEART + p.extend(-0.16)).with_scale(Vec3::splat(0.13)), NotShadowCaster, Bulb(k))).id());
     }
     all
 }
@@ -387,6 +391,8 @@ fn floating(kit: &mut Kit) -> Vec<Entity> {
 
 const EYE: Vec3 = Vec3::new(0.0, 3.35, 12.6);
 const LOOK: Vec3 = Vec3::new(0.0, 2.65, -0.6);
+/// Con un cartel arriba, desde más atrás y mirando más alto: el corazón queda entero debajo.
+const FAR: (Vec3, Vec3) = (Vec3::new(0.0, 3.9, 15.0), Vec3::new(0.0, 3.4, -0.6));
 
 fn setup(mut s: Stage, mut g: ResMut<Friends>, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
@@ -396,7 +402,7 @@ fn setup(mut s: Stage, mut g: ResMut<Friends>, mut mood: ResMut<Mood>) {
     mood.cut(Look::DAY);
     let root = s.root();
     let kit = &mut s.kit;
-    let mut kids = crate::sky::spawn(kit, hex(0xffe3ec), hex(0x6fbcf5));
+    let mut kids = crate::sky::spawn(kit, hex(0xe2f2ff), hex(0x4aa6f5));
     kids.extend(garden(kit, [PLAYER_COLORS[0], PLAYER_COLORS[1]]));
     kids.extend(heart(kit));
     kids.extend(floating(kit));
@@ -406,12 +412,8 @@ fn setup(mut s: Stage, mut g: ResMut<Friends>, mut mood: ResMut<Mood>) {
     }
     if g.step == Step::Intro {
         s.rig.cut_to(Vec3::new(-1.2, 1.5, 3.4), HEART + Vec3::Y * 0.2, 0.7);
-        s.rig.speed = 0.55;
-        s.rig.aim(EYE, LOOK, 0.6);
     } else {
-        s.rig.cut_to(EYE + Vec3::new(0.0, 1.2, 3.0), LOOK, 0.6);
-        s.rig.speed = 1.6;
-        s.rig.aim(EYE, LOOK, 0.6);
+        s.rig.cut_to(FAR.0, FAR.1, 0.6);
     }
 }
 
@@ -446,7 +448,7 @@ fn lively(
             t.translation.y = 7.5;
         }
     }
-    let (on, off) = (kit.paint(hex(0xfff3a8), true), kit.paint(hex(0xc58b3c), false));
+    let (on, off) = (kit.paint(LIT, true), kit.paint(hex(0x7d2147), false));
     let drum = g.step == Step::Title && g.t < DRUM;
     let idle = matches!(g.step, Step::Intro | Step::Ask | Step::Locked | Step::Together | Step::Launch);
     for (mut t, b, mut m) in &mut bulbs {
@@ -455,7 +457,7 @@ fn lively(
         if m.0 != *want {
             m.0 = want.clone();
         }
-        t.scale = Vec3::splat(if lit { 0.135 + 0.02 * pulse } else { 0.1 });
+        t.scale = Vec3::splat(if lit { 0.15 + 0.02 * pulse } else { 0.11 });
     }
 }
 
@@ -550,6 +552,11 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
                 s.say(None, "Test de la amistad", text, hex(0xe83a6f), 6.2);
                 s.sound(Sfx::Heart);
             }
+            // Del corazón a la plaza entera.
+            if g.t > 0.7 && s.rig.eye != FAR.0 {
+                s.rig.speed = 0.7;
+                s.rig.aim(FAR.0, FAR.1, 0.6);
+            }
             pose = [Some(Anim::Wave); 2];
             if g.t > 6.4 {
                 s.rig.speed = 1.5;
@@ -568,7 +575,7 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
                     s.buzz(i, Haptic::Turn);
                 }
                 let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-                s.rig.aim(EYE + Vec3::new(side * 1.5, 0.0, -0.5), LOOK, 0.6);
+                s.rig.aim(FAR.0 + Vec3::X * side * 1.5, FAR.1, 0.6);
             }
             for i in 0..2 {
                 let phone = s.seats.0[i].online();
@@ -639,7 +646,7 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
             if first {
                 s.say(None, "¡Y ahora, a dúo!", "Un minijuego en equipo vale hasta 42 puntos. Aquí no vale echarse la culpa", hex(0x7857ea), 3.6);
                 s.sound(Sfx::Fanfare);
-                s.rig.aim(EYE - Vec3::new(0.0, 0.6, 2.6), LOOK - Vec3::Y * 0.4, 0.6);
+                s.rig.aim(FAR.0 - Vec3::new(0.0, 0.4, 0.8), FAR.1, 0.6);
             }
             pose = [Some(Anim::Cheer); 2];
             if g.t > 3.7 {
@@ -667,11 +674,11 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
                 s.hush();
                 s.sound(Sfx::Whoosh);
                 s.rig.speed = 1.9;
-                s.rig.aim(EYE - Vec3::Z * 1.2, LOOK, 0.6);
+                s.rig.aim(FAR.0, FAR.1, 0.6);
             }
             if now(a) {
                 s.sound(Sfx::Pop);
-                s.rig.aim(Vec3::new(-1.9, 2.9, 9.2), Vec3::new(-1.7, 2.4, 0.0), 0.6);
+                s.rig.aim(FAR.0 + Vec3::new(-1.8, -0.3, -1.6), FAR.1 + Vec3::new(-0.6, -0.1, 0.0), 0.6);
             }
             for beat in 0..4 {
                 if now(a + 0.35 + beat as f32 * 0.36) && a + 0.35 + (beat as f32 * 0.36) < b - 0.1 {
@@ -683,7 +690,7 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
             if now(b) {
                 s.sound(Sfx::Pop);
                 s.rig.speed = 2.6;
-                s.rig.aim(EYE - Vec3::Z * 1.2, LOOK, 0.6);
+                s.rig.aim(FAR.0, FAR.1, 0.6);
             }
             let same = matched(&g.answers, k);
             if now(c) {
@@ -853,7 +860,7 @@ fn hud(mut commands: Commands, g: Res<Friends>, session: Res<Session>, seats: Re
                 });
             });
             let n = quiz.options.len();
-            let (w, gap) = ([0.0, 0.0, 380.0, 340.0, 270.0][n], 20.0);
+            let (w, gap) = ([0.0, 0.0, 380.0, 350.0, 292.0][n], 14.0);
             let left = (1280.0 - w * n as f32 - gap * (n as f32 - 1.0)) / 2.0;
             for (k, (name, _)) in quiz.options.iter().enumerate() {
                 p.spawn((
@@ -867,7 +874,7 @@ fn hud(mut commands: Commands, g: Res<Friends>, session: Res<Session>, seats: Re
                 ))
                 .with_children(|p| {
                     p.spawn((Node { border_radius: BorderRadius::MAX, flex_shrink: 0.0, ..centered(Node { width: px(42.0), height: px(42.0), ..default() }) }, BackgroundColor(Color::WHITE))).with_children(|p| label(p, format!("{}", k + 1), 27.0, TINTS[k]));
-                    stroked(p, name, Stroke::light(((w - 84.0) * 1.72 / name.chars().count() as f32).min(32.0), darken(TINTS[k], 0.5)));
+                    stroked(p, name, Stroke::light(((w - 84.0) * 1.85 / name.chars().count() as f32).min(32.0), darken(TINTS[k], 0.5)));
                 });
             }
             let keys = [0, 1].map(|i| !seats.0[i].online() && !session.automatic(&seats, i));
