@@ -96,6 +96,7 @@ struct Library {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::BookSquirm, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::BookSquirm)));
 }
 
 /// Estantería cargada de libros, de cara a +Z.
@@ -153,6 +154,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     g.tex(Tex::Cloth).block(Vec3::Y * -0.012, Vec3::new(hx + 0.08, 0.012, hz + 0.06), hex(0xfff6de));
     lines(&mut g, 0.004, 0.0);
+    // Orla miniada y dibujos entintados: es un libro de cuentos.
+    let flat = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    for s in [-1.0f32, 1.0] {
+        for (r, c) in [(0.0f32, hex(0xd8a23a)), (0.16, hex(0x3f7fb8)), (0.27, hex(0xc8504a))] {
+            let (a, b, w) = (3.42 - r, hz - 0.12 - r, if r == 0.0 { 0.05 } else { 0.028 });
+            for d in [-1.0f32, 1.0] {
+                g.tex(Tex::Plain).block(Vec3::new(s * 3.55, 0.006, d * b), Vec3::new(a, 0.004, w), c);
+                g.block(Vec3::new(s * 3.55 + d * a, 0.006, 0.0), Vec3::new(w, 0.004, b), c);
+            }
+        }
+        for (x, z, k) in [(0.75f32, -1.0f32, 0usize), (6.35, 1.0, 1), (0.75, 1.0, 2), (6.35, -1.0, 3)] {
+            let at = Transform::from_xyz(s * x, 0.012, z * (hz - 0.75)).with_rotation(flat);
+            let c = [hex(0x4f9b6a), hex(0xd8703a), hex(0x8a5fb8), hex(0xd8a23a)][(k + (s > 0.0) as usize) % 4];
+            match k {
+                0 | 3 => g.prism(&star_outline(5, 0.42, 0.18), 0.006, at, c),
+                1 => g.prism(&heart_outline(0.36), 0.006, at, c),
+                _ => g.prism(&star_outline(8, 0.42, 0.28), 0.006, at, c),
+            };
+        }
+    }
     g.tex(Tex::Plain).block(Vec3::Y * 0.003, Vec3::new(0.05, 0.004, hz), hex(0xd8c49a));
     g.tex(Tex::Cloth).tube(&[Vec3::new(0.3, 0.0, hz), Vec3::new(0.5, -0.4, hz + 0.8), Vec3::new(0.3, -1.2, hz + 1.3)], 0.12, hex(0xd8434c));
     // Mesa y suelo de la biblioteca.
@@ -175,6 +196,13 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.append(&b, put(x, -0.5 + j as f32 * 0.53, z, 0.35 * j as f32 - 0.2 * k as f32, 1.0));
         }
     }
+    // Lupa y gafas de leer, en primer término.
+    g.tex(Tex::Metal).torus(Vec3::new(-9.3, -0.62, 6.0), 1.15, 0.13, GOLD);
+    g.tex(Tex::Wood).capsule(Vec3::new(-10.3, -0.62, 6.75), Vec3::new(-12.1, -0.62, 7.9), 0.17, 0.22, hex(0x8a3a2a));
+    for x in [7.2f32, 9.3] {
+        g.tex(Tex::Metal).torus(Vec3::new(x, -0.6, 6.7), 0.85, 0.08, COAL);
+    }
+    g.tube(&[Vec3::new(8.0, -0.6, 6.6), Vec3::new(8.25, -0.45, 6.5), Vec3::new(8.5, -0.6, 6.6)], 0.07, COAL);
     g.tex(Tex::Plain).lathe(Vec3::new(9.4, -0.76, 4.6), &[(0.0, 0.0), (0.75, 0.0), (0.8, 0.5), (0.35, 0.85), (0.35, 1.05), (0.24, 1.05)], 22, hex(0x3a4a7a));
     g.tex(Tex::Hair).tube_tapered(&[Vec3::new(9.4, 0.1, 4.6), Vec3::new(9.9, 1.8, 4.5), Vec3::new(10.9, 3.2, 4.3)], |k| 0.04 + 0.26 * (k * 3.1).sin().max(0.0), Color::WHITE);
     let mut kids = vec![];
@@ -191,7 +219,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
     kids.push(crate::sky::dome(kit, hex(0x7a4a34), hex(0x3a2230)));
-    kids.extend(flurry(kit, 50, hex(0xffe2a0), Vec3::new(13.0, 8.0, 7.0), -0.25, 0.035));
+    kids.extend(flurry(kit, 80, hex(0xffd87a), Vec3::new(12.0, 8.0, 7.0), -0.4, 0.055));
     kids
 }
 
@@ -251,7 +279,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     kit.commands.entity(shade_e).insert(NotShadowCaster);
     kids.extend([sheet_e, shade_e]);
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 11.6, 11.2), Vec3::new(0.0, 0.0, 0.3), 0.66);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(-7.5, 1.8, 7.0), Vec3::new(0.0, 1.2, -1.0), 0.7), (Vec3::new(-2.0, 5.2, 10.6), Vec3::new(0.0, 1.0, -0.5), 0.68)], (Vec3::new(0.0, 11.2, 11.0), Vec3::new(0.0, 0.0, 0.45), 0.64));
     kit.commands.insert_resource(Library { all, lost: vec![None; n], page, count: 0, clock: 0.0, crushed: false, sheet: sheet_e, shade: shade_e, ink, plan: vec![(Vec2::ZERO, 0.0); n], ended: None });
 }
 
@@ -355,6 +383,10 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Library>, mut actors: Quer
         let on = !s.all[i].out && !over;
         table.score(i, if s.all[i].out { "Planchado" } else { "En pie" });
         table.joystick(i, if s.all[i].out { "¡Te has quedado planchado!" } else if s.page.safe(s.all[i].at) { "¡Ahí, ahí! Quieto en el hueco" } else { "¡Corre a un hueco!" }, on, None);
+    }
+    if s.ended.is_some_and(|e| t > e + 0.5) {
+        let kings: Vec<Vec3> = s.all.iter().filter(|m| !m.out).map(|m| Vec3::new(m.at.x, 0.0, m.at.y)).collect();
+        close_up(&mut table.rig, &kings, Vec3::new(0.0, 0.5, 1.0), 6.6);
     }
     if s.ended.is_some_and(|e| t > e + 2.2) {
         (0..n).for_each(|i| table.record(i, s.lost[i].unwrap_or(t)));

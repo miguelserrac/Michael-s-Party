@@ -55,6 +55,22 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::ColorFlash, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::ColorFlash)));
+}
+
+/// Dónde empieza la grada.
+fn back_of(deep: f32) -> f32 {
+    -deep / 2.0 - 2.4
+}
+
+/// Máquina recreativa, de cara a +Z.
+fn cabinet(c: Color) -> Geo {
+    let mut m = Geo::new();
+    m.tex(Tex::Wood).prism(&[Vec2::new(-0.5, 0.0), Vec2::new(0.55, 0.0), Vec2::new(0.55, 0.95), Vec2::new(0.2, 1.15), Vec2::new(0.1, 1.75), Vec2::new(0.45, 2.15), Vec2::new(-0.5, 2.15)], 0.95, put(0.0, 0.0, 0.0, -1.571, 1.0), c);
+    m.tex(Tex::Lamp).block_q(Vec3::new(0.0, 1.42, 0.2), Quat::from_rotation_x(-0.17), Vec3::new(0.38, 0.27, 0.03), hex(0x5fe0ff));
+    m.block(Vec3::new(0.0, 2.02, 0.43), Vec3::new(0.42, 0.12, 0.03), hex(0xffe14a));
+    m.tex(Tex::Plain).ball(Vec3::new(-0.2, 1.17, 0.42), 0.07, hex(0xff4a5a)).ball(Vec3::new(0.18, 1.1, 0.46), 0.05, hex(0x35c065));
+    m
 }
 
 /// Circuito de neón: carriles encendidos, arco de meta, público, pantallas y focos.
@@ -89,8 +105,29 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
         g.tex(Tex::Lamp).tube(&arc(r).into_iter().map(|p| p - Vec3::X * 0.17).collect::<Vec<_>>(), 0.055, c);
     }
     g.append(&star(0.5, hex(0xffe14a)), put(half + 0.3, 3.3, 0.0, -1.2, 1.0));
+    // Frontal de la pista: flechas de luz que empujan hacia la meta.
+    let front = deep / 2.0 + 0.36;
+    for k in 0..26 {
+        let x = -half - 1.2 + k as f32 * 0.88;
+        let c = mix(hex(0x5fe0ff), hex(0xff4fa0), k as f32 / 25.0);
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Lamp).block_q(Vec3::new(x, -0.17 + s * 0.045, front), Quat::from_rotation_z(-s * 0.7), Vec3::new(0.085, 0.022, 0.02), c);
+        }
+    }
+    // Vallas de neón delante, con máquinas recreativas a los lados.
+    for s in [-1.0f32, 1.0] {
+        for k in 0..4 {
+            let at = Vec3::new(s * (13.6 + 0.2 * k as f32), -0.35, back_of(deep) + 5.0 + k as f32 * 1.9);
+            g.append(&cabinet(four(k + (s > 0.0) as usize)), put(at.x, at.y, at.z, -s * 1.25, 1.2));
+        }
+    }
+    front_row(&mut g, half + 3.0, -0.85, front + 2.7);
+    // Filos de luz en cada peldaño de la grada.
+    for r in 0..5 {
+        g.tex(Tex::Lamp).block(Vec3::new(0.0, r as f32 * 0.62 + 0.5, back_of(deep) - 1.2 - r as f32 * 0.95 + 0.49), Vec3::new(13.2, 0.05, 0.02), mix(hex(0x5fd8ff), hex(0xff4fa0), r as f32 / 4.0));
+    }
     // Público del fondo y panel de pantallas.
-    let back = -deep / 2.0 - 2.4;
+    let back = back_of(deep);
     g.append(&stand(26.0, 5, 40), xyz(0.0, 0.1, back - 1.2));
     g.tex(Tex::Lamp).block(Vec3::new(0.0, 0.05, back - 0.65), Vec3::new(13.0, 0.05, 0.03), hex(0xff4fa0));
     for k in 0..5usize {
@@ -128,12 +165,6 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
             g.tex(Tex::Velvet).ellipsoid_res(at + Vec3::Z * 0.48, Vec3::new(0.42, 0.42, 0.08), hex(0x1f1b38), 24, 9);
             g.tex(Tex::Lamp).torus_oriented(at + Vec3::Z * 0.52, Quat::from_rotation_x(1.571), 0.45, 0.025, four(k + 1));
         }
-        let mut m = Geo::new();
-        m.tex(Tex::Wood).prism(&[Vec2::new(-0.5, 0.0), Vec2::new(0.55, 0.0), Vec2::new(0.55, 0.95), Vec2::new(0.2, 1.15), Vec2::new(0.1, 1.75), Vec2::new(0.45, 2.15), Vec2::new(-0.5, 2.15)], 0.95, put(0.0, 0.0, 0.0, -1.571, 1.0), four(if s > 0.0 { 0 } else { 1 }));
-        m.tex(Tex::Lamp).block_q(Vec3::new(0.0, 1.42, 0.2), Quat::from_rotation_x(-0.17), Vec3::new(0.38, 0.27, 0.03), hex(0x5fe0ff));
-        m.block(Vec3::new(0.0, 2.02, 0.43), Vec3::new(0.42, 0.12, 0.03), hex(0xffe14a));
-        m.tex(Tex::Plain).ball(Vec3::new(-0.2, 1.17, 0.42), 0.07, hex(0xff4a5a)).ball(Vec3::new(0.18, 1.1, 0.46), 0.05, hex(0x35c065));
-        g.append(&m, put(s * 12.2, -0.33, deep / 2.0 + 1.4, -s * 0.6, 1.25));
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x6d3fc0), hex(0x120c38))];
     // Focos móviles.
@@ -146,6 +177,21 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
         let b = kit.geo(beam(darken(c, 0.45), 13.0, 1.7), &light, Transform::from_translation(at).with_rotation(base));
         kit.commands.entity(b).insert((NotShadowCaster, Sway { base, axis: Vec3::Z, amp: 0.42, speed: 0.9 + 0.1 * k as f32, phase: k as f32 * 1.3 }));
         kids.extend([e, b]);
+    }
+    // Bolas de espejos y ecualizadores que no paran.
+    let ball = kit.cached("teclas: bola", mirror_ball);
+    let toy = kit.mats.toy.clone();
+    for x in [-6.4f32, 6.4] {
+        let e = kit.commands.spawn((Mesh3d(ball.clone()), MeshMaterial3d(toy.clone()), xyz(x, 6.6, back + 0.4).with_scale(Vec3::splat(0.85)), Spin(Vec3::Y * 0.7))).id();
+        kids.push(e);
+    }
+    for k in 0..26usize {
+        let mut b = Geo::new();
+        b.tex(Tex::Lamp).block(Vec3::ZERO, Vec3::new(0.3, 0.7, 0.05), four(k / 2));
+        let at = Vec3::new((k as f32 - 12.5) * 1.02, -0.55, back - 0.45);
+        let e = kit.toy(b, Transform::from_translation(at));
+        kit.commands.entity(e).insert((NotShadowCaster, Bob { base: at, amp: 0.34, speed: 5.0 + 3.0 * dice(k), phase: 6.0 * dice(k + 30) }));
+        kids.push(e);
     }
     for (x, c) in [(-8.0, hex(0xff5fb0)), (0.0, hex(0x7f9bff)), (8.0, hex(0x5fe0ff))] {
         kids.push(lamp(kit, Vec3::new(x, 4.6, back + 0.6), c, 900_000.0, 16.0));
@@ -174,9 +220,15 @@ fn trail(c: Color) -> Geo {
     g
 }
 
-fn camera(n: usize) -> (Vec3, Vec3) {
+/// Encuadra desde quien va último (`x`) hasta la meta: la recta final se ve de cerca.
+fn camera(n: usize, x: f32) -> Shot {
     let deep = n as f32 * LANE;
-    (Vec3::new(0.0, 9.6 + deep * 0.3, 17.6 + deep * 0.35), Vec3::new(0.0, 0.7, -0.4))
+    let goal = tile_x(TILES as f32) + 2.4;
+    let left = x.clamp(tile_x(-1.0), 0.0) - 2.6;
+    let k = ((goal - left) / 23.8).max(0.4 + 0.05 * n as f32);
+    let mid = goal - 11.9 * k;
+    let look = Vec3::new(mid, (2.3 - (deep - 5.0).max(0.0) * 0.3) * k, -0.4);
+    (look + Vec3::new(0.0, 7.9 + deep * 0.3, 18.0 + deep * 0.3) * k, look, 0.6)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
@@ -196,8 +248,9 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    let (eye, look) = camera(n);
-    rig.cut_to(eye, look, 0.6);
+    let home = camera(n, tile_x(-1.0));
+    let goal = tile_x(TILES as f32);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(goal + 3.5, 1.5, 5.5), Vec3::new(goal, 2.0, 0.0), 0.7), (Vec3::new(-2.0, 2.6, 9.5), Vec3::new(-7.0, 1.4, 0.0), 0.66)], home);
     let rate = by_level(lobby.difficulty, [1.35, 1.9, 2.65]);
     kit.commands.insert_resource(Arcade {
         race: Race::new(n, TILES, 50.0),
@@ -280,6 +333,9 @@ fn play(
         anim.play(if done { Anim::Party } else if tripped { Anim::Shock } else if t - s.hop[i] < 0.5 { Anim::Run } else { Anim::Idle });
         anim.speed = if t - s.hop[i] < 0.5 && !done { 1.6 } else { 1.0 };
     }
+    let last = s.x.iter().copied().fold(f32::MAX, f32::min);
+    let (eye, look, fov) = camera(n, last);
+    table.rig.aim(eye, look, fov);
     table.clock(decimal(t, 1));
     for i in 0..n {
         table.score(i, format!("{}/{TILES}", s.race.steps[i]));

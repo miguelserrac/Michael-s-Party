@@ -92,6 +92,7 @@ struct Ice {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::BumperBalls, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::BumperBalls)));
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
@@ -130,7 +131,23 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.tex(Tex::Wood).capsule(at, at + Vec3::Y * 0.7, 0.04, 0.03, CREAM);
         g.tex(Tex::Cloth).prism(&[Vec2::new(0.0, 0.0), Vec2::new(0.0, -0.26), Vec2::new(0.4, -0.13)], 0.03, Transform::from_translation(at + Vec3::Y * 0.7), PLAYER_COLORS[k % 8]);
     }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), water(kit, SEA, Vec2::new(120.0, 110.0), 9.0)];
+    let mut kids = vec![kit.toy(g, Transform::IDENTITY), water(kit, SEA, Vec2::new(120.0, 110.0), 3.0)];
+    // Témpanos con pingüinos que no se pierden un golpe.
+    for k in 0..11usize {
+        let a = 2.95 + 3.52 * k as f32 / 10.0;
+        let r = 9.9 + 0.8 * dice(k + 2);
+        let at = Vec3::new(a.cos() * r * 1.12, SEA + 0.05, a.sin() * r);
+        let mut f = Geo::new();
+        f.tex(Tex::Snow).surface(18, 5, true, |u, v| { let a = -u * std::f32::consts::TAU; let r = (1.5 + 0.16 * (a * 3.0 + k as f32).sin()) * (1.0 - v).sqrt(); Vec3::new(a.cos() * r, 0.1 + 0.22 * v.min(0.4) / 0.4, a.sin() * r) }, |_, _| Color::WHITE);
+        f.tex(Tex::Ice).lathe(Vec3::Y * -0.4, &[(1.2, 0.0), (1.5, 0.5)], 18, hex(0x9fd8f5));
+        for j in 0..2 + k % 2 {
+            f.append(&penguin(PLAYER_COLORS[(k * 3 + j) % 8]), put(-0.75 + 0.75 * j as f32, 0.3, 0.3 * (j % 2) as f32, 0.2 * j as f32, 0.95));
+        }
+        let e = kit.toy(f, Transform::from_translation(at).with_rotation(Quat::from_rotation_y((-at.x).atan2(-at.z))));
+        kit.commands.entity(e).insert(Bob { base: at, amp: 0.09, speed: 1.3, phase: k as f32 * 1.1 });
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 70, Color::WHITE, Vec3::new(13.0, 8.0, 9.0), 0.8, 0.05));
     for k in 0..13usize {
         let a = 3.5 + 2.6 * (k as f32 / 12.0) - if k % 2 == 0 { 0.0 } else { 0.1 };
         let at = Vec3::new(a.cos() * (17.0 + 14.0 * dice(k)), SEA, a.sin() * (17.0 + 16.0 * dice(k + 3)));
@@ -144,7 +161,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kit.commands.entity(e).insert(Cross { velocity: Vec3::X * dir * (1.6 + dice(k)), limit: 24.0 });
         kids.push(e);
     }
-    kids.extend(crate::sky::spawn(kit, hex(0xdff5ff), hex(0x3aa3ee)));
+    kids.extend(crate::sky::spawn(kit, hex(0xd4ecff), hex(0x3f86e0)));
     kids
 }
 
@@ -162,7 +179,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         kids.push(player(&mut kit, &session, i, put(b.at.x, 0.06, b.at.y, b.face, 0.6), Anim::Idle));
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 11.4, 12.6), Vec3::new(0.0, -0.2, 0.7), 0.62);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(-8.5, 1.2, 9.0), Vec3::new(1.0, 0.6, -2.0), 0.72), (Vec3::new(-2.0, 3.6, 11.5), Vec3::new(0.0, 0.2, -1.0), 0.68)], (Vec3::new(0.0, 9.6, 14.3), Vec3::new(0.0, -0.6, 0.95), 0.62));
     kit.commands.insert_resource(Ice { balls, shells, lost: vec![None; n], quiet: 0.0, ended: None });
 }
 
@@ -231,6 +248,10 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Ice>, mut actors: Query<(&
         for i in (0..n).filter(|i| !s.balls[*i].out) {
             hooray(&mut kit, Vec3::new(s.balls[i].at.x, 1.8, s.balls[i].at.y));
         }
+    }
+    if s.ended.is_some() {
+        let kings: Vec<Vec3> = s.balls.iter().filter(|b| !b.out).map(|b| Vec3::new(b.at.x, -0.2, b.at.y)).collect();
+        close_up(&mut table.rig, &kings, Vec3::new(0.0, 0.42, 1.0), 5.6);
     }
     if s.ended.is_some_and(|e| t > e + 2.0) {
         (0..n).for_each(|i| table.record(i, s.lost[i].unwrap_or(s.ended.unwrap_or(t))));

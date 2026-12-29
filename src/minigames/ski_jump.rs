@@ -97,6 +97,7 @@ struct Slope {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::SkiJump, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::SkiJump)));
 }
 
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
@@ -164,6 +165,26 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
             g.append(&snowy_pine(k + 3), put(m * M, hill(m) + 0.3, wide + 6.0 + 3.0 * dice(k), k as f32, 1.0));
         }
     }
+    // Público junto al trampolín, arco de meta en la zona de despegue y pueblo iluminado.
+    for (m, k) in [(-62.0f32, 0usize), (-34.0, 1), (-6.0, 2), (22.0, 3)] {
+        g.append(&stand(7.5, 4, 300 + k * 40), put(m * M, hill(m) + 0.3, -wide - 3.4, 0.0, 1.0));
+    }
+    g.append(&finish_arch(half * 2.0 + 0.9, 3.4), put(x_of(RAMP - ZONE), ramp(RAMP - ZONE) - 0.1, 0.0, std::f32::consts::FRAC_PI_2, 1.0));
+    for k in 0..9usize {
+        let m = 40.0 + 22.0 * k as f32;
+        let z = -wide - 14.0 - 6.0 * dice(k + 70);
+        let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
+        let (w, h) = (3.0 + dice(k), 2.2);
+        let y = hill(m) + bank * bank * 3.4 - 0.2;
+        g.append(&house(w, h, [hex(0xd98a5a), hex(0xb8604a), hex(0xe0b070)][k % 3], k + 20), xyz(m * M, y, z));
+        g.tex(Tex::Snow).ellipsoid(Vec3::new(m * M, y + h + 1.15, z), Vec3::new(w * 0.36, 0.28, 0.9), Color::WHITE);
+    }
+    for s in [-1.0f32, 1.0] {
+        let edge = |d: f32| Vec3::new(x_of(d), ramp(d) + 0.95, s * (half + 0.08));
+        for k in 0..6 {
+            string_lights(&mut g, edge(k as f32 * RAMP / 6.0), edge((k + 1) as f32 * RAMP / 6.0), 0.18);
+        }
+    }
     // Montañas.
     for k in 0..14usize {
         let x = -70.0 + k as f32 * 15.0;
@@ -178,7 +199,10 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
     kids.extend(flurry(kit, 90, Color::WHITE, Vec3::new(50.0, 24.0, 12.0), 1.1, 0.06));
-    kids.extend(crate::sky::spawn(kit, hex(0xe6f4ff), hex(0x4c9ae6)));
+    kids.extend(crate::sky::spawn(kit, hex(0xd8ecff), hex(0x3f88e4)));
+    let z = kit.toy(blimp(hex(0xff8a5a)), xyz(6.0, 9.0, -20.0).with_scale(Vec3::splat(1.5)));
+    kit.commands.entity(z).insert(Cross { velocity: Vec3::X * 1.1, limit: 40.0 });
+    kids.push(z);
     kids
 }
 
@@ -210,7 +234,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     }
     kit.adopt(root, &kids);
     let (eye, look) = camera(x_of(0.0), TOP, n);
-    rig.cut_to(eye, look, 0.66);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(9.0, 1.6, 7.0), Vec3::new(-3.0, 4.6, 0.0), 0.8), (Vec3::new(x_of(45.0), ramp(45.0) + 2.4, 9.0), Vec3::new(x_of(20.0), ramp(20.0), 0.0), 0.72)], (eye, look, 0.66));
     let level = lobby.difficulty;
     kit.commands.insert_resource(Slope {
         all: vec![Skier { speed: 5.0, ..default() }; n],
@@ -290,8 +314,15 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Slope>, mut actors: Query<
     s.cam += (far - s.cam) * (1.0 - (-4.0 * dt).exp());
     let y = if s.cam < RAMP { ramp(s.cam) } else { hill(s.cam - RAMP).max(LIP - 16.0) + 2.0 };
     let (eye, look) = camera(x_of(s.cam), y, n);
-    table.rig.speed = 5.0;
-    table.rig.aim(eye, look, 0.66);
+    if s.ended.is_some() {
+        // Al final, de cerca con quien ha volado más.
+        let best = (0..n).max_by(|a, b| lead(&s.all[*a]).total_cmp(&lead(&s.all[*b]))).unwrap_or(0);
+        let x = (lead(&s.all[best]) - RAMP) * M;
+        close_up(&mut table.rig, &[Vec3::new(x, hill(x / M), zs[best])], Vec3::new(0.75, 0.3, 1.0), 6.4);
+    } else {
+        table.rig.speed = 5.0;
+        table.rig.aim(eye, look, 0.66);
+    }
 
     let left = RAMP - s.all.iter().map(|k| k.d).fold(0.0, f32::max);
     table.clock(if left > ZONE { "¡Mantén el equilibrio!" } else if left > 0.0 { "¡Prepara el salto!" } else { "¡A volar!" });
