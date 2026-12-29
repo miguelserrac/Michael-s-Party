@@ -6,7 +6,7 @@ use super::scenery::MainCamera;
 use super::widgets::*;
 
 /// Coloca el nodo centrado sobre un punto del mundo (o sobre una entidad).
-#[derive(Component)]
+#[derive(Component, Clone, PartialEq)]
 pub struct WorldLabel {
     pub at: Vec3,
     /// Si se indica, `at` es un desplazamiento respecto a esa entidad.

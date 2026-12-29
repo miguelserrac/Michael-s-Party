@@ -116,6 +116,87 @@ fn every_menu_screen_draws() {
     }
 }
 
+/// La ventana de música ni parpadea ni cambia de tamaño: pase lo que pase con sus datos, sus
+/// piezas son siempre las mismas y miden siempre lo mismo. Y lo mismo las demás ventanas.
+#[test]
+fn windows_are_updated_in_place() {
+    use crate::music::Settings;
+    use crate::ui::nav::ModalRoot;
+    type Piece = (Entity, Vec2);
+    fn pieces<M: Component>(g: &mut Playtest) -> Vec<Piece> {
+        g.app.world_mut().run_system_once(|roots: Query<Entity, With<M>>, kids: Query<&Children>, nodes: Query<(&Node, &ComputedNode)>| {
+            // Los textos sí cambian de ancho; las cajas que los llevan, no: miden lo que dice su nodo.
+            let root = roots.single().unwrap();
+            kids.iter_descendants(root)
+                .filter_map(|e| nodes.get(e).ok().map(|(n, c)| (e, if matches!((n.width, n.height), (Val::Px(_), Val::Px(_))) { c.size() } else { Vec2::ZERO })))
+                .collect::<Vec<Piece>>()
+        }).unwrap()
+    }
+    let boxes = |v: &[Piece]| v.iter().filter(|p| p.1 != Vec2::ZERO).copied().collect::<Vec<_>>();
+    let mut g = Playtest::new();
+    // Con una carpeta puesta, que es cuando se veía el fallo.
+    let dir = std::env::temp_dir().join(format!("mp-ventana-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    g.app.world_mut().resource_mut::<Settings>().music_folder = Some(dir.to_string_lossy().into());
+    g.act(UiAction::Goto(Screen::MainMenu));
+    g.act(UiAction::Open(Overlay::Music));
+    // El rato que tarda en mirar la carpeta.
+    std::thread::sleep(Duration::from_millis(200));
+    g.run(1.0);
+    let before = pieces::<ModalRoot>(&mut g);
+    assert!(before.len() > 40 && before.iter().any(|p| p.1.x > 700.0), "la ventana no se ha maquetado");
+    for _ in 0..60 {
+        g.step();
+        assert_eq!(pieces::<ModalRoot>(&mut g), before);
+    }
+    // Volumen, foco y ratón, fotograma a fotograma.
+    for k in 0..60 {
+        match k {
+            5 | 15 => { g.app.world_mut().write_message(Activate(UiAction::MusicVolume(-1))); }
+            25 => { g.app.world_mut().write_message(Activate(UiAction::SfxVolume(1))); }
+            30 => { g.app.world_mut().write_message(Activate(UiAction::CycleVolume)); }
+            35 | 40 => { g.app.world_mut().write_message(crate::input::Nav::Down); }
+            45 => {
+                let e = g.app.world_mut().query_filtered::<Entity, With<Interaction>>().iter(g.app.world()).last().unwrap();
+                g.app.world_mut().entity_mut(e).insert(Interaction::Hovered);
+            }
+            _ => {}
+        }
+        g.step();
+        let now = pieces::<ModalRoot>(&mut g);
+        assert_eq!(now.iter().map(|p| p.0).collect::<Vec<_>>(), before.iter().map(|p| p.0).collect::<Vec<_>>(), "fotograma {k}");
+        assert_eq!(boxes(&now), boxes(&before), "fotograma {k}");
+    }
+    assert!((g.app.world().resource::<Settings>().music_volume - 0.45).abs() < 0.01);
+    // Al silenciar del todo se apaga su botón, pero nadie se mueve de sitio.
+    (0..8).for_each(|_| g.act(UiAction::MusicVolume(-1)));
+    assert_eq!(boxes(&pieces::<ModalRoot>(&mut g)), boxes(&before));
+    g.act(UiAction::CloseOverlay);
+    std::fs::remove_dir_all(&dir).ok();
+    // Llega un móvil o se guarda un récord con otras ventanas y pantallas delante.
+    for o in [Overlay::Pause, Overlay::Qr, Overlay::Detail(Game::Mode(Mode::Island)), Overlay::MusicPrompt, Overlay::Soon] {
+        g.act(UiAction::Open(o));
+        g.run(0.5);
+        let before = pieces::<ModalRoot>(&mut g);
+        g.app.world_mut().resource_mut::<Seats>().join(7, "a");
+        g.app.world_mut().resource_mut::<Records>().minigames_played += 1;
+        g.run(0.2);
+        g.app.world_mut().resource_mut::<Seats>().leave(7);
+        g.run(0.2);
+        assert_eq!(boxes(&pieces::<ModalRoot>(&mut g)), boxes(&before), "{o:?}");
+        g.act(UiAction::CloseOverlay);
+    }
+    for s in [Screen::MainMenu, Screen::Records, Screen::Config, Screen::MinigameSelect] {
+        g.act(UiAction::Goto(s));
+        g.run(0.5);
+        let before = pieces::<crate::ui::ScreenRoot>(&mut g);
+        g.app.world_mut().resource_mut::<Records>().minigames_played += 1;
+        g.app.world_mut().resource_mut::<Lobby>().difficulty = Difficulty::Hard;
+        g.run(0.2);
+        assert_eq!(boxes(&pieces::<crate::ui::ScreenRoot>(&mut g)), boxes(&before), "{s:?}");
+    }
+}
+
 /// Los 62, repartidos en ocho pruebas que corren a la vez.
 const PARTS: usize = 8;
 

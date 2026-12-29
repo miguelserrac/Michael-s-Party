@@ -44,6 +44,10 @@ fn first(rects: &[(Entity, Rect)]) -> Option<Entity> {
     rects.iter().min_by(|a, b| order(&a.1).total_cmp(&order(&b.1))).map(|r| r.0)
 }
 
+/// Capa de una pieza por la que cruza el destello.
+#[derive(Component)]
+pub struct Glint;
+
 /// Escala con rebote.
 #[derive(Component)]
 pub struct Spring {
@@ -51,11 +55,13 @@ pub struct Spring {
     velocity: f32,
     pub target: f32,
     delay: f32,
+    /// Segundos desde que recibió el foco, mientras dura el destello.
+    flash: Option<f32>,
 }
 
 impl Default for Spring {
     fn default() -> Self {
-        Self { scale: 1.0, velocity: 0.0, target: 1.0, delay: 0.0 }
+        Self { scale: 1.0, velocity: 0.0, target: 1.0, delay: 0.0, flash: None }
     }
 }
 
@@ -67,6 +73,39 @@ impl Spring {
 
     pub fn from(scale: f32) -> Self {
         Self { scale, ..default() }
+    }
+
+    /// Se hunde un instante al pulsarlo y vuelve de un salto.
+    fn press(&mut self) {
+        self.velocity -= 2.2;
+    }
+}
+
+/// Lo que tarda el destello en cruzar una pieza.
+const FLASH: f32 = 0.55;
+
+/// Mueve los destellos y hace latir el borde de lo enfocado.
+pub fn glints(time: Res<Time<Real>>, focus: Res<Focus>, mut springs: Query<&mut Spring>, mut outlines: Query<&mut Outline>, mut q: Query<(&ChildOf, &mut BackgroundGradient), With<Glint>>) {
+    let dt = time.delta_secs().min(1.0 / 30.0);
+    for (parent, mut paint) in &mut q {
+        let Ok(mut s) = springs.get_mut(parent.0) else { continue };
+        let Some(t) = s.flash else {
+            if !paint.0.is_empty() {
+                paint.0.clear();
+            }
+            continue;
+        };
+        s.flash = (t + dt < FLASH).then_some(t + dt);
+        let k = t / FLASH;
+        // Una banda de luz en diagonal, de lado a lado, sobre un brillo general que se apaga.
+        let at = -25.0 + 150.0 * k;
+        let base = 0.22 * (1.0 - k);
+        let light = |a: f32, p: f32| ColorStop::percent(Color::WHITE.with_alpha(a), p);
+        paint.0 = vec![LinearGradient::degrees(110.0, vec![light(base, at - 24.0), light(base + 0.5, at - 5.0), light(base + 0.5, at + 3.0), light(base, at + 14.0)]).into()];
+    }
+    if let Some(mut o) = focus.entity.and_then(|e| outlines.get_mut(e).ok()) {
+        let beat = 0.5 + 0.5 * (time.elapsed_secs() * 4.2).sin();
+        o.color = crate::geo::mix(crate::geo::hex(0x1e9bff), crate::geo::hex(0x7fd4ff), beat);
     }
 }
 
@@ -122,6 +161,7 @@ pub fn navigate(
     }
     // Un ratón quieto no roba el foco cuando un botón aparece justo debajo.
     let mouse_moved = moves.read().count() > 0;
+    let mut pushed = None;
     for (e, i) in &hovers {
         let Ok(b) = buttons.get(e) else { continue };
         if b.1.layer != top {
@@ -129,12 +169,14 @@ pub fn navigate(
         }
         match i {
             Interaction::Pressed if b.1.mouse => {
+                pushed = Some(e);
                 out.write(Activate(b.1.action.clone()));
             }
             Interaction::Hovered if b.1.mouse => {}
             Interaction::Hovered if mouse_moved => chosen = Some(e),
             Interaction::Pressed => {
                 chosen = Some(e);
+                pushed = Some(e);
                 out.write(Activate(b.1.action.clone()));
             }
             Interaction::Hovered | Interaction::None => {}
@@ -157,6 +199,7 @@ pub fn navigate(
             Nav::Ok => {
                 match chosen.and_then(|e| buttons.get(e).ok()) {
                     Some(b) => {
+                        pushed = Some(b.0);
                         out.write(Activate(b.1.action.clone()));
                     }
                     None => {
@@ -186,7 +229,11 @@ pub fn navigate(
         let (target, color) = if on { (1.055, crate::geo::hex(0x1e9bff)) } else { (1.0, Color::NONE) };
         if spring.target != target {
             spring.target = target;
+            spring.flash = on.then_some(0.0);
             outline.color = color;
+        }
+        if pushed == Some(e) {
+            spring.press();
         }
     }
 }

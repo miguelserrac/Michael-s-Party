@@ -71,16 +71,18 @@ pub fn logo(p: &mut Ui, x: f32, y: f32, k: f32) {
 fn title(p: &mut Ui, d: &mut Data) {
     logo(p, 260.0, 92.0, 1.0);
     p.spawn((
-        Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::MAX, ..centered(at(230.0, 516.0, 820.0, 70.0)) },
-        vertical(alpha(Color::WHITE, 0.86), alpha(Color::WHITE, 0.7)),
+        Node { border: UiRect::all(px(BEVEL)), border_radius: BorderRadius::MAX, ..centered(at(230.0, 516.0, 820.0, 72.0)) },
+        vertical(Color::WHITE, hex(0xd9e1f7)),
         BorderColor::all(Color::WHITE),
-        soft_shadow(0.3),
-        Focusable::new(UiAction::Goto(Screen::MainMenu)),
-        Interaction::None,
-        Spring::default(),
-        Outline::new(px(4.0), px(2.0), Color::NONE),
+        bevel(false),
+        raised(VIOLET, 0.8),
+        springy(UiAction::Goto(Screen::MainMenu)),
     ))
-    .with_children(|p| label(p, "Pulsa Espacio / Clic o conecta tu móvil para empezar", 28.0, INK));
+    .with_children(|p| {
+        reflect(p, BorderRadius::MAX, percent(47.0), 1.2);
+        label(p, "Pulsa Espacio / Clic o conecta tu móvil para empezar", 28.0, INK);
+        glint(p, 33.0);
+    });
     btn(phones_label(d), SKY, UiAction::Open(Overlay::Qr), at(480.0, 610.0, 320.0, 56.0)).size(20.0).round().spawn(p);
     p.spawn(centered(at(0.0, 684.0, 1280.0, 26.0)))
         .with_children(|p| label(p, format!("v{} · Software libre, licencia MIT", env!("CARGO_PKG_VERSION")), 15.0, hex(0x6d7492)));
@@ -114,7 +116,7 @@ fn main_menu(p: &mut Ui, d: &mut Data) {
                 stroked(p, title, Stroke::light(33.0, darken(color, 0.5)));
                 p.spawn(Node { align_items: AlignItems::Center, column_gap: px(14.0), ..default() }).with_children(|p| {
                     people(p, n, 19.0, Color::WHITE);
-                    chip(p, players, 21.0, alpha(Color::WHITE, 0.24), Color::WHITE);
+                    chip(p, players, 21.0, alpha(Color::WHITE, 0.95), darken(color, 0.5));
                 });
             });
     };
@@ -131,25 +133,8 @@ fn main_menu(p: &mut Ui, d: &mut Data) {
         }
     });
     let image = d.photos.home_party();
-    p.spawn((
-        Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(20.0)), ..at(789.0, 315.0, 417.0, 236.0) },
-        vertical(alpha(mix(MINT, Color::WHITE, 0.7), 0.8), alpha(mix(MINT, Color::WHITE, 0.84), 0.7)),
-        BorderColor::all(alpha(Color::WHITE, 0.95)),
-        soft_shadow(0.3),
-        Spring::pop(0.1),
-        Outline::new(px(4.0), px(2.0), Color::NONE),
-        Focusable::new(UiAction::Goto(Screen::HomeParty)),
-        Interaction::None,
-    ))
-    .with_children(|p| {
-        p.spawn((
-            Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(24.0)), border_radius: BorderRadius::px(18.0, 18.0, 0.0, 0.0), ..at(0.0, 0.0, 414.0, 56.0) },
-            BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::auto(MINT), ColorStop::auto(mix(MINT, Color::WHITE, 0.24))])),
-        ))
-        .with_children(|p| {
-            stroked(p, "Fiesta en casa", Stroke::light(31.0, darken(MINT, 0.5)));
-            chip(p, "2 a 8", 21.0, alpha(Color::WHITE, 0.24), Color::WHITE);
-        });
+    block_button(p, [789.0, 315.0, 417.0, 236.0], MINT, 56.0, 0.1, UiAction::Goto(Screen::HomeParty), |p| {
+        header(p, "Fiesta en casa", MINT, "2 a 8", 0, 417.0);
         p.spawn((at(7.0, 78.0, 400.0, 126.0), ImageNode::new(image)));
     });
     bottom_row(p);
@@ -160,7 +145,7 @@ fn home_party(p: &mut Ui, d: &mut Data) {
         p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(46.0)), ..at(0.0, 0.0, 692.0, 46.0) })
             .with_children(|p| {
                 stroked(p, "Fiesta en casa", Stroke::light(29.0, darken(MINT, 0.5)));
-                chip(p, "De 2 a 8 jugadores", 20.0, alpha(Color::WHITE, 0.24), Color::WHITE);
+                chip(p, "De 2 a 8 jugadores", 20.0, alpha(Color::WHITE, 0.95), darken(MINT, 0.5));
             });
         for (i, m) in Mode::HOME.into_iter().enumerate() {
             let (x, y) = if i < 3 { (22.0 + i as f32 * 221.0, 56.0) } else { (132.0 + (i - 3) as f32 * 221.0, 274.0) };
@@ -184,7 +169,7 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
     for (i, c) in Filter::ALL.into_iter().enumerate() {
         let on = filter == c;
         btn(c.label(), if on { PINK } else { AMBER }, UiAction::PickFilter(c), at(40.0, 100.0 + i as f32 * 73.0, 208.0, 64.0))
-            .size(if c == Filter::Everyone { 17.0 } else { 21.0 })
+            .size(if c == Filter::Everyone { 18.0 } else { 21.0 })
             .round()
             .selected(on)
             .spawn(p);
@@ -196,8 +181,12 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
             .with_children(|p| stroked(p, &filter.label(), Stroke::light(27.0, hex(0x7a4300))));
         // Las pestañas grandes van por páginas, a cinco por fila; las pequeñas, a lo grande.
         let pages = games.len().div_ceil(PER_PAGE);
-        let cols = if pages > 1 { 5 } else { 3 };
-        let (w, h) = if cols == 5 { (180.0, 152.0) } else { (302.0, 162.0) };
+        let cols = if pages > 1 { 5 } else if games.len() > 6 { 4 } else { 3 };
+        let (w, h) = match cols {
+            5 => (180.0, 152.0),
+            4 => (227.0, if soon.is_empty() { 252.0 } else { 220.0 }),
+            _ => (306.0, 220.0),
+        };
         let page = d.prefs.page.min(pages - 1);
         for (i, id) in games.iter().skip(page * PER_PAGE).take(PER_PAGE).enumerate() {
             let image = d.photos.minigame(*id);
@@ -208,19 +197,15 @@ fn minigame_select(p: &mut Ui, d: &mut Data) {
             pager(p, 372.0, 541.0, page, pages, hex(0x7a4300));
             return;
         }
-        let y = 54.0 + games.len().div_ceil(cols) as f32 * (h + 8.0) + 2.0;
-        let small = (586.0 - y) / soon.len().div_ceil(4) as f32;
+        let y = 54.0 + games.len().div_ceil(cols) as f32 * (h + 8.0) + 8.0;
         for (i, title) in soon.iter().enumerate() {
             p.spawn((
-                Node { border: UiRect::all(px(2.0)), border_radius: BorderRadius::all(px(12.0)), flex_direction: FlexDirection::Column, ..centered(at(12.0 + (i % 4) as f32 * 236.0, y + (i / 4) as f32 * small.min(50.0), 228.0, small.min(50.0) - 6.0)) },
-                BackgroundColor(alpha(Color::WHITE, 0.62)),
-                BorderColor::all(alpha(Color::WHITE, 0.9)),
+                Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(16.0)), flex_direction: FlexDirection::Column, ..centered(at(12.0 + (i % 4) as f32 * 236.0, y, 227.0, 58.0)) },
+                well(alpha(Color::WHITE, 0.7)),
             ))
             .with_children(|p| {
-                label(p, *title, 16.0, hex(0x5e6685));
-                if small > 40.0 {
-                    label(p, "Próximamente", 12.0, hex(0x7c84a0));
-                }
+                label(p, *title, 18.0, hex(0x5e6685));
+                label(p, "Próximamente", 14.0, hex(0x7c84a0));
             });
         }
     });
@@ -242,7 +227,7 @@ fn pager(p: &mut Ui, x: f32, y: f32, page: usize, pages: usize, ink: Color) {
 pub fn pages(screen: Screen, filter: Filter) -> usize {
     match screen {
         Screen::MinigameSelect => filter.games().count().div_ceil(PER_PAGE),
-        Screen::Records => (MinigameId::ALL.len() + 4).div_ceil(MARKS),
+        Screen::Records => (MinigameId::ALL.len() + 1).div_ceil(MARKS),
         _ => 1,
     }
 }
@@ -283,8 +268,19 @@ fn tips(p: &mut Ui, d: &mut Data) {
 fn records(p: &mut Ui, d: &mut Data) {
     banner(p, "Récords", INK);
     let r = &d.records;
-    block(p, [170.0, 104.0, 390.0, 540.0], CORAL, 54.0, 0.0, |p| {
-        p.spawn(centered(at(0.0, 0.0, 382.0, 54.0))).with_children(|p| stroked(p, "Partidas ganadas", Stroke::light(28.0, darken(CORAL, 0.45))));
+    let row = |p: &mut Ui, y: f32, left: String, right: String, ink: Color| {
+        p.spawn((
+            Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(14.0)), border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(13.0)), ..at(14.0, y, 356.0, 40.0) },
+            well(alpha(Color::WHITE, 0.9)),
+        ))
+        .with_children(|p| {
+            label(p, left, 20.0, INK);
+            label(p, right, 21.0, ink);
+        });
+    };
+    let best = |b: &Option<crate::storage::Best>, unit: &str| b.as_ref().map(|b| (format!("{} {unit}", crate::minigames::decimal(b.value, if unit == "s" { 1 } else { 0 })), b.name.clone()));
+    block(p, [170.0, 92.0, 390.0, 372.0], CORAL, 50.0, 0.0, |p| {
+        p.spawn(centered(at(0.0, 0.0, 384.0, 48.0))).with_children(|p| stroked(p, "Partidas ganadas", Stroke::light(27.0, darken(CORAL, 0.45))));
         for (k, (title, wins, played)) in [
             ("Isla Aventura", &r.island_wins, r.island_games),
             ("Minijuegos", &r.minigame_wins, r.minigames_played),
@@ -292,40 +288,45 @@ fn records(p: &mut Ui, d: &mut Data) {
         .into_iter()
         .enumerate()
         {
-            let y = 66.0 + k as f32 * 232.0;
-            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..at(20.0, y, 340.0, 34.0) }).with_children(|p| {
-                label(p, title, 25.0, hex(0xb8323a));
-                label(p, format!("{played} {}", if played == 1 { "jugada" } else { "jugadas" }), 20.0, hex(0x6d7492));
+            let y = 56.0 + k as f32 * 154.0;
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..at(20.0, y, 344.0, 28.0) }).with_children(|p| {
+                label(p, title, 22.0, hex(0xa82730));
+                label(p, format!("{played} {}", if played == 1 { "jugada" } else { "jugadas" }), 18.0, hex(0x6d5560));
             });
-            let rows = top(wins, 4);
+            let rows = top(wins, 3);
             if rows.is_empty() {
-                p.spawn(at(24.0, y + 44.0, 384.0, 40.0)).with_children(|p| label(p, "¡Aún no hay campeones!", 21.0, hex(0xb8323a)));
+                p.spawn((Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(14.0)), ..centered(at(14.0, y + 32.0, 356.0, 76.0)) }, well(alpha(Color::WHITE, 0.72))))
+                    .with_children(|p| label(p, "¡Aún no hay campeones!", 20.0, hex(0xa82730)));
             }
             for (i, (name, n)) in rows.into_iter().enumerate() {
-                p.spawn((
-                    Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(16.0)), border_radius: BorderRadius::all(px(12.0)), ..at(16.0, y + 40.0 + i as f32 * 45.0, 350.0, 40.0) },
-                    BackgroundColor(alpha(Color::WHITE, 0.82)),
-                ))
-                .with_children(|p| {
-                    label(p, format!("{}º  {name}", i + 1), 22.0, INK);
-                    label(p, format!("{n}"), 24.0, PINK);
-                });
+                row(p, y + 30.0 + i as f32 * 41.0, format!("{}º  {name}", i + 1), format!("{n}"), PINK);
             }
         }
     });
-    block(p, [580.0, 104.0, 660.0, 566.0], SKY, 54.0, 0.05, |p| {
+    // Los modos en pareja: su mejor marca y, debajo de cada nombre, de quién es.
+    block(p, [170.0, 476.0, 390.0, 220.0], AMBER, 46.0, 0.05, |p| {
+        p.spawn(centered(at(0.0, 0.0, 384.0, 44.0))).with_children(|p| stroked(p, "En pareja", Stroke::light(25.0, darken(AMBER, 0.5))));
+        let boat = best(&r.boat_time, "s").or(r.boat_expert.then(|| ("¡Experto!".into(), String::new())));
+        for (i, (title, mark)) in [("Test de la amistad", best(&r.friendship, "puntos")), ("Barco balancín", boat), ("Emparejados", best(&r.pairs, "puntos"))].into_iter().enumerate() {
+            let (value, who) = mark.unwrap_or(("—".into(), String::new()));
+            p.spawn((Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(13.0)), ..at(14.0, 54.0 + i as f32 * 52.0, 356.0, 48.0) }, well(alpha(Color::WHITE, 0.9)))).with_children(|p| {
+                p.spawn(Node { flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, align_items: AlignItems::FlexStart, ..at(12.0, 0.0, 220.0, 45.0) }).with_children(|p| {
+                    label(p, title, 19.0, hex(0x9a4f00));
+                    if !who.is_empty() {
+                        label(p, who, 15.0, INK);
+                    }
+                });
+                p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::End, ..at(200.0, 0.0, 140.0, 45.0) }).with_children(|p| label(p, value, 21.0, PINK));
+            });
+        }
+    });
+    block(p, [580.0, 92.0, 660.0, 604.0], SKY, 54.0, 0.1, |p| {
         p.spawn(centered(at(0.0, 0.0, 420.0, 54.0))).with_children(|p| stroked(p, "Mejores marcas", Stroke::light(28.0, darken(SKY, 0.5))));
         let rounds = match &r.island_rounds {
             Some(b) => (format!("{} rondas", b.value as u32), b.name.clone()),
             None => ("—".into(), String::new()),
         };
         let mut marks = vec![("Isla Aventura", rounds)];
-        for (title, best, unit) in [("Test de la amistad", &r.friendship, "puntos"), ("Barco balancín", &r.boat_time, "s"), ("Emparejados", &r.pairs, "puntos")] {
-            marks.push((title, match best {
-                Some(b) => (format!("{} {unit}", crate::minigames::decimal(b.value, if unit == "s" { 1 } else { 0 })), b.name.clone()),
-                None => ("—".into(), String::new()),
-            }));
-        }
         marks.extend(MinigameId::ALL.map(|id| {
             let m = id.mark();
             (id.info().title, match r.best(id) {
@@ -335,21 +336,23 @@ fn records(p: &mut Ui, d: &mut Data) {
         }));
         let total = pages(Screen::Records, Filter::All);
         let page = d.prefs.page.min(total - 1);
-        pager(p, 416.0, 4.0, page, total, darken(SKY, 0.5));
+        pager(p, 416.0, 4.0, page, total, Color::WHITE);
         for (i, (title, (value, who))) in marks.into_iter().skip(page * MARKS).take(MARKS).enumerate() {
             let (cx, cy) = ((i % 2) as f32, (i / 2) as f32);
             p.spawn((
-                Node { border_radius: BorderRadius::all(px(11.0)), ..at(12.0 + cx * 322.0, 62.0 + cy * 49.0, 314.0, 44.0) },
-                BackgroundColor(alpha(Color::WHITE, 0.85)),
+                Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(13.0)), ..at(12.0 + cx * 320.0, 63.0 + cy * 53.0, 311.0, 48.0) },
+                well(alpha(Color::WHITE, 0.9)),
             ))
             .with_children(|p| {
-                p.spawn(Node { flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, ..at(12.0, 0.0, 180.0, 44.0) }).with_children(|p| {
-                    label(p, title, 17.0, hex(0x1b62c4));
+                p.spawn(Node { flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, align_items: AlignItems::FlexStart, ..at(11.0, 0.0, 200.0, 45.0) }).with_children(|p| {
+                    // Los títulos largos encogen: nada salta de línea.
+                    let size = (345.0 / title.chars().count() as f32).clamp(12.0, 17.5);
+                    p.spawn((Text::new(title), bold(size), TextColor(hex(0x1b62c4)), TextLayout::new_with_no_wrap()));
                     if !who.is_empty() {
                         label(p, who, 14.0, INK);
                     }
                 });
-                p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::End, ..at(180.0, 0.0, 122.0, 44.0) }).with_children(|p| label(p, value, 22.0, PINK));
+                p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::End, ..at(196.0, 0.0, 102.0, 45.0) }).with_children(|p| label(p, value, 20.0, PINK));
             });
         }
     });
@@ -359,20 +362,19 @@ fn records(p: &mut Ui, d: &mut Data) {
 fn arrow_button(p: &mut Ui, x: f32, y: f32, left: bool, action: UiAction) {
     let s = 42.0;
     p.spawn((
-        Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::MAX, ..at(x, y, s, s) },
-        BackgroundColor(hex(0xe9ecf8)),
+        Node { border: UiRect::all(px(BEVEL)), border_radius: BorderRadius::MAX, ..at(x, y, s, s) },
+        vertical(Color::WHITE, hex(0xc6d0ea)),
         BorderColor::all(Color::WHITE),
-        soft_shadow(0.18),
-        Spring::default(),
-        Outline::new(px(4.0), px(1.0), Color::NONE),
-        Focusable::new(action),
-        Interaction::None,
+        bevel(false),
+        raised(VIOLET, 0.6),
+        springy(action),
     ))
     .with_children(|p| {
+        reflect(p, BorderRadius::MAX, percent(46.0), 1.0);
         let side = if left { -1.0 } else { 1.0 };
         for up in [-1.0f32, 1.0] {
             p.spawn((
-                Node { border_radius: BorderRadius::MAX, ..at(11.0 + side * 0.5, 17.0 + up * 4.6, 16.0, 5.0) },
+                Node { border_radius: BorderRadius::MAX, ..at(10.0 + side * 0.5, 15.5 + up * 4.6, 16.0, 5.0) },
                 BackgroundColor(PLUM),
                 UiTransform::from_rotation(Rot2::radians(side * -up * 0.78)),
             ));
@@ -468,25 +470,25 @@ fn players(p: &mut Ui, d: &mut Data) {
         let (x, y) = (70.0 + (i % 4) as f32 * 156.0, 150.0 + (i / 4) as f32 * 166.0);
         let on = n == d.lobby.players;
         let node = Node { flex_direction: FlexDirection::Column, ..at(x, y, 142.0, 152.0) };
-        btn("", if on { PINK } else { hex(0x9b8bf0) }, UiAction::SetPlayers(n), node).selected(on).enabled(n >= least && n <= d.lobby.game.max_players()).spawn(p);
+        btn("", if on { PINK } else { hex(0x8a74ee) }, UiAction::SetPlayers(n), node).selected(on).enabled(n >= least && n <= d.lobby.game.max_players()).spawn(p);
         p.spawn(Node { flex_direction: FlexDirection::Column, ..centered(at(x, y, 142.0, 152.0)) }).with_children(|p| {
-            let ink = PLUM;
-            stroked(p, &n.to_string(), Stroke::light(70.0, ink));
-            stroked(p, if n == 1 { "jugador" } else { "jugadores" }, Stroke::light(22.0, ink));
+            stroked(p, &n.to_string(), Stroke::light(70.0, PLUM));
+            stroked(p, if n == 1 { "jugador" } else { "jugadores" }, Stroke::light(22.0, PLUM));
         });
     }
     summary(p, d, 70.0, 484.0, 610.0);
     let hint = match d.seats.humans() {
         n if n > d.lobby.game.min_players() => format!("Ya sois {n}: el total no puede bajar de {n}. Lo que falte lo pone la CPU."),
-        _ => "Elige el total: los sitios que falten los juega la CPU. Sin móvil, pulsa L para ser J2.".into(),
+        _ => "Lo que falte lo juega la CPU. ¿Sin móvil? Pulsa L para ser J2.".into(),
     };
     p.spawn(centered(at(70.0, 537.0, 610.0, 28.0))).with_children(|p| label(p, hint, 17.0, hex(0x555d7c)));
 
     p.spawn((
-        Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(24.0)), ..at(730.0, 164.0, 480.0, 400.0) },
-        vertical(alpha(Color::WHITE, 0.84), alpha(hex(0xe6edff), 0.8)),
+        Node { border: UiRect::all(px(BEVEL)), border_radius: BorderRadius::all(px(26.0)), ..at(730.0, 164.0, 480.0, 400.0) },
+        pearl(0.92),
         BorderColor::all(Color::WHITE),
-        soft_shadow(0.3),
+        bevel(false),
+        raised(VIOLET, 0.8),
     ))
     .with_children(|p| {
         for i in 0..MAX_PLAYERS {
@@ -525,9 +527,11 @@ fn placards(p: &mut Ui, d: &mut Data, clickable: bool) {
         };
         // Los rótulos viven en coordenadas de mundo: fuera del lienzo centrado.
         let mut e = p.spawn((
-            Node { position_type: PositionType::Absolute, width: px(w), height: px(66.0), border_radius: BorderRadius::all(px(9.0)), ..default() },
-            BackgroundColor(Color::WHITE),
-            soft_shadow(0.35),
+            Node { position_type: PositionType::Absolute, width: px(w), height: px(72.0), border: UiRect::all(px(BEVEL)), border_radius: BorderRadius::all(px(16.0)), ..default() },
+            vertical(Color::WHITE, hex(0xdde4f6)),
+            BorderColor::all(Color::WHITE),
+            bevel(false),
+            raised(color, 0.8),
             WorldLabel::point(spot + Vec3::new(-0.055 * spot.x, if total > 5 { 0.2 } else { 0.42 }, 0.8)),
             Visibility::Hidden,
             Spring::default(),
@@ -540,14 +544,15 @@ fn placards(p: &mut Ui, d: &mut Data, clickable: bool) {
         let ready = seat.ready && seat.online();
         e.with_children(|p| {
             p.spawn((
-                Node { border_radius: BorderRadius::px(9.0, 9.0, 0.0, 0.0), ..centered(at(0.0, 0.0, w, 40.0)) },
-                vertical(darken(color, 0.06), lighten(color, 0.12)),
+                Node { border_radius: BorderRadius::px(13.0, 13.0, 0.0, 0.0), ..centered(at(0.0, 0.0, w - 6.0, 40.0)) },
+                jelly(color),
             ))
             .with_children(|p| {
+                reflect(p, BorderRadius::px(11.0, 11.0, 8.0, 8.0), percent(46.0), 0.7);
                 let size = (w * 1.5 / name.chars().count().max(6) as f32).min(26.0);
                 stroked(p, &name, Stroke::light(size, darken(color, 0.5)));
             });
-            p.spawn(Node { column_gap: px(7.0), ..centered(at(0.0, 40.0, w, 26.0)) }).with_children(|p| {
+            p.spawn(Node { column_gap: px(7.0), ..centered(at(0.0, 40.0, w - 6.0, 26.0)) }).with_children(|p| {
                 if human { phone(p, 12.0, i, seat.online()) } else { robot(p, 19.0, color) }
                 label(p, info, 17.0, INK);
             });
@@ -574,44 +579,59 @@ fn config(p: &mut Ui, d: &mut Data) {
     let trio = d.lobby.game == Game::Mode(Mode::ColorTrio);
     let boat = d.lobby.game == Game::Mode(Mode::BalanceBoat);
     let rows = 1 + (island || trio) as usize;
-    let h = 26.0 + rows as f32 * 134.0;
+    let h = 26.0 + rows as f32 * 134.0 + if boat { 56.0 } else { 0.0 };
     let top = 142.0 + (430.0 - h) / 2.0;
     p.spawn((
-        Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(24.0)), ..at(200.0, top, 880.0, h) },
-        BackgroundColor(alpha(Color::WHITE, 0.86)),
+        Node { border: UiRect::all(px(BEVEL)), border_radius: BorderRadius::all(px(26.0)), ..at(200.0, top, 880.0, h) },
+        pearl(0.93),
         BorderColor::all(Color::WHITE),
-        soft_shadow(0.36),
+        bevel(false),
+        raised(VIOLET, 0.85),
         Spring::pop(0.0),
     ))
     .with_children(|p| {
         let mut y = 12.0;
-        let mut row = |p: &mut Ui, title: &str, options: Vec<(String, bool, UiAction)>| {
+        // La última opción puede llevar candado.
+        let mut row = |p: &mut Ui, title: &str, options: Vec<(String, bool, UiAction)>, locked: bool| {
             p.spawn(centered(at(0.0, y, 874.0, 40.0))).with_children(|p| label(p, title, 27.0, INK));
             let n = options.len() as f32;
             let w = (780.0 - (n - 1.0) * 24.0) / n;
+            let last = options.len() - 1;
             for (i, (text, on, action)) in options.into_iter().enumerate() {
-                let size = (w * 1.6 / text.chars().count() as f32).min(25.0);
-                btn(text, if on { PINK } else { SKY }, action, at(47.0 + i as f32 * (w + 24.0), y + 46.0, w, 72.0)).size(size).selected(on).spawn(p);
+                let shut = locked && i == last;
+                // El candado también ocupa.
+                let size = ((w - if shut { 34.0 } else { 0.0 }) * 1.6 / text.chars().count() as f32).min(25.0);
+                btn(text, if on { PINK } else { SKY }, action, at(47.0 + i as f32 * (w + 24.0), y + 46.0, w, 72.0)).size(size).selected(on).locked(shut).spawn(p);
             }
             y += 134.0;
         };
         if boat {
             // El compañero es siempre una CPU experta: aquí se elige la mar.
-            let options = Voyage::ALL.into_iter().filter(|v| *v != Voyage::TimeTrial || d.records.boat_expert);
-            row(p, if d.records.boat_expert { "¿Qué travesía hacéis?" } else { "¿Qué travesía hacéis? Superad Experto y se abre Contrarreloj" }, options.map(|v| (v.label().into(), d.lobby.voyage == v, UiAction::SetVoyage(v))).collect());
+            let open = d.records.boat_expert;
+            row(p, "¿Qué travesía hacéis?", Voyage::ALL.map(|v| (v.label().into(), d.lobby.voyage == v, UiAction::SetVoyage(v))).into(), !open);
+            let about = match d.lobby.voyage {
+                Voyage::Calm => "Sol y mar en calma: para cogerle el truco al mástil.",
+                Voyage::Sunset => "Atardecer con barriles: hay huecos ocupados y menos margen.",
+                Voyage::Storm => "Tormenta, olas y velas rotas. Solo para lobos de mar.",
+                Voyage::TimeTrial => "Los veinte tripulantes seguidos, contra el reloj.",
+            };
+            p.spawn(centered(at(40.0, 134.0, 794.0, 34.0))).with_children(|p| label(p, about, 22.0, hex(0x454d70)));
+            if !open {
+                p.spawn(centered(at(40.0, 166.0, 794.0, 28.0))).with_children(|p| label(p, "Superad Experto y se abrirá Contrarreloj.", 19.0, hex(0x6d7492)));
+            }
             return;
         }
-        row(p, if d.lobby.game.max_players() == 2 { "Nivel de la CPU" } else { "Nivel de habilidad de los rivales" }, Difficulty::ALL.map(|x| (x.label().into(), d.lobby.difficulty == x, UiAction::SetDifficulty(x))).into());
+        row(p, if d.lobby.game.max_players() == 2 { "Nivel de la CPU" } else { "Nivel de habilidad de los rivales" }, Difficulty::ALL.map(|x| (x.label().into(), d.lobby.difficulty == x, UiAction::SetDifficulty(x))).into(), false);
         if island {
             let best = Movement::recommended(d.lobby.players);
             let option = |m: Movement, t: &str| {
                 let text = if m == best { format!("{t} (recomendado)") } else { t.into() };
                 (text, d.lobby.movement() == m, UiAction::SetMovement(m))
             };
-            row(p, "¿Cómo os movéis por la isla?", vec![option(Movement::Parallel, "Paralelo rápido"), option(Movement::Classic, "Clásico por turnos")]);
+            row(p, "¿Cómo os movéis por la isla?", vec![option(Movement::Parallel, "Paralelo rápido"), option(Movement::Classic, "Clásico por turnos")], false);
         }
         if trio {
-            row(p, "¿Cuántas series jugáis?", [3, 5].map(|n| (format!("{n} series"), d.lobby.series == n, UiAction::SetSeries(n))).into());
+            row(p, "¿Cuántas series jugáis?", [3, 5].map(|n| (format!("{n} series"), d.lobby.series == n, UiAction::SetSeries(n))).into(), false);
         }
     });
     back_button(p, 112.0, 566.0, UiAction::Back);
