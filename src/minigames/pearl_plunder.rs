@@ -213,6 +213,8 @@ impl Reef {
             .filter(|(_, c)| c.open && !c.empty && c.t > slow && (c.prize != Prize::Crab || fooled(c)))
             .filter(|(_, c)| c.at.distance(me) / SWIM < c.len - c.t)
             .map(|(k, c)| (k, c.prize.worth().max(1) as f32 * 2.2 - c.at.distance(me) + dice(c.turn + i * 31) * by_level(level, [4.0, 2.0, 0.8])))
+            // Donde ya hay alguien más cerca, poco queda que rascar.
+            .map(|(k, v)| (k, v - 2.4 * self.all.iter().enumerate().filter(|(j, m)| *j != i && m.at.distance(self.clams[k].at) < self.clams[k].at.distance(me)).count() as f32))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((k, _)) = best {
             let c = &self.clams[k];
@@ -550,9 +552,9 @@ fn wreckage() -> Geo {
 
 /// Escafandra: burbuja de cristal con su collar, y la bombona a la espalda.
 fn gear(kit: &mut Kit, c: Color) -> Vec<Entity> {
-    let m = kit.material("arrecife-casco", hex(0xd8f6ff), |c| StandardMaterial { base_color: c.with_alpha(0.2), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.25, reflectance: 0.4, ..default() });
-    let bubble = kit.cached("arrecife-casco", || { let mut g = Geo::new(); g.ellipsoid(Vec3::ZERO, Vec3::splat(0.4), Color::WHITE); g });
-    let glass = kit.commands.spawn((Mesh3d(bubble), MeshMaterial3d(m), Transform::from_xyz(0.0, 1.6, 0.03), NotShadowCaster)).id();
+    let m = kit.material("arrecife-casco", hex(0xd8f6ff), |c| StandardMaterial { base_color: c.with_alpha(0.26), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.25, reflectance: 0.4, ..default() });
+    let bubble = kit.cached("arrecife-casco", || { let mut g = Geo::new(); g.ellipsoid(Vec3::ZERO, Vec3::new(0.5, 0.52, 0.5), Color::WHITE); g });
+    let glass = kit.commands.spawn((Mesh3d(bubble), MeshMaterial3d(m), Transform::from_xyz(0.0, 1.68, 0.03), NotShadowCaster)).id();
     let mut g = Geo::new();
     g.tex(Tex::Metal).capsule(Vec3::new(-0.12, 0.95, -0.26), Vec3::new(-0.12, 1.3, -0.26), 0.11, 0.11, GOLD).capsule(Vec3::new(0.12, 0.95, -0.26), Vec3::new(0.12, 1.3, -0.26), 0.11, 0.11, GOLD);
     g.tex(Tex::Plain).rounded_box(Vec3::new(0.0, 1.12, -0.27), Vec3::new(0.26, 0.05, 0.13), 0.03, c);
@@ -605,7 +607,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         // Arena en lo llano; en las cuestas, roca forrada de vida.
         let k = ((p.y - 0.5) / 1.8).clamp(0.0, 1.0);
         let rock = mix(mix(hex(0x7a86b8), hex(0xc88aa8), 0.5 + 0.5 * (p.x * 0.7 + p.z * 0.4).sin()), hex(0x6fb8a0), 0.5 + 0.5 * (p.z * 0.9 - p.x * 0.3).cos());
-        darken(mix(hex(0xfff0c8), rock, k), 0.25 * (1.0 - n.y))
+        darken(mix(mix(hex(0xf4ecc4), hex(0x8fd8cc), ((4.0 - p.z) / 14.0).clamp(0.1, 0.8)), rock, k), 0.25 * (1.0 - n.y))
     });
     let hues = [hex(0xff6a7a), hex(0xffa23e), hex(0xf07ac8), hex(0x9a7af0), hex(0xffd24a), hex(0x4ad0c0)];
     let floor = |x: f32, z: f32| seabed(Vec2::new(x, z)) - 0.05;
@@ -647,7 +649,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&column(h, 0.5, hex(0xd8e0d8)), xyz(x, floor(x, z) - 0.3, z).with_rotation(Quat::from_rotation_z(tilt)));
     }
     g.append(&column(3.2, 0.45, hex(0xc8d4d0)), xyz(-10.9, 0.45, -1.6).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(PI / 2.0 - 0.08)));
-    g.append(&wreckage(), xyz(11.0, floor(11.0, -9.6) - 0.5, -9.6).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(0.16) * Quat::from_rotation_x(-0.22)).with_scale(Vec3::splat(1.35)));
+    g.append(&wreckage(), xyz(12.4, floor(12.4, -11.0) - 0.7, -11.0).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(0.16) * Quat::from_rotation_x(-0.22)).with_scale(Vec3::splat(1.35)));
     g.append(&props::chest(), put(10.4, floor(10.4, -1.6), -1.6, -0.7, 1.3));
     for k in 0..16usize {
         let p = Vec3::new(9.5 + 1.6 * dice(k + 1), 0.05, -0.9 + 1.3 * dice(k + 31));
@@ -668,7 +670,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         let at = Vec3::new(-13.0 + 4.4 * k as f32, 15.0, -8.5 - 3.0 * dice(k));
         let q = Quat::from_rotation_z(-0.28 - 0.1 * dice(k + 4));
         let mut b = beam(hex(0x9ff4ff), 17.0, 1.4 + 1.2 * dice(k + 8));
-        b.paint(|p, _| hex(0x9ff4ff).with_alpha(0.1 * (1.0 + p.y / 17.0).clamp(0.0, 1.0).powf(0.6)));
+        b.paint(|p, _| hex(0x9ff4ff).with_alpha(0.16 * (1.0 + p.y / 17.0).clamp(0.0, 1.0).powf(0.6)));
         let e = kit.geo(b, &light, Transform::from_translation(at).with_rotation(q));
         kit.commands.entity(e).insert((NotShadowCaster, Sway { base: q, axis: Vec3::Z, amp: 0.06, speed: 0.5 + 0.2 * dice(k), phase: k as f32 }));
         kids.push(e);
@@ -696,7 +698,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g
         });
         let s = if k % 2 == 0 { 1.0f32 } else { -1.0 };
-        let at = Vec3::new(-16.0 + 4.1 * k as f32, 2.6 + 2.6 * dice(k + 60), -6.0 - 6.0 * dice(k + 66));
+        let at = Vec3::new(-16.0 + 4.1 * k as f32, 2.4 + 3.0 * dice(k + 60), -5.2 - 7.0 * dice(k + 66));
         kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::from_translation(at).with_rotation(Quat::from_rotation_y(if s > 0.0 { 0.0 } else { PI })), Cross { velocity: Vec3::X * s * (1.0 + 0.9 * dice(k + 70)), limit: 21.0 })).id());
     }
     let e = kit.toy(turtle(), xyz(-6.0, 4.4, -8.0).with_scale(Vec3::splat(1.5)));
@@ -715,7 +717,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 const WATER: Color = hex(0x1c93b4);
 
 /// Bajo el agua: sol verdoso, y lo lejano se pierde en azul.
-const REEF: Look = Look { sun: hex(0xe6fff0), lux: 9_200.0, ambient: hex(0xa8ecff), brightness: 950.0, haze: Color::srgb(0.12, 0.6, 0.74), fog: (17.0, 58.0), tint: Color::WHITE, graded: true };
+const REEF: Look = Look { sun: hex(0xe6fff0), lux: 9_200.0, ambient: hex(0xa8ecff), brightness: 950.0, haze: Color::srgb(0.12, 0.6, 0.74), fog: (11.0, 52.0), tint: Color::WHITE, graded: true };
 
 /// Postura de quien bucea: inclinado hacia donde va, con el cuerpo centrado en su sitio.
 fn afloat(m: &Mover, t: f32, i: usize, s: f32) -> Transform {
@@ -726,7 +728,7 @@ fn afloat(m: &Mover, t: f32, i: usize, s: f32) -> Transform {
 }
 
 fn diver_size(n: usize) -> f32 {
-    if n > 5 { 0.82 } else { 0.92 }
+    if n > 5 { 0.95 } else { 1.12 }
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>, mut mood: ResMut<Mood>) {
@@ -739,12 +741,12 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>, mut mo
     }
     for (i, m) in reef.all.iter().enumerate() {
         let e = player(&mut kit, &session, i, afloat(m, 0.0, i, diver_size(n)), Anim::HoldHands);
-        name_over(&mut kit, e, i, &session, 2.3);
+        name_over(&mut kit, e, i, &session, 2.5);
         let suit = gear(&mut kit, PLAYER_COLORS[i]);
         kit.adopt(e, &suit);
         kids.push(e);
         let mut g = Geo::new();
-        halo(&mut g, Vec3::ZERO, 0.8, i);
+        halo(&mut g, Vec3::ZERO, 0.7, i);
         let h = kit.toy(g, xyz(m.at.x, 0.12, m.at.y));
         kit.commands.entity(h).insert((NotShadowCaster, Spot(i)));
         kids.push(h);
@@ -755,8 +757,8 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>, mut mo
     kit.commands.insert_resource(Dive { reef, puff: 0.0, last: 99, ended: None });
 }
 
-const EYE: Vec3 = Vec3::new(0.0, 10.2, 13.8);
-const LOOK: Vec3 = Vec3::new(0.0, 0.35, -0.35);
+const EYE: Vec3 = Vec3::new(0.0, 8.7, 14.4);
+const LOOK: Vec3 = Vec3::new(0.0, 0.75, -0.9);
 
 /// Aro del fondo que marca la vertical de cada uno.
 #[derive(Component)]
@@ -946,8 +948,8 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     for (k, (x, z, size, prize)) in [(-1.9f32, 1.7f32, 1.15f32, Prize::Gold), (2.7, 1.4, 1.05, Prize::Crab), (0.6, -2.6, 0.95, Prize::White), (-5.0, -2.2, 0.95, Prize::White)].into_iter().enumerate() {
         kids.push(clam(kit, k, Vec3::new(x, 0.0, z), size, 0.85, Some(prize)));
     }
-    for (i, (x, y, z, yaw, lean, anim)) in [(-2.9f32, 2.1f32, 0.6f32, 0.75f32, 0.75f32, Anim::Climb), (3.6, 2.2, -0.2, -0.5, 0.1, Anim::Fright)].into_iter().enumerate() {
-        let e = kit.avatar_playing(&dressed(i, [3, 6][i]), xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lean)).with_scale(Vec3::splat(1.1)), anim, 0.35);
+    for (i, (x, y, z, yaw, lean, anim)) in [(-3.4f32, 1.5f32, 1.2f32, 0.8f32, 0.7f32, Anim::Climb), (3.7, 2.1, -0.3, -0.45, 0.1, Anim::Shock)].into_iter().enumerate() {
+        let e = kit.avatar_playing(&dressed(i, [3, 6][i]), xyz(x, y, z).with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lean)).with_scale(Vec3::splat(1.3)), anim, 0.35);
         let suit = gear(kit, PLAYER_COLORS[i]);
         kit.adopt(e, &suit);
         kids.push(e);

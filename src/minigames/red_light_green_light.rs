@@ -646,10 +646,13 @@ fn lane(i: usize, n: usize, at: f32) -> Vec3 {
 fn view(last: f32, first: f32, red: bool) -> (Vec3, Vec3, f32) {
     let back = START - last;
     let spread = (first - last).min(24.0);
-    // Lo bastante atrás para que al último se le vean los pies por encima del marcador.
-    let eye = Vec3::new(0.0, 5.6 + 0.08 * spread, back + 15.0 + 0.25 * spread);
-    let look = Vec3::new(0.0, 2.4, back - 6.0);
-    (eye, look, if red { 0.55 } else { 0.6 })
+    // Se aparta más cuanto más cerca del guardián está la carrera, para que quepa entero.
+    let eye = Vec3::new(0.0, 5.6 + 0.08 * spread, back + 15.0 + 0.25 * spread + 0.24 * last);
+    // El encuadre reparte el sitio entre los pies del último y la frente del robot.
+    let pitch = |y: f32, z: f32| ((y - eye.y) / (eye.z - z)).atan();
+    let tilt = (pitch(0.0, back + 0.4) + pitch(guard_at().y + (NECK + 3.0) * GIANT, guard_at().z)) / 2.0;
+    let look = eye + Vec3::new(0.0, tilt.sin(), -tilt.cos()) * 20.0;
+    (eye, look, if red { 0.61 } else { 0.64 })
 }
 
 /// Con el robot mirando, el jardín se pone de mal humor.
@@ -853,7 +856,7 @@ fn say(kit: &mut Kit, s: &mut Garden, text: &str, c: Color) {
         kit.commands.entity(e).try_despawn();
     }
     let big = if text.chars().count() > 6 { 52.0 } else { 44.0 };
-    let e = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(guard_at() + Vec3::new(6.6, 8.6, 1.0)), text, big, c, Color::WHITE);
+    let e = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(guard_at() + Vec3::new(7.4, 6.6, 1.0)), text, big, c, Color::WHITE);
     kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
     s.bubble = Some(e);
 }

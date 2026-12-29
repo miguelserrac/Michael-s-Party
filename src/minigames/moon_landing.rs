@@ -532,7 +532,7 @@ fn beacon(kit: &mut Kit, at: Vec3, c: Color, h: f32) -> Entity {
     g.surface(28, 10, true, |u, v| {
         let a = -u * TAU;
         Vec3::new(a.cos() * (PAD + 0.1), v * h, a.sin() * (PAD + 0.1))
-    }, |p, _| mix(c, Color::WHITE, 0.15).with_alpha(0.03 * (1.0 - 0.5 * p.y / h)));
+    }, |p, _| mix(c, Color::WHITE, 0.15).with_alpha(0.012 * (1.0 - 0.7 * p.y / h)));
     // Un aro cada 10 metros: se ve la calle entera sin tapar nada.
     for k in 1..=(h / 10.0) as usize {
         g.lathe(Vec3::Y * 10.0 * k as f32, &[(PAD + 0.14, 0.0), (PAD, 0.0)], 32, c.with_alpha(0.5));
