@@ -229,7 +229,7 @@ fn miniatures(s: &mut Studio) {
     for m in crate::minigames::MinigameId::ALL {
         s.diorama(&format!("mini-{}", m.slug()), move |kit| {
             let mut kids = vec![];
-            let view = crate::booth::minigame_diorama(kit, m, &mut kids);
+            let view = crate::minigames::miniature(kit, m, &mut kids);
             (kids, view)
         });
     }

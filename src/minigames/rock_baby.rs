@@ -131,7 +131,7 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     let w = (n as f32 * GAP + 8.0).max(18.0);
     let mut g = Geo::new();
     ground(&mut g, Tex::Parquet, 0.0, 30.0, hex(0xc98f5e));
-    wall(&mut g, Tex::Concrete, hex(0x8f9ce0), 0.0, 1.1, -2.6, w + 16.0, 7.0);
+    wall(&mut g, Tex::Cloth, hex(0x8a97e6), 0.0, 1.1, -2.6, w + 16.0, 7.0);
     // Zócalo de madera blanca.
     wall(&mut g, Tex::Wood, hex(0xf4ecff), 0.0, 0.0, -2.52, w + 16.0, 1.1);
     g.block(Vec3::new(0.0, 1.13, -2.46), Vec3::new(w / 2.0 + 8.0, 0.05, 0.09), Color::WHITE);
@@ -155,15 +155,24 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
         // Ventana con la noche detrás.
         let x = s * w * 0.24;
         g.tex(Tex::Wood).block(Vec3::new(x, 3.55, -2.48), Vec3::new(1.35, 1.25, 0.07), Color::WHITE);
-        g.tex(Tex::Lamp).block(Vec3::new(x, 3.55, -2.42), Vec3::new(1.22, 1.12, 0.03), hex(0x1b2a6e));
+        // Cielo que clarea hacia el horizonte, con sus colinas y un pueblo dormido.
+        g.tex(Tex::Lamp).surface(2, 10, false, |u, v| Vec3::new(x + (u - 0.5) * 2.44, 2.43 + 2.24 * v, -2.4), |p, _| mix(hex(0x8f7ae0), hex(0x16205e), ((p.y - 2.5) / 1.5).clamp(0.0, 1.0)));
+        for (k, c) in [hex(0x4a58b0), hex(0x34408c)].into_iter().enumerate() {
+            let f = k as f32;
+            let mut rim: Vec<Vec2> = (0..=16).map(|i| { let u = i as f32 / 16.0; Vec2::new(1.22 - 2.44 * u, 0.42 - 0.17 * f + 0.13 * (u * 6.0 + 2.0 * f + s).sin()) }).collect();
+            rim.extend([Vec2::new(-1.22, 0.0), Vec2::new(1.22, 0.0)]);
+            g.tex(Tex::Lamp).prism(&rim, 0.01, xyz(x, 2.43, -2.392 + 0.012 * f), c);
+        }
+        for k in 0..5usize {
+            let (hx, hy) = (x - 0.85 + 0.42 * k as f32, 2.6 + 0.06 * dice(k + 3));
+            g.tex(Tex::Lamp).block(Vec3::new(hx, hy, -2.37), Vec3::new(0.1, 0.09, 0.008), hex(0x232c68)).block(Vec3::new(hx, hy, -2.36), Vec3::new(0.03, 0.035, 0.008), hex(0xffd27a));
+        }
         for k in 0..16 {
             let p = Vec3::new(x + (dice(k + 400 + s as i32 as usize % 5) - 0.5) * 2.2, 2.6 + 1.9 * dice(k + 430), -2.375);
             g.append(&star(0.05 + 0.05 * dice(k), hex(0xfff3c0)), Transform::from_translation(p));
         }
         if s > 0.0 {
-            g.append(&moon(hex(0xfff0b0)), xyz(x + 0.35, 4.0, -2.33).with_scale(Vec3::splat(0.36)));
-        } else {
-            g.tex(Tex::Snow).ellipsoid(Vec3::new(x, 2.35, -2.42), Vec3::new(1.2, 0.35, 0.05), hex(0x3a4c96));
+            g.append(&moon(hex(0xfff0b0)), xyz(x + 0.42, 4.0, -2.33).with_scale(Vec3::splat(0.46)));
         }
         g.tex(Tex::Wood).block(Vec3::new(x, 3.55, -2.35), Vec3::new(0.04, 1.12, 0.03), Color::WHITE).block(Vec3::new(x, 3.55, -2.35), Vec3::new(1.22, 0.04, 0.03), Color::WHITE);
         for c in [-1.0f32, 1.0] {
@@ -171,7 +180,7 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
         }
         g.tex(Tex::Wood).capsule(Vec3::new(x - 2.0, 5.02, -2.2), Vec3::new(x + 2.0, 5.02, -2.2), 0.05, 0.05, OAK);
         // Mesilla con lamparita encendida.
-        let x = s * (w / 2.0 - 1.1);
+        let x = s * (n as f32 * GAP / 2.0 + 1.0).max(5.0);
         g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.45, -1.4), Vec3::new(0.55, 0.45, 0.42), 0.05, hex(0xf4ecff));
         for y in [0.28, 0.62] {
             g.block(Vec3::new(x, y, -0.97), Vec3::new(0.44, 0.13, 0.02), Color::WHITE);
@@ -199,9 +208,63 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     g.append(&teddy(hex(0xe8c08a)), put(w * 0.115, 3.05, -2.25, -0.3, 0.6));
     string_lights(&mut g, Vec3::new(-w / 2.0, 5.6, -2.2), Vec3::new(0.0, 5.7, -2.2), 0.45);
     string_lights(&mut g, Vec3::new(0.0, 5.7, -2.2), Vec3::new(w / 2.0, 5.6, -2.2), 0.45);
+    // Caballitos de madera en primer plano, que se mecen solos.
+    for s in [-1.0f32, 1.0] {
+        let (x, yaw) = (s * ((n as f32 * GAP + 1.4) / 2.0).max(5.2) * 0.76, if s < 0.0 { -0.45 } else { 3.6 });
+        let base = Quat::from_rotation_y(yaw);
+        let e = kit.toy(pony(if s < 0.0 { hex(0xff8fb0) } else { hex(0x7fd0c0) }), Transform::from_xyz(x, 0.0, 3.1).with_rotation(base).with_scale(Vec3::splat(0.95)));
+        kit.commands.entity(e).insert(Sway { base, axis: base * Vec3::Z, amp: 0.11, speed: 1.7, phase: s });
+        kids.push(e);
+    }
+    // El proyector del techo: estrellas de luz que recorren la pared.
+    let glow = kit.mats.glow.clone();
+    let spark = kit.cached("estrella de luz", || {
+        let mut g = Geo::new();
+        g.prism(&star_outline(5, 0.17, 0.075), 0.004, Transform::IDENTITY, hex(0xc9d4ff));
+        g
+    });
+    for k in 0..16usize {
+        let at = Vec3::new((k as f32 / 15.0 - 0.5) * w, 1.6 + 3.6 * dice(k + 52), -2.47);
+        let e = kit.commands.spawn((Mesh3d(spark.clone()), MeshMaterial3d(glow.clone()), Transform::from_translation(at).with_scale(Vec3::splat(0.55 + 0.7 * dice(k))), NotShadowCaster, Cross { velocity: Vec3::X * 0.28, limit: w / 2.0 })).id();
+        kids.push(e);
+    }
+    // La luna entra por las ventanas.
+    let light = light_material(kit);
+    for s in [-1.0f32, 1.0] {
+        let e = kit.geo(beam(hex(0x39406e), 6.4, 1.7), &light, Transform::from_xyz(s * w * 0.24, 4.6, -2.3).with_rotation(Quat::from_rotation_x(-0.75)));
+        kit.commands.entity(e).insert(NotShadowCaster);
+        kids.push(e);
+    }
     kids.push(kit.toy(g, Transform::IDENTITY));
     kids.push(lamp(kit, Vec3::new(0.0, 4.6, 3.0), hex(0xffd9b0), 700_000.0, 16.0));
     kids
+}
+
+/// Caballito balancín de cara a +X.
+fn pony(c: Color) -> Geo {
+    let mut g = Geo::new();
+    let (hide, wood) = (hex(0xfff3e4), hex(0xe3b98a));
+    for z in [-0.24f32, 0.24] {
+        let arc: Vec<Vec3> = (0..=14).map(|i| { let a = -0.75 + i as f32 / 14.0 * 1.5; Vec3::new(a.sin() * 1.15, 1.2 - a.cos() * 1.15, z) }).collect();
+        g.tex(Tex::Wood).tube(&arc, 0.05, c);
+        for x in [-0.4f32, 0.4] {
+            g.capsule(Vec3::new(x * 1.25, 0.15, z), Vec3::new(x * 0.8, 0.8, z * 0.6), 0.06, 0.085, wood);
+        }
+    }
+    g.tex(Tex::Wood).ellipsoid(Vec3::Y * 0.88, Vec3::new(0.52, 0.24, 0.23), hide);
+    g.capsule(Vec3::new(0.36, 0.95, 0.0), Vec3::new(0.62, 1.38, 0.0), 0.19, 0.13, hide).capsule(Vec3::new(0.62, 1.42, 0.0), Vec3::new(0.88, 1.28, 0.0), 0.14, 0.095, hide);
+    for k in 0..6 {
+        let v = k as f32 / 5.0;
+        g.tex(Tex::Hair).ellipsoid_res(Vec3::new(0.18 + 0.38 * v, 1.12 + 0.45 * v, 0.0), Vec3::new(0.12, 0.11, 0.06), c, 12, 8);
+    }
+    g.tube_tapered(&[Vec3::new(-0.48, 0.95, 0.0), Vec3::new(-0.75, 0.95, 0.0), Vec3::new(-0.85, 0.6, 0.0)], |t| 0.1 - 0.05 * t, c);
+    g.tex(Tex::Velvet).rounded_box(Vec3::new(-0.05, 1.1, 0.0), Vec3::new(0.24, 0.05, 0.22), 0.04, c);
+    g.tex(Tex::Wood).capsule(Vec3::new(0.56, 1.22, -0.3), Vec3::new(0.56, 1.22, 0.3), 0.035, 0.035, wood);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).ball(Vec3::new(0.7, 1.44, s * 0.115), 0.032, COAL);
+        g.tex(Tex::Wood).append(Geo::new().tex(Tex::Wood).cone(Vec3::ZERO, 0.05, 0.13, hide), xyz(0.58, 1.52, s * 0.07));
+    }
+    g
 }
 
 /// Cuna mecedora con el frente bajo, para que se vea al bebé. El origen es el eje de giro.
@@ -339,6 +402,12 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     }
     kit.adopt(root, &kids);
     front_camera(&mut rig, n as f32 * GAP + 1.4, 9.4, Vec3::new(0.0, 1.35, 0.3), 2.6);
+    // De la luna de la ventana a las cunas.
+    let x = (n as f32 * GAP + 8.0).max(18.0) * 0.24;
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(x - 0.6, 3.5, 2.4), Vec3::new(x + 0.2, 3.7, -2.4), 0.7),
+        (Vec3::new(x * 0.5, 3.0, 6.0), Vec3::new(0.0, 1.8, 0.0), 0.66),
+    ], 0.012);
     kit.commands.insert_resource(Nursery { hearts: vec![Heart::new(); n], aim: vec![(2.0, 0.0); n], push: vec![0.0; n], flash: vec![(-1.0, true); n], zzz: 0.0 });
 }
 

@@ -192,7 +192,7 @@ fn stage(kit: &mut Kit, origin: Vec3, job: &Job) -> Vec<Entity> {
             (Vec3::new(0.35, y + 0.12, 3.4), Vec3::new(0.0, y + 0.06, 0.0), 0.36, Color::srgba(1.0, 1.0, 1.0, 0.0))
         }
         Key::Mode(m) => mode_diorama(kit, *m, &mut kids),
-        Key::Minigame(m) => minigame_diorama(kit, *m, &mut kids),
+        Key::Minigame(m) => crate::minigames::miniature(kit, *m, &mut kids),
     };
     kit.adopt(root, &kids);
     let cam = camera(kit, origin, eye, look, fov, job.image.clone(), clear);
@@ -236,45 +236,6 @@ fn ground(kit: &mut Kit, kids: &mut Vec<Entity>, c: Color) {
     g.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, c);
     let m = kit.mats.toy.clone();
     kids.push(kit.geo(g, &m, Transform::IDENTITY));
-}
-
-pub fn minigame_diorama(kit: &mut Kit, m: MinigameId, kids: &mut Vec<Entity>) -> View {
-    match m {
-        MinigameId::Barrels => {
-            ground(kit, kids, hex(0xffe2a8));
-            for i in 0..3usize {
-                let x = (i as f32 - 1.0) * 1.5;
-                let gap = [1.0, 0.18, 0.6][i];
-                kids.push(kit.avatar_playing(&dressed(i, [0, 1, 2][i]), Transform::from_xyz(x, 0.0, 0.0), Anim::LookUp, i as f32));
-                kids.push(kit.toy(props::barrel(PLAYER_COLORS[i]), Transform::from_xyz(x, 1.66 + gap, 0.0)));
-            }
-            (Vec3::new(0.0, 1.9, 7.5), Vec3::new(0.0, 1.75, 0.0), 0.52, hex(0x8fdcff))
-        }
-        MinigameId::MentalCount => {
-            ground(kit, kids, hex(0xd9c8ff));
-            kids.push(kit.toy(props::clock(), Transform::from_xyz(0.0, 3.0, -3.0)));
-            kids.push(kit.toy(props::clock_hand(), Transform::from_xyz(0.0, 3.0, -2.45).with_rotation(Quat::from_rotation_z(-0.9))));
-            for i in 0..3usize {
-                let at = Transform::from_xyz((i as f32 - 1.0) * 1.7, 0.0, 0.6);
-                kids.push(kit.avatar_playing(&dressed(i + 3, [3, 4, 6][i]), at, Anim::Think, i as f32 * 1.3));
-            }
-            kids.push(kit.toy(props::cloud(0), Transform::from_xyz(1.6, 3.2, -1.6).with_scale(Vec3::splat(1.1))));
-            (Vec3::new(0.0, 2.2, 9.0), Vec3::new(0.0, 2.2, 0.0), 0.56, hex(0xb79cff))
-        }
-        MinigameId::SeismicRing => {
-            kids.push(kit.toy(props::ring(3.4), Transform::IDENTITY));
-            let glow = kit.mats.glow.clone();
-            for r in [1.0f32, 2.1] {
-                kids.push(kit.geo(props::wave(), &glow, Transform::from_scale(Vec3::new(r, 0.3, r))));
-            }
-            let spots = [(Vec3::ZERO, Anim::Slam, 0), (Vec3::new(2.4, 1.1, 0.6), Anim::Jump, 1), (Vec3::new(-2.5, 0.7, 0.2), Anim::Jump, 6), (Vec3::new(0.6, 1.0, -2.5), Anim::Jump, 7)];
-            for (i, (p, a, o)) in spots.into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&dressed(i + 1, o), Transform::from_translation(p), a, i as f32));
-            }
-            (Vec3::new(0.0, 4.6, 8.2), Vec3::new(0.0, 0.5, 0.0), 0.62, hex(0x7fd0ff))
-        }
-        _ => crate::minigames::miniature(kit, m, kids),
-    }
 }
 
 pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {

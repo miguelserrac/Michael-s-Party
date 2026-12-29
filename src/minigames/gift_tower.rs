@@ -2,6 +2,7 @@
 //! empujan la torre, y hay que inclinar al lado contrario.
 
 use super::decor::*;
+use super::shared::{blimp, flurry};
 use super::table::*;
 use crate::props;
 use super::*;
@@ -158,6 +159,35 @@ fn pose(k: usize, lean: f32) -> (Vec3, Quat) {
 }
 
 /// Plaza en fiestas: adoquines, casitas, farolas, fuente, banderines y árboles.
+/// Paloma de plaza de cara a +X, con el origen en las patas.
+fn pigeon(c: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Hair).ellipsoid(Vec3::Y * 0.2, Vec3::new(0.2, 0.11, 0.11), c).capsule(Vec3::new(0.12, 0.25, 0.0), Vec3::new(0.19, 0.39, 0.0), 0.075, 0.06, mix(c, hex(0x4fa08a), 0.45));
+    g.ellipsoid_res(Vec3::new(-0.25, 0.21, 0.0), Vec3::new(0.12, 0.03, 0.06), darken(c, 0.25), 10, 6);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Hair).ellipsoid_res(Vec3::new(-0.04, 0.22, s * 0.09), Vec3::new(0.17, 0.07, 0.035), darken(c, 0.15), 12, 7);
+        g.tex(Tex::Plain).ball(Vec3::new(0.215, 0.41, s * 0.045), 0.014, hex(0xff7a3a)).capsule(Vec3::new(0.0, 0.11, s * 0.04), Vec3::new(0.02, 0.0, s * 0.05), 0.01, 0.012, hex(0xff8a7a));
+    }
+    g.tex(Tex::Plain).capsule(Vec3::new(0.24, 0.385, 0.0), Vec3::new(0.3, 0.365, 0.0), 0.016, 0.006, hex(0x5a5058));
+    g
+}
+
+/// Jardinera de piedra con flores a rebosar.
+fn planter(seed: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Masonry).rounded_box(Vec3::Y * 0.3, Vec3::new(1.05, 0.3, 0.42), 0.06, hex(0xf3e4cc));
+    g.rounded_box(Vec3::Y * 0.6, Vec3::new(1.12, 0.06, 0.48), 0.04, hex(0xfff2dc));
+    for k in 0..7usize {
+        let x = -0.85 + 0.283 * k as f32;
+        g.append(&props::bush(mix(hex(0x5fae4e), hex(0x9bd65a), dice(k + seed)), k as f32), put(x, 0.6, 0.1 * (k % 2) as f32, 0.0, 0.5));
+        for j in 0..3 {
+            let at = Vec3::new(x + 0.16 * (dice(k * 3 + j + seed) - 0.5), 0.88 + 0.14 * dice(k + j * 5), 0.22 - 0.16 * j as f32);
+            g.tex(Tex::Cloth).ellipsoid_res(at, Vec3::new(0.1, 0.075, 0.1), [hex(0xff5f8a), hex(0xffc83a), hex(0xfff4f0), hex(0xb57aff)][(k + j + seed) % 4], 12, 8);
+        }
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     ground(&mut g, Tex::Cobble, 0.0, 60.0, hex(0xf2dfc4));
@@ -224,7 +254,29 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kit.commands.entity(e).insert(Bob { base: at, amp: 0.14, speed: 1.1, phase: k as f32 });
         kids.push(e);
     }
+    // Palomas que picotean junto a la fuente.
+    for (k, (x, z, yaw)) in [(-2.4f32, -2.5f32, 0.5f32), (-3.2, -3.1, 2.4), (1.9, -2.2, 3.5), (2.7, -2.9, 0.2), (-6.4, -1.9, 1.0), (6.0, -2.1, 2.9), (3.6, -2.0, 4.4)].into_iter().enumerate() {
+        let base = Quat::from_rotation_y(yaw);
+        let e = kit.toy(pigeon([hex(0xaab4c8), hex(0xf2ece4), hex(0x8f98b4)][k % 3]), Transform::from_xyz(x, 0.0, z).with_rotation(base).with_scale(Vec3::splat(1.25)));
+        kit.commands.entity(e).insert(Sway { base: base * Quat::from_rotation_z(-0.35), axis: Vec3::Z, amp: 0.4, speed: 3.4 + 0.5 * dice(k), phase: k as f32 * 1.3 });
+        kids.push(e);
+    }
+    // Dirigible de paseo por encima de los tejados y pétalos al aire.
+    let e = kit.toy(blimp(hex(0xff8f70)), put(-14.0, 9.6, -22.0, std::f32::consts::PI, 1.5));
+    kit.commands.entity(e).insert(Cross { velocity: Vec3::X * 0.9, limit: 24.0 });
+    kids.push(e);
+    kids.extend(flurry(kit, 30, hex(0xffb0c8), Vec3::new(10.0, 7.0, 5.0), 0.35, 0.04));
     kids
+}
+
+/// Jardineras y paquetes en las esquinas, delante de todos.
+fn foreground(half: f32) -> Geo {
+    let mut g = Geo::new();
+    for s in [-1.0f32, 1.0] {
+        g.append(&planter((s > 0.0) as usize * 5), put(s * half, 0.0, 2.7, -0.25 * s, 1.0));
+        g.append(&gift(Vec3::new(0.34, 0.24, 0.34), if s < 0.0 { hex(0xffb52e) } else { hex(0x4f9df0) }, CREAM), put(s * (half - 1.45), 0.0, 2.75, 0.5, 1.0));
+    }
+    g
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
@@ -245,6 +297,14 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     kids.push(kit.toy(g, Transform::IDENTITY));
     kit.adopt(root, &kids);
     front_camera(&mut rig, n as f32 * GAP + 1.6, 11.5, Vec3::new(0.0, 2.55, 0.0), 0.9);
+    // Las esquinas del encuadre, a la profundidad de las jardineras.
+    let e = kit.toy(foreground((rig.eye.z - 2.7) * 0.55 - 0.7), Transform::IDENTITY);
+    kit.adopt(root, &[e]);
+    // Del reloj del ayuntamiento a la plaza.
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(3.2, 8.6, 0.6), Vec3::new(0.4, 9.6, -12.0), 0.78),
+        (Vec3::new(2.4, 5.0, 7.0), Vec3::new(0.0, 3.4, -3.0), 0.7),
+    ], 0.012);
     let hands = (0..n).map(|_| Hand { wobble: 0.1 + 0.12 * rand::random::<f32>(), phase: 6.0 * rand::random::<f32>(), ..default() }).collect();
     kit.commands.insert_resource(Gifts { towers: vec![Tower::default(); n], hands, gusts: gusts(rand::random), boxes: START, blown: 0, bikes: 0, done: None });
 }
@@ -373,6 +433,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Gifts>, mut boxes: Query<(
     // Acaba al cumplirse el tiempo, o poco después de quedar solo uno (o nadie).
     if s.done.is_none() && (t >= LIMIT || left(s) == 0 || (n > 1 && left(s) == 1)) {
         s.done = Some(t);
+        if let (Some(i), true) = ((0..n).find(|i| s.towers[*i].fell.is_none()), left(s) == 1) {
+            close_up(&mut table.rig, Vec3::new(xs[i] + 0.2, 2.1, 0.0), 8.0);
+        }
         for i in (0..n).filter(|i| s.towers[*i].fell.is_none()) {
             table.record(i, t.min(LIMIT));
             hooray(&mut kit, Vec3::new(xs[i], 3.4, 0.4));

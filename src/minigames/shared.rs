@@ -533,7 +533,7 @@ pub fn last_standing(out: &[Option<f32>]) -> Vec<Outcome> {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, ambience).add_systems(Update, mouse_aim.before(MinigameSet::Play).run_if(in_state(Screen::Minigame)));
+    app.add_systems(Update, (ambience, super::decor::take_off.run_if(in_state(Screen::Minigame)))).add_systems(Update, mouse_aim.before(MinigameSet::Play).run_if(in_state(Screen::Minigame)));
 }
 
 #[cfg(test)]
