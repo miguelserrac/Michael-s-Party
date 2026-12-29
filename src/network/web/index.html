@@ -906,8 +906,8 @@ function pintaEditor(){
   const tabs=ed.querySelector(".tabs"),x=tabs.scrollLeft;
   tabs.innerHTML=fields.filter(f=>f.key!==SEXO&&(f.names||f.colors)).map(f=>`<button data-tab="${f.key}" class="${f.key===tab?"sel":""}">${esc(f.label)}</button>`).join("");tabs.scrollLeft=x;
   const f=fields.find(f=>f.key===tab),ops=ed.querySelector(".ops");if(!f)return;
-  // La altura se enseña de cuerpo entero, y la ropa, de hombros para abajo.
-  const parte={height:"todo",outfit:"ropa",cut:"ropa"}[tab]||"cara",y=ops.dataset.tab===tab?ops.scrollTop:0;ops.dataset.tab=tab;ops.classList.toggle("tono",!!f.colors);
+  // La altura se enseña de cuerpo entero, y la prenda, de hombros para abajo.
+  const parte={height:"todo",cut:"ropa"}[tab]||"cara",y=ops.dataset.tab===tab?ops.scrollTop:0;ops.dataset.tab=tab;ops.classList.toggle("tono",!!f.colors);
   ops.innerHTML=(f.colors||f.names).map((o,i)=>vale(f,i)?`<button data-op="${i}" class="${draft[tab]===i?"sel":""}" ${f.colors?`aria-label="${esc(f.label)} ${i+1}"`:""}>${f.colors?`<i style="background:${esc(o)}"></i>`:dibuja(Object.assign({},draft,tab==="hair"?{hat:0}:parte==="ropa"?{height:2}:{},{[tab]:i}),parte)+esc(o)}</button>`:"").join("");ops.scrollTop=y;
 }
 
@@ -1006,7 +1006,7 @@ function dibuja(a,parte){
   const falda=prenda==="skirt"?P("M-15.500-80H15.500L25-55Q0-49.500-25-55z",r.pants)+L("M-9-78-14-54M0-78V-53M9-78 14-54",.9,oscuro(r.pants,.16))+L("M-24.500-55.500Q0-50.500 24.500-55.500",1.800,claro(r.pants,.25)):prenda==="dress"?"":P("M-16-79H16L17.500-69Q0-64-17.500-69z",r.pants);
   const vestido=prenda==="dress"?vuelo(o,-47,27.500,r.accent)+L("M-12.200-91.500Q0-89 12.200-91.500",3.4,r.accent):"";
   const k=.84+.08*a.height;
-  return`<svg viewBox="${parte==="ropa"?"-46 -128 92 134":"-52 -204 104 212"}"><ellipse cx="0" cy="1" rx="27" ry="4" fill="#0002"/><g transform="scale(${k})"><g transform="translate(0-152)">${atras}</g>${dos(pierna)+falda+L("M0-119V-131",ella?11:13,oscuro(s,.07))+ropa+vestido+dos(brazo)+cuello}<g transform="translate(0-152)">${g}</g></g></svg>`;
+  return`<svg viewBox="${parte==="ropa"?"-46 -128 92 134":"-54 -215 108 223"}"><ellipse cx="0" cy="1" rx="27" ry="4" fill="#0002"/><g transform="scale(${k})"><g transform="translate(0-152)">${atras}</g>${dos(pierna)+falda+L("M0-119V-131",ella?11:13,oscuro(s,.07))+ropa+vestido+dos(brazo)+cuello}<g transform="translate(0-152)">${g}</g></g></svg>`;
 }
 /* Lo que se lleva de cintura para abajo: lo que diga la prenda y, si va «a juego», la ropa. */
 const queLleva=(a,r)=>look.cuts[a.cut]||(a.body===1?r.girl:r.bottom);
