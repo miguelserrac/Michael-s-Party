@@ -86,6 +86,8 @@ Detalles que conviene saber:
 
 El decorado se hace con `decor.rs`, `props.rs` y las texturas de `textures.rs`. Nada de escenarios vacíos ni cubos lisos: cada minijuego es un pequeño mundo.
 
+Cada uno lleva además su plano de cine: `opening` (o `premiere`) vuela por la escena durante el 3, 2, 1 y termina en el encuadre del juego, y `close_up` o `gather` se acercan al desenlace. Con 8 jugadores, que nadie quede cortado, tapado por el decorado o debajo del marcador: se mira con `PLAYERS=8` en `shots.rs`.
+
 El marco recorre `Instructions → Countdown → Play → Results`. Las instrucciones esperan **sin límite** a que el jugador 1 pulse «¡Comenzar!» (`UiAction::Begin`: móvil 1, clic, Espacio o Intro); es la única espera sin tope del juego. Después, `3, 2, 1, ¡YA!` en 2,6 s. Los resultados duran 5 s si se viene del tablero, o hasta «Continuar».
 
 Todos funcionan hasta 8 jugadores (los cooperativos, con 2), se manejan con el móvil o el teclado y duran alrededor de un minuto como mucho. Con uno solo también, salvo los que necesitan rival (`min_players`).
