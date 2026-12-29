@@ -28,7 +28,7 @@ pub const SKIRT: usize = 19;
 pub const PARENT: [usize; BONES] = [0, 0, 1, 1, 1, 1, 1, 3, 4, 3, 4, 0, 0, 0, 0, 11, 12, 11, 12, 0, 0, 0, 0];
 
 /// Apertura de brazos y piernas en el patrón con el que se cose la ropa.
-pub const ARM_REST: f32 = 1.05;
+pub const ARM_REST: f32 = 0.80;
 pub const LEG_REST: f32 = 0.10;
 
 pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -61,7 +61,7 @@ pub struct Bones {
 
 impl Bones {
     pub fn new(girl: bool) -> Self {
-        let shoulder = if girl { Vec3::new(0.150, 1.122, 0.0) } else { Vec3::new(0.186, 1.128, 0.0) };
+        let shoulder = if girl { Vec3::new(0.143, 1.112, 0.0) } else { Vec3::new(0.176, 1.112, 0.0) };
         let hip = Vec3::new(if girl { 0.084 } else { 0.090 }, HIP, 0.0);
         let mut b = Self { shoulder, hip, at: [Transform::IDENTITY; BONES] };
         for i in 1..BONES {

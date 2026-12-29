@@ -36,11 +36,11 @@ fn eye(p: &mut Painter, s: &AvatarSpec, side: f32, open: bool) {
     let shade = mix(skin, hex(0xa8452f), 0.3);
     // Centro, blanco del ojo e iris.
     let (r, look) = match s.eyes {
-        1 => (v(0.034, 0.053), 0.029),
-        2 => (v(0.047, 0.057), 0.037),
-        4 => (v(0.042, 0.044), 0.026),
-        5 => (v(0.045, 0.056), 0.036),
-        _ => (v(0.041, 0.047), 0.031),
+        1 => (v(0.035, 0.051), 0.033),
+        2 => (v(0.047, 0.054), 0.043),
+        4 => (v(0.042, 0.044), 0.034),
+        5 => (v(0.045, 0.053), 0.042),
+        _ => (v(0.041, 0.046), 0.0365),
     };
     let c = v(side * 0.083, 0.004);
     if !open || s.eyes == 3 {
@@ -81,9 +81,15 @@ fn eye(p: &mut Painter, s: &AvatarSpec, side: f32, open: bool) {
         p.line(&[out, out + v(side * 0.013, 0.009)], 0.004, INK);
         // Pestañas largas.
         if s.eyes == 5 || s.is_girl() {
-            for (dx, dy) in [(0.75, 0.72), (0.45, 0.93)] {
-                let a = c + v(side * r.x * dx, r.y * dy);
-                p.line(&[a, a + v(side * 0.011, 0.014)], 0.0035, INK);
+            // Pestañas finas que se curvan hacia fuera y se afilan.
+            for (turn, len) in [(0.32f32, 0.019), (0.62, 0.0175), (0.92, 0.014)] {
+                let from = c + v(side * turn.cos() * r.x, turn.sin() * r.y);
+                let lean = turn * 0.62 + 0.12;
+                for k in 0..7 {
+                    let t = k as f32 / 6.0;
+                    let q = from + v(side * lean.cos(), lean.sin() + 0.55 * t) * len * t;
+                    p.circle(q, 0.0026 * (1.0 - 0.72 * t), INK);
+                }
             }
         }
         p.line(&arc(c + v(0.0, 0.012), r + v(0.004, 0.007), 0.09, 0.41), 0.0018, shade);
@@ -214,7 +220,7 @@ fn paint(s: &AvatarSpec, side: usize) -> [Painter; 2] {
         let soft = |c: Vec2, r: f32| (-(q - c).length_squared() / (r * r)).exp();
         let blush = soft(v(0.125, -0.052), 0.042) + soft(v(-0.125, -0.052), 0.042) + 0.45 * soft(v(0.0, -0.045), 0.03);
         let shade = 0.5 * soft(v(0.0, -0.165), 0.05) + 0.35 * (soft(v(0.083, 0.03), 0.06) + soft(v(-0.083, 0.03), 0.06));
-        Vec3::ONE - Vec3::new(0.02, 0.22, 0.2) * blush.min(1.0) - Vec3::new(0.05, 0.08, 0.09) * shade
+        Vec3::ONE - Vec3::new(0.01, 0.14, 0.12) * blush.min(1.0) - Vec3::new(0.05, 0.08, 0.09) * shade
     });
     detail(&mut base, s);
     brows(&mut base, s);

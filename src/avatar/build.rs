@@ -28,7 +28,7 @@ pub const HEAD: Vec3 = Vec3::new(0.205, 0.24, 0.215);
 pub const BASE: Vec3 = Vec3::new(0.345, 0.36, 0.33);
 pub const HIP: f32 = 0.76;
 /// Del cuello al centro de la cabeza.
-const HEAD_UP: f32 = 0.287;
+const HEAD_UP: f32 = 0.276;
 /// Cabeza algo mayor que en la vida real: cara y gestos se leen desde el sofá.
 const HEAD_SIZE: f32 = 1.05;
 pub const NECK: f32 = 0.47;
@@ -173,7 +173,7 @@ fn hat(g: &mut Geo, s: &AvatarSpec) {
             let band: Vec<Vec3> = (0..=20)
                 .map(|i| {
                     let a = i as f32 / 20.0 * PI;
-                    Vec3::new(a.cos() * 0.385, 0.03 + a.sin() * 0.41, 0.06 + 0.05 * a.sin())
+                    Vec3::new(a.cos() * 0.385, 0.03 + a.sin() * 0.41, 0.06 + 0.05 * a.sin()) * if s.hair == 12 { 1.36 } else if s.hair == 4 { 1.16 } else { 1.05 }
                 })
                 .collect();
             h.tube(&band, 0.034, accent);
@@ -186,7 +186,12 @@ fn hat(g: &mut Geo, s: &AvatarSpec) {
 /// Cabeza lisa sobre la que se proyecta la cara pintada.
 fn skull_geo() -> Geo {
     let mut g = Geo::new();
-    g.surface(48, 32, true, |u, v| skull(sphere_dir(u, v)), |_, _| Color::WHITE);
+    // Abierta por la nuca: cada borde se queda con su lado de la cara, sin costura a la vista.
+    g.surface(48, 32, false, |u, v| {
+        let p = skull(sphere_dir(0.25 + u, v));
+        if u == 0.0 { p.with_x(p.x.abs() * -1.0 - 1e-5) } else if u == 1.0 { p.with_x(p.x.abs() + 1e-5) } else { p }
+    }, |_, _| Color::WHITE);
+    g.relight(|p, n| if p.z < 0.0 && p.x.abs() < 2e-5 { n.with_x(0.0).normalize_or(Vec3::NEG_Z) } else { n });
     g.map_uv(face::uv);
     g
 }
@@ -224,6 +229,23 @@ fn head_geo(s: &AvatarSpec) -> Geo {
     let mut worn = Geo::new();
     worn.tex(Tex::Hair);
     hair(&mut worn, s);
+    // Lo que queda dentro de un sombrero se aplasta para que no lo atraviese.
+    let tuck = |p: Vec3, from: f32, r: f32| {
+        let out = p.xz().length();
+        let k = if p.y > from && out > r { r / out } else { 1.0 };
+        Vec3::new(p.x * k, p.y.min(from + 0.26), p.z * k)
+    };
+    match s.hat {
+        1 => { worn.nudge(|p| tuck(p, 0.175, 0.235)); }
+        2 => {
+            worn.nudge(|p| {
+                let k = (p / BASE).length();
+                if p.y / BASE.y > 0.24 * k { p * (1.06 / k).min(1.0) } else { p }
+            });
+        }
+        8 => { worn.nudge(|p| tuck(p, 0.155, 0.295)); }
+        _ => {}
+    }
     worn.tex(Tex::Plain);
     hat(&mut worn, s);
     g.append(&worn, Transform::from_scale(HEAD / BASE));

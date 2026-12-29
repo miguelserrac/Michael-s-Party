@@ -280,10 +280,10 @@ impl Tailor {
         let mut rows = if girl {
             vec![[0.775, 0.160, 0.122], [0.83, 0.143, 0.109], [0.895, 0.121, 0.096], [0.97, 0.131, 0.105], [1.045, 0.147, 0.113], [1.105, 0.145, 0.103], [1.155, 0.112, 0.084], [1.205, 0.062, 0.064]]
         } else {
-            vec![[0.775, 0.168, 0.126], [0.84, 0.163, 0.121], [0.92, 0.163, 0.119], [1.00, 0.175, 0.126], [1.07, 0.187, 0.129], [1.13, 0.176, 0.117], [1.175, 0.130, 0.095], [1.21, 0.074, 0.074]]
+            vec![[0.775, 0.168, 0.126], [0.84, 0.163, 0.121], [0.92, 0.163, 0.119], [1.00, 0.175, 0.126], [1.07, 0.187, 0.129], [1.13, 0.172, 0.116], [1.175, 0.126, 0.095], [1.21, 0.074, 0.074]]
         };
         rows.iter_mut().for_each(|r| { r[1] += thick; r[2] += thick; });
-        let (r0, r1, r2, r3) = if girl { (0.047, 0.045, 0.039, 0.034) } else { (0.060, 0.057, 0.050, 0.043) };
+        let (r0, r1, r2, r3) = if girl { (0.047, 0.045, 0.039, 0.034) } else { (0.057, 0.056, 0.050, 0.043) };
         let arm = |i: usize| {
             let at = |t: f32| b.at[ARM + i].transform_point(Vec3::NEG_Y * t);
             vec![(at(0.0), r0 + thick), (at(0.12), r1 + thick), (at(UPPER_ARM), r2 + thick), (at(0.40), r3 + thick)]
@@ -430,8 +430,10 @@ impl Tailor {
             // Filas más juntas en los hombros, que es donde más se curva.
             let rows = (((to.min(NECKLINE) - from) / 0.034).ceil() as usize).max(1);
             let inset = if jacket { -0.011 } else { 0.0 };
-            self.cloth(Part::Trunk, false, [36, rows], true, c, |t, u, v| {
-                let a = u * TAU;
+            // Bajo una chaqueta solo se ve la pechera.
+            let (turn, start, cols) = if jacket { (1.7, -0.85, 14) } else { (TAU, 0.0, 36) };
+            self.cloth(Part::Trunk, false, [cols, rows], !jacket, c, |t, u, v| {
+                let a = start + u * turn;
                 t.on_shirt(from + (to.min(t.neckline(a)) - from) * v, a, inset)
             });
         }
@@ -649,7 +651,8 @@ impl Tailor {
     /// Chaqueta abierta: la abertura se ensancha hacia arriba.
     fn jacket(&mut self, s: &AvatarSpec) {
         let main = self.style.main;
-        let low = self.low;
+        // La de ella es corta y deja ver la cinturilla.
+        let low = if self.girl { 0.922 } else { self.low };
         let open = move |h: f32| 0.13 + 0.42 * smooth(low, 1.15, h);
         let rows = ((NECKLINE - low) / 0.034).ceil() as usize;
         self.cloth(Part::Trunk, false, [32, rows], false, main, |t, u, v| {
@@ -692,7 +695,7 @@ impl Tailor {
                 g.ellipsoid_res(self.on_shirt(h, 0.0, -0.007), Vec3::splat(0.0075), INK, 8, 6);
             }
             self.rig.sew(Part::Trunk, &g, Transform::IDENTITY);
-            self.patch(Part::Trunk, [6, 4], pink, |t, u, v| t.on_shirt(1.05 + (0.016 + 0.018 * (u * 9.0).sin().abs()) * v, 0.78 + 0.22 * u, 0.007));
+            self.patch(Part::Trunk, [6, 4], pink, |t, u, v| t.on_shirt(1.045 + (0.034 - 0.036 * (u - 0.45).abs()) * v, 0.80 + 0.24 * u, 0.0075));
             self.cord(Part::Trunk, 0.0050, trim, &loop_of(36, |a| self.on_shirt(low, if a < PI { a.max(open(low)) } else { a.min(TAU - open(low)) }, 0.0)));
             return;
         }
@@ -762,7 +765,8 @@ impl Tailor {
         }
         // Bolsillos: la boca en curva a cada lado y dos parches detrás.
         for side in [1.0f32, -1.0] {
-            let (h0, h1) = if self.girl { (0.80, 0.872) } else { (0.755, 0.835) };
+            let h1 = if self.girl { 0.872f32 } else { 0.835 }.min(self.low - 0.012);
+            let h0 = h1 - 0.055;
             let mouth: Vec<Vec3> = (0..=8).map(|k| { let t = k as f32 / 8.0; self.on_pants(h1 - (h1 - h0) * t.powf(1.6), side * (0.62 + 0.62 * t.powf(0.7)), 0.001) }).collect();
             self.cord(Part::Pelvis, 0.0026, seam, &mouth);
             self.patch(Part::Pelvis, [6, 5], darken(c, 0.04), |t, u, v| {
@@ -776,7 +780,7 @@ impl Tailor {
             let fly: Vec<Vec3> = (0..=6).map(|k| self.on_pants(0.868 - 0.10 * k as f32 / 6.0, 0.10 * (1.0 - (k as f32 / 6.0).powi(4)), 0.0005)).collect();
             self.cord(Part::Pelvis, 0.0018, seam, &fly);
         } else if !self.girl {
-            let fly: Vec<Vec3> = (0..=6).map(|k| self.on_pants(0.80 - 0.075 * k as f32 / 6.0, 0.10 * (1.0 - (k as f32 / 6.0).powi(4)), 0.0005)).collect();
+            let fly: Vec<Vec3> = (0..=6).map(|k| self.on_pants(0.772 - 0.055 * k as f32 / 6.0, 0.10 * (1.0 - (k as f32 / 6.0).powi(4)), 0.0005)).collect();
             self.cord(Part::Pelvis, 0.0020, seam, &fly);
         }
     }
@@ -935,7 +939,7 @@ impl Tailor {
     /// Zapatilla de suela gruesa, o merceditas con la falda y el vestido.
     fn shoe(&self, g: &mut Geo) {
         let floor = -HIP;
-        let k = if self.girl { 0.93 } else { 1.0 };
+        let k = if self.girl { 0.99 } else { 1.08 };
         let mary = self.style.flared();
         let c = if mary && css(self.style.shoes) == css(WHITE) { let m = if self.style.bottom == Bottom::Dress { self.style.main } else { self.style.pants }; darken(m, 0.18) } else { self.style.shoes };
         let pale = css(c) == css(WHITE);
@@ -975,7 +979,7 @@ impl Tailor {
         let ankle = |a: f32| Vec3::new(a.sin() * 0.045, floor + 0.108 + 0.010 * a.cos(), 0.002 + a.cos() * 0.049) * Vec3::new(k, 1.0, k);
         g.surface(20, 3, true, |u, v| { let p = ankle(u * TAU); Vec3::new(p.x * (1.12 - 0.12 * v), p.y - 0.045 * (1.0 - v), p.z * (1.12 - 0.12 * v)) }, |_, _| c);
         cord(g, &loop_of(20, ankle), |_| 0.0105, darken(c, 0.10));
-        finger(g, &[Vec3::new(0.0, floor + 0.086, 0.066), Vec3::new(0.0, floor + 0.112, 0.052), Vec3::new(0.0, floor + 0.134, 0.050)].map(|p| p * Vec3::new(1.0, 1.0, k)), 0.017, darken(c, 0.06));
+        finger(g, &[Vec3::new(0.0, floor + 0.086, 0.066), Vec3::new(0.0, floor + 0.106, 0.056), Vec3::new(0.0, floor + 0.116, 0.053)].map(|p| p * Vec3::new(1.0, 1.0, k)), 0.017, darken(c, 0.06));
         let lace = if pale { hex(0xc9d0dc) } else { WHITE };
         for i in 0..3 {
             let z = (0.060 + i as f32 * 0.020) * k;

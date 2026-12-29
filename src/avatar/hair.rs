@@ -40,6 +40,11 @@ pub fn shell(g: &mut Geo, color: Color, thick: impl Fn(Vec3) -> f32, region: imp
 
 /// Mechón: una lengüeta gruesa por el centro y afilada en la punta. `up` es hacia fuera.
 fn clump(g: &mut Geo, pts: &[Vec3], w: f32, h: f32, blunt: f32, c: Color) {
+    clump_facing(g, pts, None, w, h, blunt, c);
+}
+
+/// Lo mismo, diciendo hacia dónde mira su cara ancha.
+fn clump_facing(g: &mut Geo, pts: &[Vec3], face: Option<Vec3>, w: f32, h: f32, blunt: f32, c: Color) {
     let n = pts.len() - 1;
     let at = |t: f32| {
         let x = t * n as f32;
@@ -56,7 +61,7 @@ fn clump(g: &mut Geo, pts: &[Vec3], w: f32, h: f32, blunt: f32, c: Color) {
         let t = k as f32 / ROWS as f32;
         let p = at(t);
         let dir = (at((t + 0.03).min(1.0)) - at((t - 0.03).max(0.0))).normalize_or(Vec3::Y);
-        let out = (Vec3::new(p.x, p.y.max(-0.1), p.z) / (BASE * BASE)).normalize_or(Vec3::Y);
+        let out = face.unwrap_or((Vec3::new(p.x, p.y.max(-0.1), p.z) / (BASE * BASE)).normalize_or(Vec3::Y));
         let side = dir.cross(out).normalize_or(dir.any_orthonormal_vector());
         // Nace estrecho, engorda enseguida y se afila; `blunt` deja la punta más llena.
         let tip = 1.0 - smooth(0.35 + 0.45 * blunt, 1.02, t).powf(1.0 + blunt);
@@ -71,11 +76,11 @@ fn clump(g: &mut Geo, pts: &[Vec3], w: f32, h: f32, blunt: f32, c: Color) {
             let (p, side, out, w, h) = frames[(v * ROWS as f32).round() as usize];
             let (s, c) = (-u * TAU).sin_cos();
             // Por debajo, casi plano.
-            p + side * c * w + out * s * h * if s > 0.0 { 1.0 } else { 0.35 }
+            p + side * c * w + out * s * h * if s > 0.0 || face.is_some() { 1.0 } else { 0.35 }
         },
         |p, n| {
             let out = (p / (BASE * BASE)).normalize_or(Vec3::Y);
-            mix(dark, light, smooth(0.15, 1.0, n.dot(out)))
+            mix(dark, light, smooth(0.15, 1.0, face.map_or(n.dot(out), |f| n.dot(f).abs())))
         },
     );
 }
@@ -96,15 +101,15 @@ fn comb(g: &mut Geo, from: Vec3, to: Vec3, lift: f32, w: f32, c: Color) {
 /// Mechón que cae desde la sien o la nuca, por fuera del cuello.
 fn drape(g: &mut Geo, a: f32, len: f32, wave: f32, flick: f32, w: f32, c: Color) {
     let back = smooth(1.2, 2.4, a.abs());
-    let pts: Vec<Vec3> = (0..=8)
-        .map(|k| {
-            let t = k as f32 / 8.0;
+    // Nace en lo alto de la cabeza, pegado a ella, para que no se vea dónde empieza.
+    let mut pts = vec![polar(a, 0.80) * BASE * 1.03, polar(a, 0.52) * BASE * 1.09];
+    pts.extend((0..=7).map(|k| {
+            let t = k as f32 / 7.0;
             let bend = wave * (t * TAU * 1.35 + a * 2.0).sin() * (0.25 + 0.75 * t);
             let r = 1.04 + 0.10 * (t * PI).sin() + flick * t * t;
-            Vec3::new(a.sin() * 0.350 * r + bend * a.cos(), 0.22 - len * t, (a.cos() * 0.325 - 0.03) * r - 0.05 * back * t - bend * a.sin())
-        })
-        .collect();
-    clump(g, &pts, w, w * 0.45, 0.8, c);
+            Vec3::new(a.sin() * 0.350 * r + bend * a.cos(), 0.06 - (len - 0.16) * t, (a.cos() * 0.325 - 0.03) * r - 0.05 * back * t - bend * a.sin())
+        }));
+    clump(g, &pts, w, w * 0.42, 0.9, c);
 }
 
 /// Rizo: bolita con una acanaladura en espiral.
@@ -156,7 +161,7 @@ fn gathered(g: &mut Geo, tone: &dyn Fn(usize) -> Color, to: Vec3, n: usize, fron
         let from = polar(a, y);
         let q = Quat::from_rotation_arc(from, to.normalize());
         // Mechones que se estrechan al llegar a la goma.
-        let pts: Vec<Vec3> = (0..=6).map(|k| { let t = k as f32 / 6.0; Quat::IDENTITY.slerp(q, t) * from * BASE * (1.015 + 0.055 * (t * PI).sin()) }).collect();
+        let pts: Vec<Vec3> = (0..=6).map(|k| { let t = k as f32 / 6.0; Quat::IDENTITY.slerp(q, t) * from * BASE * (0.965 + 0.06 * smooth(0.0, 0.12, t) + 0.045 * (t * PI).sin()) }).collect();
         clump(g, &pts, 0.088, 0.036, 0.9, tone(i));
     }
 }
@@ -296,13 +301,14 @@ pub fn hair(g: &mut Geo, s: &AvatarSpec) {
         }
         8 => {
             shell(g, mix(dark, hex(SKINS[s.skin as usize]), 0.18), |_| 0.004, |d| hairline(d, 0.60, -0.34));
-            for i in 0..if covered { 0 } else { 20 } {
-                let k = i / 2;
-                let a = 0.92 - k as f32 * 0.24;
-                let d = v(if i % 2 == 0 { 0.075 } else { -0.075 }, a.cos(), a.sin()).normalize();
-                let h = 0.255 - 0.0075 * (k as f32 - 3.4).powi(2);
+            // Cresta: púas en abanico, de la frente a la nuca.
+            for i in 0..if covered { 0 } else { 13 } {
+                let a = 0.95 - i as f32 * 0.19;
+                let d = v(0.0, a.cos(), a.sin());
+                let h = 0.27 - 0.0052 * (i as f32 - 4.0).powi(2) + if i % 2 == 0 { 0.0 } else { -0.035 };
                 let root = d * BASE;
-                clump(g, &[root * 0.95, root + d * h * 0.4, root + d * h * 0.8 - v(d.x * 0.3, 0.0, 0.03), root + d * h * 1.12 - v(d.x * 0.6, 0.0, 0.10)], 0.088, 0.066, 0.25, tone(i));
+                let x = if i % 2 == 0 { 0.012 } else { -0.012 };
+                clump_facing(g, &[root * 0.92, root + d * h * 0.35 + v(x, 0.0, 0.0), root + d * h * 0.75 - v(0.0, 0.0, 0.025), root + d * h * 1.12 - v(0.0, 0.0, 0.085)], Some(Vec3::X), 0.098, 0.062, 0.2, tone(i));
             }
         }
         9 => {
@@ -404,7 +410,7 @@ pub fn hair(g: &mut Geo, s: &AvatarSpec) {
             }
             g.tex(Tex::Hair);
         }
-        16 => shell(g, mix(dark, hex(SKINS[s.skin as usize]), 0.30), |_| -0.042, |d| hairline(d, 0.58 - 0.12 * smooth(0.45, 0.62, d.x.abs()), -0.42)),
+        16 => shell(g, mix(dark, hex(SKINS[s.skin as usize]), 0.30), |d| 0.012 + 0.07 * smooth(0.0, -0.6, d.y), |d| hairline(d, 0.58 - 0.12 * smooth(0.45, 0.62, d.x.abs()), -0.42)),
         _ => {}
     }
 }
