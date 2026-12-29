@@ -1,5 +1,7 @@
 //! Barco balancín.
 
+mod rules;
+
 use super::*;
 
 fn setup(mut s: Stage) {
