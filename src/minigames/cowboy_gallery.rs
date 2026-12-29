@@ -2,6 +2,7 @@
 //! princesas restan.
 
 use super::decor::*;
+use super::shared::flurry;
 use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
@@ -176,6 +177,49 @@ fn princess() -> Geo {
 }
 
 /// Caseta con toldo y bombillas, en un pueblo del Oeste al atardecer.
+/// Noria de radio 5 en el plano XY, con sus bombillas y sus cestas de colores.
+fn ferris() -> Geo {
+    let mut g = Geo::new();
+    let q = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    for z in [-0.45f32, 0.45] {
+        g.tex(Tex::Metal).torus_oriented(Vec3::Z * z, q, 5.0, 0.11, hex(0xd8453f)).torus_oriented(Vec3::Z * z, q, 3.0, 0.07, CREAM);
+    }
+    for k in 0..12usize {
+        let a = k as f32 / 12.0 * std::f32::consts::TAU;
+        let d = Vec3::new(a.cos(), a.sin(), 0.0);
+        for z in [-0.45f32, 0.45] {
+            g.tex(Tex::Metal).capsule(Vec3::Z * z, d * 5.0 + Vec3::Z * z, 0.06, 0.05, CREAM);
+            for j in 0..3 {
+                let b = a + j as f32 * 0.1745;
+                g.tex(Tex::Lamp).ball(Vec3::new(b.cos() * 5.0, b.sin() * 5.0, z * 1.35), 0.13, if (k + j) % 2 == 0 { hex(0xffe9a0) } else { hex(0xffa05a) });
+            }
+        }
+        g.tex(Tex::Metal).capsule(d * 5.0 - Vec3::Z * 0.45, d * 5.0 + Vec3::Z * 0.45, 0.06, 0.06, WALNUT);
+        // Cestas redondas: así da igual que giren con la rueda.
+        g.tex(Tex::Cloth).ellipsoid(d * 5.0, Vec3::new(0.62, 0.62, 0.4), PLAYER_COLORS[k % 8]);
+    }
+    g.tex(Tex::Metal).cylinder_z(Vec3::ZERO, 0.6, 0.7, hex(0xf2c14e));
+    g.append(&star(0.5, hex(0xfff0b0)), xyz(0.0, 0.0, 0.8));
+    g
+}
+
+/// Depósito de agua del pueblo, sobre sus cuatro patas.
+fn tank() -> Geo {
+    let mut g = Geo::new();
+    for (x, z) in [(-0.9f32, -0.9f32), (0.9, -0.9), (0.9, 0.9), (-0.9, 0.9)] {
+        g.tex(Tex::Wood).capsule(Vec3::new(x * 1.25, 0.0, z * 1.25), Vec3::new(x * 0.85, 4.4, z * 0.85), 0.11, 0.1, WALNUT);
+    }
+    for s in [-1.0f32, 1.0] {
+        g.capsule(Vec3::new(-s * 1.05, 1.0, 1.05), Vec3::new(s * 0.85, 3.8, 0.85), 0.06, 0.06, OAK);
+    }
+    g.tex(Tex::Wood).cylinder(Vec3::Y * 4.4, 1.45, 2.3, 0.05, hex(0xb0713f));
+    for y in [4.8, 5.5, 6.3] {
+        g.tex(Tex::Metal).torus(Vec3::Y * y, 1.45, 0.05, hex(0x6a5f62));
+    }
+    g.tex(Tex::Wood).cone(Vec3::Y * 6.7, 1.75, 1.1, hex(0xc9564a));
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     ground(&mut g, Tex::Sand, 0.0, 90.0, hex(0xf0b67c));
@@ -264,7 +308,38 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     for (x, z, r, h) in [(-28.0, -50.0, 11.0, 15.0), (24.0, -56.0, 14.0, 18.0), (4.0, -64.0, 9.0, 13.0), (-52.0, -58.0, 13.0, 12.0), (54.0, -52.0, 12.0, 14.0)] {
         g.tex(Tex::Rock).lathe(Vec3::new(x, -1.0, z), &[(r * 1.5, 0.0), (r * 1.1, h * 0.35), (r * 0.95, h * 0.4), (r * 0.88, h * 0.94), (r * 0.8, h), (0.0, h)], 24, hex(0xe07f52));
     }
+    // Al fondo, la feria: patas de las norias y el depósito del pueblo.
+    let wheels = [(-13.2f32, 6.6f32, -24.0f32, 0.16f32), (13.6, 6.2, -26.0, -0.13)];
+    for (x, y, z, _) in wheels {
+        for s in [-1.0f32, 1.0] {
+            for dz in [-0.9f32, 0.9] {
+                g.tex(Tex::Metal).capsule(Vec3::new(x + s * 2.6, 0.0, z + dz), Vec3::new(x, y, z + dz), 0.14, 0.12, CREAM);
+            }
+        }
+    }
+    g.append(&tank(), put(-8.6, 0.0, -13.5, 0.4, 0.95));
+    // Alfombra de paja y herraduras delante del mostrador.
+    for k in 0..60usize {
+        let at = Vec3::new((dice(k) - 0.5) * 15.0, 0.02, 2.2 + 4.6 * dice(k + 90));
+        let q = Quat::from_rotation_y(dice(k + 5) * 3.0);
+        g.tex(Tex::Hair).capsule(at, at + q * Vec3::X * 0.32, 0.014, 0.01, hex(0xffdc86));
+    }
+    for s in [-1.0f32, 1.0] {
+        // Sacos y barril con palomitas en las esquinas, por delante de todo.
+        g.append(&props::barrel(hex(0xa8683c)), put(s * 5.35, 0.0, 5.6, 0.0, 0.9));
+        for k in 0..16usize {
+            let d = Vec2::from_angle(k as f32 * 2.4) * 0.4 * (k as f32 / 16.0).sqrt();
+            g.tex(Tex::Cloth).ball(Vec3::new(s * 5.35 + d.x, 1.1 + 0.14 * (1.0 - d.length() * 2.0), 5.6 + d.y), 0.11, if k % 4 == 0 { hex(0xffe08a) } else { hex(0xfff6e0) });
+        }
+        g.tex(Tex::Cloth).ellipsoid(Vec3::new(s * 6.3, 0.42, 4.7), Vec3::new(0.52, 0.5, 0.42), hex(0xe2c490)).ellipsoid(Vec3::new(s * 6.3, 0.95, 4.7), Vec3::new(0.2, 0.14, 0.18), hex(0xe2c490));
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0xffb377), hex(0x7a5fc0))];
+    for (x, y, z, w) in wheels {
+        let e = kit.toy(ferris(), xyz(x, y, z));
+        kit.commands.entity(e).insert(Spin(Vec3::Z * w));
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 30, hex(0xffd08a), Vec3::new(9.0, 7.0, 5.0), -0.08, 0.026));
     // Sol poniente.
     let glow = kit.mats.glow.clone();
     let mut sun = Geo::new();
@@ -335,7 +410,12 @@ fn setup(mut kit: Kit, session: Res<Session>, seats: Res<Seats>, run: Res<Run>, 
         }
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 5.3, 14.2), Vec3::new(0.0, 2.75, 0.0), 0.6);
+    rig.cut_to(Vec3::new(0.0, 5.2, 14.7), Vec3::new(0.0, 2.6, 0.0), 0.62);
+    // De las norias a la caseta.
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(9.4, 1.5, 6.4), Vec3::new(-9.0, 6.0, -18.0), 0.8),
+        (Vec3::new(5.0, 3.0, 10.4), Vec3::new(0.0, 3.2, 0.0), 0.7),
+    ], 0.0);
     kit.commands.insert_resource(Fair { g: Gallery::new(n), plans: vec![] });
 }
 
@@ -453,7 +533,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
         kids.push(kit.avatar_playing(&dressed(i + 2, [0, 4][i]), put(x, 0.0, STAND, 2.7, 0.86), Anim::Aim, i as f32));
         kids.push(kit.toy(popgun(PLAYER_COLORS[i]), xyz(x + 0.12, 1.25, STAND - 0.55)));
     }
-    (Vec3::new(0.0, 4.4, 11.4), Vec3::new(0.0, 3.4, 0.0), 0.6, hex(0xffb98a))
+    (Vec3::new(2.6, 4.2, 14.4), Vec3::new(0.0, 3.55, 0.0), 0.6, hex(0xffb98a))
 }
 
 #[cfg(test)]

@@ -230,7 +230,7 @@ fn miniatures(s: &mut Studio) {
     for m in crate::minigames::MinigameId::ALL {
         s.diorama(&format!("mini-{}", m.slug()), move |kit| {
             let mut kids = vec![];
-            let view = crate::booth::minigame_diorama(kit, m, &mut kids);
+            let view = crate::minigames::miniature(kit, m, &mut kids);
             (kids, view)
         });
     }
@@ -313,7 +313,14 @@ fn minigames(s: &mut Studio) {
             s.snap(&format!("{name}-0"));
         }
         s.act(UiAction::Begin);
-        s.run(2.6);
+        let mut count = 0.0;
+        // Con `INTRO`, también tres momentos del vuelo de entrada, durante el 3, 2, 1.
+        for (k, t) in [0.15, 0.95, 1.7].into_iter().enumerate().filter(|_| std::env::var("INTRO").is_ok()) {
+            s.run(t - count);
+            count = t;
+            s.snap(&format!("{name}-i{k}"));
+        }
+        s.run(2.6 - count);
         let mut now = 0.0;
         for (k, t) in times.iter().enumerate() {
             s.run(t - now);

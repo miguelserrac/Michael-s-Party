@@ -367,34 +367,6 @@ pub fn clock() -> Geo {
     g
 }
 
-/// Ring circular con borde acolchado. La lona queda en `y = 0`.
-pub fn ring(r: f32) -> Geo {
-    let mut g = Geo::new();
-    g.lathe(
-        Vec3::ZERO,
-        &[(0.0, -1.6), (r * 0.55, -1.5), (r * 0.9, -0.75), (r + 0.25, -0.4), (r + 0.3, -0.1), (r + 0.1, -0.005), (r, 0.0)],
-        64,
-        hex(0x8d6be8),
-    );
-    // Lona de tatami, mate y con trama.
-    g.tex(Tex::Cloth);
-    let bands = [(0.0, hex(0xffc83c)), (0.2, hex(0xf6e2b0)), (0.45, hex(0xf2c878)), (0.72, hex(0xf6e2b0)), (1.0, hex(0xeebb62))];
-    for w in bands.windows(2) {
-        g.lathe(Vec3::ZERO, &[(w[1].0 * r, 0.0), (w[0].0 * r, 0.0)], 64, w[1].1);
-    }
-    // El torno anterior va de fuera a dentro: su cara mira hacia arriba.
-    g.torus(Vec3::Y * 0.02, r + 0.12, 0.16, hex(0xff5f8f));
-    g.tex(Tex::Plain);
-    g
-}
-
-/// Onda de adorno para la miniatura del ring; radio 1.
-pub fn wave() -> Geo {
-    let mut g = Geo::new();
-    g.lathe(Vec3::ZERO, &[(1.05, 0.0), (1.02, 0.6), (0.98, 0.75), (0.94, 0.6), (0.8, 0.0)], 72, Color::WHITE);
-    g
-}
-
 pub fn heart(c: Color) -> Geo {
     let mut g = Geo::new();
     g.prism(&heart_outline(1.0), 0.35, Transform::IDENTITY, c);
@@ -430,7 +402,7 @@ mod tests {
     #[test]
     fn props_build() {
         for g in [barrel(WOOD), plank(), cloud(1), palm(0.4), tree(WOOD, 1.0), pine(WOOD, 1.0), bush(WOOD, 1.0), flowers(WOOD, 1.0), rock(WOOD, 1.0), torch(), flame(), die(WOOD, WOOD),
-            pedestal(1.0, 0.2, WOOD), chest(), phone(WOOD), bomb(), clock(), ring(6.0), wave(), heart(WOOD), clock_hand()]
+            pedestal(1.0, 0.2, WOOD), chest(), phone(WOOD), bomb(), clock(), heart(WOOD), clock_hand()]
         {
             assert!(g.vertex_count() > 0);
         }

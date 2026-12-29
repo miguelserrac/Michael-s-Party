@@ -1,6 +1,9 @@
 //! Ficha de cada minijuego: textos, categoría, marca que se guarda, ambiente y mando.
 
+use bevy::prelude::Color;
+
 use crate::catalog::Filter;
+use crate::geo::hex;
 use crate::network::{Choice, Pad, PhoneView, Square};
 use crate::sky::Look;
 
@@ -290,7 +293,14 @@ impl MinigameId {
 
     pub fn look(self) -> Look {
         match self {
-            MinigameId::MentalCount => Look::MENU,
+            // Anochecer de cuento, con el cielo entre rosa y añil.
+            MinigameId::MentalCount => Look { sun: hex(0xffe2f0), lux: 7_400.0, ambient: hex(0xd3c4ff), brightness: 1_000.0, haze: hex(0xc79af0), fog: (32.0, 120.0), tint: Color::WHITE, graded: true, reach: 95.0 },
+            // En las alturas: la bruma azul aleja el valle.
+            MinigameId::BalanceBall => Look { sun: hex(0xffecc8), lux: 11_800.0, ambient: hex(0xdde9ff), brightness: 780.0, haze: hex(0xbfe0ff), fog: (44.0, 190.0), tint: Color::srgb(1.05, 1.15, 1.3), graded: true, reach: 95.0 },
+            // Laguna volcánica: sol de tarde y bruma rosada.
+            MinigameId::SeismicRing => Look { sun: hex(0xffe0b0), lux: 12_000.0, ambient: hex(0xffe4dc), brightness: 780.0, haze: hex(0xffc4a8), fog: (34.0, 120.0), tint: Color::srgb(1.1, 1.1, 1.2), graded: true, reach: 95.0 },
+            // La granja, a media tarde.
+            MinigameId::Barrels => Look { sun: hex(0xffdca2), lux: 12_500.0, ambient: hex(0xffeedd), brightness: 820.0, haze: hex(0xffe2b4), fog: (48.0, 170.0), tint: Color::srgb(1.12, 1.16, 1.22), graded: true, reach: 95.0 },
             MinigameId::SequenceTug => super::sequence_tug::LOOK,
             MinigameId::SyncRowing => super::sync_rowing::LOOK,
             MinigameId::JumpRope => super::jump_rope::LOOK,
