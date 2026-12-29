@@ -1,6 +1,7 @@
 //! 50/50: tres pisos entre las nubes, rojo o azul, y dos vidas.
 
 use super::decor::*;
+use super::shared::{flurry, gull};
 use super::rocket_pick::walk;
 use super::table::*;
 use super::vote::Vote;
@@ -99,6 +100,7 @@ enum Part {
 
 pub fn plugin(app: &mut App) {
     install(app, MinigameId::FiftyFifty, setup, play);
+    app.add_systems(Update, opening.run_if(is(MinigameId::FiftyFifty)));
 }
 
 fn level(floor: usize) -> f32 {
@@ -183,7 +185,7 @@ fn puff() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut kids = crate::sky::spawn(kit, hex(0xa4d8ff), hex(0x4a8cf0));
+    let mut kids = crate::sky::spawn(kit, hex(0x9fd6ff), hex(0x3f82f0));
     // Mar de nubes, islotes con cascadas de estrellas y arcos lejanos.
     let mut g = Geo::new();
     for k in 0..46usize {
@@ -206,6 +208,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.append(&props::flowers(hex(0xffd23a), k as f32), put(at.x + 0.4, at.y + 0.2, at.z + 1.2, 0.0, 1.0));
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
+    // Globos aerostáticos que suben y bajan, gaviotas y pétalos.
+    for k in 0..6usize {
+        let s = if k % 2 == 0 { 1.0f32 } else { -1.0 };
+        let c = [hex(0xff7a6a), hex(0xffc24a), hex(0x8a6ae8)][k % 3];
+        let mut b = Geo::new();
+        b.tex(Tex::Cloth).surface(32, 14, true, |u, v| { let d = sphere_dir(u, v); let pinch = 1.0 - 0.45 * (0.5 - 0.5 * d.y).powi(2); Vec3::new(d.x * pinch, 2.6 + d.y * 1.25, d.z * pinch) * Vec3::new(1.15, 1.0, 1.15) }, |p, _| if ((p.x.atan2(p.z) / std::f32::consts::TAU + 1.0) * 10.0) as i32 % 2 == 0 { c } else { CREAM });
+        b.tex(Tex::Wood).lathe(Vec3::Y * 0.1, &[(0.0, 0.0), (0.26, 0.0), (0.34, 0.4), (0.28, 0.4), (0.0, 0.1)], 18, OAK);
+        for q in 0..4 {
+            let a = Vec2::from_angle(q as f32 * 1.571 + 0.785);
+            b.capsule(Vec3::new(a.x * 0.3, 0.5, a.y * 0.3), Vec3::new(a.x * 0.6, 1.62, a.y * 0.6), 0.02, 0.02, WALNUT);
+        }
+        let at = Vec3::new(s * (7.6 + 1.3 * k as f32), 1.6 - k as f32 * 5.0, -8.5 - 1.5 * k as f32);
+        let e = kit.toy(b, Transform::from_translation(at).with_scale(Vec3::splat(1.15)));
+        kit.commands.entity(e).insert(Bob { base: at, amp: 0.5, speed: 0.6 + 0.1 * k as f32, phase: k as f32 * 1.3 });
+        kids.push(e);
+        let e = kit.toy(gull(), put(-10.0 + 4.0 * k as f32, 3.2 - 4.5 * k as f32, -7.0, if s > 0.0 { 0.0 } else { std::f32::consts::PI }, 1.1));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * s * (1.4 + dice(k)), limit: 18.0 });
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 36, hex(0xffc4dc), Vec3::new(9.0, 9.0, 5.0), 0.6, 0.06));
     // Arcoíris al fondo.
     let light = light_material(kit);
     let mut r = Geo::new();
@@ -279,7 +301,8 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
     }
     kit.adopt(root, &kids);
     let (eye, look) = camera(0.0, n);
-    rig.cut_to(eye, look, 0.6);
+    let low = level(FLOORS);
+    premiere(&mut kit, &mut rig, &[(Vec3::new(-8.0, low + 4.0, 12.0), Vec3::new(0.0, low + 1.5, -2.0), 0.66), (Vec3::new(-6.5, low * 0.45, 13.0), Vec3::new(0.0, low * 0.42, 0.0), 0.66)], (eye, look, 0.6));
     kit.commands.insert_resource(Tower {
         all: vec![Climber { lives: LIVES, floors: 0 }; n],
         vote: Vote::new(n, THINK, false),
@@ -488,8 +511,13 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Tower>, mut parts: Query<(
     }
     let falling = if s.stage == Stage::Fall { ((s.t - 0.35) / 1.5).clamp(0.0, 1.0) } else { 0.0 };
     let (eye, look) = camera(s.floor as f32 + falling * falling * (3.0 - 2.0 * falling), n);
-    table.rig.aim(eye, look, 0.6);
-    table.rig.speed = 7.0;
+    let saved: Vec<Vec3> = (0..n).filter(|i| s.all[*i].lives > 0).filter_map(|i| heads[i]).collect();
+    if s.stage == Stage::End && !saved.is_empty() {
+        close_up(&mut table.rig, &saved, Vec3::new(0.0, 0.18, 1.0), 7.0);
+    } else {
+        table.rig.aim(eye, look, 0.6);
+        table.rig.speed = 7.0;
+    }
 }
 
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {

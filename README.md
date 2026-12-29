@@ -12,7 +12,7 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
   - **Trío de colores** (40 min): completa tus dos filas de personajes del mismo color.
   - **La rueda de la suerte** (40 min): gira un tambor de 22 sectores y pelea por el bote.
   - **El bingo** (15 min): caras en vez de números, y el cartón en tu móvil.
-- **Tres modos en pareja**, para dos o para ti y la CPU:
+- **Tres modos en pareja**, para dos (o para ti y la CPU, menos el test):
   - **Test de la amistad**: preguntas en secreto, un minijuego a dúo y una nota de 0 a 100.
   - **Barco balancín**: subid a la tripulación al palo sin que el barco vuelque, con mar en calma, al atardecer, en plena tormenta o a contrarreloj.
   - **Emparejados**: memoria en una plaza llena de paseantes con camiseta negra. ¿Quién va con quién?

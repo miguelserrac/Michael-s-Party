@@ -296,9 +296,9 @@ impl MinigameId {
             MinigameId::MoonLanding | MinigameId::MeteorDodge => Look::SPACE,
             MinigameId::BlindAuction | MinigameId::CoopColorFactory | MinigameId::CoopTiltMaze => Look::INDOOR,
             MinigameId::GiantBowling | MinigameId::LightningPong | MinigameId::CoopSyncPress => Look::STAGE,
-            MinigameId::BridgeTraps => Look::SUNSET,
+            MinigameId::BridgeTraps | MinigameId::RocketPick | MinigameId::StrategySteps => Look::SUNSET,
             MinigameId::CoopRiverBoat | MinigameId::CoopTwoLevelTemple => Look::JUNGLE,
-            MinigameId::PenguinSled | MinigameId::SkiJump | MinigameId::PenguinStampede => Look::ARCTIC,
+            MinigameId::PenguinSled | MinigameId::SkiJump | MinigameId::BumperBalls | MinigameId::PenguinStampede => Look::ARCTIC,
             MinigameId::CowboyGallery | MinigameId::TrainCount | MinigameId::BombDetonator | MinigameId::ColossalTug | MinigameId::WildWestDuel => Look::SUNSET,
             MinigameId::VineClimb | MinigameId::SyncRowing | MinigameId::LogDuel => Look::JUNGLE,
             MinigameId::ColorFlash | MinigameId::SimonSays | MinigameId::ForbiddenNumber | MinigameId::SpotlightFight | MinigameId::PoseMaster | MinigameId::HotBombTeam | MinigameId::DontLook => Look::STAGE,
@@ -361,9 +361,14 @@ impl MinigameId {
         PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
     }
 
-    /// El mando del solitario puede ser otro: el mapa para mover el foco o lanzar trampas.
+    /// El mando del solitario puede ser otro: el mapa para mover el foco o lanzar trampas. En el
+    /// Laberinto, el del segundo de la pareja, que inclina el otro eje.
     pub fn resting_view_as(self, solo: bool) -> PhoneView {
         match self {
+            MinigameId::CoopTiltMaze if solo => {
+                let info = self.info();
+                PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad: Pad::Upright }
+            }
             MinigameId::SpotlightHunter | MinigameId::TrapRain if solo => {
                 let info = self.info();
                 let pad = Pad::Arena { round: false, hint: String::new(), marks: vec![] };
