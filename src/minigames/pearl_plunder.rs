@@ -721,7 +721,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 const WATER: Color = hex(0x1c93b4);
 
 /// Bajo el agua: sol verdoso, y lo lejano se pierde en azul.
-const REEF: Look = Look { sun: hex(0xe6fff0), lux: 9_200.0, ambient: hex(0xa8ecff), brightness: 950.0, haze: Color::srgb(0.12, 0.6, 0.74), fog: (11.0, 52.0), tint: Color::WHITE, graded: true };
+const REEF: Look = Look { sun: hex(0xe6fff0), lux: 9_200.0, ambient: hex(0xa8ecff), brightness: 950.0, haze: Color::srgb(0.12, 0.6, 0.74), fog: (11.0, 52.0), tint: Color::WHITE, graded: true, reach: 95.0 };
 
 /// Postura de quien bucea: inclinado hacia donde va, con el cuerpo centrado en su sitio.
 fn afloat(m: &Mover, t: f32, i: usize, s: f32) -> Transform {

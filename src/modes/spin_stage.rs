@@ -47,6 +47,7 @@ pub const GALA: Look = Look {
     fog: (55.0, 190.0),
     tint: Color::WHITE,
     graded: true,
+    reach: 95.0,
 };
 
 /// Plano general, con el tambor entero y el marcador del fondo.

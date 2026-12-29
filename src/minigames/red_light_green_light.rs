@@ -656,7 +656,7 @@ fn view(last: f32, first: f32, red: bool) -> (Vec3, Vec3, f32) {
 }
 
 /// Con el robot mirando, el jardín se pone de mal humor.
-const WATCHED: Look = Look { sun: hex(0xffb0a0), lux: 8_600.0, ambient: hex(0xffb8b4), brightness: 700.0, haze: hex(0xff9a90), fog: (40.0, 200.0), tint: Color::srgb(1.5, 0.78, 0.78), graded: true };
+const WATCHED: Look = Look { sun: hex(0xffb0a0), lux: 8_600.0, ambient: hex(0xffb8b4), brightness: 700.0, haze: hex(0xff9a90), fog: (40.0, 200.0), tint: Color::srgb(1.5, 0.78, 0.78), graded: true, reach: 95.0 };
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
     let root = scene_root(&mut kit);

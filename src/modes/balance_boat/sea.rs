@@ -16,7 +16,7 @@ pub fn look(v: Voyage) -> Look {
     match v {
         Voyage::Calm => Look::DAY,
         Voyage::Sunset => Look { sun: hex(0xffb26e), lux: 9_800.0, ambient: hex(0xffc9b4), brightness: 900.0, haze: hex(0xffa06e), fog: (60.0, 260.0), ..Look::SUNSET },
-        Voyage::Storm => Look { sun: hex(0xa9bcdf), lux: 5_200.0, ambient: hex(0x9fb2d8), brightness: 760.0, haze: hex(0x55647a), fog: (26.0, 150.0), tint: Color::WHITE, graded: true },
+        Voyage::Storm => Look { sun: hex(0xa9bcdf), lux: 5_200.0, ambient: hex(0x9fb2d8), brightness: 760.0, haze: hex(0x55647a), fog: (26.0, 150.0), tint: Color::WHITE, graded: true, reach: 95.0 },
         Voyage::TimeTrial => Look { sun: hex(0xfff6e0), fog: (80.0, 280.0), ..Look::DAY },
     }
 }
@@ -94,7 +94,7 @@ fn water(kit: &mut Kit, v: Voyage, kids: &mut Vec<Entity>) {
         let crest = ((p.y / a - 0.42) / 0.45).clamp(0.0, 1.0);
         let hull = 1.0 - ((Vec2::new(p.x * 1.1, p.z * 0.6).length() - 3.0) / 6.0).clamp(0.0, 1.0);
         // En el temporal, agua de plomo que rompe en las crestas y contra el casco.
-        if rough { Vec4::new(0.85 - 0.3 * crest, 1.0, (0.9 * crest * crest).max(0.8 * hull * hull), 1.0) } else { Vec4::new((0.62 - 0.2 * crest - 0.2 * hull).max(0.05), 0.0, 0.0, 1.0) }
+        if rough { Vec4::new(0.85 - 0.3 * crest, 2.0, (0.9 * crest * crest).max(0.8 * hull * hull), 1.0) } else { Vec4::new((0.62 - 0.2 * crest - 0.2 * hull).max(0.05), 0.0, 0.0, 1.0) }
     });
     let m = kit.mats.sea.clone();
     let e = kit.geo(g, &m, Transform::IDENTITY);
