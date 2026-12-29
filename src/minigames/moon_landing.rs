@@ -10,18 +10,17 @@ use super::*;
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Pad;
-use crate::props;
 use crate::textures::{Tex, wobble};
 use crate::ui::world::WorldLabel;
 
 /// Metros de altura y m/s de bajada al empezar.
-const START: f32 = 42.0;
+const START: f32 = 60.0;
 const SINK: f32 = 3.0;
-/// La gravedad de la Luna, un pelín cargada para que nadie se duerma, y el empuje.
-const GRAVITY: f32 = 2.2;
-const THRUST: f32 = 6.2;
+/// La gravedad de la Luna, la de verdad, y el empuje.
+const GRAVITY: f32 = 1.62;
+const THRUST: f32 = 4.6;
 /// Segundos de propulsor que caben en el depósito.
-const FUEL: f32 = 6.5;
+const FUEL: f32 = 8.4;
 /// Lo más deprisa que aguantan las patas y lo ancha que es la plataforma, del centro al borde.
 const SAFE: f32 = 3.0;
 const PAD: f32 = 1.35;
@@ -64,7 +63,7 @@ impl Touch {
             return 0.0;
         }
         let soft = 1.0 - self.v / SAFE;
-        let quick = ((18.0 - self.t) / 10.0).clamp(0.0, 1.0);
+        let quick = ((22.0 - self.t) / 12.0).clamp(0.0, 1.0);
         60.0 * soft + 25.0 * (1.0 - self.off / PAD) + 15.0 * quick
     }
 
@@ -230,7 +229,7 @@ fn lander(c: Color) -> Geo {
 
 fn canopy(kit: &mut Kit) -> Entity {
     let m = kit.material("cabina", hex(0xbfe6ff), |c| StandardMaterial { base_color: c.with_alpha(0.2), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.3, reflectance: 0.35, ..default() });
-    let mesh = kit.cached("cabina-lunar", || {
+    let mesh = kit.cached("luna-cabina", || {
         let mut g = Geo::new();
         g.lathe(Vec3::Y * 1.12, &[(0.66, 0.0), (0.74, 0.16), (0.75, 0.36), (0.68, 0.58), (0.54, 0.78), (0.33, 0.92), (0.0, 0.98)], 30, Color::WHITE);
         g
@@ -240,10 +239,10 @@ fn canopy(kit: &mut Kit) -> Entity {
 
 /// Chorro del propulsor, hacia abajo desde el origen.
 fn plume(kit: &mut Kit) -> Entity {
-    let mesh = kit.cached("chorro", || {
+    let mesh = kit.cached("luna-chorro", || {
         let mut g = Geo::new();
         for (r, h, c) in [(0.25f32, 1.9f32, hex(0xff7a1f)), (0.18, 1.35, hex(0xffc23a)), (0.1, 0.85, hex(0xfff8dc))] {
-            g.lathe(Vec3::ZERO, &[(0.0, -h), (r * 0.55, -h * 0.62), (r, -h * 0.25), (r * 0.8, 0.0)], 16, c);
+            g.lathe(Vec3::Z * (0.27 - r), &[(0.0, -h), (r * 0.55, -h * 0.62), (r, -h * 0.25), (r * 0.8, 0.0)], 16, c);
         }
         g
     });
@@ -275,7 +274,7 @@ fn pad(g: &mut Geo, at: Vec3, i: usize) {
 fn craters() -> Vec<(Vec2, f32, f32)> {
     let mut all = vec![
         (Vec2::new(-21.0, -17.0), 7.5, 2.4), (Vec2::new(23.0, -25.0), 9.5, 3.0), (Vec2::new(3.0, -31.0), 8.0, 2.5), (Vec2::new(-34.0, -42.0), 13.0, 3.8),
-        (Vec2::new(12.5, 7.5), 2.6, 0.9), (Vec2::new(-13.0, 8.5), 3.4, 1.1), (Vec2::new(36.0, -9.0), 6.0, 1.9), (Vec2::new(-37.0, -5.0), 7.0, 2.0),
+        (Vec2::new(8.4, 6.6), 2.3, 0.7), (Vec2::new(-8.0, 7.2), 2.9, 0.9), (Vec2::new(0.8, 7.4), 1.3, 0.4), (Vec2::new(-2.6, 5.4), 0.8, 0.22), (Vec2::new(15.5, 4.0), 2.2, 0.6), (Vec2::new(36.0, -9.0), 6.0, 1.9), (Vec2::new(-37.0, -5.0), 7.0, 2.0),
     ];
     all.extend((0..70usize).filter_map(|k| {
         let p = Vec2::from_angle(dice(k + 300) * TAU) * (13.0 + 85.0 * dice(k + 410).powf(0.8));
@@ -326,7 +325,7 @@ fn moonscape(g: &mut Geo, spots: &[Vec3]) {
 
 /// La Tierra, con sus mares, sus nubes y su noche.
 fn earth(kit: &mut Kit, at: Vec3, r: f32) -> Vec<Entity> {
-    let mesh = kit.cached("tierra", || {
+    let mesh = kit.cached("luna-tierra", || {
         let sun = Vec3::new(-0.62, 0.45, 0.64).normalize();
         let mut g = Geo::new();
         g.surface(120, 70, true, |u, v| sphere_dir(u, v), |p, _| {
@@ -361,9 +360,9 @@ fn earth(kit: &mut Kit, at: Vec3, r: f32) -> Vec<Entity> {
 
 /// Estrellas de tres tamaños y la banda de la galaxia, en una sola malla.
 fn stars(kit: &mut Kit, r: f32) -> Entity {
-    let mesh = kit.cached_kind("estrellas", r as usize, || {
+    let mesh = kit.cached_kind("luna-estrellas", r as usize, || {
         let mut g = Geo::new();
-        for k in 0..950usize {
+        for k in 0..1700usize {
             let band = k % 3 == 0;
             let a = dice(k + 1000) * TAU;
             let y = if band { 0.42 + 0.3 * a.sin() + 0.16 * (dice(k + 2000) - 0.5) } else { dice(k + 2000) * 1.08 - 0.12 };
@@ -378,6 +377,22 @@ fn stars(kit: &mut Kit, r: f32) -> Entity {
     });
     let m = light_material(kit);
     kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::IDENTITY, NotShadowCaster)).id()
+}
+
+/// Pedrusco gris, con sus caras y sus picaduras.
+fn boulder(c: Color, seed: f32) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Snow).surface(22, 14, true, |u, v| {
+        let d = sphere_dir(u, v);
+        let cut = (0..7).fold(1.0f32, |m, k| {
+            let k = k as f32;
+            let n = Vec3::new((k * 2.4 + seed).cos(), 0.5 * (k * 1.7 + seed).sin(), (k * 2.4 + seed).sin()).normalize();
+            m.min((0.8 + 0.1 * (k * 3.1 + seed).sin()) / d.dot(n).max(0.05))
+        });
+        let dent = (0..4).map(|k| { let k = k as f32; let n = Vec3::new((k * 1.9 + seed * 2.0).sin(), (k * 1.3 + seed).cos() * 0.7, (k * 2.7 + seed).cos()).normalize(); 0.13 * (1.0 - d.distance(n) / 0.42).max(0.0) }).sum::<f32>();
+        d * Vec3::new(0.42, 0.36, 0.38) * (cut - dent)
+    }, |_, n| mix(darken(c, 0.3), lighten(c, 0.3), n.y * 0.5 + 0.5));
+    g
 }
 
 /// Base lunar: iglús presurizados, pasillos, paneles, antena y un cohete.
@@ -485,7 +500,7 @@ fn scenery(kit: &mut Kit, spots: &[Vec3]) -> Vec<Entity> {
             continue;
         }
         let s = 0.7 + 2.4 * dice(k + 5).powi(3) + 0.5 * dice(k);
-        g.append(&props::rock(mix(hex(0xb9b6cc), hex(0x8b88a6), dice(k + 2)), k as f32), put(p.x, floor(p.x, p.y) + 0.12 * s, p.y, k as f32, s));
+        g.append(&boulder(mix(hex(0xb9b6cc), hex(0x8b88a6), dice(k + 2)), k as f32), put(p.x, floor(p.x, p.y) + 0.12 * s, p.y, k as f32, s));
     }
     g.append(&flag(hex(0xff5aa5), 2.6), put(-10.2, floor(-10.2, -8.6), -8.6, 0.2, 1.25));
     g.append(&penguin(PINK), put(-9.0, floor(-9.0, -8.2), -8.2, 0.5, 0.9));
@@ -497,11 +512,11 @@ fn scenery(kit: &mut Kit, spots: &[Vec3]) -> Vec<Entity> {
     kids.push(r);
     // Cosas a la deriva: dan la altura mientras se baja.
     let drifting: [(Geo, Vec3, f32); 5] = [
-        (satellite(), Vec3::new(-13.0, 31.0, -13.0), 1.2),
-        (teddy(OAK), Vec3::new(12.0, 23.0, -9.0), 1.5),
-        (props::rock(hex(0xa9a4c4), 3.0), Vec3::new(15.0, 35.0, -15.0), 5.0),
-        (props::rock(hex(0xb8a8b8), 8.0), Vec3::new(-16.0, 17.0, -16.0), 3.6),
-        (props::rock(hex(0x9a94b8), 5.0), Vec3::new(19.0, 13.0, -22.0), 6.0),
+        (satellite(), Vec3::new(-13.0, 45.0, -13.0), 1.2),
+        (teddy(OAK), Vec3::new(12.0, 30.0, -9.0), 1.5),
+        (boulder(hex(0xa9a4c4), 3.0), Vec3::new(15.0, 54.0, -15.0), 5.0),
+        (boulder(hex(0xb8a8b8), 8.0), Vec3::new(-16.0, 23.0, -16.0), 3.6),
+        (boulder(hex(0x9a94b8), 5.0), Vec3::new(19.0, 13.0, -22.0), 6.0),
     ];
     for (k, (g, at, s)) in drifting.into_iter().enumerate() {
         let e = kit.toy(g, Transform::from_translation(at).with_scale(Vec3::splat(s)).with_rotation(Quat::from_rotation_z(0.4 - 0.3 * k as f32)));
@@ -517,7 +532,7 @@ fn beacon(kit: &mut Kit, at: Vec3, c: Color, h: f32) -> Entity {
     g.surface(28, 10, true, |u, v| {
         let a = -u * TAU;
         Vec3::new(a.cos() * (PAD + 0.1), v * h, a.sin() * (PAD + 0.1))
-    }, |p, _| mix(c, Color::WHITE, 0.15).with_alpha(0.2 * (1.0 - 0.55 * p.y / h)));
+    }, |p, _| mix(c, Color::WHITE, 0.15).with_alpha(0.085 * (1.0 - 0.5 * p.y / h)));
     let m = light_material(kit);
     let e = kit.geo(g, &m, Transform::from_translation(at));
     kit.commands.entity(e).insert(NotShadowCaster);
@@ -546,8 +561,9 @@ fn view(lo: f32, hi: f32, n: usize) -> (Vec3, Vec3, f32) {
     let wide = (n as f32 * LANE + 5.5) / 2.0 / (tan * 16.0 / 9.0);
     let tall = (hi - lo + 7.0) / 2.0 / tan;
     let far = wide.max(tall).clamp(15.0, 62.0);
-    let mid = (lo + hi) / 2.0 + 1.5;
-    (Vec3::new(0.0, mid + far * 0.15, far), Vec3::new(0.0, mid, -1.5), 0.62)
+    // Los módulos, algo por debajo del centro: arriba van los carteles y el cielo.
+    let mid = (lo + hi) / 2.0 + 1.5 + far * 0.075;
+    (Vec3::new(0.0, mid + far * 0.1, far), Vec3::new(0.0, mid, -1.5), 0.62)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
@@ -568,7 +584,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(player(&mut kit, &session, i, Transform::from_translation(at) * seat(), Anim::Sit));
         speedo(&mut kit.commands, m, i, &session);
     }
-    for k in 1..=4 {
+    for k in 1..=5 {
         let at = Vec3::new(-(n as f32 * LANE / 2.0 + 2.6), 10.0 * k as f32, BACK);
         let t = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(at), &format!("{} m", k * 10), 24.0, hex(0xcfd6ff), NIGHT);
         loose(&mut kit, t);
@@ -597,7 +613,8 @@ fn speedo(commands: &mut Commands, module: Entity, i: usize, session: &Session) 
             Node { position_type: PositionType::Absolute, width: px(w), flex_direction: FlexDirection::Column, padding: UiRect::axes(px(5.0), px(3.0)), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(13.0)), ..centered(Node::default()) },
             BackgroundColor(alpha(NIGHT, 0.8)),
             BorderColor::all(PLAYER_COLORS[i]),
-            WorldLabel::over(module, 3.0),
+            // Los del fondo, más altos: si no, se pisan con los de delante.
+            WorldLabel::over(module, if i.is_multiple_of(2) { 3.0 } else { 4.0 }),
             Visibility::Hidden,
             SceneRoot,
             DespawnOnExit(Screen::Minigame),
@@ -637,13 +654,13 @@ fn wreck(kit: &mut Kit, at: Vec3, i: usize) {
     boom(kit, at + Vec3::Y * 0.6, 0.9);
     burst(kit, at, DUST, 22, 0.3, 4.6);
     let toy = kit.mats.toy.clone();
-    let leg = kit.cached("pata", || {
+    let leg = kit.cached("luna-pata", || {
         let mut g = Geo::new();
         g.tex(Tex::Metal).capsule(Vec3::Y * -0.45, Vec3::Y * 0.45, 0.05, 0.045, hex(0xd9dce6));
         g.tex(Tex::Plain).ellipsoid_res(Vec3::Y * -0.5, Vec3::new(0.22, 0.06, 0.22), FOIL, 14, 8);
         g
     });
-    let hull = kit.cached_kind("chapa", i, || {
+    let hull = kit.cached_kind("luna-chapa", i, || {
         let mut g = Geo::new();
         g.tex(Tex::Cloth).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.6, 0.0), (0.74, 0.14), (0.74, 0.44), (0.62, 0.56), (0.0, 0.56)], 8, darken(FOIL, 0.2));
         g.tex(Tex::Plain).torus(Vec3::Y * 0.58, 0.66, 0.085, PLAYER_COLORS[i]);
@@ -897,7 +914,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     outpost(&mut g);
     spots.iter().enumerate().for_each(|(i, s)| pad(&mut g, *s, i));
     for (k, (x, z, s)) in [(-4.6f32, 2.6f32, 1.6f32), (4.9, 1.9, 1.3), (0.8, 3.4, 0.7), (-7.0, -4.0, 2.4)].into_iter().enumerate() {
-        g.append(&props::rock(hex(0xb0adc6), k as f32 + 2.0), put(x, 0.1, z, k as f32, s));
+        g.append(&boulder(hex(0xb0adc6), k as f32 + 2.0), put(x, 0.1, z, k as f32, s));
     }
     kids.push(kit.toy(g, Transform::IDENTITY));
     kids.push(stars(kit, 100.0));
@@ -914,10 +931,10 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     }
     let ball = kit.ball();
     let m = kit.paint(DUST, false);
-    for k in 0..16usize {
-        let a = k as f32 * TAU / 16.0;
-        let at = spots[0] + Vec3::new(a.cos() * (1.5 + 0.5 * dice(k)), 0.2 + 0.25 * dice(k + 4), a.sin() * 1.4);
-        kids.push(kit.commands.spawn((Mesh3d(ball.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(at).with_scale(Vec3::splat(0.16 + 0.2 * dice(k + 8))))).id());
+    for k in 0..34usize {
+        let a = k as f32 * TAU / 34.0;
+        let at = spots[0] + Vec3::new(a.cos() * (1.7 + 0.9 * dice(k)), 0.12 + 0.3 * dice(k + 4), a.sin() * (1.5 + 0.6 * dice(k)));
+        kids.push(kit.commands.spawn((Mesh3d(ball.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(at).with_scale(Vec3::splat(0.07 + 0.13 * dice(k + 8))))).id());
     }
     (Vec3::new(-0.4, 3.4, 11.4), Vec3::new(0.3, 3.0, 0.0), 0.62, hex(0x0c0f2c))
 }
@@ -953,12 +970,12 @@ mod tests {
     fn it_always_comes_down_and_fuel_runs_out() {
         // Sin tocar nada, un buen trompazo.
         let k = fall(Lander::new(0.0, 0.0), |_| (0.0, false));
-        assert!(k.v > 12.0 && k.t < 7.0, "{k:?}");
+        assert!(k.v > 12.0 && k.t < 9.0, "{k:?}");
         // Sin soltar el propulsor tampoco se queda arriba para siempre.
         let k = fall(Lander::new(0.0, 0.0), |_| (0.0, true));
-        assert!(k.v > SAFE && k.t < 25.0, "{k:?}");
+        assert!(k.v > SAFE && k.t < 35.0, "{k:?}");
         // Bajar siempre despacito gasta más de lo que cabe.
-        let k = fall(Lander::new(0.0, 0.0), |m| (0.0, m.vel.y < -1.6));
+        let k = fall(Lander::new(0.0, 0.0), |m| (0.0, m.vel.y < -1.8));
         assert_eq!(k.verdict(), Verdict::Crashed);
         // Y si no se corrige el rumbo, se cae fuera.
         let k = fall(Lander::new(2.4, 0.0), |m| (0.0, -m.vel.y > top_speed(1.0, m.h, 0.6)));
@@ -976,6 +993,6 @@ mod tests {
         println!("{a:?} {b:?} {c:?}");
         assert!(a.1 < b.1 && b.1 < c.1 && c.1 < 92.0, "{a:?} {b:?} {c:?}");
         assert!((110..=190).contains(&a.0) && b.0 > a.0 && c.0 > 190);
-        assert!(a.2.max(b.2).max(c.2) < 22.0);
+        assert!(a.2.max(b.2).max(c.2) < 26.0);
     }
 }
