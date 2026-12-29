@@ -382,7 +382,7 @@ fn parties(s: &mut Studio) {
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
         ("lw-intro", Mode::LuckyWheel, |_| (), &[0.8, 3.4, 5.0]),
         ("lw-round", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_round(5), &[1.6]),
-        ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[1.8]),
+        ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[1.0]),
         ("lw-spin", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(6, Sector::Lucky), &[1.4, 5.9, 8.0]),
         ("lw-bank", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(3, Sector::Bank(500)), &[8.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),

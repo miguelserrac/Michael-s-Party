@@ -21,12 +21,12 @@ use crate::textures::{Tex, lettering, outline, rounded_rect, shaded};
 // ---------------------------------------------------------------- Medidas
 
 /// Altura de la tarima sobre la que están los jugadores, y su radio.
-pub const DECK: f32 = 3.5;
+pub const DECK: f32 = 3.86;
 const DECK_R: f32 = 4.5;
 /// Panel de delante del tambor: radio y altura por abajo y por arriba.
 const FRONT: [(f32, f32); 2] = [(7.2, 1.15), (6.95, 3.02)];
 /// Cara de arriba del tambor: por fuera y por dentro.
-const TOP: [(f32, f32); 2] = [(6.8, 3.2), (4.98, 3.44)];
+const TOP: [(f32, f32); 2] = [(6.8, 3.2), (4.98, 3.8)];
 /// Radio de la pantalla curva del fondo, y su altura por abajo y por arriba.
 const BAND_R: f32 = 16.0;
 const BAND: (f32, f32) = (7.2, 11.2);
@@ -50,18 +50,18 @@ pub const GALA: Look = Look {
 };
 
 /// Plano general, con el tambor entero y el marcador del fondo.
-pub const WIDE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 9.6, 19.6), Vec3::new(0.0, 4.35, 0.0), 0.62);
+pub const WIDE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 8.8, 23.4), Vec3::new(0.0, 5.75, 0.0), 0.7);
 /// Desde abajo y de frente: la corona, los arcos y el tambor.
-pub const FACADE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 4.2, 29.0), Vec3::new(0.0, 7.9, 0.0), 0.64);
+pub const FACADE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 3.4, 26.0), Vec3::new(0.0, 6.6, 0.0), 0.62);
 /// Pegado al puntero.
-pub const CLOSE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 5.9, 14.6), Vec3::new(0.0, 3.1, 4.4), 0.56);
+pub const CLOSE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 6.4, 16.2), Vec3::new(0.0, 2.95, 5.0), 0.56);
 
 /// Descenso de la presentación, de los rascacielos a la puerta del plató.
 const FLIGHT: [(Vec3, Vec3); 5] = [
     (Vec3::new(-46.0, 31.0, -14.0), Vec3::new(0.0, 6.0, 0.0)),
     (Vec3::new(-43.0, 27.0, 14.0), Vec3::new(0.0, 8.0, 0.0)),
     (Vec3::new(-22.0, 18.0, 30.0), Vec3::new(0.0, 9.0, 0.0)),
-    (Vec3::new(-5.0, 7.0, 33.0), Vec3::new(0.0, 8.6, 0.0)),
+    (Vec3::new(-5.0, 7.0, 31.0), Vec3::new(0.0, 7.2, 0.0)),
     (FACADE.0, FACADE.1),
 ];
 
@@ -146,10 +146,10 @@ pub enum Piece {
     Pointer,
     /// Bombillas que se encienden por turnos.
     Chase(usize, usize),
-    /// Cifra del bote: su hueco y si es el de la corona.
+    /// Cifra del bote: su hueco y si es la de la marquesina.
     Digit(usize, bool),
     /// «Bote:».
-    Label,
+    Label(bool),
     /// Foco que barre el cielo.
     Beam(f32),
     Turn(Vec3, f32),
@@ -257,7 +257,7 @@ struct Drawn {
 impl Drawn {
     fn new(lines: &[String], size: Vec2, tallest: f32, p: &Plate) -> Self {
         let words: Vec<Word> = lines.iter().map(|l| Word::new(l)).collect();
-        let heights: Vec<f32> = words.iter().map(|w| (size.x * 0.43 / w.wide).min(tallest / (0.35 + 0.65 * lines.len() as f32))).collect();
+        let heights: Vec<f32> = words.iter().map(|w| (size.x * 0.4 / w.wide).min(tallest / (0.35 + 0.65 * lines.len() as f32))).collect();
         const GAP: f32 = 0.2;
         let total = heights.iter().sum::<f32>() + GAP * (lines.len() - 1) as f32;
         let mut y = total / 2.0;
@@ -319,6 +319,11 @@ fn sheet(kit: &mut Kit, n: usize, repaint: bool) {
     }
 }
 
+/// Luz propia por encima de 1: con el revelado de cine, el blanco corriente se queda gris.
+fn vivid(r: f32, g: f32, b: f32) -> StandardMaterial {
+    StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(r, g, b)), unlit: true, fog_enabled: false, ..default() }
+}
+
 /// Puntos luminosos de una pantalla: posición en su punto y centro del punto.
 fn dots(uv: Vec2, n: Vec2) -> (f32, Vec2) {
     let q = uv * n;
@@ -351,7 +356,7 @@ fn glyphs(kit: &mut Kit) {
         (tint[0].lerp(tint[1], tone.clamp(0.0, 1.0)) * on * (0.35 + 0.65 * smooth(0.52, 0.34, r))).extend(1.0)
     });
     kit.images.insert(&GLYPHS_IMAGE, image).ok();
-    let m = StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(1.7, 1.7, 1.7)), base_color_texture: Some(GLYPHS_IMAGE), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Add, ..default() };
+    let m = StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(4.2, 4.2, 4.2)), base_color_texture: Some(GLYPHS_IMAGE), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Add, ..default() };
     kit.materials.insert(&GLYPHS, m).ok();
 }
 
@@ -508,7 +513,7 @@ fn frame(n: usize) -> Geo {
     let r = |a: f32, b: f32| (a, b);
     g.lathe(Vec3::ZERO, &[r(6.6, 0.93), r(7.24, 0.93), r(7.36, 0.99), r(7.4, 1.07), r(7.36, 1.15), r(7.22, 1.2)], 88, Color::WHITE);
     g.lathe(Vec3::ZERO, &[r(6.96, 2.96), r(7.08, 2.99), r(7.16, 3.08), r(7.13, 3.2), r(7.0, 3.27), r(6.78, 3.22)], 88, Color::WHITE);
-    g.lathe(Vec3::ZERO, &[r(5.02, 3.42), r(4.98, 3.52), r(4.86, 3.56), r(4.62, 3.55), r(4.52, 3.5)], 88, Color::WHITE);
+    g.lathe(Vec3::ZERO, &[r(5.02, 3.76), r(4.98, 3.88), r(4.86, 3.92), r(4.62, 3.91), r(4.52, 3.86)], 88, Color::WHITE);
     let front = Quat::from_rotation_x(-((FRONT[0].0 - FRONT[1].0) / (FRONT[1].1 - FRONT[0].1)).atan());
     let top = Quat::from_rotation_x(((TOP[1].1 - TOP[0].1) / (TOP[0].0 - TOP[1].0)).atan());
     for k in 0..n {
@@ -525,7 +530,7 @@ fn frame(n: usize) -> Geo {
 fn posts() -> Geo {
     let mut g = Geo::new();
     for k in 0..11 {
-        let at = around(k as f32 / 11.0 * TAU, 4.76, 3.52);
+        let at = around(k as f32 / 11.0 * TAU, 4.76, 3.88);
         g.lathe(at, &[(0.17, 0.0), (0.17, 0.04), (0.09, 0.09), (0.055, 0.16), (0.055, 0.98), (0.09, 1.02), (0.05, 1.07)], 12, Color::WHITE);
         g.ball(at + Vec3::Y * 1.17, 0.135, Color::WHITE);
     }
@@ -548,13 +553,17 @@ fn arch(t: f32, a: f32, h: f32) -> (Vec3, Vec3) {
     (Vec3::new(k.cos() * a, k.sin() * h, 0.0), Vec3::new(k.cos() / a, k.sin() / h, 0.0).normalize_or(Vec3::Y))
 }
 
-const ARCH: (f32, f32) = (10.9, 11.6);
-const TILT: f32 = 0.5;
+const ARCH: (f32, f32) = (11.3, 9.4);
+const TILT: f32 = 0.3;
 
-/// Un arco: alma de oro y, en `phase` de `of`, los paneles de luz de sus dos caras.
+/// Medio canto y medio grueso de un arco.
+const THICK: f32 = 0.5;
+const DEEP: f32 = 0.3;
+
+/// El alma de oro de un arco; los paneles de luz de sus dos caras van aparte.
 fn arch_gold() -> Geo {
     let mut g = Geo::new();
-    let (deep, thick) = (0.42, 0.72);
+    let (deep, thick) = (DEEP, THICK);
     for (from, to) in [((-thick, -deep), (-thick, deep)), ((thick, deep), (thick, -deep)), ((-thick, deep), (thick, deep)), ((thick, -deep), (-thick, -deep))] {
         g.surface(56, 1, false, |u, v| {
             let (p, n) = arch(u, ARCH.0, ARCH.1);
@@ -562,10 +571,10 @@ fn arch_gold() -> Geo {
             p + n * s + Vec3::Z * z
         }, |_, _| Color::WHITE);
     }
-    for s in [-0.72, 0.72] {
-        for z in [-0.42, 0.42] {
+    for s in [-THICK, THICK] {
+        for z in [-DEEP, DEEP] {
             let pts: Vec<Vec3> = (0..=56).map(|k| arch(k as f32 / 56.0, ARCH.0, ARCH.1)).map(|(p, n)| p + n * s + Vec3::Z * z).collect();
-            g.tube(&pts, 0.1, Color::WHITE);
+            g.tube(&pts, 0.075, Color::WHITE);
         }
     }
     gilded(g)
@@ -581,7 +590,7 @@ fn arch_light(phase: usize, of: usize) -> Geo {
                 let u = if z > 0.0 { 1.0 - u } else { u };
                 let t = (k as f32 + 0.05 + 0.9 * u) / ARCH_PANELS as f32;
                 let (p, n) = arch(t, ARCH.0, ARCH.1);
-                p + n * (v - 0.5) * 1.12 + Vec3::Z * z * 0.45
+                p + n * (v - 0.5) * THICK * 1.6 + Vec3::Z * z * (DEEP + 0.03)
             }, |_, _| Color::WHITE);
         }
     }
@@ -589,23 +598,23 @@ fn arch_light(phase: usize, of: usize) -> Geo {
 }
 
 /// Tubos de cristal que pasan por encima de los arcos.
-const TUBE: (f32, f32) = (12.4, 13.0);
+const TUBE: (f32, f32) = (12.9, 10.1);
 
 fn glass_tube() -> Geo {
     let pts: Vec<Vec3> = (0..=60).map(|k| arch(k as f32 / 60.0, TUBE.0, TUBE.1).0).collect();
     let mut g = Geo::new();
-    g.tube(&pts, 0.62, Color::WHITE);
+    g.tube(&pts, 0.4, Color::WHITE);
     g
 }
 
 fn tube_rings() -> Geo {
     let mut g = Geo::new();
-    for k in 1..14 {
-        let t = k as f32 / 14.0;
+    for k in 1..10 {
+        let t = k as f32 / 10.0;
         let ((p, _), (b, _)) = (arch(t, TUBE.0, TUBE.1), arch(t + 0.01, TUBE.0, TUBE.1));
         let q = Quat::from_rotation_arc(Vec3::Y, (b - p).normalize());
-        for s in [-0.16, 0.16] {
-            g.torus_oriented(p + q * Vec3::Y * s, q, 0.68, 0.09, Color::WHITE);
+        for s in [-0.12, 0.12] {
+            g.torus_oriented(p + q * Vec3::Y * s, q, 0.45, 0.07, Color::WHITE);
         }
     }
     gilded(g)
@@ -646,12 +655,24 @@ fn jewels() -> Geo {
     g
 }
 
-/// El tambor pequeño de lo alto, donde se cruzan los arcos: lleva el bote y la corona.
+/// La marquesina redonda donde se cruzan los arcos: lleva el bote alrededor y la corona encima.
 fn hub() -> Geo {
     let mut g = Geo::new();
-    g.lathe(Vec3::Y * 10.7, &[(0.0, -0.75), (0.7, -0.72), (1.5, -0.4), (2.25, 0.0), (2.4, 0.12), (2.4, 0.4), (2.2, 0.5)], 48, Color::WHITE);
-    g.lathe(Vec3::Y * 10.7, &[(2.2, 1.75), (2.4, 1.85), (2.4, 2.1), (2.2, 2.25), (1.75, 2.4), (1.6, 2.6), (0.0, 2.6)], 48, Color::WHITE);
+    let (r, lo, hi) = (HUB_R + 0.02, HUB_Y - 0.92, HUB_Y + 0.92);
+    g.lathe(Vec3::ZERO, &[(0.0, lo - 0.75), (0.9, lo - 0.72), (2.4, lo - 0.45), (r - 0.4, lo - 0.18), (r + 0.16, lo - 0.14), (r + 0.24, lo - 0.02), (r + 0.16, lo + 0.1), (r, lo + 0.12)], 72, Color::WHITE);
+    g.lathe(Vec3::ZERO, &[(r, hi - 0.12), (r + 0.16, hi - 0.1), (r + 0.24, hi + 0.02), (r + 0.12, hi + 0.16), (r - 0.5, hi + 0.26), (3.1, hi + 0.38), (3.0, hi + 0.6), (2.4, hi + 0.72), (0.0, hi + 0.74)], 72, Color::WHITE);
     gilded(g)
+}
+
+/// Lo que brilla en la marquesina: bombillas en los cantos y un aro por debajo.
+fn hub_bulbs(part: usize) -> Geo {
+    let mut g = Geo::new();
+    for k in (part..64).step_by(2) {
+        for y in [-0.94, 0.94] {
+            g.ball(around(k as f32 / 64.0 * TAU, HUB_R + 0.27, HUB_Y + y), 0.075, if part == 0 { hex(0xfff2b8) } else { hex(0xff9ad8) });
+        }
+    }
+    g
 }
 
 /// Lo del suelo que da luz propia y las piezas oscuras: todo quieto, en una sola malla.
@@ -663,8 +684,8 @@ fn solids() -> Geo {
     g.tex(Tex::Lamp).lathe(Vec3::ZERO, &[(9.42, 0.345), (8.33, 0.4)], 96, hex(0xffe9bd));
     g.lathe(Vec3::ZERO, &[(12.68, 0.06), (11.32, 0.06)], 96, hex(0xf7dcf4));
     g.lathe(Vec3::ZERO, &[(7.72, 0.86), (7.62, 0.87)], 96, hex(0xff7ac8));
-    // Caja oscura de las cifras de la corona.
-    g.tex(Tex::Metal).lathe(Vec3::Y * 10.7, &[(2.12, 0.45), (2.12, 1.8)], 48, hex(0x0d0b22));
+    // Fondo oscuro de las cifras de la marquesina.
+    g.tex(Tex::Metal).lathe(Vec3::ZERO, &[(HUB_R - 0.06, HUB_Y - 0.9), (HUB_R - 0.06, HUB_Y + 0.9)], 72, hex(0x0a0820));
     // Pilares y marcos de la pantalla del fondo.
     for a in [-1.36f32, -0.92, -0.46, 0.46, 0.92, 1.36] {
         let q = Quat::from_rotation_y(-a);
@@ -693,7 +714,7 @@ fn trims() -> Geo {
     }
     for (a, r) in feet() {
         let at = around(a, r, 0.0);
-        g.lathe(at, &[(1.35, 0.0), (1.35, 0.25), (1.2, 0.4), (1.0, 0.5), (0.95, 0.95), (1.12, 1.1), (1.12, 1.3), (0.9, 1.42), (0.0, 1.42)], 28, Color::WHITE);
+        g.lathe(at, &[(1.0, 0.0), (1.0, 0.2), (0.88, 0.32), (0.74, 0.4), (0.7, 0.8), (0.84, 0.92), (0.84, 1.08), (0.66, 1.18), (0.0, 1.18)], 28, Color::WHITE);
     }
     gilded(g)
 }
@@ -704,7 +725,7 @@ fn feet() -> [(f32, f32); 6] {
     [(q - TILT, ARCH.0), (q + TILT, ARCH.0), (-q - TILT, ARCH.0), (-q + TILT, ARCH.0), (q, TUBE.0), (-q, TUBE.0)]
 }
 
-/// Gota blanca con filo de oro, con la punta hacia arriba y el eje en la base.
+/// Gota blanca con filo de oro y sombra morada, con la punta hacia arriba y el eje en la base.
 fn pointer() -> (Geo, Geo) {
     let drop = |r: f32, h: f32| -> Vec<Vec2> {
         let mut v: Vec<Vec2> = (0..=16).map(|k| Vec2::from_angle(-PI - 0.35 + (PI + 0.7) * k as f32 / 16.0) * r).collect();
@@ -712,10 +733,11 @@ fn pointer() -> (Geo, Geo) {
         v
     };
     let mut gold = Geo::new();
-    gold.prism(&drop(0.47, 1.36), 0.14, Transform::IDENTITY, Color::WHITE);
-    gold.sphere(Vec3::new(0.0, 0.0, 0.12), 0.17, Color::WHITE);
+    gold.prism(&drop(0.6, 1.42), 0.16, Transform::IDENTITY, Color::WHITE);
+    gold.sphere(Vec3::Z * 0.16, 0.2, Color::WHITE);
     let mut white = Geo::new();
-    white.tex(Tex::Lamp).prism(&drop(0.35, 1.1), 0.2, Transform::IDENTITY, hex(0xf6f3ff));
+    white.tex(Tex::Lamp).prism(&drop(0.45, 1.13), 0.24, Transform::IDENTITY, Color::WHITE);
+    white.tex(Tex::Plain).prism(&drop(0.72, 1.66), 0.08, Transform::from_xyz(0.0, 0.0, -0.05), hex(0x3a0f66));
     (gilded(gold), white)
 }
 
@@ -734,14 +756,15 @@ fn curved(r: f32, half: f32, y: (f32, f32), segs: usize, uv: impl Fn(Vec2) -> Ve
 
 const DIGIT: Vec2 = Vec2::new(1.4, 2.2);
 const LABEL: f32 = 5.6;
-/// La cifra de la corona es la misma, más pequeña.
-const SMALL: f32 = 0.5;
-const HUB_R: f32 = 2.2;
+/// Las de la marquesina son las mismas, más pequeñas.
+const SMALL: f32 = 0.74;
+const HUB_R: f32 = 4.7;
+const HUB_Y: f32 = 9.35;
 
 fn digit_mesh(kit: &mut Kit, d: usize, hub: bool) -> Handle<Mesh> {
     let uv = move |p: Vec2| (Vec2::new((d % 4) as f32, (d / 4) as f32) + p * 0.99 + 0.005) / 4.0;
     if hub {
-        kit.cached_kind("cifra de la corona", d, || curved(HUB_R, DIGIT.x * SMALL / HUB_R / 2.0, (11.82 - DIGIT.y * SMALL / 2.0, 11.82 + DIGIT.y * SMALL / 2.0), 4, uv))
+        kit.cached_kind("cifra de la marquesina", d, || curved(HUB_R, DIGIT.x * SMALL / HUB_R / 2.0, (HUB_Y - DIGIT.y * SMALL / 2.0, HUB_Y + DIGIT.y * SMALL / 2.0), 4, uv))
     } else {
         kit.cached_kind("cifra del bote", d, || curved(-BAND_R + 0.12, DIGIT.x / BAND_R / 2.0, (mid_band() - DIGIT.y / 2.0, mid_band() + DIGIT.y / 2.0), 3, uv))
     }
@@ -934,7 +957,7 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
     let core = kit.cached("plató: arco", arch_gold);
     let (ice, cream) = (
         kit.material("cristal de plató", hex(0xbfe0ff), |c| StandardMaterial { base_color: c.with_alpha(0.2), emissive: LinearRgba::rgb(0.03, 0.05, 0.1), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.25, reflectance: 0.6, ..default() }),
-        kit.material("panel de luz", hex(0xfff0cc), |c| StandardMaterial { base_color: c, unlit: true, fog_enabled: false, ..default() }),
+        kit.material("panel de luz", hex(0xfff0cc), |_| vivid(2.6, 2.1, 1.45)),
     );
     for s in [-1.0f32, 1.0] {
         let at = Transform::from_rotation(Quat::from_rotation_y(s * TILT));
@@ -958,7 +981,7 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
         let m = kit.cached(name, make);
         tag!(put!(m, rich, id), NotShadowCaster);
     }
-    let up = Transform::from_xyz(0.0, 13.3, 0.0).with_scale(Vec3::splat(1.12));
+    let up = Transform::from_xyz(0.0, HUB_Y + 1.66, 0.0).with_scale(Vec3::splat(1.1));
     let m = kit.cached("plató: corona", crown);
     tag!(put!(m, rich, up), NotShadowCaster, Piece::Turn(Vec3::Y, 0.35));
     let m = kit.cached("plató: joyas", jewels);
@@ -967,15 +990,17 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
     // Pantalla curva y sus cifras.
     let m = kit.cached("plató: pantalla", || curved(-BAND_R, 1.5, BAND, 60, |p| Vec2::new(p.x * 12.0, p.y)));
     tag!(put!(m, SCREEN, id), NotShadowCaster);
-    let m = kit.cached("plató: bote", || curved(-BAND_R + 0.12, LABEL / BAND_R / 2.0, (mid_band() - DIGIT.y / 2.0, mid_band() + DIGIT.y / 2.0), 10, |p| Vec2::new(p.x * 0.99 + 0.005, 0.75 + p.y * 0.249)));
+    let word = |p: Vec2| Vec2::new(p.x * 0.99 + 0.005, 0.75 + p.y * 0.249);
+    let label = kit.cached("plató: bote", || curved(-BAND_R + 0.12, LABEL / BAND_R / 2.0, (mid_band() - DIGIT.y / 2.0, mid_band() + DIGIT.y / 2.0), 10, word));
+    let near = kit.cached("marquesina: bote", || curved(HUB_R, LABEL * SMALL / HUB_R / 2.0, (HUB_Y - DIGIT.y * SMALL / 2.0, HUB_Y + DIGIT.y * SMALL / 2.0), 14, word));
     // Detrás de las cifras la pantalla se apaga, para que se lean.
     let shade = kit.material("sombra de pantalla", hex(0x0a0624), |c| StandardMaterial { base_color: c.with_alpha(0.86), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Blend, ..default() });
     let back = kit.cached("plató: hueco del bote", || curved(-BAND_R + 0.05, 0.5, (BAND.0 + 0.25, BAND.1 - 0.25), 20, |p| p));
     tag!(put!(back, shade, id), NotShadowCaster);
-    tag!(put!(m, GLYPHS, Transform::from_rotation(label_turn(show.pot))), NotShadowCaster, Piece::Label);
-    for hub in [false, true] {
+    for (hub, label) in [(false, label), (true, near)] {
+        tag!(put!(label, GLYPHS, Transform::from_rotation(label_turn(show.pot, hub))), NotShadowCaster, Piece::Label(hub));
         for slot in 0..5 {
-            let d = digit(show.pot, slot, if hub { 0.0 } else { LABEL_CELLS });
+            let d = digit(show.pot, slot, LABEL_CELLS);
             let m = digit_mesh(kit, d.map_or(0, |x| x.0), hub);
             let at = Transform::from_rotation(digit_turn(d.map_or(0.0, |x| x.1), hub));
             tag!(put!(m, GLYPHS, at), NotShadowCaster, Piece::Digit(slot, hub), if d.is_some() { Visibility::Inherited } else { Visibility::Hidden });
@@ -992,7 +1017,7 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
     kids.push(holder);
     let m = kit.cached("puntero: pie", || {
         let mut g = Geo::new();
-        g.lathe(Vec3::ZERO, &[(0.75, 0.0), (0.72, 0.14), (0.4, 0.24), (0.3, 0.42), (0.0, 0.46)], 24, Color::WHITE);
+        g.lathe(Vec3::ZERO, &[(0.8, 0.0), (0.76, 0.1), (0.45, 0.18), (0.36, 0.3), (0.0, 0.32)], 24, Color::WHITE);
         gilded(g)
     });
     put!(m, rich, Transform::from_xyz(0.0, 0.42, POINTER.translation.z));
@@ -1003,14 +1028,16 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
         for (rim, out) in [(FRONT, 0.09), (TOP, 0.0)] {
             let p = |u: f32, v: f32| around(u * half, rim[0].0 + (rim[1].0 - rim[0].0) * v + out, rim[0].1 + (rim[1].1 - rim[0].1) * v + 0.09 - out);
             for w in [[(-1.0, 0.03), (1.0, 0.03)], [(1.0, 0.03), (1.0, 0.97)], [(1.0, 0.97), (-1.0, 0.97)], [(-1.0, 0.97), (-1.0, 0.03)]] {
-                g.tube(&[p(w[0].0, w[0].1), p(w[1].0, w[1].1)], 0.075, Color::WHITE);
+                g.tube(&[p(w[0].0, w[0].1), p(w[1].0, w[1].1)], 0.05, Color::WHITE);
             }
         }
         g
     });
-    tag!(put!(m, glow, id), NotShadowCaster, Piece::Flash, Visibility::Hidden);
+    let spark = kit.material("marco de premio", hex(0xffe27a), |_| vivid(5.0, 3.6, 0.9));
+    tag!(put!(m, spark, id), NotShadowCaster, Piece::Flash, Visibility::Hidden);
 
-    // Bombillas de la peana, en dos turnos.
+    // Bombillas de la peana y de la marquesina, en dos turnos.
+    let bulb = kit.material("bombilla", Color::WHITE, |_| vivid(3.0, 3.0, 3.0));
     for part in 0..2 {
         let m = kit.cached_kind("plató: bombillas", part, || {
             let mut g = Geo::new();
@@ -1019,7 +1046,9 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
             }
             g
         });
-        tag!(put!(m, glow, id), NotShadowCaster, Piece::Chase(part, 2));
+        tag!(put!(m, bulb, id), NotShadowCaster, Piece::Chase(part, 2));
+        let m = kit.cached_kind("marquesina: bombillas", part, || hub_bulbs(part));
+        tag!(put!(m, bulb, id), NotShadowCaster, Piece::Chase(part, 2));
     }
 
     // Focos que barren el cielo, y su lámpara.
@@ -1062,19 +1091,19 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
         kids.push(crate::sky::dome(kit, hex(0x4a1f7c), hex(0x05071c)));
     }
     // Rellenos sin sombras: rosa por detrás, que recorta las siluetas, y cálido desde el tambor.
-    for (at, c, power, range) in [(Vec3::new(-7.0, 9.0, -8.0), hex(0xff7ad8), 2_600_000.0, 24.0), (Vec3::new(8.0, 8.5, -7.0), hex(0x7aa8ff), 2_300_000.0, 24.0), (Vec3::new(0.0, 8.5, 9.5), hex(0xffe2b4), 1_500_000.0, 20.0)] {
+    for (at, c, power, range) in [(Vec3::new(-7.0, 9.0, -8.0), hex(0xff7ad8), 2_600_000.0, 24.0), (Vec3::new(8.0, 8.5, -7.0), hex(0x7aa8ff), 2_300_000.0, 24.0), (Vec3::new(0.0, 7.4, 10.5), hex(0xffe2b4), 1_500_000.0, 20.0)] {
         kids.push(kit.commands.spawn((PointLight { color: c, intensity: power, range, radius: 0.6, shadows_enabled: false, ..default() }, Transform::from_translation(at))).id());
     }
     kids
 }
 
 /// El puntero, al pie del tambor y algo echado hacia él.
-const POINTER: Transform = Transform { translation: Vec3::new(0.0, 0.86, 7.78), rotation: Quat::IDENTITY, scale: Vec3::ONE };
+const POINTER: Transform = Transform { translation: Vec3::new(0.0, 0.78, 8.2), rotation: Quat::IDENTITY, scale: Vec3::ONE };
 const LABEL_CELLS: f32 = LABEL / DIGIT.x + 0.2;
 
-fn label_turn(v: i64) -> Quat {
+fn label_turn(v: i64, hub: bool) -> Quat {
     let total = LABEL_CELLS + v.max(0).to_string().len() as f32;
-    digit_turn((LABEL / DIGIT.x - total) / 2.0, false)
+    digit_turn((LABEL / DIGIT.x - total) / 2.0, hub)
 }
 
 fn drum_mesh(kit: &mut Kit, kind: usize, gold: bool) -> Handle<Mesh> {
@@ -1122,7 +1151,7 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
     g.scroll = (g.scroll + dt * 0.07 * rush).fract();
     if let Some(m) = kit.materials.get_mut(&SCREEN) {
         m.uv_transform = Affine2::from_translation(Vec2::new(g.scroll, 0.0));
-        let pulse = if g.party { 1.25 + 0.45 * (t * 9.0).sin() } else { 1.0 + 0.12 * (t * 1.7).sin() };
+        let pulse = if g.party { 3.0 + 0.9 * (t * 9.0).sin() } else { 2.1 + 0.25 * (t * 1.7).sin() };
         m.base_color = Color::LinearRgba(LinearRgba::rgb(pulse, pulse, pulse));
     }
     let (turn, fold) = (turned(g.now()), 1.0 - (1.0 - g.squash.clamp(0.0, 1.0)).powi(2));
@@ -1141,7 +1170,7 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
                 }
             }
             Piece::Posts => at.rotation = turn,
-            Piece::Pointer => at.rotation = Quat::from_rotation_x(-0.13) * Quat::from_rotation_z(g.tongue.0),
+            Piece::Pointer => at.rotation = Quat::from_rotation_x(-0.3) * Quat::from_rotation_z(g.tongue.0),
             Piece::Chase(k, of) => {
                 let pace = if g.spinning || g.party { 11.0 } else { 3.0 };
                 let on = (t * pace) as usize % of == k;
@@ -1149,7 +1178,7 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
                 seen.set_if_neq(if of == 2 && !on || of == 3 && on && (g.spinning || g.party) { Visibility::Hidden } else { Visibility::Inherited });
             }
             Piece::Digit(slot, hub) => {
-                let d = digit(pot, slot, if hub { 0.0 } else { LABEL_CELLS });
+                let d = digit(pot, slot, LABEL_CELLS);
                 seen.set_if_neq(if d.is_some() { Visibility::Inherited } else { Visibility::Hidden });
                 if let (Some((d, x)), Some(mut m)) = (d, mesh) {
                     at.rotation = digit_turn(x, hub);
@@ -1159,7 +1188,7 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
                     }
                 }
             }
-            Piece::Label => at.rotation = label_turn(pot),
+            Piece::Label(hub) => at.rotation = label_turn(pot, hub),
             Piece::Beam(k) => {
                 let s = if g.party { 2.2 } else { 1.0 };
                 at.rotation = Quat::from_euler(EulerRot::XYZ, 0.16 * (t * 0.31 * s + k * 1.9).sin() - 0.06, 0.0, 0.2 * (t * 0.27 * s + k * 2.7).sin());
@@ -1239,6 +1268,6 @@ mod tests {
     fn the_flight_ends_at_the_door() {
         let (eye, look) = flight(1.0);
         assert!(eye.distance(FACADE.0) < 1e-3 && look.distance(FACADE.1) < 1e-3);
-        assert!((0..=50).all(|i| flight(i as f32 / 50.0).0.with_y(0.0).length() > 26.0));
+        assert!((0..=50).all(|i| flight(i as f32 / 50.0).0.with_y(0.0).length() > 25.0));
     }
 }

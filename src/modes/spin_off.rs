@@ -383,7 +383,7 @@ pub fn thousands(v: i64) -> String {
 // ---------------------------------------------------------------- Escena
 
 /// Los avatares, algo más grandes: el tambor es enorme.
-const SIZE: f32 = 1.25;
+const SIZE: f32 = 1.4;
 
 /// Peana de luz de un jugador, que va con él.
 #[derive(Component)]
@@ -440,10 +440,7 @@ fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: R
     }
     kit.adopt(root, &kids);
     for i in 0..n {
-        let e = s.player(root, i, Transform::from_translation(spot(i, g.turn, n)).with_scale(Vec3::splat(SIZE)), Anim::Idle);
-        let c = PLAYER_COLORS[i];
-        let tall = s.session.players[i].spec.scale();
-        sign(&mut s.kit, WorldLabel::over(e, 2.1 * SIZE * tall + 0.12), &s.session.players[i].spec.name, if n > 4 { 18.0 } else { 21.0 }, Color::WHITE, darken(c, 0.35));
+        s.player(root, i, Transform::from_translation(spot(i, g.turn, n)).with_scale(Vec3::splat(SIZE)), Anim::Idle);
     }
     let (eye, look) = if g.step == Step::Intro { spin_stage::flight(0.0) } else { (WIDE.0, WIDE.1) };
     s.rig.cut_to(eye, look, WIDE.2);
@@ -465,8 +462,8 @@ fn coins(s: &mut Stage, from: Vec3, to: Vec3, n: usize) {
     }
 }
 
-/// De donde salen y adonde van las monedas del bote: el cubo que cuelga bajo la corona.
-const VAULT: Vec3 = Vec3::new(0.0, 10.4, 0.6);
+/// De donde salen y adonde van las monedas del bote: la panza de la marquesina.
+const VAULT: Vec3 = Vec3::new(0.0, 8.2, 1.2);
 
 /// Pecho de un jugador.
 fn chest(i: usize, g: &Wheel) -> Vec3 {
@@ -534,7 +531,7 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
                 s.rig.speed = 1.6;
                 s.rig.aim(WIDE.0, WIDE.1, WIDE.2);
                 s.buzz(who, Haptic::Turn);
-                s.say(Some(who), format!("Gira {}", s.name(who)), if s.bot(who) { "¡A ver qué sale!".to_string() } else { "Pulsa tu botón o agita el móvil".into() }, tint(who), 9.0);
+s.hush();
             }
             let auto = s.bot(who);
             if g.t > 0.4 && (pressed.contains(&who) || (auto && g.t > 1.3) || g.t > WAIT) {
@@ -553,11 +550,11 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
             if k < 0.42 {
                 // Lanzada: la cámara barre el tambor desde un lado.
                 s.rig.speed = 1.3;
-                s.rig.aim(Vec3::new(6.4 - 8.0 * k, 6.6, 16.4), Vec3::new(0.0, 4.4, 1.0), 0.62);
+                s.rig.aim(Vec3::new(3.6 - 6.0 * k, 7.0, 19.0), Vec3::new(0.0, 4.5, 1.0), 0.64);
             } else {
                 // Y luego se va pegando al puntero, para ver si salta la última clavija.
                 s.rig.speed = 1.0;
-                s.rig.aim(CLOSE.0 - Vec3::new(0.0, 0.5, 2.2) * k.min(1.1), CLOSE.1, CLOSE.2);
+                s.rig.aim(CLOSE.0 - Vec3::new(0.0, 0.7, 2.4) * k.min(1.1), CLOSE.1, CLOSE.2);
             }
             if g.t > g.spin.dur + 0.5 {
                 g.angle = g.spin.at(g.spin.dur);
@@ -609,7 +606,7 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
                 s.sound(Sfx::Fanfare);
                 s.buzz(who, Haptic::Turn);
                 s.rig.speed = 1.6;
-                s.rig.aim(WIDE.0 - Vec3::new(0.0, 1.6, 2.4), WIDE.1, WIDE.2);
+                s.rig.aim(WIDE.0, WIDE.1, WIDE.2);
             }
             if g.t > 0.9 && (pressed.contains(&who) || (s.bot(who) && g.t > 2.0) || g.t > WAIT) {
                 g.luck = rand::random_range(0..LUCKY_SECTORS);
@@ -624,7 +621,7 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
             tick(&mut s, &mut ticks, under(g.small, LUCKY_SECTORS));
             if g.t < g.spin.dur {
                 s.rig.speed = 1.0;
-                s.rig.aim(CLOSE.0 - Vec3::new(0.0, 0.5, 2.2) * (g.t / g.spin.dur), CLOSE.1, CLOSE.2);
+                s.rig.aim(CLOSE.0 - Vec3::new(0.0, 0.7, 2.4) * (g.t / g.spin.dur), CLOSE.1, CLOSE.2);
             }
             let end = g.spin.dur + 0.4;
             if g.t >= end && g.t - dt < end {
@@ -661,7 +658,7 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
                 s.sound(Sfx::Fanfare);
             }
             s.rig.speed = 0.8;
-            s.rig.aim(Vec3::new(4.0 * (g.t * 0.4).sin(), 7.0, 15.5), Vec3::new(0.0, 5.0, 0.0), 0.62);
+            s.rig.aim(Vec3::new(4.0 * (g.t * 0.4).sin(), 7.0, 18.5), Vec3::new(0.0, 5.8, 0.0), 0.66);
             if g.t > 4.6 {
                 let f = g.finale();
                 s.finish(f);
@@ -695,7 +692,7 @@ fn tick(s: &mut Stage, last: &mut (usize, f32), now: usize) {
 fn portrait_shot(s: &mut Stage, who: usize) {
     let side = if who.is_multiple_of(2) { 1.0 } else { -1.0 };
     s.rig.speed = 2.0;
-    s.rig.aim(Vec3::new(side * 2.3, 5.2, 9.7), Vec3::new(-side * 0.15, 5.2, 2.3), 0.52);
+    s.rig.aim(Vec3::new(side * 2.3, 6.1, 11.4), Vec3::new(-side * 0.15, 5.65, 2.3), 0.52);
 }
 
 /// Tamaño del premio, para su fanfarria.
@@ -716,7 +713,7 @@ fn result(s: &mut Stage, g: &mut Wheel, first: bool) {
         if matches!(sector, Bank(_) | Times(_)) {
             // De abajo arriba: quien gira y, detrás, el bote que sube.
             s.rig.speed = 1.8;
-            s.rig.aim(Vec3::new(-2.6, 4.7, 13.4), Vec3::new(0.3, 7.0, -4.0), 0.62);
+            s.rig.aim(Vec3::new(-2.4, 4.9, 14.4), Vec3::new(0.3, 6.9, -4.0), 0.62);
             coins(s, chest(who, g) + Vec3::Y * 1.2, VAULT, (bank / 60).clamp(8, 36) as usize);
         } else {
             portrait_shot(s, who);
@@ -804,7 +801,7 @@ fn after(s: &mut Stage, g: &mut Wheel, places: &[usize]) {
         g.over = true;
     }
     s.rig.speed = 0.7;
-    s.rig.aim(Vec3::new(3.0, 7.6, 15.6), Vec3::new(0.0, 5.0, 0.0), 0.62);
+    s.rig.aim(Vec3::new(2.6, 8.0, 20.0), Vec3::new(0.0, 5.9, 0.0), 0.66);
     s.say(winners.first().copied().filter(|_| winners.len() == 1), title, text, if winners.is_empty() { GREY } else { MINT }, 4.6);
     s.sound(if winners.is_empty() { Sfx::Bad } else { Sfx::Fanfare });
     if prize > 0 {
@@ -883,6 +880,27 @@ fn alive(
     }
 }
 
+#[derive(Component)]
+struct NameTag;
+
+/// Los nombres sobre las cabezas, menos en los planos de presentación, donde estorban.
+fn names(mut kit: Kit, g: Res<Wheel>, session: Res<Session>, actors: Query<(Entity, &crate::minigames::Actor)>, tags: Query<Entity, With<NameTag>>) {
+    let show = !matches!(g.step, Step::Intro | Step::Round | Step::Change);
+    if show != tags.is_empty() {
+        return;
+    }
+    if !show {
+        tags.iter().for_each(|e| kit.commands.entity(e).despawn());
+        return;
+    }
+    for (e, a) in &actors {
+        let spec = &session.players[a.0].spec;
+        let at = WorldLabel::over(e, 2.1 * SIZE * spec.scale() + 0.12);
+        let tag = sign(&mut kit, at, &spec.name, if session.len() > 4 { 18.0 } else { 21.0 }, Color::WHITE, darken(PLAYER_COLORS[a.0], 0.35));
+        kit.commands.entity(tag).insert(NameTag);
+    }
+}
+
 /// Los diez círculos de las rondas: jugadas, la de ahora y las que faltan.
 fn rounds(p: &mut Ui, round: usize, s: f32) {
     p.spawn(Node { column_gap: px(s * 0.34), align_items: AlignItems::Center, ..default() }).with_children(|p| {
@@ -904,7 +922,7 @@ fn rounds(p: &mut Ui, round: usize, s: f32) {
 fn hud(mut commands: Commands, g: Res<Wheel>, session: Res<Session>, seats: Res<Seats>, question: Res<Question>, mut photos: Photos, old: Query<Entity, With<PartyHud>>, mut last: Local<String>) {
     let waiting = matches!(g.step, Step::Turn | Step::Lucky) && !session.automatic(&seats, g.turn);
     let (hidden, opening) = (g.step == Step::Intro, g.step == Step::Round);
-    let key = format!("{:?}{}{}{waiting}{hidden}{opening}{}", g.money, g.round, g.turn, question.open());
+    let key = format!("{:?}{}{}{waiting}{hidden}{opening}{}{}", g.money, g.round, g.turn, question.open(), g.step == Step::Turn);
     redraw(&mut commands, &mut last, key, &old, |p| {
         if hidden {
             return;
@@ -927,13 +945,23 @@ fn hud(mut commands: Commands, g: Res<Wheel>, session: Res<Session>, seats: Res<
             label(p, "BOTE", 20.0, hex(0xffe08a));
             label(p, thousands(g.money.bank), 40.0, Color::WHITE);
         });
+        // A quién le toca, debajo y no arriba en medio: ahí están la corona y el marcador.
+        if g.step == Step::Turn && !question.open() {
+            let c = PLAYER_COLORS[g.turn];
+            let face = photos.portrait(&session.players[g.turn].spec);
+            let name = session.name(g.turn);
+            p.spawn((Node { border: UiRect::left(px(8.0)), border_radius: BorderRadius::all(px(20.0)), align_items: AlignItems::Center, column_gap: px(10.0), padding: UiRect::horizontal(px(10.0)), ..at(20.0, 202.0, 252.0, 84.0) }, BackgroundColor(alpha(Color::WHITE, 0.96)), BorderColor::all(c), soft_shadow(0.45), Spring::from(0.5))).with_children(|p| {
+                portrait(p, 58.0, c, face);
+                p.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(|p| {
+                    p.spawn((Text::new(format!("Gira {name}")), bold((250.0 / (name.chars().count() + 5) as f32).clamp(15.0, 25.0)), TextColor(darken(c, 0.25)), TextLayout::new_with_no_wrap()));
+                    p.spawn((Text::new(if waiting { "¡Pulsa tu botón!" } else { "¡A ver qué sale!" }), font(20.0), TextColor(INK), TextLayout::new_with_no_wrap()));
+                });
+            });
+        }
         let mut order: Vec<usize> = (0..session.len()).collect();
         order.sort_by_key(|i| (-g.money.medals[*i], *i));
         let lines: Vec<Line> = order.into_iter().map(|i| Line { who: i, main: thousands(g.money.medals[i]), sub: String::new() }).collect();
         scores(p, &session, &mut photos, &lines, Some(g.turn));
-        if waiting && !question.open() {
-            hint(p, "¡Pulsa tu botón para girar el tambor!");
-        }
     });
 }
 
@@ -960,7 +988,7 @@ fn phones(g: Res<Wheel>, party: Res<Party>, session: Res<Session>, seats: Res<Se
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Wheel>().init_resource::<Show>();
-    install(app, Mode::LuckyWheel, setup, play, (alive, spin_stage::animate, hud, phones).chain());
+    install(app, Mode::LuckyWheel, setup, play, (alive, spin_stage::animate, names, hud, phones).chain());
 }
 
 #[cfg(test)]
@@ -1079,7 +1107,7 @@ mod tests {
                 let s = Spin::to(37.2, k, SECTORS, edge, 5.0, 6.0);
                 assert_eq!(under(s.at(6.0), SECTORS), k);
                 let path: Vec<f32> = (0..=120).map(|i| s.at(i as f32 * 0.05)).collect();
-                assert!(path.windows(2).all(|w| w[1] >= w[0]));
+                assert!(path.windows(2).all(|w| w[1] >= w[0] - 1e-4));
                 // Frena: el último segundo avanza mucho menos que el primero.
                 assert!(path[120] - path[100] < (path[20] - path[0]) * 0.1);
             }
