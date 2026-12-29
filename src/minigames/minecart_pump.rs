@@ -1,5 +1,7 @@
 //! Vagoneta a toda pastilla: una palanca, dos vías y una mina sin frenos.
 
+use std::f32::consts::{FRAC_PI_2, PI};
+
 use super::decor::*;
 use super::shared::*;
 use super::table::*;
@@ -8,7 +10,20 @@ use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Pad;
 use crate::props;
+use crate::sky::Look;
 use crate::textures::Tex;
+
+/// Bajo tierra: sombra violeta, pero con luz para ver a todos.
+pub const LOOK: Look = Look {
+    sun: hex(0xffd9b0),
+    lux: 6_400.0,
+    ambient: hex(0xcdb8ff),
+    brightness: 1_900.0,
+    haze: hex(0x6a4a86),
+    fog: (34.0, 150.0),
+    tint: Color::WHITE,
+    ..Look::NIGHT
+};
 
 const LENGTH: f32 = 125.0;
 const LIMIT: f32 = 48.0;
@@ -85,6 +100,8 @@ struct Mine {
     carts: [Cart; 2],
     bodies: [Entity; 2],
     levers: [Entity; 2],
+    /// Lo que sigue el rótulo de cada jugador.
+    marks: Vec<Entity>,
     swing: [f32; 2],
     skill: Vec<f32>,
     due: Vec<f32>,
@@ -111,7 +128,7 @@ fn cart(c: Color) -> Geo {
         g.capsule(Vec3::new(s * 0.97, 1.03, -1.76), Vec3::new(s * 0.97, 1.03, 1.76), 0.055, 0.055, GOLD);
         g.capsule(Vec3::new(-0.97, 1.03, s * 1.76), Vec3::new(0.97, 1.03, s * 1.76), 0.055, 0.055, GOLD);
         for z in [-1.15f32, 1.15] {
-            g.torus_oriented(Vec3::new(s * 0.8, 0.24, z), Quat::from_rotation_z(std::f32::consts::FRAC_PI_2), 0.22, 0.07, COAL);
+            g.torus_oriented(Vec3::new(s * 0.8, 0.24, z), Quat::from_rotation_z(FRAC_PI_2), 0.22, 0.07, COAL);
             g.ball(Vec3::new(s * 0.86, 0.24, z), 0.09, GOLD);
         }
         for k in 0..6 {
@@ -133,20 +150,64 @@ fn lever(c: Color) -> Geo {
     g
 }
 
+/// Racimo de cristales que brotan de la roca.
+fn crystals(c: Color, seed: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Rock).ellipsoid(Vec3::Y * 0.02, Vec3::new(0.55, 0.2, 0.4), hex(0x6a5a78));
+    for j in 0..7usize {
+        let a = j as f32 * 2.4;
+        let lean = Vec3::new(a.cos() * 0.45 * (j > 0) as i32 as f32, 1.0, a.sin() * 0.35 * (j > 0) as i32 as f32).normalize();
+        let h = if j == 0 { 1.5 } else { 0.45 + 0.65 * dice(seed + j) };
+        let mut one = Geo::new();
+        let r = 0.1 + 0.07 * h;
+        one.tex(Tex::Lamp).lathe(Vec3::ZERO, &[(r * 0.7, 0.0), (r, h * 0.65), (0.0, h)], 6, mix(c, Color::WHITE, 0.25 * dice(j + seed)));
+        g.append(&one, Transform::from_xyz(a.cos() * 0.22, 0.02, a.sin() * 0.16).with_rotation(Quat::from_rotation_arc(Vec3::Y, lean)));
+    }
+    g
+}
+
+/// Murciélago con cara de sueño; las alas van aparte para que aletee.
+fn bat(kit: &mut Kit) -> Entity {
+    let fur = hex(0x5a4678);
+    let mut g = Geo::new();
+    g.tex(Tex::Hair).ellipsoid(Vec3::ZERO, Vec3::new(0.2, 0.24, 0.18), fur);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Skin).cone(Vec3::new(s * 0.1, 0.17, 0.0), 0.08, 0.2, fur);
+        g.tex(Tex::Lamp).ball(Vec3::new(s * 0.08, 0.05, 0.155), 0.05, hex(0xffe9a0)).tex(Tex::Plain).ball(Vec3::new(s * 0.08, 0.045, 0.2), 0.022, COAL);
+    }
+    let body = kit.toy(g, Transform::IDENTITY);
+    for s in [-1.0f32, 1.0] {
+        let mut w = Geo::new();
+        let mut edge = vec![Vec2::ZERO, Vec2::new(s * 0.35, 0.22), Vec2::new(s * 0.8, 0.12), Vec2::new(s * 0.62, -0.12), Vec2::new(s * 0.42, -0.04), Vec2::new(s * 0.24, -0.16)];
+        if s > 0.0 {
+            edge.reverse();
+        }
+        w.tex(Tex::Skin).prism(&edge, 0.03, Transform::IDENTITY, lighten(fur, 0.12));
+        let e = kit.toy(w, xyz(s * 0.12, 0.05, 0.0));
+        kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::Y * s, amp: 0.8, speed: 15.0, phase: 0.0 });
+        kit.adopt(body, &[e]);
+    }
+    body
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     let end = -LENGTH - 24.0;
-    let rock = |p: f32| mix(hex(0x6f6284), hex(0x92829f), p);
+    // De violeta frío a la roca encendida de cerca de la lava y de la salida.
+    let rock = |p: f32| mix(hex(0x5c4d84), hex(0xa08cb4), p);
+    let glow = |z: f32| [(-46.0f32, 9.0f32), (-90.0, 9.0)].into_iter().map(|(c, w)| (-((z - c) / w).powi(2)).exp()).fold(0.0, f32::max);
     // Suelo de roca con dos barrancos que se cruzan por puentes de madera.
     let gaps = [(-40.0f32, -52.0f32), (-84.0, -96.0)];
     let mut z = 14.0;
+    let mut kids = vec![];
     for (a, b) in gaps.into_iter().chain([(end, end)]) {
-        g.tex(Tex::Rock).block(Vec3::new(0.0, -0.4, (z + a) / 2.0), Vec3::new(9.0, 0.4, (z - a) / 2.0), hex(0x8d7a78));
+        g.tex(Tex::Rock).block(Vec3::new(0.0, -0.4, (z + a) / 2.0), Vec3::new(9.0, 0.4, (z - a) / 2.0), hex(0x9a8494));
         for (edge, _) in [(z, 0), (a, 1)] {
-            g.block(Vec3::new(0.0, -5.0, edge), Vec3::new(9.0, 5.0, 0.4), hex(0x6a5a62));
+            g.block(Vec3::new(0.0, -5.0, edge), Vec3::new(9.0, 5.0, 0.4), hex(0x8a5a5a));
         }
         if a > end {
-            g.tex(Tex::Lava).block(Vec3::new(0.0, -8.5, (a + b) / 2.0), Vec3::new(9.0, 0.1, (a - b) / 2.0), hex(0xff8a3c));
+            g.tex(Tex::Lava).block(Vec3::new(0.0, -5.2, (a + b) / 2.0), Vec3::new(9.0, 0.1, (a - b) / 2.0), hex(0xff8a3c));
+            kids.push(lamp(kit, Vec3::new(0.0, -2.6, (a + b) / 2.0), hex(0xff7a30), 3_600_000.0, 17.0));
             for k in 0..20 {
                 g.tex(Tex::Wood).block(Vec3::new(0.0, -0.08, a - 0.3 - k as f32 * 0.6), Vec3::new(3.7, 0.08, 0.26), mix(OAK, WALNUT, dice(k)));
             }
@@ -161,59 +222,115 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
         z = b;
     }
-    // Paredes y techo de la cueva.
+    // Paredes y techo de la cueva, con vetas de oro y el resplandor de la lava.
     for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Rock).surface(96, 12, false, |u, v| {
+        g.tex(Tex::Rock).surface(190, 22, false, |u, v| {
             let z = 14.0 + (end - 14.0) * if s > 0.0 { 1.0 - u } else { u };
-            let bump = 0.5 * (z * 0.7 + v * 5.0).sin() + 0.35 * (z * 1.9).cos() * (v * 6.0).sin();
-            Vec3::new(s * (6.6 + bump - 2.6 * v * v), -9.0 * (1.0 - v).powi(3) + 7.6 * v, z)
-        }, |p, _| rock((0.5 + 0.5 * (p.y * 1.7 + p.z * 0.6).sin()).clamp(0.0, 1.0)));
+            let bump = 0.5 * (z * 0.7 + v * 5.0).sin() + 0.35 * (z * 1.9).cos() * (v * 6.0).sin() + 0.22 * (z * 3.1 + v * 14.0).sin();
+            Vec3::new(s * (6.8 + bump - 3.0 * v * v), -9.0 * (1.0 - v).powi(3) + 7.9 * v, z)
+        }, |p, _| {
+            let base = rock((0.5 + 0.5 * (p.y * 1.7 + p.z * 0.6).sin()).clamp(0.0, 1.0));
+            let vein = ((p.y * 1.3 + (p.z * 0.35).sin() * 2.0).sin() > 0.965) as i32 as f32;
+            mix(mix(base, hex(0xffc84a), 0.65 * vein), hex(0xff8a4a), 0.75 * glow(p.z) * (1.0 - p.y / 8.0).clamp(0.0, 1.0))
+        });
     }
-    // Vías.
+    for k in 0..90usize {
+        // Estalactitas arriba y peñascos al pie de la pared.
+        let (s, z) = (if k % 2 == 0 { -1.0f32 } else { 1.0 }, 8.0 - k as f32 * 1.62);
+        let h = 0.7 + 1.6 * dice(k);
+        let x = s * (1.2 + 2.8 * dice(k + 40));
+        g.tex(Tex::Rock).lathe(Vec3::new(x, 7.8 - h, z), &[(0.0, 0.0), (0.1, h * 0.3), (0.2 + 0.1 * h, h)], 9, rock(dice(k + 3)));
+        if !gaps.iter().any(|(a, b)| z < a + 0.6 && z > b - 0.6) {
+            g.append(&props::rock(rock(dice(k + 9)), k as f32), put(s * (5.7 + 0.5 * dice(k + 1)), -0.15, z, k as f32, 0.5 + 0.6 * dice(k + 5)));
+        }
+    }
+    // Vías, con el carril gastado.
     let len = 14.0 - end;
     for lane in [-LANE, LANE] {
         for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Metal).block(Vec3::new(lane + s * 0.8, 0.06, 14.0 - len / 2.0), Vec3::new(0.055, 0.06, len / 2.0), hex(0xb6bccd));
+            g.tex(Tex::Metal).block(Vec3::new(lane + s * 0.8, 0.06, 14.0 - len / 2.0), Vec3::new(0.04, 0.06, len / 2.0), hex(0x8a90a6)).block(Vec3::new(lane + s * 0.8, 0.13, 14.0 - len / 2.0), Vec3::new(0.065, 0.02, len / 2.0), hex(0xdfe5f2));
         }
         let mut z = 12.0;
         while z > end {
-            g.tex(Tex::Wood).block(Vec3::new(lane, 0.015, z), Vec3::new(1.15, 0.04, 0.16), WALNUT);
+            g.tex(Tex::Wood).block(Vec3::new(lane, 0.015, z), Vec3::new(1.15, 0.04, 0.16), mix(WALNUT, OAK, 0.5 * dice((z * -7.0 + 99.0) as usize)));
             z -= 1.05;
         }
     }
-    let mut kids = vec![];
     // Entibado con farol, cristales y montones de oro.
     for k in 0..20usize {
         let z = 4.0 - k as f32 * 7.4;
         for s in [-1.0f32, 1.0] {
             g.tex(Tex::Wood).block(Vec3::new(s * 4.5, 2.4, z), Vec3::new(0.2, 2.6, 0.2), OAK);
             g.block_q(Vec3::new(s * 3.95, 4.45, z), Quat::from_rotation_z(s * 0.8), Vec3::new(0.13, 0.75, 0.13), WALNUT);
+            g.tex(Tex::Metal).block(Vec3::new(s * 4.5, 4.75, z), Vec3::new(0.23, 0.09, 0.23), COAL);
         }
         g.tex(Tex::Wood).block(Vec3::new(0.0, 5.1, z), Vec3::new(4.9, 0.22, 0.22), OAK);
         let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        g.append(&props::torch(), put(s * 4.2, 1.9, z + 0.1, 0.0, 1.1));
-        flame(kit, Vec3::new(s * 4.2, 2.95, z + 0.1), 1.25, if k % 2 == 0 { 420_000.0 } else { 0.0 }, &mut kids);
-        for j in 0..4usize {
-            let c = [hex(0x5fe0e8), hex(0xd08cff), hex(0xff8ac0), hex(0x8affb0)][(k + j) % 4];
-            let at = Vec3::new(-s * (4.9 + 0.5 * dice(k * 4 + j)), -0.05, z - 3.0 + 0.5 * j as f32);
-            let up = Vec3::new(s * 0.35 * dice(j), 1.0, 0.3 * (dice(j + k) - 0.5)).normalize();
-            let h = 0.5 + 0.7 * dice(k * 3 + j);
-            g.tex(Tex::Lamp).append(&{ let mut c1 = Geo::new(); c1.tex(Tex::Lamp).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.13, 0.06), (0.15, h * 0.7), (0.0, h)], 6, c); c1 }, Transform::from_translation(at).with_rotation(Quat::from_rotation_arc(Vec3::Y, up)));
+        g.append(&props::torch(), put(s * 4.2, 1.9, z + 0.3, 0.0, 1.1));
+        flame(kit, Vec3::new(s * 4.2, 2.95, z + 0.3), 1.25, if k % 2 == 0 { 560_000.0 } else { 0.0 }, &mut kids);
+        if k % 2 == 1 {
+            string_lights(&mut g, Vec3::new(-4.4, 5.0, z + 0.25), Vec3::new(4.4, 5.0, z + 0.25), 0.2);
+        }
+        for j in 0..2usize {
+            let c = [hex(0x3fd0e8), hex(0xb85cff), hex(0xff5aa8), hex(0x4affa0)][(k + j * 2) % 4];
+            g.append(&crystals(c, k * 9 + j), put(-s * (4.95 + 0.3 * j as f32), -0.02, z - 2.4 - 2.2 * j as f32, k as f32, 1.0 - 0.3 * j as f32));
         }
         if k % 3 == 1 {
-            g.append(&crate_box(0.8, Some(GOLD)), put(s * 5.0, 0.0, z - 1.8, 0.4, 1.0));
+            g.append(&crate_box(0.8, Some(GOLD)), put(s * 4.9, 0.0, z - 1.8, 0.4, 1.0));
         }
         if k % 3 == 2 {
-            g.append(&props::barrel(PLAYER_COLORS[k % 8]), put(s * 5.0, 0.0, z - 1.8, 0.4, 0.8));
+            g.append(&props::barrel(PLAYER_COLORS[k % 8]), put(s * 4.9, 0.0, z - 1.8, 0.4, 0.8));
+        }
+        if k % 4 == 0 {
+            // Montón de pepitas con su pico clavado.
+            let at = Vec3::new(s * 4.9, 0.0, z - 3.8);
+            for j in 0..16usize {
+                let (a, r) = (j as f32 * 2.4, 0.5 * dice(j + k).sqrt());
+                g.tex(Tex::Rock).ellipsoid_res(at + Vec3::new(a.cos() * r, 0.1 + 0.4 * (0.5 - r), a.sin() * r), Vec3::splat(0.15 + 0.06 * dice(j)), lighten(GOLD, 0.1 * dice(j + 2)), 7, 5);
+            }
+            g.tex(Tex::Wood).capsule(at + Vec3::new(0.0, 0.2, 0.0), at + Vec3::new(-s * 0.35, 1.25, 0.1), 0.045, 0.045, OAK);
+            g.tex(Tex::Metal).tube_tapered(&[at + Vec3::new(-s * 0.75, 1.05, 0.1), at + Vec3::new(-s * 0.35, 1.27, 0.1), at + Vec3::new(s * 0.1, 1.2, 0.1)], |t| 0.03 + 0.05 * (1.0 - (2.0 * t - 1.0).abs()), hex(0x9aa2b8));
         }
     }
+    // La boca de la mina, a la espalda de la salida: roca, portón de tablas y farolillos.
+    g.tex(Tex::Rock).surface(30, 16, false, |u, v| {
+        let (x, y) = ((1.0 - u * 2.0) * 9.0, v * 9.0 - 0.5);
+        Vec3::new(x, y, 13.4 + 0.5 * (x * 1.3 + y).sin() * (y * 1.1).cos())
+    }, |p, _| rock((0.5 + 0.5 * (p.y * 1.7 + p.x * 0.6).sin()).clamp(0.0, 1.0)));
+    for k in 0..12usize {
+        g.tex(Tex::Wood).block(Vec3::new(-3.3 + 0.6 * k as f32, 2.1, 12.5), Vec3::new(0.28, 2.1 + 0.12 * dice(k), 0.12), mix(OAK, WALNUT, dice(k + 6)));
+    }
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Wood).block_q(Vec3::new(s * 1.8, 2.1, 12.34), Quat::from_rotation_z(s * 0.85), Vec3::new(0.18, 2.3, 0.08), WALNUT);
+        g.append(&props::barrel(TEAM[(s > 0.0) as usize]), put(s * 4.6, 0.0, 11.4, 0.0, 1.0));
+    }
+    string_lights(&mut g, Vec3::new(-4.4, 5.0, 12.0), Vec3::new(4.4, 5.0, 12.0), 0.5);
     // La salida, con luz de día y meta.
     checkers(&mut g, Vec3::new(0.0, 0.14, -LENGTH), 12, 2, 0.62);
     g.append(&finish_arch(8.4, 4.6), xyz(0.0, 0.0, -LENGTH));
+    for s in [-1.0f32, 1.0] {
+        g.append(&stand(9.0, 2, 40 + (s > 0.0) as usize * 80), put(s * 5.2, 0.0, -LENGTH + 1.0, -s * FRAC_PI_2, 0.85));
+    }
     g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 2.6, end + 1.0), 7.5, hex(0xfff3c8));
+    kids.push(lamp(kit, Vec3::new(0.0, 4.4, -LENGTH - 5.0), hex(0xffefc0), 2_600_000.0, 22.0));
     kids.push(kit.toy(g, Transform::IDENTITY));
+    // Murciélagos que cruzan y goterones de luz sobre la lava.
+    for k in 0..7usize {
+        let w = if k % 2 == 0 { 1.0f32 } else { -1.0 };
+        let e = bat(kit);
+        kit.commands.entity(e).insert((Transform::from_xyz(w * -3.0 + dice(k), 5.9 + 0.6 * dice(k + 3), -11.0 - 17.0 * k as f32), Cross { velocity: Vec3::X * w * (1.0 + 0.5 * dice(k)), limit: 4.0 }));
+        kids.push(e);
+    }
     kids.push(crate::sky::dome(kit, hex(0x4a3a5c), hex(0x201a30)));
     kids
+}
+
+/// Cámara de persecución, baja y pegada a las vagonetas.
+fn chase(first: f32, second: f32) -> (Vec3, Vec3, f32) {
+    // Si una se escapa, la cámara sube y se aleja para no perder a la otra.
+    let gap = (first - second).min(9.0);
+    let z = first - gap * 0.5;
+    (Vec3::new(0.0, 3.85 + 0.05 * gap, 7.6 + 0.75 * gap - z), Vec3::new(0.0, 0.9, -2.6 - z), 0.68)
 }
 
 /// Puesto de cada uno en su vagoneta: dos a cada lado de la palanca.
@@ -223,7 +340,7 @@ fn seat(teams: &Teams, i: usize) -> (Vec3, f32) {
     let back = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
     let x = if m <= 2 { 0.0 } else if k < 2 { -0.42 } else { 0.42 };
     // Los de atrás miran al frente; los de delante, hacia la cámara.
-    (Vec3::new(if m == 3 && k == 1 { 0.0 } else { x }, 0.5, back * 1.28), if back > 0.0 { std::f32::consts::PI } else { 0.0 })
+    (Vec3::new(if m == 3 && k == 1 { 0.0 } else { x }, 0.5, back * 1.28), if back > 0.0 { PI } else { 0.0 })
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
@@ -240,19 +357,27 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
     }
     let lights: Vec<Entity> = kids.split_off(kids.len() - 1);
     kids.extend(lights);
+    let mut marks = vec![];
     for i in 0..n {
         let (p, yaw) = seat(&teams, i);
         let e = player(&mut kit, &session, i, put(p.x, p.y, p.z, yaw, 0.74), Anim::Idle);
         let side = teams.side(i);
-        let tag = crate::ui::world::tag(&mut kit.commands, crate::ui::world::WorldLabel::over(e, 2.15), session.name(i), if n > 5 { 16.0 } else { 20.0 }, TEAM[side], Color::WHITE);
+        // El rótulo sigue a una marca suelta: la vagoneta se mueve, y quien va dentro solo conoce su puesto.
+        let mark = kit.root(xyz(lane(side) + p.x, 0.0, p.z));
+        kids.push(mark);
+        marks.push(mark);
+        let tag = crate::ui::world::tag(&mut kit.commands, crate::ui::world::WorldLabel::over(mark, 2.0 + 0.3 * (teams.seat(i) / 2) as f32), session.name(i), if n > 5 { 16.0 } else { 20.0 }, TEAM[side], Color::WHITE);
         kit.commands.entity(tag).insert(DespawnOnExit(Screen::Minigame));
         kit.adopt(bodies[side], &[e]);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.4, 7.8), Vec3::new(0.0, 1.2, -4.0), 0.68);
+    let (eye, look, fov) = chase(0.0, 0.0);
+    rig.cut_to(eye, look, fov);
+    // De frente al farol de las vagonetas y, por encima, hasta quedarse detrás.
+    opening(&mut kit, &rig, vec![(Vec3::new(-0.6, 1.1, -9.0), Vec3::new(0.4, 1.3, 0.0), 0.66), (Vec3::new(3.6, 2.0, -3.6), Vec3::new(0.0, 1.3, 0.0), 0.7), (Vec3::new(3.4, 3.4, 4.4), Vec3::new(0.0, 1.2, -2.0), 0.7)], 0.0);
     let carts = [0usize, 1].map(|s| Cart::new(teams.members(s), rand::random_range(0..8)));
     let skill = (0..n).map(|_| by_level(lobby.difficulty, [0.62, 0.46, 0.33]) * gauss(1.0, 0.06)).collect();
-    kit.commands.insert_resource(Mine { teams, carts, bodies, levers, swing: [0.0; 2], skill, due: vec![f32::MAX; n], done: [None; 2], ended: None });
+    kit.commands.insert_resource(Mine { teams, carts, bodies, levers, marks, swing: [0.0; 2], skill, due: vec![f32::MAX; n], done: [None; 2], ended: None });
 }
 
 fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(&Actor, &mut AvatarAnim)>, mut tf: Query<&mut Transform, Without<Actor>>) {
@@ -331,6 +456,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(
     for (a, mut anim) in &mut actors {
         let i = a.0;
         let team = s.teams.side(i);
+        if let Ok([body, mut mark]) = tf.get_many_mut([s.bodies[team], s.marks[i]]) {
+            mark.translation = body.transform_point(seat(&s.teams, i).0.with_y(0.0));
+        }
         anim.play(if s.ended.is_some() {
             if winner.is_none_or(|w| w == team) { Anim::Cheer } else { Anim::Sad }
         } else if s.carts[team].turn(i, t) {
@@ -342,9 +470,18 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(
         });
     }
     let (first, second) = (z[0].max(z[1]), z[0].min(z[1]));
-    let focus = (first * 0.65 + second * 0.35).max(first - 5.0);
-    table.rig.speed = 5.0;
-    table.rig.aim(Vec3::new(0.0, 4.4, 7.8 - focus), Vec3::new(0.0, 1.2, -4.0 - focus), 0.68);
+    if let (Some(_), Some(w)) = (s.ended, winner) {
+        // La vagoneta ganadora sale a la luz, vista de frente.
+        let at = Vec3::new(lane(w), 1.5, -z[w]);
+        table.rig.speed = 1.6;
+        table.rig.aim(at + Vec3::new(-lane(w).signum() * 2.6, 0.7, -5.6), at, 0.64);
+    } else {
+        // A más velocidad, más abierto el objetivo.
+        let rush = (s.carts[0].speed.max(s.carts[1].speed) / 9.0).clamp(0.0, 1.0);
+        let (eye, look, fov) = chase(first, second);
+        table.rig.speed = 5.0;
+        table.rig.aim(eye, look, fov + 0.07 * rush);
+    }
     table.clock(match (s.ended, winner) {
         (Some(_), Some(w)) => format!("¡Gana el equipo {}!", TEAM_NAME[w].to_lowercase()),
         (Some(_), None) => "¡Empate!".into(),
@@ -371,18 +508,18 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Mine>, mut actors: Query<(
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
     for team in 0..2usize {
-        let c = kit.toy(cart(TEAM[team]), put(lane(team), 0.0, [0.6, -1.6][team], std::f32::consts::PI, 1.0));
+        let c = kit.toy(cart(TEAM[team]), put(lane(team), 0.0, [0.6, -1.6][team], PI, 1.0));
         let l = kit.toy(lever(GOLD), xyz(0.0, 1.38, 0.0).with_rotation(Quat::from_rotation_x([0.35, -0.35][team])));
         kit.adopt(c, &[l]);
         for k in 0..2usize {
             let i = team * 2 + k;
-            let e = kit.avatar_playing(&dressed(i, [0, 5, 1, 6][i]), put(0.0, 0.5, [1.25, -1.25][k], [std::f32::consts::PI, 0.0][k], 0.82), [Anim::Pump, Anim::Cheer][k], i as f32);
+            let e = kit.avatar_playing(&dressed(i, [0, 5, 1, 6][i]), put(0.0, 0.5, [1.25, -1.25][k], [PI, 0.0][k], 0.82), [Anim::Pump, Anim::Cheer][k], i as f32);
             kit.adopt(c, &[e]);
         }
         kids.push(c);
         kids.push(lamp(kit, Vec3::new(lane(team), 3.6, 4.0), hex(0xffe2b0), 900_000.0, 12.0));
     }
-    (Vec3::new(0.6, 3.4, 8.4), Vec3::new(0.0, 1.5, 0.0), 0.62, hex(0x6a4a7c))
+    (Vec3::new(0.5, 2.5, 7.4), Vec3::new(0.0, 1.55, 0.0), 0.62, hex(0x6a4a7c))
 }
 
 #[cfg(test)]

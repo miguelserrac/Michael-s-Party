@@ -1,5 +1,7 @@
 //! ¡No mires!: uno señala, el otro gira la cabeza y tres corazones lo pagan.
 
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
 use super::decor::*;
 use super::shared::*;
 use super::table::*;
@@ -91,11 +93,16 @@ pub fn plugin(app: &mut App) {
 fn arrow(way: usize, c: Color) -> Geo {
     let mut g = Geo::new();
     let shape = [(0.0, 0.62), (0.56, 0.06), (0.22, 0.06), (0.22, -0.58), (-0.22, -0.58), (-0.22, 0.06), (-0.56, 0.06)].map(|(x, y)| Vec2::new(x, y));
-    let turn = [0.0, std::f32::consts::PI, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2][way];
+    let turn = [0.0, PI, FRAC_PI_2, -FRAC_PI_2][way];
     g.tex(Tex::Wood).rounded_box(Vec3::ZERO, Vec3::new(0.86, 0.86, 0.1), 0.09, c);
     g.tex(Tex::Plain).prism(&shape, 0.12, Transform::from_xyz(0.0, 0.0, 0.1).with_rotation(Quat::from_rotation_z(turn)), Color::WHITE);
     g
 }
+
+/// Centro del tablero de las flechas.
+const BOARD: Vec3 = Vec3::new(0.0, 2.75, -4.7);
+/// Tamaño de los corazones y dónde flotan.
+const HEART: f32 = 0.36;
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
@@ -107,21 +114,25 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         let x = k as f32 * 4.4 - 2.2;
         g.tex(Tex::Wood).cylinder(Vec3::new(x, 0.0, 0.0), 1.5, 0.22, 0.06, c).cylinder(Vec3::new(x, 0.2, 0.0), 1.28, 0.1, 0.04, CREAM);
         for j in 0..20 {
-            let a = j as f32 / 20.0 * std::f32::consts::TAU;
+            let a = j as f32 / 20.0 * TAU;
             g.tex(Tex::Lamp).ball(Vec3::new(x + a.cos() * 1.5, 0.12, a.sin() * 1.5), 0.06, hex(0xfff0b0));
         }
     }
     // Fondo pop: rayos, círculos y puntos.
     g.tex(Tex::Plain).block(Vec3::new(0.0, 5.0, -6.3), Vec3::new(14.0, 5.6, 0.1), hex(0x7fd8f0));
     for k in 0..18 {
-        let (a, b) = (k as f32 / 18.0 * std::f32::consts::TAU, (k as f32 + 0.5) / 18.0 * std::f32::consts::TAU);
+        let (a, b) = (k as f32 / 18.0 * TAU, (k as f32 + 0.5) / 18.0 * TAU);
         g.prism(&[Vec2::ZERO, Vec2::new(a.cos(), a.sin()) * 17.0, Vec2::new(b.cos(), b.sin()) * 17.0], 0.04, xyz(0.0, 3.4, -6.12), hex(0xa8e8f8));
     }
-    for (x, y, r, c) in [(-9.0f32, 6.4f32, 1.6f32, GOLD), (-6.2, 2.4, 0.8, PINK), (8.8, 5.6, 1.9, hex(0xb48cff)), (6.4, 1.9, 0.9, MINT), (-10.6, 2.0, 1.1, hex(0xb48cff)), (10.9, 1.7, 0.8, GOLD)] {
+    for (x, y, r, c) in [(-10.4f32, 6.9f32, 1.0f32, GOLD), (10.4, 6.9, 1.0, hex(0xb48cff)), (-10.6, 2.0, 1.1, hex(0xb48cff)), (10.9, 1.7, 0.8, GOLD)] {
         g.tex(Tex::Plain).cylinder_z(Vec3::new(x, y, -5.95), r, 0.08, c).cylinder_z(Vec3::new(x, y, -5.86), r * 0.62, 0.06, lighten(c, 0.45));
     }
-    g.append(&star(1.9, hex(0xffe26a)), xyz(0.0, 4.5, -5.8));
-    g.tex(Tex::Plain).prism(&star_outline(12, 1.35, 1.0), 0.16, xyz(0.0, 4.5, -5.6), PINK);
+    // Tablero redondo de las flechas, con su corona de bombillas.
+    g.tex(Tex::Velvet).cylinder_z(BOARD + Vec3::Z * -0.6, 2.75, 0.16, hex(0xff5f9e)).cylinder_z(BOARD + Vec3::Z * -0.5, 2.4, 0.12, hex(0x5a3a9c)).cylinder_z(BOARD + Vec3::Z * -0.4, 0.5, 0.1, hex(0xffd84a));
+    for k in 0..28 {
+        let a = k as f32 / 28.0 * TAU;
+        g.tex(Tex::Lamp).ball(BOARD + Vec3::new(a.cos() * 2.57, a.sin() * 2.57, -0.4), 0.09, if k % 2 == 0 { hex(0xfff0b0) } else { hex(0xff9ad0) });
+    }
     for s in [-1.0f32, 1.0] {
         g.append(&curtain(3.0, 9.0, hex(0xff6fae)), put(s * 11.6, -0.2, -4.8, -s * 0.5, 1.0));
         // Altavoces, plantas de goma y taburetes.
@@ -129,13 +140,47 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.tex(Tex::Wood).rounded_box(Vec3::new(s * 8.2, y, -4.4), Vec3::new(0.7, 0.72, 0.6), 0.1, hex(0x5a3a9c));
             g.tex(Tex::Plain).cylinder_z(Vec3::new(s * 8.2, y, -3.78), 0.48, 0.06, CREAM).cylinder_z(Vec3::new(s * 8.2, y, -3.72), 0.33, 0.05, if s < 0.0 { SKY } else { PINK });
         }
-        for k in 0..4usize {
-            g.append(&balloon(PLAYER_COLORS[(k * 3 + (s > 0.0) as usize) % 8]), put(s * (5.7 + 0.55 * k as f32), 1.4 + 0.7 * dice(k + 3), -4.5 + 0.3 * k as f32, 0.0, 0.8));
-        }
         g.append(&stand(4.4, 2, 9 + (s > 0.0) as usize * 40), put(s * 9.8, 0.0, 0.6, -s * 1.25, 1.0));
         string_lights(&mut g, Vec3::new(s * 11.0, 7.4, -4.6), Vec3::new(0.0, 8.2, -5.2), 0.9);
     }
+    // Dos ojos descomunales que no paran de mirar a otro lado.
+    for s in [-1.0f32, 1.0] {
+        let at = Vec3::new(s * 6.3, 4.8, -5.6);
+        g.tex(Tex::Plain).ellipsoid(at, Vec3::new(1.62, 1.72, 0.3), hex(0x4a3488)).ellipsoid(at + Vec3::Z * 0.08, Vec3::new(1.45, 1.55, 0.32), Color::WHITE);
+        g.tex(Tex::Velvet).tube_tapered(&[at + Vec3::new(-s * 1.35, 1.7, 0.2), at + Vec3::new(0.0, 2.25, 0.25), at + Vec3::new(s * 1.45, 1.85, 0.2)], |q| 0.1 + 0.14 * (q * PI).sin(), hex(0x4a3488));
+        for k in 0..3 {
+            let a = 0.6 + 0.38 * k as f32;
+            let d = Vec3::new(s * a.cos(), a.sin(), 0.0);
+            g.tex(Tex::Plain).capsule(at + d * 1.6, at + d * 2.02, 0.07, 0.03, hex(0x4a3488));
+        }
+    }
+    // Micrófonos de concurso y cojines en primer plano.
+    for s in [-1.0f32, 1.0] {
+        let at = Vec3::new(s * 4.7, 0.0, 2.7);
+        g.tex(Tex::Velvet).cylinder(at, 0.62, 0.42, 0.14, if s < 0.0 { SKY } else { PINK }).cylinder(at + Vec3::Y * 0.4, 0.5, 0.26, 0.12, GOLD);
+        for k in 0..6 {
+            let a = k as f32 / 6.0 * TAU;
+            g.tex(Tex::Lamp).ball(at + Vec3::new(a.cos() * 0.6, 0.22, a.sin() * 0.6), 0.06, hex(0xfff0b0));
+        }
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    for s in [-1.0f32, 1.0] {
+        // La pupila cuelga de un eje hundido en la pared: al girar, recorre el ojo.
+        let pivot = kit.root(xyz(s * 6.3, 4.8, -5.25));
+        kit.commands.entity(pivot).insert(Sway { base: Quat::from_rotation_z(0.4 * s), axis: Vec3::Z, amp: 2.6, speed: 0.9, phase: 0.0 });
+        let mut p = Geo::new();
+        p.tex(Tex::Plain).ellipsoid(Vec3::ZERO, Vec3::new(0.82, 0.82, 0.12), if s < 0.0 { hex(0x2fb0e8) } else { hex(0x35c08a) }).ellipsoid(Vec3::Z * 0.07, Vec3::new(0.48, 0.48, 0.09), COAL).ball(Vec3::new(0.2, 0.24, 0.13), 0.13, Color::WHITE);
+        let e = kit.toy(p, xyz(0.0, 0.52, 0.0));
+        kit.adopt(pivot, &[e]);
+        kids.push(pivot);
+        for k in 0..4usize {
+            let at = Vec3::new(s * (7.2 + 0.5 * k as f32), 1.9 + 0.7 * dice(k + 3), -3.6 + 0.3 * k as f32);
+            let e = kit.toy(balloon(PLAYER_COLORS[(k * 3 + (s > 0.0) as usize) % 8]), Transform::from_translation(at).with_scale(Vec3::splat(0.72)));
+            kit.commands.entity(e).insert(Bob { base: at, amp: 0.14, speed: 1.2 + 0.2 * k as f32, phase: k as f32 * 1.5 + s });
+            kids.push(e);
+        }
+    }
+    kids.extend(flurry(kit, 34, hex(0xfff0a8), Vec3::new(8.0, 6.0, 4.0), 0.25, 0.035));
     let m = light_material(kit);
     for (k, x) in row(4, 3.4).into_iter().enumerate() {
         let c = [SKY, GOLD, PINK, MINT][k];
@@ -155,23 +200,25 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     for (k, i) in pair.into_iter().enumerate() {
         let s = k as f32 * 2.0 - 1.0;
         let e = player(&mut kit, &session, i, put(s * 2.2, 0.3, 0.0, -s * 0.42, 1.5), Anim::Idle);
-        name_over(&mut kit, e, i, &session, 3.1);
+        name_over(&mut kit, e, i, &session, 2.95);
         kids.push(e);
     }
     kids.extend(audience(&mut kit, &session, pair, |k| {
         let s = if k % 2 == 0 { -1.0 } else { 1.0 };
-        put(s * (5.3 + 1.1 * (k / 2) as f32), 0.0, -1.2 - 0.7 * (k / 2) as f32, -s * 0.5, 0.95)
+        put(s * (4.75 + 0.7 * (k / 2) as f32), 0.0, -1.4 - 0.9 * (k / 2) as f32, -s * 0.5, 0.95)
     }));
-    let hearts = [0usize, 1].map(|k| hearts(&mut kit, HEARTS, Vec3::new(k as f32 * 4.4 - 2.2, 4.5, 0.0), 0.62, TEAM[0]));
+    let hearts = [0usize, 1].map(|k| hearts(&mut kit, HEARTS, Vec3::new(k as f32 * 4.4 - 2.2, 3.75, 0.0), HEART, TEAM[0]));
     // Panel con las cuatro flechas entre los dos: se enciende la que ha señalado.
     let boards = [0usize, 1, 2, 3].map(|k| {
-        let at = [Vec3::new(0.0, 5.0, -4.6), Vec3::new(0.0, 1.4, -4.6), Vec3::new(-1.8, 3.2, -4.6), Vec3::new(1.8, 3.2, -4.6)][k];
+        let at = BOARD + [Vec3::Y * 1.42, Vec3::Y * -1.42, Vec3::X * -1.42, Vec3::X * 1.42][k];
         kit.toy(arrow(k, four(k)), Transform::from_translation(at))
     });
     kids.extend(hearts.iter().flatten());
     kids.extend(boards);
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 3.1, 9.8), Vec3::new(0.0, 2.35, 0.0), 0.6);
+    rig.cut_to(Vec3::new(0.0, 2.7, 9.6), Vec3::new(0.0, 2.2, 0.0), 0.6);
+    // De un ojo al otro y, de golpe, los dos duelistas frente a frente.
+    opening(&mut kit, &rig, vec![(Vec3::new(-4.0, 4.4, 0.6), Vec3::new(-5.4, 4.5, -5.6), 0.62), (Vec3::new(3.6, 3.4, 3.4), Vec3::new(4.6, 4.2, -5.6), 0.66)], 0.02);
     let mut s = Set { pair, face: Face::new(rand::random_range(0..2)), stage: Stage::Choose, since: 0.0, pick: [None; 2], due: [0.0; 2], pointed: default(), looked: default(), hearts, boards };
     s.plan(0.0);
     kit.commands.insert_resource(s);
@@ -251,6 +298,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Set>, mut actors: Query<(&
                 sfx(&mut kit.commands, Sfx::Fanfare);
                 if let Some(w) = w {
                     hooray(&mut kit, Vec3::new(w as f32 * 4.4 - 2.2, 3.2, 0.6));
+                    close_up(&mut table.rig, Vec3::new(w as f32 * 4.4 - 2.2, 1.9, 0.0), 6.4);
                 }
             }
             None => s.plan(t),
@@ -262,14 +310,14 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Set>, mut actors: Query<(&
     let shown = matches!(s.stage, Stage::Show { .. }).then(|| s.pick[attacker]).flatten();
     for (k, e) in s.boards.iter().enumerate() {
         if let Ok(mut p) = tf.get_mut(*e) {
-            let goal = if shown == Some(k as u8) { 1.35 + 0.08 * (t * 12.0).sin() } else if shown.is_some() { 0.7 } else { 0.9 };
+            let goal = if shown == Some(k as u8) { 1.2 + 0.07 * (t * 12.0).sin() } else if shown.is_some() { 0.6 } else { 0.8 };
             p.scale = p.scale.lerp(Vec3::splat(goal), 1.0 - (-12.0 * dt).exp());
         }
     }
     for k in 0..2 {
         for (j, e) in s.hearts[k].iter().enumerate() {
             if j < s.face.lives[k] && let Ok(mut p) = tf.get_mut(*e) {
-                p.scale = Vec3::splat(0.62 * (1.0 + 0.07 * (t * 5.0 + j as f32).sin()));
+                p.scale = Vec3::splat(HEART * 0.62 * (1.0 + 0.07 * (t * 5.0 + j as f32).sin()));
             }
         }
     }
@@ -328,10 +376,14 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Set>, mut actors: Query<(&
 
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
+    for k in 0..4 {
+        let at = BOARD + [Vec3::Y * 1.42, Vec3::Y * -1.42, Vec3::X * -1.42, Vec3::X * 1.42][k];
+        kids.push(kit.toy(arrow(k, four(k)), Transform::from_translation(at).with_scale(Vec3::splat(if k == 3 { 1.1 } else { 0.75 }))));
+    }
     kids.push(kit.avatar_playing(&dressed(0, 1), put(-1.9, 0.3, 0.8, 0.42, 1.5), Anim::Point(3), 0.5));
     kids.push(kit.avatar_playing(&dressed(1, 6), put(1.9, 0.3, 0.8, -0.42, 1.5), Anim::Glance(2), 0.5));
-    kids.extend(hearts(kit, 3, Vec3::new(-1.9, 4.2, 0.6), 0.5, TEAM[0]));
-    kids.extend(hearts(kit, 2, Vec3::new(1.9, 4.2, 0.6), 0.5, TEAM[0]));
+    kids.extend(hearts(kit, 3, Vec3::new(-1.9, 3.95, 0.8), 0.42, TEAM[0]));
+    kids.extend(hearts(kit, 2, Vec3::new(1.9, 3.95, 0.8), 0.42, TEAM[0]));
     (Vec3::new(0.0, 2.9, 8.4), Vec3::new(0.0, 2.3, 0.0), 0.6, hex(0xff8cc0))
 }
 

@@ -99,7 +99,7 @@ impl Table<'_, '_> {
             if *r == what && t.0 != text {
                 t.0.clone_from(&text);
                 if let Some(Fit(room)) = fit {
-                    font.font_size = (room * 1.82 / text.chars().count().max(1) as f32).min(23.0);
+                    font.font_size = (room * 1.68 / text.chars().count().max(1) as f32).min(23.0);
                 }
             }
         }

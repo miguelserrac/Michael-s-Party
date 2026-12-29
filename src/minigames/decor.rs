@@ -246,6 +246,10 @@ fn fan(g: &mut Geo, at: Vec3, k: usize) {
     g.tex(Tex::Skin).ellipsoid_res(at + Vec3::Y * 0.98, Vec3::new(0.18, 0.21, 0.18), skin, 10, 8);
     let hair = [hex(0x3a2a22), hex(0x7a4a2a), hex(0xe0b050), hex(0xb04a2a)][k % 4];
     g.tex(Tex::Hair).ellipsoid_res(at + Vec3::new(0.0, 1.06, -0.04), Vec3::new(0.2, 0.19, 0.19), hair, 10, 6);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(s * 0.068, 1.0, 0.165), Vec3::new(0.026, 0.038, 0.02), COAL, 6, 4);
+    }
+    g.ellipsoid_res(at + Vec3::new(0.0, 0.9, 0.158), Vec3::new(0.055, 0.03, 0.02), hex(0x8a2f3a), 6, 4);
     if dice(k + 5) > 0.5 {
         for s in [-1.0f32, 1.0] {
             g.tex(Tex::Skin).capsule(at + Vec3::new(s * 0.22, 0.62, 0.0), at + Vec3::new(s * 0.38, 1.18 + 0.15 * dice(k + 8), 0.05), 0.055, 0.05, skin);

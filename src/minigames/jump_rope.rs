@@ -1,5 +1,7 @@
 //! Salto a la comba: dos combas gigantes, dos máquinas simpáticas y tres corazones.
 
+use std::f32::consts::TAU;
+
 use super::decor::*;
 use super::shared::*;
 use super::table::*;
@@ -7,10 +9,24 @@ use super::*;
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::props;
+use crate::sky::Look;
 use crate::textures::Tex;
+
+/// La verbena, con el sol ya bajo y los farolillos encendidos.
+pub const LOOK: Look = Look {
+    sun: hex(0xffc890),
+    lux: 8_600.0,
+    ambient: hex(0xd9c4ff),
+    brightness: 880.0,
+    haze: hex(0xf7a98c),
+    fog: (28.0, 120.0),
+    ..Look::SUNSET
+};
 
 const SECONDS: f32 = 30.0;
 const HEARTS: usize = 3;
+/// Tamaño de los corazones que flotan sobre cada equipo.
+const HEART: f32 = 0.56;
 /// Lo que dura un salto y a partir de cuándo libra la comba.
 const AIR: f32 = 0.52;
 const LIFT: f32 = 0.05;
@@ -118,38 +134,144 @@ fn rope(c: Color) -> Geo {
     g
 }
 
+/// Farolillo de papel, colgado de su origen.
+fn lantern(c: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Cloth).capsule(Vec3::ZERO, Vec3::Y * -0.3, 0.012, 0.012, COAL);
+    g.tex(Tex::Lamp).lathe(Vec3::Y * -0.9, &[(0.1, 0.0), (0.25, 0.12), (0.3, 0.3), (0.25, 0.48), (0.1, 0.6)], 18, c);
+    for y in [-0.3f32, -0.91] {
+        g.tex(Tex::Wood).cylinder(Vec3::Y * y, 0.12, 0.05, 0.01, COAL);
+    }
+    for k in 0..3 {
+        g.tex(Tex::Cloth).torus(Vec3::Y * (-0.78 + 0.18 * k as f32), 0.27 + 0.03 * (k % 2) as f32, 0.012, darken(c, 0.25));
+    }
+    g
+}
+
+/// Puesto de feria con toldo a rayas y género en el mostrador.
+fn stall(c: Color, seed: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.35, 0.5, 0.45), 0.05, OAK);
+    g.tex(Tex::Cloth).block(Vec3::new(0.0, 0.5, 0.47), Vec3::new(1.2, 0.36, 0.015), mix(c, Color::WHITE, 0.2));
+    g.append(&star(0.24, CREAM), xyz(0.0, 0.5, 0.52));
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Wood).capsule(Vec3::new(s * 1.3, 0.0, 0.4), Vec3::new(s * 1.3, 2.3, 0.4), 0.05, 0.05, WALNUT).capsule(Vec3::new(s * 1.3, 0.0, -0.8), Vec3::new(s * 1.3, 2.8, -0.8), 0.05, 0.05, WALNUT);
+    }
+    for k in 0..8 {
+        let x = -1.4 + 0.4 * k as f32;
+        let col = if k % 2 == 0 { c } else { CREAM };
+        g.tex(Tex::Cloth).block_q(Vec3::new(x, 2.55, -0.05), Quat::from_rotation_x(0.36), Vec3::new(0.2, 0.03, 0.9), col);
+        g.ellipsoid(Vec3::new(x, 2.2, 0.8), Vec3::new(0.2, 0.17, 0.03), col);
+    }
+    for k in 0..6usize {
+        let x = -1.05 + 0.42 * k as f32;
+        match seed % 3 {
+            // Manzanas de caramelo, nubes de algodón o molinillos de colores.
+            0 => { g.tex(Tex::Plain).ball(Vec3::new(x, 1.16, 0.1), 0.15, hex(0xd8242f)).capsule(Vec3::new(x, 1.26, 0.1), Vec3::new(x, 1.55, 0.1), 0.02, 0.02, CREAM); }
+            1 => {
+                g.tex(Tex::Plain).capsule(Vec3::new(x, 1.0, 0.1), Vec3::new(x, 1.35, 0.1), 0.025, 0.025, CREAM);
+                for j in 0..4 {
+                    g.tex(Tex::Hair).ball(Vec3::new(x + 0.07 * (j as f32 * 2.0).cos(), 1.48 + 0.07 * j as f32, 0.1 + 0.05 * (j as f32 * 2.0).sin()), 0.15, [hex(0xffb3d9), hex(0xa8dcff)][k % 2]);
+                }
+            }
+            _ => { g.append(&star(0.2, PLAYER_COLORS[k]), xyz(x, 1.5, 0.1)); g.tex(Tex::Wood).capsule(Vec3::new(x, 1.0, 0.1), Vec3::new(x, 1.45, 0.08), 0.02, 0.02, OAK); }
+        }
+    }
+    g.tex(Tex::Lamp).ball(Vec3::new(0.0, 2.15, 0.2), 0.12, hex(0xffe2a0));
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
-    g.tex(Tex::Brick).block(Vec3::new(0.0, -0.1, 0.4), Vec3::new(9.4, 0.1, 5.6), hex(0xf0c49a));
-    g.tex(Tex::Grass).disc(Vec3::Y * -0.13, 70.0, hex(0x8ad46a));
+    g.tex(Tex::Grass).disc(Vec3::Y * -0.13, 70.0, hex(0x86b85a));
+    // Plaza de adoquín con una rosa de colores en el centro y charquitos de luz.
+    g.tex(Tex::Cobble).cylinder(Vec3::Y * -0.2, 14.0, 0.2, 0.05, hex(0xe8c4a4));
+    g.tex(Tex::Tiles).surface(72, 2, true, |u, v| {
+        let a = -u * TAU;
+        Vec3::new(a.cos() * (9.6 - 0.5 * v) , 0.008, 1.2 + a.sin() * (4.9 - 0.5 * v))
+    }, |p, _| if ((p.x.atan2(p.z) * 11.5) as i32) % 2 == 0 { hex(0xd8694a) } else { hex(0xffe0ac) });
     for (k, c) in TEAM.into_iter().enumerate() {
-        g.tex(Tex::Cloth).block(Vec3::new(center(k), 0.012, 0.0), Vec3::new(SPAN + 0.3, 0.014, 1.5), mix(c, Color::WHITE, 0.5));
-        g.block(Vec3::new(center(k), 0.02, 0.0), Vec3::new(SPAN + 0.1, 0.014, 1.3), mix(c, Color::WHITE, 0.25));
+        // Lona de cada equipo, con su cenefa.
+        let x = center(k);
+        g.tex(Tex::Cloth).rounded_box(Vec3::new(x, 0.0, 0.0), Vec3::new(SPAN + 0.3, 0.025, 1.6), 0.02, mix(c, Color::WHITE, 0.72));
+        g.block(Vec3::new(x, 0.022, 0.0), Vec3::new(SPAN + 0.12, 0.012, 1.42), mix(c, Color::WHITE, 0.18));
+        for j in 0..12 {
+            for z in [-1.12f32, 1.12] {
+                g.append(&star(0.13, mix(c, Color::WHITE, 0.72)), Transform::from_xyz(x - SPAN + 0.23 + 0.46 * j as f32, 0.036, z).with_rotation(Quat::from_rotation_x(-TAU / 4.0)).with_scale(Vec3::new(1.0, 1.0, 0.1)));
+            }
+        }
         for s in [-1.0f32, 1.0] {
-            g.append(&machine(c), xyz(center(k) + s * (SPAN + 0.62), 0.0, 0.0));
+            g.append(&machine(c), xyz(x + s * (SPAN + 0.62), 0.0, 0.0));
         }
     }
-    // Casas de colores, guirnaldas y puestos.
-    for k in 0..6usize {
-        let c = [hex(0xffb39a), hex(0xffe08a), hex(0xaee0c8), hex(0xb8ccff), hex(0xffc2dc), hex(0xd8c4ff)][k];
-        g.append(&house(4.0, 4.4 + 1.8 * dice(k + 2), c, k + 3), xyz(-12.0 + k as f32 * 4.8, 0.0, -9.6));
+    // Casas de la plaza en media luna y una torre con reloj.
+    for k in 0..7usize {
+        let c = [hex(0xffb39a), hex(0xffe08a), hex(0xaee0c8), hex(0xffd2a8), hex(0xb8ccff), hex(0xffc2dc), hex(0xd8c4ff)][k];
+        let a = (k as f32 - 3.0) * 0.3;
+        if k == 3 {
+            continue;
+        }
+        g.append(&house(4.3, 5.0 + 1.8 * dice(k + 2), c, k * 5 + 3), put(a.sin() * 17.0, 0.0, 6.0 - a.cos() * 17.0, -a, 1.0));
     }
+    g.tex(Tex::Masonry).block(Vec3::new(0.0, 4.6, -12.6), Vec3::new(1.5, 4.6, 1.3), hex(0xf0dcbc)).rounded_box(Vec3::new(0.0, 9.2, -12.6), Vec3::new(1.75, 0.18, 1.55), 0.06, hex(0xd8b48c));
+    g.tex(Tex::Tiles).cone(Vec3::new(0.0, 9.3, -12.6), 2.0, 2.5, hex(0x5a7fa8));
+    g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 7.9, -11.27), 0.85, hex(0xfff0c8));
+    g.tex(Tex::Wood).torus_oriented(Vec3::new(0.0, 7.9, -11.26), Quat::from_rotation_x(TAU / 4.0), 0.88, 0.09, WALNUT);
+    for k in 0..12 {
+        let a = k as f32 / 12.0 * TAU;
+        g.ball(Vec3::new(a.sin() * 0.68, 7.9 + a.cos() * 0.68, -11.25), 0.05, WALNUT);
+    }
+    g.capsule(Vec3::new(0.0, 7.9, -11.22), Vec3::new(0.3, 8.2, -11.22), 0.05, 0.04, WALNUT).capsule(Vec3::new(0.0, 7.9, -11.22), Vec3::new(-0.1, 8.5, -11.22), 0.04, 0.03, WALNUT);
     for s in [-1.0f32, 1.0] {
-        bunting(&mut g, Vec3::new(s * 9.0, 5.0, -2.6), Vec3::new(0.0, 5.7, -5.4), 0.8);
-        string_lights(&mut g, Vec3::new(s * 9.0, 5.6, 1.0), Vec3::new(0.0, 6.4, -5.4), 0.8);
-        for (k, z) in [-2.8f32, 1.0].into_iter().enumerate() {
-            g.tex(Tex::Wood).capsule(Vec3::new(s * 9.0, 0.0, z), Vec3::new(s * 9.0, 5.8, z), 0.11, 0.09, [TEAM[0], TEAM[1]][(s > 0.0) as usize]);
-            g.append(&props::bush(hex(0x5fbf54), k as f32), put(s * 10.2, -0.1, z + 1.0, k as f32, 1.0));
+        string_lights(&mut g, Vec3::new(s * 9.6, 5.4, 1.4), Vec3::new(0.0, 7.0, -11.0), 1.3);
+        string_lights(&mut g, Vec3::new(s * 9.6, 5.2, -2.6), Vec3::new(0.0, 7.0, -11.0), 1.1);
+        bunting(&mut g, Vec3::new(s * 9.6, 5.3, -2.6), Vec3::new(0.0, 7.0, -11.0), 0.7);
+        for (k, z) in [-2.6f32, 1.4].into_iter().enumerate() {
+            let c = TEAM[(s > 0.0) as usize];
+            g.tex(Tex::Wood).capsule(Vec3::new(s * 9.6, 0.0, z), Vec3::new(s * 9.6, 5.5, z), 0.12, 0.09, CREAM);
+            for j in 0..9 {
+                g.tex(Tex::Cloth).torus(Vec3::new(s * 9.6, 0.4 + 0.58 * j as f32, z), 0.105, 0.045, c);
+            }
+            g.append(&props::bush(hex(0x5fbf54), k as f32), put(s * 10.9, -0.1, z + 1.0, k as f32, 1.0));
         }
-        g.append(&stand(5.0, 3, 7 + (s > 0.0) as usize * 33), put(s * 4.6, -0.1, -4.4, 0.0, 1.0));
-        g.append(&bench(), put(s * 8.0, 0.0, 3.6, -s * 1.2, 1.0));
+        g.append(&stand(5.6, 3, 7 + (s > 0.0) as usize * 33), put(s * 4.4, -0.1, -4.3, -s * 0.06, 1.0));
+        g.append(&stall([hex(0xf0535a), hex(0x3f9fd8)][(s > 0.0) as usize], (s > 0.0) as usize), put(s * 9.3, 0.0, -5.0, -s * 0.5, 1.1));
+        g.append(&lamp_post(), put(s * 1.0, -0.05, -5.6, 0.0, 1.1));
+        // Primer plano: jardineras llenas de flores que enmarcan la plaza.
+        for k in 0..2 {
+            let at = Vec3::new(s * (3.6 + 3.1 * k as f32), 0.0, 5.0 - 0.7 * k as f32);
+            g.tex(Tex::Wood).rounded_box(at + Vec3::Y * 0.22, Vec3::new(1.05, 0.24, 0.3), 0.06, WALNUT);
+            for j in 0..7usize {
+                let f = at + Vec3::new(-0.84 + 0.28 * j as f32, 0.44, 0.0);
+                g.append(&props::flowers(PLAYER_COLORS[(j * 3 + k) % 8], j as f32), Transform::from_translation(f).with_scale(Vec3::splat(0.95)));
+                g.tex(Tex::Leaf).ellipsoid_res(f + Vec3::Y * 0.05, Vec3::new(0.2, 0.16, 0.2), mix(hex(0x4fa04a), hex(0x93cc55), dice(j)), 10, 6);
+            }
+        }
         for k in 0..5usize {
-            g.append(&props::tree(mix(hex(0x55b54c), hex(0xffb35c), dice(k + 6) * 0.5), k as f32), put(s * (12.0 + 4.0 * dice(k)), -0.1, 4.0 - 4.0 * k as f32, k as f32, 1.6));
-            g.append(&balloon(PLAYER_COLORS[(k * 2 + (s > 0.0) as usize) % 8]), put(s * (7.6 + 0.35 * k as f32), 1.6 + 0.4 * dice(k), -3.6, 0.0, 0.7));
+            g.append(&props::tree(mix(hex(0x5aa84c), hex(0xf09a50), dice(k + 6)), k as f32), put(s * (13.0 + 4.0 * dice(k)), -0.1, 4.0 - 4.0 * k as f32, k as f32, 1.8));
         }
     }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.extend(crate::sky::spawn(kit, hex(0xe6f7ff), hex(0x45aef5)));
+    for s in [-1.0f32, 1.0] {
+        for k in 0..5usize {
+            // Globos que cabecean y farolillos que se mecen con la brisa.
+            let at = Vec3::new(s * (8.1 + 0.4 * k as f32), 2.3 + 0.7 * dice(k), -3.3 - 0.2 * k as f32);
+            let e = kit.toy(balloon(PLAYER_COLORS[(k * 2 + (s > 0.0) as usize) % 8]), Transform::from_translation(at).with_scale(Vec3::splat(0.62)));
+            kit.commands.entity(e).insert(Bob { base: at, amp: 0.12, speed: 1.3 + 0.2 * k as f32, phase: k as f32 * 1.4 });
+            kids.push(e);
+            let u = (k as f32 + 0.7) / 5.6;
+            let p = Vec3::new(s * 9.6, 5.4, 1.4).lerp(Vec3::new(0.0, 7.0, -11.0), u) - Vec3::Y * (1.3 * 4.0 * u * (1.0 - u) + 0.02);
+            let e = kit.toy(lantern([hex(0xff8a5a), hex(0xffd36a), hex(0xff8ac0), hex(0x7fe0d0)][k % 4]), Transform::from_translation(p));
+            kit.commands.entity(e).insert((Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.12, speed: 1.6, phase: k as f32 + s }, NotShadowCaster));
+            kids.push(e);
+        }
+        kids.push(lamp(kit, Vec3::new(s * 5.0, 5.4, 2.6), hex(0xffd09a), 620_000.0, 13.0));
+    }
+    let e = kit.toy(blimp(hex(0xffc93a)), xyz(8.0, 11.5, -34.0).with_scale(Vec3::splat(1.7)));
+    kit.commands.entity(e).insert(Cross { velocity: Vec3::X * -0.8, limit: 26.0 });
+    kids.push(e);
+    kids.extend(flurry(kit, 44, hex(0xffd8a0), Vec3::new(9.0, 6.0, 5.0), 0.16, 0.03));
+    kids.extend(crate::sky::spawn(kit, hex(0xffa860), hex(0xc0509c)));
     kids
 }
 
@@ -179,18 +301,20 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
             kit.toy(g, xyz(center(s) + w * (SPAN + 0.1), AXIS, 0.0))
         })
     });
-    let hearts = [0usize, 1].map(|s| hearts(&mut kit, HEARTS, Vec3::new(center(s), 4.2, 0.0), 0.62, TEAM[s]));
+    let hearts = [0usize, 1].map(|s| hearts(&mut kit, HEARTS, Vec3::new(center(s), 3.95, -0.4), HEART, mix(TEAM[s], Color::WHITE, 0.12)));
     kids.extend(ropes);
     kids.extend(shades);
     kids.extend(cranks.iter().flatten());
     kids.extend(hearts.iter().flatten());
     for i in 0..n {
-        let e = player(&mut kit, &session, i, Transform::from_translation(spot(&teams, i)).with_scale(Vec3::splat(0.8)), Anim::Idle);
-        team_mark(&mut kit, e, i, teams.side(i), &session, 2.3);
+        let e = player(&mut kit, &session, i, Transform::from_translation(spot(&teams, i)).with_scale(Vec3::splat(0.95)), Anim::Idle);
+        team_mark(&mut kit, e, i, teams.side(i), &session, 2.2);
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.4, 12.4), Vec3::new(0.0, 1.9, 0.0), 0.62);
+    rig.cut_to(Vec3::new(0.0, 3.5, 11.6), Vec3::new(0.0, 1.95, 0.0), 0.62);
+    // De los farolillos a la plaza, rozando la comba.
+    opening(&mut kit, &rig, vec![(Vec3::new(-2.0, 6.4, 1.5), Vec3::new(0.5, 6.4, -10.0), 0.6), (Vec3::new(-5.4, 1.5, 5.2), Vec3::new(-2.0, 1.6, 0.0), 0.66), (Vec3::new(3.2, 1.9, 7.6), Vec3::new(2.2, 1.6, 0.0), 0.64)], 0.02);
     let squad = Squad { hearts: HEARTS, clean: 0 };
     kit.commands.insert_resource(Yard {
         teams, squads: [squad.clone(), squad], turns: 0.35, jumped: vec![-9.0; n], tripped: vec![-9.0; n], plan: vec![None; n], ropes, shades, cranks, hearts, ended: None,
@@ -244,7 +368,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
                 sfx(&mut kit.commands, Sfx::Bonk);
                 pop_text(&mut kit, Vec3::new(center(team), 2.9, 0.4), "¡Tropezón!", 40.0, TEAM[team], 0.9);
                 if let Some(e) = s.hearts[team].get(s.squads[team].hearts) {
-                    burst(&mut kit, Vec3::new(center(team) + (s.squads[team].hearts as f32 - 1.0) * 0.71, 4.2, 0.0), TEAM[team], 14, 0.12, 2.6);
+                    burst(&mut kit, Vec3::new(center(team) + (s.squads[team].hearts as f32 - 1.0) * HEART * 1.43, 3.95, -0.4), TEAM[team], 14, 0.12, 2.6);
                     if let Ok(mut h) = tf.get_mut(*e) {
                         h.scale = HIDDEN;
                     }
@@ -264,9 +388,12 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
                 hooray(&mut kit, Vec3::new(center(team), 2.6, 0.4));
             }
         }
+        if let Some(w) = won {
+            close_up(&mut table.rig, Vec3::new(center(w), 1.5, 0.0), 7.6);
+        }
     }
     // Baja por delante, barre el suelo hacia atrás y sube.
-    let a = if s.ended.is_some() { 0.0 } else { s.turns.fract() * std::f32::consts::TAU };
+    let a = if s.ended.is_some() { 0.0 } else { s.turns.fract() * TAU };
     let q = Quat::from_rotation_x(a);
     for team in 0..2 {
         if let Ok(mut p) = tf.get_mut(s.ropes[team]) {
@@ -285,7 +412,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
         }
         for (k, e) in s.hearts[team].iter().enumerate() {
             if k < s.squads[team].hearts && let Ok(mut p) = tf.get_mut(*e) {
-                p.scale = Vec3::splat(0.62 * (1.0 + 0.06 * (t * 5.0 + k as f32).sin()));
+                p.scale = Vec3::splat(HEART * 0.55 * (1.0 + 0.06 * (t * 5.0 + k as f32).sin()));
             }
         }
     }
@@ -328,14 +455,13 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Yard>, mut actors: Query<(
 
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
     kids.extend(scenery(kit));
-    for team in 0..2usize {
-        kids.push(kit.toy(rope(darken(TEAM[team], 0.1)), xyz(center(team), AXIS, 0.0).with_rotation(Quat::from_rotation_x([0.35, 2.7][team]))));
-        for (k, x) in row(2, 1.4).into_iter().enumerate() {
-            let i = team * 2 + k;
-            kids.push(kit.avatar_playing(&dressed(i, [0, 5, 6, 1][i]), xyz(center(team) + x, [0.75, 0.0][team], 0.0), [Anim::Jump, Anim::Idle][team], i as f32 * 0.3));
-        }
+    // La comba pasa por debajo de cuatro pares de pies.
+    kids.push(kit.toy(rope(darken(TEAM[0], 0.1)), xyz(center(0), AXIS, 0.0).with_rotation(Quat::from_rotation_x(-0.12))));
+    kids.push(kit.toy(rope(darken(TEAM[1], 0.1)), xyz(center(1), AXIS, 0.0).with_rotation(Quat::from_rotation_x(2.7))));
+    for (k, x) in row(3, 1.45).into_iter().enumerate() {
+        kids.push(kit.avatar_playing(&dressed(k, [0, 5, 1][k]), xyz(center(0) + x, [0.72, 0.95, 0.68][k], 0.0).with_scale(Vec3::splat(1.05)), Anim::Jump, k as f32 * 0.3));
     }
-    (Vec3::new(-1.6, 3.2, 9.4), Vec3::new(-0.6, 1.7, 0.0), 0.62, hex(0xffc46a))
+    (Vec3::new(-3.9, 1.7, 6.5), Vec3::new(-3.7, 1.75, 0.0), 0.62, hex(0xffb884))
 }
 
 #[cfg(test)]
