@@ -509,7 +509,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
 }
 
 const EYE: Vec3 = Vec3::new(0.0, 4.1, 12.3);
-const LOOK: Vec3 = Vec3::new(0.0, 1.6, -1.5);
+const LOOK: Vec3 = Vec3::new(0.0, 1.3, -1.5);
 
 fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query<(&Actor, &mut Transform, &mut AvatarAnim)>, mut tf: Query<&mut Transform, Without<Actor>>) {
     let s = &mut *s;
@@ -602,7 +602,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Street>, mut actors: Query
         // El siguiente balón aparece en las manos a punto para tirar.
         let k = ((t - s.court.last(i) - RELOAD + 0.35) / 0.3).clamp(0.0, 1.0);
         if let Ok(mut p) = tf.get_mut(s.held[i]) {
-            let low = stand_at(i) + Vec3::new(-0.16 * stand_at(i).x.signum(), 1.22, -0.46);
+            let low = stand_at(i) + Vec3::new(-0.23 * stand_at(i).x.signum(), 1.04, -0.42);
             *p = Transform::from_translation(low + Vec3::Y * 0.03 * (t * 5.0 + i as f32).sin()).with_scale(Vec3::splat(k.max(1e-3)));
         }
     }
@@ -740,7 +740,7 @@ mod tests {
         assert!(c.shoot(1, SECONDS + 0.1).is_none());
     }
 
-    fn game(lv: Difficulty) -> (u32, u32) {
+    fn game(lv: Difficulty, dt: f32) -> (u32, u32) {
         let (mut c, mut minds, mut t) = (Court::default(), [Shooter::default(), Shooter::default()], 0.0);
         while t < SECONDS + 1.0 {
             for i in 0..2 {
@@ -749,15 +749,16 @@ mod tests {
                 }
             }
             c.land(t);
-            t += 1.0 / 30.0;
+            t += dt;
         }
         (c.total(), c.clashes)
     }
 
     #[test]
     fn two_bots_do_fine_and_the_ranks_fit() {
-        for lv in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
-            let all: Vec<_> = (0..200).map(|_| game(lv)).collect();
+        // También con la imagen a tirones: el resultado no puede depender del ordenador.
+        for (lv, dt) in [(Difficulty::Easy, 1.0 / 60.0), (Difficulty::Medium, 1.0 / 60.0), (Difficulty::Hard, 1.0 / 60.0), (Difficulty::Medium, 0.1)] {
+            let all: Vec<_> = (0..200).map(|_| game(lv, dt)).collect();
             let ranks = [Rank::A, Rank::B, Rank::C, Rank::D].map(|k| all.iter().filter(|x| Rank::above(x.0 as f32, RANKS) == k).count());
             println!("{lv:?}: media {:.1}, choques {:.1}, A-D {ranks:?}", all.iter().map(|x| x.0).sum::<u32>() as f32 / 200.0, all.iter().map(|x| x.1).sum::<u32>() as f32 / 200.0);
             if lv == Difficulty::Medium {
