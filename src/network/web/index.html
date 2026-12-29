@@ -15,7 +15,7 @@
 /* `--c` es el color del jugador; `--cs` y `--csx`, ese color y su letra cuando llevan texto encima.
    `--px` es el aire a cada lado: lo que se desplaza llega de borde a borde y así nada se corta. */
 :root{color-scheme:light only;--c:#2f9bff;--cs:#2f9bff;--csx:#fff;--ct:color-mix(in srgb,var(--c) 44%,#10142c);
- --rosa:#dd2a6c;--coral:#d8443a;--azul:#1f6fe0;--morado:#6b4bd8;--verde:#0f8259;--oro:#ffb72e;--noche:#0a1030;
+ --rosa:#d32467;--coral:#c8392e;--azul:#1b65d2;--morado:#6647d2;--verde:#0c7a52;--oro:#ffb72e;--noche:#0a1030;
  --tinta:#1b2140;--tenue:#525b7c;--fondo:#f5f7fe;--carta:#fff;--filo:#1c255018;--sombra:0 1px 2px #1c255012,0 8px 22px -6px #1c255026;
  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--pl:max(14px,env(safe-area-inset-left,0px));--pr:max(14px,env(safe-area-inset-right,0px))}
 *,*::before,*::after{box-sizing:border-box}
@@ -36,7 +36,7 @@ header .cara svg{display:block;width:100%;height:100%}
 header .nombre{flex:1;min-width:0;font-size:18px;font-weight:800;line-height:1.1}
 #hnom{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-bottom:1px}
 header small{display:flex;align-items:center;gap:7px;font-size:12.5px;margin-top:4px;min-width:0}
-#hjug:not(:empty){background:var(--cs);color:var(--csx);border-radius:8px;padding:4px 7px;line-height:1;flex:none}
+#hjug:not(:empty){background:var(--cj);color:var(--csx);border-radius:8px;padding:4px 7px;line-height:1;flex:none}
 /* Tocarla reconecta. La zona que se toca es mayor que el dibujo. */
 #pildora{position:relative;display:inline-flex;align-items:center;gap:6px;font-weight:600;line-height:1;padding:4px 9px 4px 7px;border-radius:99px;background:#d9f5e5;color:#0b6338}
 #pildora span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-block:1px}
@@ -139,7 +139,7 @@ details{width:100%}summary{list-style:none;font-size:16px;font-weight:600;color:
 #mapa .turno{animation:turno 1s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
 @keyframes turno{50%{transform:scale(1.3)}}
 #mapa .olas{animation:olas 4s ease-in-out infinite alternate}@keyframes olas{to{opacity:.35}}
-#lupa{--b:#fff;position:absolute;right:8px;top:8px;width:46px;height:46px;border-radius:15px;display:grid;place-items:center;padding:0;box-shadow:0 2px 8px #1c255050}
+#lupa{--b:#fff;position:absolute;left:8px;top:8px;width:46px;height:46px;border-radius:15px;display:grid;place-items:center;padding:0;box-shadow:0 2px 8px #1c255050}
 #lupa svg{width:24px;height:24px;fill:none;stroke:#1c55b8;stroke-width:2.6;stroke-linecap:round}#lupa.lejos .mas{display:none}
 #info{position:absolute;left:8px;right:8px;bottom:8px;background:var(--carta);border-radius:16px;padding:10px 14px;font-size:15px;line-height:1.3;display:none;text-align:left;box-shadow:0 4px 16px #1c255055}
 #info.ver{display:block;animation:entra .2s ease-out}#info b{color:var(--ct)}
@@ -223,7 +223,7 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 .nivel.plano .u,.nivel.plano .d,.nivel.alto .l,.nivel.alto .r{display:none}
 .burbuja{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;background:radial-gradient(circle at 36% 24%,#fffffff0 0 9%,#ffffff70 20%,#fff0 46%),linear-gradient(color-mix(in srgb,var(--c) 72%,#fff),var(--c) 60%,color-mix(in srgb,var(--c) 80%,var(--noche)));border:3px solid #fff;box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 50%,#8a93b8),0 7px 14px #1c255070;will-change:transform}
 .secreto{grid-template-columns:repeat(var(--cp,2),minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
-.secreto button{--ancho:calc(100cqw/var(--cp,2) - 36px);font-size:clamp(12.5px,min(calc(var(--ancho)/(var(--l,6)*.62)),15cqh),64px);line-height:1.06;padding:6px}
+.secreto button{--ancho:calc(100cqw/var(--cp,2) - 36px);font-size:clamp(12px,min(calc(var(--ancho)/(var(--l,6)*.62)),15cqh),64px);line-height:1.06;padding:6px}
 .secreto button.solo{grid-column:1/-1}
 .secreto.hay button{opacity:.55}
 .secreto button.mia,#pad .cruz button.mia,.casillas button.luz{opacity:1;outline:4px solid var(--tinta);outline-offset:-1px;z-index:1}
@@ -251,7 +251,7 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 #pad .cruz{width:min(90cqw,96cqh,400px)}#pad .cruz.hay button{opacity:.55}
 #pad .cruz button{--b:#fff}#pad .cruz button.mia{--b:#ffc928}
 /* Correr: con la luz roja, toda la pantalla se pone en guardia */
-#corre{padding:14px;touch-action:none}#corre .mano{animation-duration:.24s}
+#pad #corre{--k:#14803f;--t:#fff}#pad #corre.quieto{--k:#d41f2c}#corre{padding:14px;touch-action:none}#corre .mano{animation-duration:.24s}
 #corre.on{filter:brightness(1.08);transform:scale(.985)}
 #pad .quieto#corre{--k:#d3202e;--t:#fff}
 .quieto .mano{display:none}
@@ -328,14 +328,14 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 }
 @container (min-aspect-ratio:1.25){
  .colores{grid-template:minmax(0,1fr)/repeat(4,minmax(0,1fr));max-height:none}.colores svg{width:min(14cqw,34cqh)}.huecos{max-height:none}
- #masa{--d:min(44cqw,calc(100cqh - 12px))}
+ #masa{--d:min(44cqw,calc(100cqh - 24px))}
  .caja.par{flex-direction:row!important;justify-content:space-evenly!important}#pad .caja.par .nota{max-width:34cqw;flex:0 1 auto}.caja.par .nivel.plano{flex:1 1 0;width:auto;min-width:0}
  .nivel{--n:min(46cqw,calc(100cqh - 14px))}.nivel.plano{height:min(150px,46cqh)}.nivel.alto{height:calc(100cqh - 14px)}
  .duo{flex-direction:row;gap:16px}.duo .nivel{--n:min(46cqw,calc(100cqh - var(--alto,14px)))}.duo .nivel.plano{flex:1 1 0;width:auto;height:min(150px,56cqh)}#pad .duo>.nota{max-width:38cqw;flex:0 1 auto}
- #extra{flex:0 1 auto;width:38cqw;height:min(150px,60cqh);font-size:clamp(14px,min(calc((38cqw - 34px)/(var(--l)*.74)),13cqh),36px)}
+ #extra{flex:0 1 auto;width:38cqw;height:min(150px,60cqh);font-size:clamp(14px,min(calc((38cqw - 34px)/(var(--l)*.68)),13cqh),36px)}
  #arena{--n:min(56cqw,calc(100cqh - 14px))}#arena.ancha{width:min(58cqw,calc((100cqh - var(--alto,64px))*1.6));flex:0 1 auto}
  .duo .zona{align-self:stretch;max-height:none}.zona b{font-size:clamp(20px,min(calc(70cqw/var(--l,7)),20cqh),46px)}
- .secreto{grid-template-columns:repeat(var(--ca,4),minmax(0,1fr))}.secreto button{--ancho:calc(100cqw/var(--ca,4) - 36px)}.secreto button.solo{grid-column:auto}
+ .secreto{grid-template-columns:repeat(var(--ca,4),minmax(0,1fr))}.secreto button{--ancho:calc(100cqw/var(--ca,4) - 40px)}.secreto button.solo{grid-column:auto}
  .casillas{--estira:3!important}
  .puja{max-width:none;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);align-content:center;gap:8px 18px}.puja .cabeza{grid-row:1/4}.puja .cifra{font-size:min(17cqw,40cqh)}
 }
@@ -459,7 +459,7 @@ async function mantenDespierto(){
 function recibe(m){
   if(m.t==="welcome"){
     seat=m.seat;fields=m.fields;look=m.look;seguro=m.secure||0;guarda.set("player_token",m.token);
-    const r=document.documentElement.style,[k,t]=tono(m.color);
+    const r=document.documentElement.style,[k,t]=tono(m.color);r.setProperty("--cj",tono(m.color,4.8)[0]);
     r.setProperty("--c",m.color);r.setProperty("--cs",k);r.setProperty("--csx",t);r.setProperty("--som",sombra(t));
     $("#hjug").textContent="J"+(seat+1);conRed();
   }else if(m.t==="avatars"){mine=m.mine;library=m.library;cabecera();if(modo==="lib")biblioteca();else if(view&&["menu","lobby"].includes(view.screen)&&!modo)pinta()}
@@ -477,16 +477,17 @@ const letras=t=>Math.max(1,...String(t||"").split(/\s+/).map(p=>[...p].length));
 const luz=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
 /* Un color del juego con texto encima: el fondo, oscurecido si hace falta, y su letra. */
 const tonos={},sombra=t=>t==="#fff"?"0 1px 2px #0a103099":"0 1px 0 #ffffff80";
-function tono(c){
-  if(tonos[c])return tonos[c];
+function tono(c,pide=3.6){
+  if(tonos[c+pide])return tonos[c+pide];
   let h=/^#[0-9a-f]{3}$/i.test(c)?"#"+[...c.slice(1)].map(x=>x+x).join(""):c;
   if(!/^#[0-9a-f]{6}$/i.test(h))return[c,"#fff"];
   let l=luz(h);
-  if(l>.42)return tonos[c]=[h,"#33230a"];
-  for(let i=0;i<12&&1.05/(l+.05)<3.6;i++){h=mezcla(h,"#0a1030",.07);l=luz(h)}
-  return tonos[c]=[h,"#fff"];
+  if(l>.42)return tonos[c+pide]=[h,"#33230a"];
+  for(let i=0;i<20&&1.05/(l+.05)<pide;i++){h=mezcla(h,"#000018",.05);l=luz(h)}
+  return tonos[c+pide]=[h,"#fff"];
 }
-const pinceles=c=>{const[k,t]=tono(c);return`--k:${esc(k)};--t:${t};--som:${sombra(t)}`};
+// Las cartas llevan letra pequeña: piden más contraste.
+const pinceles=c=>{const[k,t]=tono(c,4.8);return`--k:${esc(k)};--t:${t};--som:${sombra(t)}`};
 const pon=(e,c)=>{if(e.dataset.c===c)return;e.dataset.c=c;const[k,t]=tono(c);e.style.setProperty("--k",k);e.style.setProperty("--t",t);e.style.setProperty("--som",sombra(t))};
 
 /* ---------- Pantallas ---------- */
@@ -561,9 +562,11 @@ const fiesta=v=>`<div class="txt"><h1 id="tit">${esc(v.title)}</h1><p id="tex">$
    Todo sale del trazado que manda el PC, sea cual sea su forma. El Inframundo se dibuja como
    una fila bajo la isla: así no pisa el camino y todo se ve más grande. */
 function prepara(m){
-  const xs=m.isle.map(p=>p[0]),ys=m.isle.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),ancho=Math.max(...xs)-x0,n=m.under.length;
-  m.y=Math.max(...ys)+8.4;m.under=m.under.map((_,i)=>[n>1?x0+ancho*i/(n-1):x0+ancho/2,m.y]);
-  m.caja=[x0-4.6,y0-4.6,ancho+9.2,(n?m.y+2.2:m.y-3.8)-y0+4.6];return m;
+  m.coast=m.coast||[];m.peaks=m.peaks||[];
+  // Se encuadran el camino y el volcán: lo demás, si cabe, asoma por los bordes.
+  const p=m.volcano?[...m.isle,m.volcano]:m.isle,xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),aire=4.6,x0=Math.min(...xs)-aire,y0=Math.min(...ys)-aire,w=Math.max(...xs)+aire-x0,abajo=Math.max(...ys)+aire,n=m.under.length,k=m.k=w/56;
+  m.y=abajo+4*k;m.under=m.under.map((_,i)=>[x0+w*(n>1?.07+.86*i/(n-1):.5),m.y]);
+  m.caja=[x0,y0,w,(n?m.y+2.6*k:abajo)-y0];return m;
 }
 function sitio(under,at){return under?mapa.under[Math.max(0,Math.min(at-1,mapa.under.length-1))]:mapa.isle[Math.min(at,mapa.isle.length-1)]}
 /* Curva suave que pasa por todos los puntos. */
@@ -574,21 +577,24 @@ function curva(p){
 }
 /* Arbolitos donde hay tierra y no hay camino: siempre los mismos. */
 function bosque(){
-  const [x,y,w]=mapa.caja,alto=Math.max(...mapa.isle.map(p=>p[1]))-y,v=[];let k=7;const azar=()=>(k=(k*16807)%2147483647)/2147483647;
-  for(let i=0;i<900&&v.length<46;i++){
-    const p=[x+azar()*w,y+azar()*alto];let d=99;for(const q of mapa.isle)d=Math.min(d,Math.hypot(q[0]-p[0],q[1]-p[1]));
-    if(d>2.5&&d<4.1&&v.every(q=>Math.hypot(q[0]-p[0],q[1]-p[1])>1.9))v.push([p[0],p[1],.75+azar()*.45,azar()]);
+  const [x,y,w]=mapa.caja,alto=mapa.y-y,[c]=mapa.coast,v=[];let k=7;const azar=()=>(k=(k*16807)%2147483647)/2147483647;
+  const dentro=(o,p)=>o.reduce((r,a,i)=>{const b=o[(i+1)%o.length];return a[1]>p[1]!==b[1]>p[1]&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0]?!r:r},false),lejos=(l,p)=>Math.min(...l.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])));
+  for(let i=0;i<900&&v.length<60;i++){
+    const p=[x+azar()*w,y+azar()*alto],d=lejos(mapa.isle,p);
+    if(d>2.6&&(c?dentro(c,p)&&lejos(c,p)>1.9:d<4.1)&&!mapa.peaks.some(o=>dentro(o,p))&&(!v.length||lejos(v,p)>2))v.push([p[0],p[1],.8+azar()*.5,azar()]);
   }
-  return v.sort((a,b)=>a[1]-b[1]).map(([a,b,s,t])=>`<g transform="translate(${a.toFixed(1)} ${b.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx=".3" cy=".75" rx="1" ry=".35" fill="#1c502040"/>${t<.7?`<circle r=".95" cy="-.1" fill="#3f9a4d"/><circle cx="-.25" cy="-.4" r=".6" fill="#62bb5f"/>`:t<.85?`<path d="M-1 .7-.4-.6.2-.9.9.7z" fill="#a9a396"/><path d="M-.4-.6.2-.9.3.7-.2.7z" fill="#cbc5b6"/>`:`<path d="M0-1.500 1 .6H-1z" fill="#2f8653"/><path d="M0-1.500.3.6H-1z" fill="#4aa568"/>`}</g>`).join("");
+  return v.sort((a,b)=>a[1]-b[1]).map(([a,b,s,t])=>`<g transform="translate(${a.toFixed(1)} ${b.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx=".3" cy=".75" rx="1" ry=".35" fill="#1c502040"/>${t<.75?`<circle r=".95" cy="-.1" fill="#3f9a4d"/><circle cx="-.25" cy="-.4" r=".6" fill="#62bb5f"/>`:`<path d="M0-1.5 1 .6H-1z" fill="#2f8653"/><path d="M0-1.5.3.6H-1z" fill="#4aa568"/>`}</g>`).join("");
 }
 function isla(){
   if(!mapa||!estado)return;
   const l=$("#lienzo"),todas=mapa.isle.concat(mapa.under),caja=mapa.caja,n=mapa.isle.length;
   if(!l.firstChild){
-    const d=curva(mapa.isle),raya=(c,w,e="")=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${e}/>`,tierra=(c,w,e="")=>raya(c,w,e).replace('fill="none"',`fill="${c}"`);
-    const u=mapa.under,cueva=(c,w)=>u.length?`<path d="M${u[0]}L${u[u.length-1]}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`:"";
-    l.innerHTML=`<svg preserveAspectRatio="xMidYMid meet"><g class="olas">${tierra("#d3f5f8",9.6,'opacity=".55"')}</g>${tierra("#eafcff",8.500,'opacity=".9"')}${tierra("#e9cf95",7.700)}${tierra("#f8e8bd",7.100)}${tierra("#6fb765",5.700)}${tierra("#8fd079",5)}${bosque()}${raya("#b98a52",2.300)}${raya("#f0d9a4",1.700)}${cueva("#2c1f3d",5)}${cueva("#4a3462",4.200)}${cueva("#ff8a3a",.8)}${u.length?`<text x="${u[0][0]-1.500}" y="${mapa.y-3}" font-size="1.700" font-weight="800" fill="#2c1f3d" stroke="#ffffffb0" stroke-width=".5" paint-order="stroke">Inframundo · sales a la casilla ${+mapa.exit}</text>`:""}
-     <g id="casillas">${todas.map((p,i)=>`<g transform="translate(${p})"><rect x="-1.250" y="-1.050" width="2.500" height="2.500" rx=".7" fill="#1c255040"/><rect x="-1.250" y="-1.250" width="2.500" height="2.500" rx=".7" stroke="#fff" stroke-width=".3"/><text text-anchor="middle" dominant-baseline="central" y=".08"></text></g>`).join("")}</g><g id="fichas"></g></svg>`;
+    // La tierra es la orilla que manda el PC; si no la manda, el propio camino, bien gordo.
+    const d=curva(mapa.isle),u=mapa.under,k=mapa.k,gordo=mapa.coast.length?0:5,cierra=l=>l.map(o=>`M${o.join("L")}Z`).join(""),orilla=gordo?d:cierra(mapa.coast);
+    const raya=(d,c,w,f="none",e="")=>`<path d="${d}" fill="${f}" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${e}/>`,tierra=(c,w,e)=>raya(orilla,c,w+gordo,c,e);
+    const cueva=(c,w)=>u.length?raya(`M${u[0]}L${u[u.length-1]}`,c,w*k):"",[vx,vy]=mapa.volcano||[];
+    l.innerHTML=`<svg preserveAspectRatio="xMidYMid meet"><g class="olas">${tierra("#d3f5f8",4.6,'opacity=".5"')}</g>${tierra("#eafcff",2.8,'opacity=".9"')}${tierra("#e3c587",1.4)}${raya(orilla,"#f8e8bd",2+gordo,gordo?"#f8e8bd":"#8fd079")}${gordo?tierra("#8fd079",0):""}${raya(cierra(mapa.peaks),"#8d8577",.8,"#b7ad9b")}${raya(cierra(mapa.peaks),"#d2c9b6",.7,"none",'transform="translate(-.25 -.35)"')}${vx==null?"":`<g class="crater" transform="translate(${vx} ${vy})"><circle r="3.6" fill="#7a4a3c"/><circle r="2.5" fill="#4a2620"/><circle r="1.8" fill="#ff7a2a"/><circle r="1" cx="-.3" cy="-.3" fill="#ffd23a"/></g>`}${bosque()}${raya(d,"#a97b45",2.5)}${raya(d,"#f0d9a4",1.8)}${cueva("#2c1f3d",4.6)}${cueva("#4a3462",3.8)}${cueva("#ff8a3a",.6)}${u.length?`<text x="${u[0][0]-k}" y="${mapa.y-2.7*k}" font-size="${1.7*k}" font-weight="800" fill="#2c1f3d" stroke="#ffffffd0" stroke-width="${.5*k}" paint-order="stroke" stroke-linejoin="round">Inframundo · sales a la casilla ${+mapa.exit}</text>`:""}
+     <g id="casillas">${todas.map((p,i)=>`<g transform="translate(${p})${i<n?"":` scale(${k})`}"><rect x="-1.250" y="-1.050" width="2.500" height="2.500" rx=".7" fill="#1c255040"/><rect x="-1.250" y="-1.250" width="2.500" height="2.500" rx=".7" stroke="#fff" stroke-width=".3"/><text text-anchor="middle" dominant-baseline="central" y=".08"></text></g>`).join("")}</g><g id="fichas"></g></svg>`;
   }
   const tipos=estado.tiles.concat(estado.under);
   [...$("#casillas").children].forEach((g,i)=>{
@@ -601,9 +607,9 @@ function isla(){
   const f=$("#fichas");
   if(f.children.length!==estado.players.length)f.innerHTML=estado.players.map(p=>{const[k,t]=tono(p.color);return`<g class="ficha"><g><ellipse cy="1.300" rx="1.100" ry=".4" fill="#0004"/><circle r="1.450" stroke="#fff" stroke-width=".4" fill="${esc(k)}"/><text text-anchor="middle" dominant-baseline="central" y=".08" font-size="1.600" font-weight="800" fill="${t}">${esc([...p.name][0]||"?").toUpperCase()}</text></g></g>`}).join("");
   estado.players.forEach((p,i)=>{
-    const juntos=estado.players.map((q,j)=>j).filter(j=>estado.players[j].at===p.at&&estado.players[j].under===p.under),k=juntos.indexOf(i),c=sitio(p.under,p.at);
-    const a=juntos.length>1?k/juntos.length*6.283:0,d=juntos.length>1?1.3:0,g=f.children[i];
-    g.setAttribute("style",`transform:translate(${c[0]+Math.cos(a)*d}px,${c[1]-.6+Math.sin(a)*d}px)`);
+    const talla=(cerca?1:1.3)*(p.under?mapa.k:1),juntos=estado.players.map((q,j)=>j).filter(j=>estado.players[j].at===p.at&&estado.players[j].under===p.under),k=juntos.indexOf(i),c=sitio(p.under,p.at);
+    const a=juntos.length>1?k/juntos.length*6.283:0,d=juntos.length>1?1.3*talla:0,g=f.children[i];
+    g.setAttribute("style",`transform:translate(${c[0]+Math.cos(a)*d}px,${c[1]-.6+Math.sin(a)*d}px) scale(${talla})`);
     const toca=estado.turn.includes(i),o=g.firstChild.children[1];g.firstChild.setAttribute("class",toca?"turno":"");
     o.setAttribute("stroke",toca?"#ffd400":"#fff");o.setAttribute("stroke-width",toca?.7:.4);
   });
