@@ -121,7 +121,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let roll = fract(depth * 5.5 + t * 0.16 + lace * 0.5);
         let wave = smoothstep(0.74, 0.97, roll) * smoothstep(0.34, 0.06, depth);
         let shore = smoothstep(0.085 + 0.02 * sin(t * 1.3 + p.x * 0.5), 0.02, depth - lace * 0.05);
-        let foam = clamp(max(shore, wave * smoothstep(0.3, 0.62, lace)), 0.0, 1.0);
+        var foam = clamp(max(shore, wave * smoothstep(0.3, 0.62, lace)), 0.0, 1.0);
+        // Verde: temporal, con el agua de color plomo. Azul: crestas que rompen en espuma.
+        c = mix(c, c * vec3(0.55, 0.42, 0.36) + vec3(0.015, 0.03, 0.04), in.color.g);
+        foam = max(foam, in.color.b * smoothstep(0.25, 0.55, lace + in.color.b * 0.22));
         c = mix(c, vec3(0.93, 0.98, 1.0), foam);
         albedo = vec4(c, 1.0);
         finish = mix(surface.finish[WATER], vec4(0.95, 0.1, 0.0, 0.0), foam);

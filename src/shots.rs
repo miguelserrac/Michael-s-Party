@@ -384,12 +384,18 @@ fn board(s: &mut Studio) {
     }
 }
 
+/// Barco balancín a medias, en la travesía que se quiera ver.
+fn boat(w: &mut World, v: Voyage, aboard: usize, end: &str) {
+    w.resource_mut::<Lobby>().voyage = v;
+    w.resource_mut::<crate::modes::balance_boat::Sailing>().show(v, aboard, end);
+}
+
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
     use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::{Sector, Wheel}};
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 17] = [
+    let views: &[(&str, Mode, fn(&mut World), &[f32])] = &[
         ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
@@ -403,12 +409,19 @@ fn parties(s: &mut Studio) {
         ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[1.0]),
         ("lw-spin", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(6, Sector::Lucky), &[1.4, 5.9, 8.0]),
         ("lw-bank", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(3, Sector::Bank(500)), &[8.0]),
+        ("bb-intro", Mode::BalanceBoat, |_| (), &[0.6, 3.2]),
+        ("bb-calm", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 9, ""), &[2.0]),
+        ("bb-sunset", Mode::BalanceBoat, |w| boat(w, Voyage::Sunset, 13, ""), &[2.0]),
+        ("bb-storm", Mode::BalanceBoat, |w| boat(w, Voyage::Storm, 15, ""), &[1.6, 2.2]),
+        ("bb-trial", Mode::BalanceBoat, |w| boat(w, Voyage::TimeTrial, 6, ""), &[1.0]),
+        ("bb-sunk", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 10, "hundido"), &[1.4, 2.4, 4.4]),
+        ("bb-won", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 20, "puerto"), &[2.5, 6.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),
         ("bg-pick", Mode::Bingo, |_| (), &[4.0, 8.0]),
         ("bg-ball", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[1.2, 3.4]),
         ("bg-won", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[7.5]),
     ];
-    for (name, mode, prepare, at) in views {
+    for &(name, mode, prepare, at) in views {
         if !s.wants(name) {
             continue;
         }

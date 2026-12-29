@@ -314,7 +314,8 @@ fn party(mode: Mode, people: usize) {
     g.run(0.5);
     let f = g.app.world().resource::<Party>().finale.clone().unwrap();
     assert_eq!((f.places.len(), f.details.len()), (people, people));
-    assert!(f.winners() >= 1 && f.places.iter().all(|p| (1..=people).contains(p)));
+    // En el barco se gana o se pierde a la vez: si vuelca, nadie queda primero.
+    assert!((f.winners() >= 1 || mode == Mode::BalanceBoat) && f.places.iter().all(|p| (1..=people).contains(p)));
     g.act(UiAction::Again);
     assert_eq!(g.screen(), Screen::Party);
     assert!(g.app.world().resource::<Party>().finale.is_none());
@@ -323,6 +324,40 @@ fn party(mode: Mode, people: usize) {
     g.act(UiAction::ExitToMenu);
     assert_eq!(g.screen(), Screen::MainMenu);
     assert_eq!(g.count::<crate::minigames::Actor>(), 0, "la escena se queda montada");
+}
+
+/// La tormenta y la contrarreloj, hasta el final, con alguien al móvil que sabe lo que hace.
+#[test]
+fn balance_boat_storm_and_time_trial() {
+    use crate::input::Pick;
+    use crate::modes::{Party, balance_boat::Sailing};
+    for v in [Voyage::Storm, Voyage::TimeTrial] {
+        let mut g = Playtest::new().coarse(12.0);
+        g.app.world_mut().resource_mut::<Records>().boat_expert = v == Voyage::TimeTrial;
+        g.act(UiAction::AcceptGame(Game::Mode(Mode::BalanceBoat)));
+        g.act(UiAction::SetVoyage(v));
+        g.act(UiAction::Start);
+        assert_eq!((g.screen(), g.app.world().resource::<Lobby>().voyage), (Screen::Party, v));
+        let (end, mut asked) = (g.seconds + 9000.0, 0.0);
+        while g.screen() != Screen::Ceremony {
+            assert!(g.seconds < end, "{v:?} no termina");
+            g.step_and_begin();
+            if g.screen() == Screen::Party && g.seconds > asked {
+                asked = g.seconds + 0.6;
+                if let Some(k) = g.app.world().resource::<Sailing>().advice(0) {
+                    g.app.world_mut().write_message(Pick(0, k));
+                }
+            }
+        }
+        let won = g.app.world().resource::<Party>().finale.as_ref().unwrap().winners() == 2;
+        let r = g.app.world().resource::<Records>();
+        println!("{v:?}: {}", if won { "a puerto" } else { "al agua" });
+        // Ganar la tormenta abre la contrarreloj, y la contrarreloj apunta su tiempo.
+        match v {
+            Voyage::Storm => assert_eq!(r.boat_expert, won),
+            _ => assert_eq!(r.boat_time.as_ref().is_some_and(|b| (10.0..200.0).contains(&b.value)), won),
+        }
+    }
 }
 
 /// Las casillas de reto, con el tablero de verdad: llevan a su minijuego, vuelven a la misma

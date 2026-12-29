@@ -4,7 +4,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::f32::consts::PI;
 
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -361,29 +360,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             kids.push(kit.avatar_playing(&cast(3), Transform::from_xyz(1.15, 0.0, 0.6).with_rotation(Quat::from_rotation_y(-0.4)), Anim::Wave, 0.5));
             (Vec3::new(0.0, 1.7, 7.4), Vec3::new(0.0, 1.45, 0.0), 0.5, hex(0xffc9e0))
         }
-        Mode::BalanceBoat => {
-            let mut g = Geo::new();
-            g.capsule(Vec3::NEG_Y * 2.0, Vec3::Y * 4.2, 0.16, 0.1, hex(0xb98552));
-            for (y, w) in [(0.4f32, 2.9f32), (2.4, 2.1)] {
-                g.capsule(Vec3::new(-w, y, 0.1), Vec3::new(w, y, 0.1), 0.09, 0.09, hex(0xd9a05f));
-                for s in [-1.0f32, 1.0] {
-                    g.surface(10, 6, false, |u, v| {
-                        let x = s * (0.2 + u * (w - 0.5));
-                        Vec3::new(x, y - 0.1 - v * 0.75 * (0.5 + 0.5 * (u * PI).sin()), 0.1 + 0.25 * (v * PI).sin()) 
-                    }, |_, _| hex(0xfff3dc));
-                }
-            }
-            g.prism(&[Vec2::ZERO, Vec2::new(1.0, -0.3), Vec2::new(0.0, -0.6)], 0.05, Transform::from_xyz(0.0, 4.2, 0.0), hex(0xff4f6d));
-            kids.push(kit.toy(g, Transform::from_rotation(Quat::from_rotation_z(0.07))));
-            for (i, (x, y)) in [(-2.2f32, 0.5f32), (-1.0, 0.5), (1.6, 0.5), (-1.3, 2.5), (1.1, 2.5)].into_iter().enumerate() {
-                let q = Quat::from_rotation_z(0.07);
-                kids.push(kit.avatar_playing(&cast(i), Transform::from_translation(q * Vec3::new(x, y, 0.1)).with_rotation(q).with_scale(Vec3::splat(0.85)), Anim::HoldHands, i as f32));
-            }
-            let mut sea = Geo::new();
-            sea.cylinder(Vec3::NEG_Y * 0.2, 60.0, 0.2, 0.01, hex(0x2f9fe8));
-            kids.push(kit.geo(sea, &gloss, Transform::from_xyz(0.0, -1.5, 0.0)));
-            (Vec3::new(0.0, 1.6, 9.4), Vec3::new(0.0, 1.75, 0.0), 0.56, hex(0x58b9ff))
-        }
+        Mode::BalanceBoat => crate::modes::balance_boat::miniature(kit, kids),
         Mode::Pairs => {
             ground(kit, kids, hex(0x9fdc7c));
             for (i, (x, z)) in [(-0.8f32, 0.9f32), (0.8, 0.9)].into_iter().enumerate() {
