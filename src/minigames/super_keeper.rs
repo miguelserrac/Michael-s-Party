@@ -9,6 +9,7 @@ use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Choice;
 use crate::props;
+use crate::sky::{Look, Mood};
 use crate::textures::Tex;
 
 const ROUNDS: usize = 3;
@@ -19,6 +20,8 @@ const FLIGHT: f32 = 0.5;
 const STAGGER: f32 = 0.22;
 const AFTER: f32 = 1.7;
 const GOAL_Z: f32 = -5.4;
+/// Encuadre con delanteros y portería.
+const HOME: Framing = (Vec3::new(0.0, 5.9, 13.4), Vec3::new(0.0, 1.05, -0.8), 0.6);
 /// Arriba-izquierda, abajo-izquierda, centro, arriba-derecha y abajo-derecha.
 const SPOT: [Vec3; 5] = [
     Vec3::new(-2.7, 2.35, GOAL_Z), Vec3::new(-2.7, 0.5, GOAL_Z), Vec3::new(0.0, 1.3, GOAL_Z), Vec3::new(2.7, 2.35, GOAL_Z), Vec3::new(2.7, 0.5, GOAL_Z),
@@ -78,7 +81,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     // Césped rayado y líneas de cal.
     for k in 0..14 {
-        g.tex(Tex::Grass).block(Vec3::new(0.0, -0.1, -9.0 + k as f32 * 1.7), Vec3::new(16.0, 0.1, 0.85), if k % 2 == 0 { hex(0x66bf57) } else { hex(0x82d46a) });
+        g.tex(Tex::Grass).block(Vec3::new(0.0, -0.1, -9.0 + k as f32 * 1.7), Vec3::new(16.0, 0.1, 0.85), if k % 2 == 0 { hex(0x9cc090) } else { hex(0xc4dcaa) });
     }
     let chalk = hex(0xfafdf5);
     g.tex(Tex::Plain);
@@ -131,8 +134,54 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.tex(Tex::Wood).rounded_box(Vec3::new(-11.0 + k as f32 * 2.0, 0.42, -8.6), Vec3::new(0.97, 0.42, 0.08), 0.04, c);
         g.append(&star(0.26, Color::WHITE), xyz(-11.0 + k as f32 * 2.0, 0.42, -8.48));
     }
+    // El muro bajo la grada: sin él se vería el cielo por la rendija.
+    g.tex(Tex::Concrete).block(Vec3::new(0.0, 0.6, -10.2), Vec3::new(17.0, 0.7, 0.1), hex(0x8a92b8));
+    // Punto, media luna y calvas de tanto chutar; cal en las esquinas.
+    g.tex(Tex::Plain).disc(Vec3::new(0.0, 0.012, 1.0), 0.13, chalk);
+    let arc: Vec<Vec3> = (0..=20).map(|k| { let a = 0.35 + k as f32 / 20.0 * 2.44; Vec3::new(a.cos() * 2.6, 0.0, 1.35 + a.sin() * 2.2) }).collect();
+    g.tube(&arc, 0.045, chalk);
+    for k in 0..9usize {
+        g.tex(Tex::Sand).ellipsoid_res(Vec3::new(-3.0 + 6.0 * dice(k), -0.012, GOAL_Z + 0.3 + 0.5 * dice(k + 6)), Vec3::new(0.5, 0.02, 0.22), hex(0x8a9a58), 16, 4);
+    }
+    // A los lados: balones de repuesto, conos, botellas y el banquillo.
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Metal);
+        for (y, z) in [(0.0f32, 0.35f32), (0.55, 0.35), (0.0, -0.35), (0.55, -0.35)] {
+            g.capsule(Vec3::new(s * 7.9 - 0.8, y + 0.05, -2.4 + z), Vec3::new(s * 7.9 + 0.8, y + 0.05, -2.4 + z), 0.03, 0.03, hex(0x9aa4b8));
+        }
+        for k in 0..6 {
+            g.append(&ball(), xyz(s * 7.9 - 0.55 + 0.55 * (k % 3) as f32, 0.32 + 0.55 * (k / 3) as f32, -2.4).with_rotation(Quat::from_rotation_y(k as f32)));
+        }
+        for k in 0..4 {
+            let at = Vec3::new(s * 7.6, 0.0, 0.2 + 1.1 * k as f32);
+            g.tex(Tex::Plain).lathe(at, &[(0.0, 0.0), (0.26, 0.0), (0.26, 0.05), (0.17, 0.07), (0.04, 0.55), (0.0, 0.56)], 16, if k % 2 == 0 { hex(0xff8a2e) } else { hex(0xffd23f) });
+        }
+        g.append(&bench(), put(s * 9.4, 0.0, 0.6, -s * std::f32::consts::FRAC_PI_2, 1.0));
+    }
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
-    kids.extend(crate::sky::spawn(kit, hex(0xd6f0ff), hex(0x3fa4f2)));
+    // La afición agita banderines, dos mascotas animan tras los postes y los focos cortan la noche.
+    for k in 0..18usize {
+        let row = k % 5;
+        kids.push(pennant(kit, k, Vec3::new(-11.5 + 23.0 * (k as f32 + 0.5 * dice(k)) / 18.0, 1.85 + 0.62 * row as f32, -10.5 - 0.95 * row as f32)));
+    }
+    for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let base = Quat::from_rotation_y(-s * 0.4);
+        let e = kit.toy(penguin([hex(0xff5f6d), hex(0x3aa0ff)][k]), xyz(s * 5.4, 0.0, GOAL_Z - 1.6).with_rotation(base).with_scale(Vec3::splat(1.5)));
+        kit.commands.entity(e).insert(Sway { base, axis: Vec3::Z, amp: 0.2, speed: 5.0, phase: k as f32 * 1.5 });
+        kids.push(e);
+    }
+    let m = light_material(kit);
+    for s in [-1.0f32, 1.0] {
+        let from = Vec3::new(s * 15.0, 10.6, -12.6);
+        for (k, to) in [Vec3::new(s * 2.0, 0.0, -2.0), Vec3::new(s * 6.0, 0.0, 3.0)].into_iter().enumerate() {
+            let q = Quat::from_rotation_arc(Vec3::NEG_Y, (to - from).normalize());
+            let e = kit.geo(beam(hex(0x343a52), 17.0, 2.2), &m, Transform::from_translation(from).with_rotation(q));
+            kit.commands.entity(e).insert((NotShadowCaster, Sway { base: q, axis: Vec3::Z, amp: 0.05, speed: 0.7, phase: k as f32 + s }));
+            kids.push(e);
+        }
+    }
+    kids.extend(flurry(kit, 36, hex(0xffe2a0), Vec3::new(10.0, 7.0, 7.0), 0.4, 0.04));
+    kids.push(crate::sky::dome(kit, hex(0x6a78d0), hex(0x1a2262)));
     kids
 }
 
@@ -154,7 +203,7 @@ fn targets(kit: &mut Kit, kids: &mut Vec<Entity>) {
     }
 }
 
-fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
+fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<CameraRig>, mut mood: ResMut<Mood>) {
     let root = scene_root(&mut kit);
     let n = session.len();
     let solo = run.solo();
@@ -174,7 +223,11 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     name_over(&mut kit, e, solo, &session, 2.5);
     kids.push(e);
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.4, 10.2), Vec3::new(0.0, 1.4, -2.0), 0.62);
+    // Final nocturna, a la luz de los focos.
+    mood.cut(Look { sun: hex(0xfff4e0), lux: 9_000.0, ambient: hex(0xa8b8ff), brightness: 640.0, haze: hex(0x3a4690), ..Look::STAGE });
+    rig.cut_to(HOME.0, HOME.1, HOME.2);
+    // A ras de césped, entre los balones, con la portería al fondo; y arriba.
+    opening(&mut kit, &rig, vec![(Vec3::new(-5.6, 0.5, 3.4), Vec3::new(0.4, 1.9, GOAL_Z), 0.74), (Vec3::new(3.0, 2.2, 7.6), Vec3::new(0.0, 1.5, -4.0), 0.66)], 0.0);
     kit.commands.insert_resource(Pitch { solo, vote: Vote::new(n, PICK, false), round: 0, shot: None, balls, stopped: 0, before: 0, goals: vec![0; n], landed: vec![false; kickers.len()], kickers, ended: None });
 }
 
@@ -197,6 +250,12 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Pitch>, mut actors: Query<
             s.landed.fill(false);
             sfx(&mut kit.commands, Sfx::Go);
         }
+    }
+    // Con los chutes, la cámara se echa encima de la portería.
+    if s.ended.is_none() {
+        let (eye, look, fov) = if s.shot.is_some_and(|c| c > RUNUP * 0.5) { (Vec3::new(0.0, 4.4, 9.8), Vec3::new(0.0, 1.4, -4.0), HOME.2) } else { HOME };
+        table.rig.speed = 2.4;
+        table.rig.aim(eye, look, fov);
     }
     let dive = s.vote.picked[solo].unwrap_or(2);
     if let Some(c) = s.shot.as_mut() {
@@ -254,6 +313,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Pitch>, mut actors: Query<
                 let won = s.stopped >= need;
                 sfx(&mut kit.commands, Sfx::Fanfare);
                 hooray(&mut kit, if won { Vec3::new(0.0, 2.6, GOAL_Z + 1.0) } else { Vec3::new(0.0, 2.4, 3.0) });
+                close_up(&mut table.rig, if won { Vec3::new(0.0, 1.3, GOAL_Z + 0.35) } else { Vec3::new(0.0, 1.2, 3.9) }, 8.6);
             } else {
                 s.vote = Vote::new(n, PICK, false);
             }
@@ -324,7 +384,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     kids.push(kit.toy(ball(), xyz(3.0, 2.35, GOAL_Z + 1.0).with_scale(Vec3::splat(1.5))));
     kids.push(kit.avatar_playing(&dressed(0, 0), put(-1.4, 0.0, 1.0, 2.7, 1.05), Anim::Cheer, 0.3));
     kids.push(kit.toy(ball(), xyz(-0.2, 0.4, 1.4).with_scale(Vec3::splat(1.5))));
-    (Vec3::new(-0.6, 3.0, 6.4), Vec3::new(0.2, 1.6, -2.4), 0.62, hex(0x6fcf5f))
+    (Vec3::new(-0.6, 3.0, 6.4), Vec3::new(0.2, 1.6, -2.4), 0.62, hex(0x4a5ab0))
 }
 
 #[cfg(test)]

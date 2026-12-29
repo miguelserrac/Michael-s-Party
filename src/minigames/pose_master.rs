@@ -7,6 +7,7 @@ use super::*;
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
 use crate::network::Pad;
+use crate::sky::{Look, Mood};
 use crate::textures::Tex;
 
 const ROUNDS: usize = 3;
@@ -90,6 +91,36 @@ fn speakers(c: Color) -> Geo {
     g
 }
 
+/// Cabina de quien pincha: dos platos, mezclador y luces.
+fn booth() -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Wood).rounded_box(Vec3::Y * 0.5, Vec3::new(1.25, 0.5, 0.42), 0.08, hex(0x4a3a8a)).rounded_box(Vec3::Y * 1.04, Vec3::new(1.35, 0.06, 0.5), 0.04, hex(0x2c2350));
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).cylinder(Vec3::new(s * 0.78, 1.1, 0.0), 0.36, 0.04, 0.01, COAL).cylinder(Vec3::new(s * 0.78, 1.14, 0.0), 0.13, 0.01, 0.0, if s < 0.0 { hex(0xff5fa2) } else { hex(0x35c8e8) });
+        g.tex(Tex::Metal).capsule(Vec3::new(s * 1.12, 1.2, -0.3), Vec3::new(s * 0.92, 1.17, 0.1), 0.022, 0.018, CREAM);
+    }
+    for k in 0..5 {
+        g.tex(Tex::Lamp).ball(Vec3::new(-0.24 + 0.12 * k as f32, 1.13, 0.1), 0.04, four(k));
+    }
+    g.append(&star(0.34, hex(0xffd23f)), xyz(0.0, 0.52, 0.45));
+    for k in 0..9 {
+        g.tex(Tex::Lamp).ball(Vec3::new(-1.12 + 0.28 * k as f32, 0.08, 0.43), 0.05, hex(0xffe9a0));
+    }
+    g
+}
+
+/// Pingüino con cascos: pincha uno y baila el otro.
+fn dj(scarf: Color) -> Geo {
+    let mut g = Geo::new();
+    g.append(&penguin(scarf), Transform::IDENTITY);
+    let band: Vec<Vec3> = (0..=10).map(|k| { let a = k as f32 / 10.0 * std::f32::consts::PI; Vec3::new(a.cos() * 0.25, 0.84 + a.sin() * 0.29, 0.0) }).collect();
+    g.tex(Tex::Plain).tube(&band, 0.045, hex(0xff5fa2));
+    for s in [-1.0f32, 1.0] {
+        g.ellipsoid(Vec3::new(s * 0.25, 0.82, 0.0), Vec3::new(0.06, 0.11, 0.11), hex(0xff5fa2));
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     // Pista de baldosas de colores.
@@ -135,7 +166,41 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kit.commands.entity(e).insert((NotShadowCaster, Sway { base: Quat::from_rotation_x(-0.25), axis: Vec3::Z, amp: 0.35, speed: 1.4, phase: k as f32 * 0.9 }));
         kids.push(e);
     }
+    g.append(&booth(), put(-5.5, -0.1, -4.5, 0.35, 1.0));
+    g.tex(Tex::Wood).cylinder(Vec3::new(5.5, -0.1, -4.9), 1.15, 0.5, 0.06, hex(0x7a48d0));
+    for k in 0..12 {
+        let a = k as f32 / 12.0 * std::f32::consts::TAU;
+        g.tex(Tex::Lamp).ball(Vec3::new(5.5 + a.cos() * 1.15, 0.2, -4.9 + a.sin() * 1.15), 0.06, hex(0xffe9a0));
+    }
     kids.push(kit.toy(g, Transform::IDENTITY));
+    // Quien pincha, quien baila, el ecualizador del fondo y las luces que barren la pista.
+    for (k, (x, y, z, yaw)) in [(-5.7f32, 0.35f32, -5.35f32, 0.35f32), (5.5, 0.4, -4.9, -0.35)].into_iter().enumerate() {
+        let base = Quat::from_rotation_y(yaw);
+        let e = kit.toy(dj([hex(0x35c8e8), hex(0xffd23f)][k]), xyz(x, y, z).with_rotation(base).with_scale(Vec3::splat(1.35)));
+        kit.commands.entity(e).insert(Sway { base, axis: Vec3::Z, amp: [0.1, 0.24][k], speed: 6.0, phase: k as f32 });
+        kids.push(e);
+    }
+    for k in 0..22usize {
+        let bar = kit.cached_kind("barra de ecualizador", k % 4, || { let mut g = Geo::new(); g.tex(Tex::Lamp).rounded_box(Vec3::Y * 0.5, Vec3::new(0.17, 0.5, 0.05), 0.04, mix(four(k), hex(0x3a2270), 0.25)); g });
+        let x = -8.4 + 0.8 * k as f32;
+        let h = 0.7 + 1.5 * (0.5 + 0.5 * (k as f32 * 0.9).sin());
+        let m = kit.mats.toy.clone();
+        kids.push(kit.commands.spawn((Mesh3d(bar), MeshMaterial3d(m), xyz(x, 0.0, -6.8), Flicker(Vec3::new(1.0, h, 1.0), k as f32 * 1.7), NotShadowCaster)).id());
+    }
+    for (k, turn) in [0.35f32, -0.5].into_iter().enumerate() {
+        let mut dots = Geo::new();
+        for j in 0..18usize {
+            let (a, d) = (j as f32 * 2.4 + k as f32, 1.6 + 5.6 * dice(j + k * 30).sqrt());
+            dots.disc(Vec3::new(a.cos() * d, 0.0, a.sin() * d), 0.16 + 0.2 * dice(j + 7), darken(mix(four(j + k), Color::WHITE, 0.3), 0.45));
+        }
+        let e = kit.geo(dots, &m, xyz(0.0, 0.035 + 0.006 * k as f32, 1.4));
+        kit.commands.entity(e).insert((NotShadowCaster, Spin(Vec3::Y * turn)));
+        kids.push(e);
+    }
+    for k in 0..8usize {
+        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+        kids.push(pennant(kit, k, Vec3::new(s * (9.0 + 0.9 * dice(k)), 0.7, 1.6 + 0.9 * (k / 2) as f32)));
+    }
     // Bola de espejos (mate, como todo).
     let mut ball = Geo::new();
     for a in 0..14 {
@@ -162,7 +227,7 @@ fn home(k: usize, group: usize) -> Vec3 {
     Vec3::new(row(group, gap)[k], 0.0, if group > 4 { 1.4 + 1.1 * (k % 2) as f32 } else { 1.9 })
 }
 
-fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<CameraRig>) {
+fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<CameraRig>, mut mood: ResMut<Mood>) {
     let root = scene_root(&mut kit);
     let n = session.len();
     let solo = run.solo();
@@ -180,7 +245,11 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.9, 11.8), Vec3::new(0.0, 1.8, -1.6), 0.62);
+    // Discoteca a media luz: mandan los focos.
+    mood.cut(Look { lux: 4_600.0, ambient: hex(0xb8a0ff), brightness: 680.0, ..Look::STAGE });
+    rig.cut_to(Vec3::new(0.0, 5.0, 12.1), Vec3::new(0.0, 1.8, -1.6), 0.62);
+    // Baja girando desde la bola de espejos.
+    opening(&mut kit, &rig, vec![(Vec3::new(3.6, 6.2, 3.6), Vec3::new(0.0, 6.9, -1.4), 0.7), (Vec3::new(-4.4, 2.0, 4.6), Vec3::new(0.0, 2.4, -3.8), 0.7)], 0.0);
     kit.commands.insert_resource(Floor { solo, round: 0, stage: Stage::Create, clock: 0.0, dance: vec![], done: vec![vec![]; n], due: vec![0.8; n], out: vec![None; n], score: vec![0; n], last: 0 });
 }
 
@@ -285,6 +354,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Floor>, mut actors: Query<
                 s.stage = Stage::Over(won);
                 sfx(&mut kit.commands, Sfx::Fanfare);
                 hooray(&mut kit, if won { Vec3::new(0.0, 3.6, -3.6) } else { Vec3::new(0.0, 2.6, 2.0) });
+                close_up(&mut table.rig, if won { Vec3::new(0.0, 2.3, -4.0) } else { Vec3::new(0.0, 1.2, 1.9) }, 8.6);
             } else {
                 s.stage = Stage::Create;
                 s.dance.clear();
