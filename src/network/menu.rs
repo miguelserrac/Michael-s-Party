@@ -25,6 +25,17 @@ pub struct Menu<'a> {
     pub secure: bool,
 }
 
+/// Color de los botones de cada familia de minijuegos.
+fn family_style(family: Filter) -> &'static str {
+    match family {
+        Filter::All | Filter::Everyone => "coral",
+        Filter::OneVsAll => "morado",
+        Filter::Teams => "azul",
+        Filter::Duels => "",
+        Filter::Coop => "verde",
+    }
+}
+
 fn group(title: impl Into<String>, buttons: Vec<Button>) -> Group {
     Group { title: title.into(), buttons }
 }
@@ -159,11 +170,11 @@ impl Menu<'_> {
     }
 
     fn screen(&self) -> (String, String, Vec<Group>) {
-        let modes = |list: &[Mode]| -> Vec<Button> {
+        let modes = |list: &[Mode], style| -> Vec<Button> {
             list.iter()
                 .map(|m| {
                     let i = m.info();
-                    Button::new(format!("mode:{m:?}"), i.title, UiAction::Open(Overlay::Detail(Game::Mode(*m)))).soon(!i.playable)
+                    Button::new(format!("mode:{m:?}"), i.title, UiAction::Open(Overlay::Detail(Game::Mode(*m)))).style(style).soon(!i.playable)
                 })
                 .collect()
         };
@@ -177,16 +188,16 @@ impl Menu<'_> {
                 "Menú principal".into(),
                 "Elige a qué jugáis.".into(),
                 vec![
-                    group("Juegos de fiesta", modes(&Mode::PARTY)),
+                    group("Juegos de fiesta", modes(&Mode::PARTY, "coral")),
                     group(
                         "Más diversión",
-                        vec![go(Screen::MinigameSelect, "minigames", "Minijuegos").style("oro"), go(Screen::HomeParty, "home", "Fiesta en casa").style("verde")],
+                        vec![go(Screen::MinigameSelect, "minigames", "Minijuegos"), go(Screen::HomeParty, "home", "Fiesta en casa").style("verde")],
                     ),
-                    group("Juegos en pareja", modes(&Mode::PAIR)),
+                    group("Juegos en pareja", modes(&Mode::PAIR, "oro")),
                     group(
                         "Y además",
                         vec![
-                            go(Screen::Tips, "tips", "Sugerencias").style("azul"),
+                            go(Screen::Tips, "tips", "Sugerencias").style("morado"),
                             go(Screen::Records, "records", "Récords").style("azul"),
                             go(Screen::Studio, "studio", "Estudio de Avatares").style("azul"),
                             self.qr(),
@@ -197,12 +208,12 @@ impl Menu<'_> {
                     ),
                 ],
             ),
-            Screen::HomeParty => ("Fiesta en casa".into(), "Juegos con los móviles por la habitación.".into(), vec![group("", modes(&Mode::HOME)), group("", vec![back()])]),
+            Screen::HomeParty => ("Fiesta en casa".into(), "Juegos con los móviles por la habitación.".into(), vec![group("", modes(&Mode::HOME, "verde")), group("", vec![back()])]),
             Screen::MinigameSelect => {
                 // Dos toques: el minijuego y «Aceptar».
                 let filter = self.prefs.filter;
                 let tabs = Filter::ALL.map(|f| Button::new(format!("filter:{f:?}"), f.label(), UiAction::PickFilter(f)).style("azul").on(f == filter));
-                let ready = filter.games().map(|m| Button::new(format!("game:{m:?}"), m.info().title, UiAction::Open(Overlay::Detail(Game::Minigame(m)))).style("oro")).collect();
+                let ready = filter.games().map(|m| Button::new(format!("game:{m:?}"), m.info().title, UiAction::Open(Overlay::Detail(Game::Minigame(m)))).style(family_style(m.family()))).collect();
                 ("Minijuegos".into(), "Toca uno para jugarlo.".into(), vec![group("Categorías", tabs.into()), group(filter.label(), ready), group("", vec![back()])])
             }
             Screen::Tips => {

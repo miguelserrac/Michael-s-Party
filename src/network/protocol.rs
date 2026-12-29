@@ -170,7 +170,7 @@ impl Haptic {
 pub struct Button {
     pub id: String,
     pub label: String,
-    /// Clase de color de la web: "", "azul", "verde", "oro", "gris" o "grande".
+    /// Clase de color de la web: "" (rosa), "coral", "azul", "morado", "verde", "oro", "gris" o "grande".
     pub style: &'static str,
     /// Opción elegida.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
