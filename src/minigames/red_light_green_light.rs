@@ -251,7 +251,7 @@ const ROSE: Color = hex(0xff7a8a);
 const EYES: Vec3 = Vec3::new(0.0, 1.55, 1.42);
 /// Altura del cuello y escala del robot entero.
 const NECK: f32 = 5.0;
-const GIANT: f32 = 1.35;
+const GIANT: f32 = 1.2;
 
 fn robot_body() -> Geo {
     let mut g = Geo::new();
@@ -271,9 +271,9 @@ fn robot_body() -> Geo {
         g.tex(Tex::Metal).ball(Vec3::new(a.cos() * 1.9, 2.52, a.sin() * 1.9), 0.075, CREAM);
     }
     // Cuadro de luces del pecho.
-    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 3.42, 1.42), Vec3::new(0.52, 0.98, 0.3), 0.2, hex(0x3a4668));
+    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 3.36, 1.46), Vec3::new(0.66, 1.18, 0.3), 0.2, hex(0x3a4668));
     for k in 0..3 {
-        g.torus_oriented(Vec3::new(0.0, 4.02 - 0.6 * k as f32, 1.72), Quat::from_rotation_x(PI / 2.0), 0.27, 0.05, hex(0xc9d2de));
+        g.torus_oriented(Vec3::new(0.0, 4.09 - 0.73 * k as f32, 1.77), Quat::from_rotation_x(PI / 2.0), 0.35, 0.05, hex(0xc9d2de));
     }
     // Brazos de fuelle: uno en jarras y el otro con un farol.
     for s in [-1.0f32, 1.0] {
@@ -362,13 +362,13 @@ fn robot(kit: &mut Kit, at: Transform, gaze: f32) -> Entity {
     kit.adopt(head, &[glare, doze, key]);
     let mut kids = vec![head];
     for (k, (light, c)) in [(Light::Red, hex(0xff2a36)), (Light::Turning, hex(0xffb81f)), (Light::Green, hex(0x34f07a))].into_iter().enumerate() {
-        let y = 4.02 - 0.6 * k as f32;
+        let y = 4.09 - 0.73 * k as f32;
         let mut off = Geo::new();
-        off.tex(Tex::Plain).ellipsoid_res(Vec3::new(0.0, y, 1.7), Vec3::new(0.24, 0.24, 0.1), darken(c, 0.62), 18, 10);
+        off.tex(Tex::Plain).ellipsoid_res(Vec3::new(0.0, y, 1.74), Vec3::new(0.31, 0.31, 0.1), darken(c, 0.62), 18, 10);
         kids.push(kit.toy(off, Transform::IDENTITY));
         let mut on = Geo::new();
-        on.tex(Tex::Lamp).ellipsoid_res(Vec3::ZERO, Vec3::new(0.27, 0.27, 0.17), c, 18, 10);
-        let e = kit.toy(on, Transform::from_xyz(0.0, y, 1.72).with_scale(if (light == Light::Red) == seen && light != Light::Turning { Vec3::ONE } else { HIDDEN }));
+        on.tex(Tex::Lamp).ellipsoid_res(Vec3::ZERO, Vec3::new(0.36, 0.36, 0.2), c, 18, 10);
+        let e = kit.toy(on, Transform::from_xyz(0.0, y, 1.77).with_scale(if (light == Light::Red) == seen && light != Light::Turning { Vec3::ONE } else { HIDDEN }));
         kit.commands.entity(e).insert(Part::Lamp(light));
         kids.push(e);
     }
@@ -433,13 +433,9 @@ fn bloom(c: Color, h: f32, seed: usize) -> Geo {
     let q = Quat::from_rotation_x(1.05);
     for k in 0..8 {
         let a = k as f32 * TAU / 8.0;
-        let d = Vec3::new(a.cos(), 0.0, a.sin());
-        g.tex(Tex::Cloth).append(&{
-            let mut p = Geo::new();
-            p.tex(Tex::Cloth).ellipsoid_res(Vec3::X * 0.42, Vec3::new(0.32, 0.07, 0.2), if k % 2 == 0 { c } else { lighten(c, 0.22) }, 14, 8);
-            p
-        }, Transform::from_translation(top).with_rotation(q * Quat::from_rotation_y(-a)));
-        let _ = d;
+        let mut petal = Geo::new();
+        petal.tex(Tex::Cloth).ellipsoid_res(Vec3::X * 0.42, Vec3::new(0.32, 0.07, 0.2), if k % 2 == 0 { c } else { lighten(c, 0.22) }, 14, 8);
+        g.append(&petal, Transform::from_translation(top).with_rotation(q * Quat::from_rotation_y(-a)));
     }
     g.tex(Tex::Plain).ellipsoid(top + q * Vec3::Y * 0.08, Vec3::splat(0.24), hex(0xffd23f));
     g
@@ -523,18 +519,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     // Salida y meta.
     g.tex(Tex::Plain).block(Vec3::new(0.0, 0.03, START - 0.75), Vec3::new(HALF, 0.02, 0.12), Color::WHITE);
     checkers(&mut g, Vec3::new(0.0, 0.03, end), 16, 2, HALF / 8.0);
-    g.append(&finish_arch(HALF * 2.0 + 2.6, 5.4), xyz(0.0, 0.0, end));
+    // Dos torres de globos, a los lados para no tapar al guardián.
+    for s in [-1.0f32, 1.0] {
+        for k in 0..22usize {
+            let a = k as f32 * 2.4;
+            let r = 0.42 - 0.01 * k as f32;
+            g.tex(Tex::Plain).ellipsoid_res(Vec3::new(s * (HALF + 0.9) + a.cos() * r, 0.3 + 0.17 * k as f32, end + a.sin() * r), Vec3::splat(0.36), PLAYER_COLORS[(k * 3) % 8], 14, 9);
+        }
+        g.append(&star(0.75, GOLD), xyz(s * (HALF + 0.9), 4.7, end));
+    }
     // Plazoleta del guardián, con flores alrededor.
-    g.tex(Tex::Cobble).cylinder(Vec3::new(0.0, -0.1, end - 8.0), 5.6, 0.3, 0.1, hex(0xffe9d2));
+    g.tex(Tex::Cobble).cylinder(Vec3::new(0.0, -0.1, end - 7.0), 5.6, 0.3, 0.1, hex(0xffe9d2));
     for k in 0..30usize {
         let a = k as f32 / 30.0 * TAU;
-        g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), put(a.cos() * 5.9, 0.0, end - 8.0 + a.sin() * 5.9, a, 1.25));
+        g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), put(a.cos() * 5.9, 0.0, end - 7.0 + a.sin() * 5.9, a, 1.25));
     }
     // El gran árbol del que cuelgan los farolillos.
     for (x, z, s, seed) in [(-9.5f32, -16.0f32, 5.2f32, 1.0f32), (9.8, -17.0, 4.8, 4.0), (0.0, -24.0, 6.4, 7.0)] {
         g.append(&props::tree(hex(0x5fae48), seed), put(x, -0.2, end + z + 2.0, seed, s));
     }
-    string_lights(&mut g, Vec3::new(-HALF - 3.0, 6.2, end - 3.0), Vec3::new(HALF + 3.0, 6.2, end - 3.0), 0.9);
+    string_lights(&mut g, Vec3::new(-HALF - 3.0, 7.0, end - 13.0), Vec3::new(HALF + 3.0, 7.0, end - 13.0), 0.9);
     // A los lados: setos, flores enormes, setas y cubos de juguete, de cerca a lejos.
     for k in 0..15usize {
         let z = START + 6.0 - 3.6 * k as f32;
@@ -596,8 +600,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         for s in [-1.0f32, 1.0] {
             b.tex(Tex::Cloth).ellipsoid_res(Vec3::new(s * 0.14, 0.05, 0.04), Vec3::new(0.14, 0.02, 0.1), c, 10, 6).ellipsoid_res(Vec3::new(s * 0.1, 0.04, -0.09), Vec3::new(0.09, 0.02, 0.07), lighten(c, 0.3), 10, 6);
         }
-        let at = Vec3::new(-HALF - 2.0 + 2.6 * k as f32, 1.6 + dice(k), START - 7.0 - 5.0 * k as f32);
-        let e = kit.toy(b, Transform::from_translation(at).with_scale(Vec3::splat(1.7)).with_rotation(Quat::from_rotation_x(0.6)));
+        let at = Vec3::new((HALF + 0.6 + dice(k + 40)) * if k % 2 == 0 { 1.0 } else { -1.0 }, 1.9 + 0.8 * dice(k), START - 3.0 - 6.0 * k as f32);
+        let e = kit.toy(b, Transform::from_translation(at).with_scale(Vec3::splat(1.2)).with_rotation(Quat::from_rotation_x(0.6)));
         kit.commands.entity(e).insert(Bob { base: at, amp: 0.45, speed: 2.2 + dice(k), phase: k as f32 });
         kids.push(e);
     }
@@ -624,7 +628,7 @@ fn sweep(kit: &mut Kit) -> Entity {
 }
 
 fn guard_at() -> Vec3 {
-    Vec3::new(0.0, 0.15, START - COURSE - 8.0)
+    Vec3::new(0.0, 0.15, START - COURSE - 7.0)
 }
 
 /// Los ojos, en el mundo.
@@ -642,9 +646,10 @@ fn lane(i: usize, n: usize, at: f32) -> Vec3 {
 fn view(last: f32, first: f32, red: bool) -> (Vec3, Vec3, f32) {
     let back = START - last;
     let spread = (first - last).min(24.0);
-    let eye = Vec3::new(0.0, 5.3 + 0.16 * spread, back + 9.2);
-    let look = Vec3::new(0.0, 3.0, (back - 14.0).max(START - COURSE - 4.0));
-    if red { (eye + Vec3::new(0.0, -0.5, -0.8), look + Vec3::Y * 0.6, 0.55) } else { (eye, look, 0.62) }
+    // Lo bastante atrás para que al último se le vean los pies por encima del marcador.
+    let eye = Vec3::new(0.0, 5.6 + 0.08 * spread, back + 15.0 + 0.25 * spread);
+    let look = Vec3::new(0.0, 2.4, back - 6.0);
+    (eye, look, if red { 0.55 } else { 0.6 })
 }
 
 /// Con el robot mirando, el jardín se pone de mal humor.
@@ -848,7 +853,7 @@ fn say(kit: &mut Kit, s: &mut Garden, text: &str, c: Color) {
         kit.commands.entity(e).try_despawn();
     }
     let big = if text.chars().count() > 6 { 52.0 } else { 44.0 };
-    let e = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(guard_at() + Vec3::Y * 13.6), text, big, c, Color::WHITE);
+    let e = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(guard_at() + Vec3::new(6.6, 8.6, 1.0)), text, big, c, Color::WHITE);
     kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
     s.bubble = Some(e);
 }
@@ -880,9 +885,9 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     kit.commands.entity(e).insert(Transform::from_translation(from).looking_at(from * 2.0 - Vec3::new(-1.6, 0.0, end + 8.5), Vec3::Y).with_scale(Vec3::new(0.55, 0.55, 0.5)));
     kids.push(e);
     for (i, (x, z, yaw, anim)) in [(-2.5, 6.6, 0.55f32, Anim::Fright), (0.4, 8.0, 0.2, Anim::Run), (3.3, 6.4, -0.5, Anim::Shock)].into_iter().enumerate() {
-        kids.push(kit.avatar_playing(&dressed(i, [4, 1, 7][i]), put(x, 0.0, end + z, yaw, 1.15), anim, 0.42 + i as f32));
+        kids.push(kit.avatar_playing(&dressed(i, [4, 1, 7][i]), put(x, 0.0, end + z, yaw, 1.05), anim, 0.42 + i as f32));
     }
-    (Vec3::new(-0.6, 2.6, end + 16.5), Vec3::new(0.5, 3.7, end), 0.62, hex(0x8fd4ff))
+    (Vec3::new(-0.6, 3.2, end + 17.6), Vec3::new(0.5, 3.3, end), 0.62, hex(0x8fd4ff))
 }
 
 #[cfg(test)]

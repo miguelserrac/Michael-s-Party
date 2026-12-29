@@ -287,7 +287,7 @@ fn craters() -> Vec<(Vec2, f32, f32)> {
 /// Relieve de la Luna, llano donde se aterriza y cada vez más redondo a lo lejos.
 fn relief(p: Vec2, craters: &[(Vec2, f32, f32)]) -> f32 {
     let edge = (Vec2::new(p.x.abs() - 16.0, (p.y + 1.5).abs() - 6.0).max(Vec2::ZERO).length() / 7.0).clamp(0.0, 1.0);
-    let mut y = -p.length_squared() / 520.0 + (0.9 * wobble(p * 2.6, 4) + 0.12 * (p.x * 0.7).sin() * (p.y * 0.8).cos()) * edge;
+    let mut y = -p.length_squared() / 900.0 + (0.9 * wobble(p * 2.6, 4) + 0.12 * (p.x * 0.7).sin() * (p.y * 0.8).cos()) * edge;
     for (c, r, deep) in craters {
         let d = p.distance(*c) / r;
         if d < 1.8 {
@@ -319,7 +319,7 @@ fn moonscape(g: &mut Geo, spots: &[Vec3]) {
         let a = -u * TAU;
         let peak = 5.0 + 6.0 * (a * 5.0).sin().abs() + 5.0 * (a * 11.0 + 1.0).sin().abs() + 2.4 * (a * 29.0).sin().abs();
         let d = 124.0 - 30.0 * (1.0 - v);
-        Vec3::new(a.cos() * d, -26.0 + (peak + 9.0) * v.powf(0.8), a.sin() * d)
+        Vec3::new(a.cos() * d, -19.0 + (peak + 9.0) * v.powf(0.8), a.sin() * d)
     }, |_, n| mix(hex(0x55547c), hex(0xc6c3d6), (n.dot(light) * 1.4).clamp(0.0, 1.0)));
 }
 
@@ -532,7 +532,11 @@ fn beacon(kit: &mut Kit, at: Vec3, c: Color, h: f32) -> Entity {
     g.surface(28, 10, true, |u, v| {
         let a = -u * TAU;
         Vec3::new(a.cos() * (PAD + 0.1), v * h, a.sin() * (PAD + 0.1))
-    }, |p, _| mix(c, Color::WHITE, 0.15).with_alpha(0.085 * (1.0 - 0.5 * p.y / h)));
+    }, |p, _| mix(c, Color::WHITE, 0.15).with_alpha(0.03 * (1.0 - 0.5 * p.y / h)));
+    // Un aro cada 10 metros: se ve la calle entera sin tapar nada.
+    for k in 1..=(h / 10.0) as usize {
+        g.lathe(Vec3::Y * 10.0 * k as f32, &[(PAD + 0.14, 0.0), (PAD, 0.0)], 32, c.with_alpha(0.5));
+    }
     let m = light_material(kit);
     let e = kit.geo(g, &m, Transform::from_translation(at));
     kit.commands.entity(e).insert(NotShadowCaster);
@@ -563,7 +567,9 @@ fn view(lo: f32, hi: f32, n: usize) -> (Vec3, Vec3, f32) {
     let far = wide.max(tall).clamp(15.0, 62.0);
     // Los módulos, algo por debajo del centro: arriba van los carteles y el cielo.
     let mid = (lo + hi) / 2.0 + 1.5 + far * 0.075;
-    (Vec3::new(0.0, mid + far * 0.1, far), Vec3::new(0.0, mid, -1.5), 0.62)
+    // Desde lo alto se mira más hacia abajo, para que la Luna se vea venir.
+    let high = (lo / START).clamp(0.0, 1.0);
+    (Vec3::new(0.0, mid + far * (0.1 + 0.33 * high), far * (1.0 - 0.07 * high)), Vec3::new(0.0, mid, -1.5), 0.62)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
