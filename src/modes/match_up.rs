@@ -1177,7 +1177,8 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
                             look.outfit = outfit(g.m.colors[k]);
                         }
                         p.spawn((Node { width: px(82.0), height: px(82.0), ..default() }, ImageNode::new(photos.portrait(&look))));
-                        label(p, g.name(k), 20.0, if shown.is_some() { on(back) } else { Color::WHITE });
+                        // El nombre de pila: entero no cabe.
+                        label(p, g.name(k).split(' ').next().unwrap_or_default(), 20.0, if shown.is_some() { on(back) } else { Color::WHITE });
                     }
                     None => stroked(p, "?", Stroke::title(64.0, alpha(Color::WHITE, 0.6))),
                 });
@@ -1186,6 +1187,7 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
                 let (head, sub) = match (g.step, g.verdict) {
                     (Step::Verdict, Some((Verdict::Pair { base, extra }, _))) => (format!("+{}", base + extra), if extra > 0 { format!("{base} y {extra} de extra") } else { "¡Pareja!".into() }),
                     (Step::Verdict, _) => ("No casan".into(), "Quédate con sus caras".into()),
+                    _ if duo.len() == 2 => ("¿Casarán?".into(), "Redoble de tambores…".into()),
                     _ if bot => (if duo.is_empty() { "A ver, a ver…".into() } else { "¿Y la pareja?".into() }, format!("Elige {}", session.name(who))),
                     _ => (
                         if duo.is_empty() { "¿A quién destapas?".into() } else { "¿Quién le va?".into() },
@@ -1196,8 +1198,8 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
                 label(p, sub, 21.0, if rush > 0 { hex(0xffb0b0) } else { hex(0xc9d1f0) });
             });
         });
-        // El nombre, sobre quien está a la vista.
-        for k in duo.iter().filter(|k| g.bare.contains(k) && g.m.taken[**k].is_none()) {
+        // El nombre, sobre quien está a la vista. Al elegir no: taparía a los de detrás.
+        for k in duo.iter().filter(|k| g.step != Step::Choose && g.bare.contains(k) && g.m.taken[**k].is_none()) {
             p.spawn((WorldLabel::point(g.walks[*k].place() + Vec3::Y * 2.75), Visibility::Hidden, Node { position_type: PositionType::Absolute, ..default() }))
                 .with_children(|p| chip(p, format!("{}: {}", g.name(*k), color_name(g.m.colors[*k])), 24.0, darken(tone(g.m.colors[*k]), 0.12), on(darken(tone(g.m.colors[*k]), 0.12))));
         }

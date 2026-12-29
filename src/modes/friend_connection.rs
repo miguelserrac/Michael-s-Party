@@ -583,7 +583,7 @@ fn play(mut s: Stage, mut g: ResMut<Friends>, mut hands: Hands, mut records: Res
                     g.due[i] = rng.random_range(1.8..4.8);
                     s.buzz(i, Haptic::Turn);
                 }
-                let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+                let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
                 s.rig.aim(FAR.0 + Vec3::X * side * 1.5, FAR.1, 0.6);
             }
             for i in 0..2 {
