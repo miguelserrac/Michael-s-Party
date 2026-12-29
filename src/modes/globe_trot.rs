@@ -1745,29 +1745,27 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
             }
         });
         let n = session.len();
-        let (rows, wide) = if n > 4 { (2, 165.0) } else { (1, 660.0 / n as f32) };
+        let (rows, wide) = if n > 4 { (2, 165.0) } else { (1, (660.0 / n as f32).min(216.0)) };
         let lead = (0..n).max_by_key(|i| (t.score(*i), std::cmp::Reverse(*i))).unwrap_or(0);
         p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(20.0)), ..at(594.0, top, 666.0, 92.0) }, dark_glass(0.74))).with_children(|p| {
             for i in 0..n {
                 let (c, on) = (PLAYER_COLORS[i], g.who() == i);
                 let face = photos.portrait(&session.players[i].spec);
                 let tall = if rows == 2 { 40.0 } else { 80.0 };
-                let wide = wide.min(216.0);
                 let (col, row) = if rows == 2 { (i % 4, i / 4) } else { (i, 0) };
                 p.spawn((
-                    Node { border: UiRect::left(px(5.0)), border_radius: BorderRadius::all(px(13.0)), align_items: AlignItems::Center, column_gap: px(5.0), padding: UiRect::horizontal(px(4.0)), overflow: Overflow::clip(), ..at(3.0 + wide * col as f32, 4.0 + 42.0 * row as f32, wide - 4.0, tall) },
+                    Node { border: UiRect::left(px(5.0)), border_radius: BorderRadius::all(px(13.0)), align_items: AlignItems::Center, column_gap: px(5.0), padding: UiRect::horizontal(px(3.0)), overflow: Overflow::clip(), ..at(3.0 + wide * col as f32, 4.0 + 42.0 * row as f32, wide - 4.0, tall) },
                     BackgroundColor(alpha(Color::WHITE, if on { 0.97 } else { 0.1 })),
                     BorderColor::all(c),
                 ))
                 .with_children(|p| {
                     let ink = if on { INK } else { Color::WHITE };
-                    portrait(p, if rows == 2 { 34.0 } else { 56.0 }, c, face);
+                    portrait(p, if rows == 2 { 32.0 } else { 46.0 }, c, face);
                     let score = |p: &mut Ui, size: f32| {
                         p.spawn(Node { align_items: AlignItems::Center, column_gap: px(4.0), ..default() }).with_children(|p| {
                             camera(p, size * 1.05);
                             label(p, t.people[i].photos.len().to_string(), size, if i == lead && !t.people[i].photos.is_empty() { hex(if on { 0xd07a00 } else { 0xffe08a }) } else { ink });
-                            p.spawn(Node { width: px(3.0), ..default() });
-                            coin(p, size * 0.92);
+                                                        coin(p, size * 0.92);
                             label(p, t.people[i].coins.to_string(), size, ink);
                         });
                     };
@@ -1776,9 +1774,9 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
                     } else {
                         p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(3.0), ..default() }).with_children(|p| {
                             let name = session.name(i);
-                            let size = ((wide - 78.0) * 1.7 / name.chars().count().max(5) as f32).clamp(13.0, 20.0);
+                            let size = ((wide - 66.0) * 1.7 / name.chars().count().max(5) as f32).clamp(13.0, 20.0);
                             p.spawn((Text::new(name), bold(size), TextColor(if on { darken(c, 0.2) } else { Color::WHITE }), TextLayout::new_with_no_wrap()));
-                            score(p, 24.0);
+                            score(p, 21.0);
                         });
                     }
                 });

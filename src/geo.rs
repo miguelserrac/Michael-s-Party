@@ -175,7 +175,7 @@ impl Geo {
                 let k = j * (nu + 1) + i;
                 let [a, b, c, d] = [k, k + 1, k + nu + 2, k + nu + 1].map(|k| ids[k]);
                 if [a, b, c, d].iter().all(|v| *v != u32::MAX) {
-                    self.idx.extend([a, b, c, a, c, d]);
+                    self.idx.extend([a, c, b, a, d, c]);
                 }
             }
         }
@@ -397,7 +397,7 @@ impl Geo {
                         let k = base + j * w + i;
                         let (a, b, c, d) = (k, k + 1, k + w + 1, k + w);
                         if sign > 0.0 {
-                            self.idx.extend([a, b, c, a, c, d]);
+                            self.idx.extend([a, c, b, a, d, c]);
                         } else {
                             self.idx.extend([a, c, b, a, d, c]);
                         }

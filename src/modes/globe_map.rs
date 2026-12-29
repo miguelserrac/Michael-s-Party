@@ -144,7 +144,7 @@ const LINKS: [Link; 8] = [
 /// Dónde se levanta el monumento de cada país, sin tapar casillas ni caminos.
 const SIGHTS: [(f32, f32); COUNTRIES] = [
     (17.6, 49.4), (145.5, -29.4), (-50.0, -10.4), (-108.5, 51.3), (23.0, 24.4), (-96.0, 40.4),
-    (86.4, 26.4), (142.0, 40.4), (51.6, -14.6), (-1.5, 27.4), (-97.2, 28.0), (110.4, 7.6),
+    (86.4, 26.4), (142.6, 39.4), (51.6, -14.6), (-1.5, 27.4), (-99.5, 28.5), (110.4, 7.6),
 ];
 
 /// Tamaño de los monumentos sobre el mapa.
@@ -366,7 +366,7 @@ pub fn airway(a: usize, b: usize) -> Vec<Vec3> {
     let pts: Vec<Vec3> = (0..=8)
         .map(|k| {
             let t = k as f32 / 8.0;
-            let arc = (t * PI).sin();
+            let arc = (t * PI).sin().max(0.0);
             p.lerp(q, t) + Vec3::new(0.0, (1.2 + far * 0.085) * arc.powf(0.8), bend * arc)
         })
         .collect();
