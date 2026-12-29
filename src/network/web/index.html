@@ -770,6 +770,8 @@ function mandaSensores(o){sacudida=0;salio=Date.now();if(holgada()){inclinado=!!
 function quietecito(){dicho="";if(inclinado){inclinado=false;send({t:"sensors",tilt_x:0,tilt_y:0,shake_intensity:0,shake_pulse:false})}}
 setInterval(()=>{
   if(!view||view.screen!=="pad")return;
+  // Si el acelerómetro se calla, nadie sigue corriendo.
+  if(agita&&Date.now()-movido>250)agita=agita<.1?0:agita*.7;
   fuerza*=.86;const k=view.pad.kind;
   if(k==="mash"){const t=Date.now();toques=toques.filter(x=>t-x<1000);cambia($("#ritmo"),String(toques.length));return}
   if(k==="shake"||k==="dash"){const a=$("#agit");if(a)a.style.width=Math.round(Math.max(fuerza,sujeta&&k==="dash"?.75:0,Math.min(1,agita/24))*100)+"%"}
@@ -1014,7 +1016,7 @@ function queLleva(a,r){
    Los navegadores solo los dan en páginas HTTPS, y el iPhone pide permiso aparte. Mientras
    no lleguen datos de verdad, todo se maneja con el dedo.
    `sensor`: "" sin probar, "espera" pedidos, "si" funcionando y "no" descartados. */
-let sensor="",inclina={x:0,y:0},neutro=null,rumbo=null,norte=null,agita=0,grave=null,ultima=null,cuando=0,tirado=0;
+let movido=0,sensor="",inclina={x:0,y:0},neutro=null,rumbo=null,norte=null,agita=0,grave=null,ultima=null,cuando=0,tirado=0;
 const pidePermiso=()=>[window.DeviceMotionEvent,window.DeviceOrientationEvent].filter(D=>D&&D.requestPermission);
 function brindis(t){const b=$("#brindis");b.textContent=t;b.className="ver";clearTimeout(brindis.t);brindis.t=setTimeout(()=>b.className="",3200)}
 /* El botón está a mano fuera de las partidas, y en los mandos de movimiento también. */
@@ -1024,8 +1026,8 @@ function avisaSensores(){
 }
 function llegan(){if(sensor==="si")return;sensor="si";brindis("✅ Sensores activados");avisaSensores();notas()}
 function escucha(){
-  if(escucha.ya)return;escucha.ya=true;
-  addEventListener("devicemotion",mueve);addEventListener("deviceorientation",gira);
+  // Se vuelve a apuntar tras el permiso: el iPhone no despierta a quien ya escuchaba.
+  [["devicemotion",mueve],["deviceorientation",gira]].forEach(([n,f])=>{removeEventListener(n,f);addEventListener(n,f)});
 }
 async function activaSensores(){
   mantenDespierto();
@@ -1077,7 +1079,7 @@ function mueve(e){
   const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;llegan();
   if(!grave)grave=[a.x,a.y,a.z];
   const v=[a.x,a.y,a.z],l=v.map((q,i)=>q-(grave[i]+=(q-grave[i])*.08)),f=Math.hypot(...l),t=Date.now();
-  agita+=(f-agita)*.35;
+  agita+=(f-agita)*.35;movido=t;
   if(view&&(view.screen==="roll"||view.screen==="party"&&view.action)&&f>14&&t-tirado>700){tirado=t;vibra(40);send({t:"shake",power:f});return}
   if(activo("flick")){
     // Levantarlo es un tirón en la dirección de la gravedad, hacia un lado o hacia el otro.
@@ -1095,7 +1097,7 @@ function mueve(e){
   }
 }
 // En Android no hay que pedir permiso: si la página es segura, funcionan solos.
-if(window.isSecureContext&&window.DeviceMotionEvent&&!pidePermiso().length)escucha();
+if(window.isSecureContext&&window.DeviceMotionEvent)escucha();
 conecta();
 </script>
 </body>
