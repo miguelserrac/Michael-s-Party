@@ -104,7 +104,7 @@ Todos funcionan hasta 8 jugadores (los cooperativos, con 2), se manejan con el m
 - **1 contra todos** (`run.solo()`, `versus`): el resto suma lo mismo sean 1 o 7; la fuerza y los objetivos se escalan con su número.
 - **Por equipos** (`Teams`): Rojo y Azul. Si son impares, `Teams::share` compensa al equipo con uno menos.
 - **Duelos** (`run.duelists()`, `duel`): los demás miran desde la grada (`audience`) y animan con sus reacciones.
-- **Cooperativos**: siempre 2, contra el juego y no entre sí; el segundo puede ser la CPU. Acaban con `table.finish_coop(rank, detalle)` y un rango de la A a la D (`Rank::above` y `Rank::below` lo sacan de tres listones). La marca es de la pareja: `table.record_pair`. Son el minijuego a dúo del Test de la amistad; en los demás modos no salen.
+- **Cooperativos**: siempre 2, contra el juego y no entre sí; el segundo puede ser la CPU. Acaban con `table.finish_coop(rank, detalle)` y un rango de la A a la D (`Rank::above` y `Rank::below` lo sacan de tres listones). La marca es de la pareja: `table.record_pair`. Salen en el Test de la amistad y en cada ronda del Barco balancín; en los modos de fiesta, no.
 
 ## Estilo visual
 
@@ -268,8 +268,8 @@ De 1 o 2 jugadores; a solas, con la CPU. Marcas en `records.json`.
 
 | Modo | En qué consiste | Cómo acaba |
 | --- | --- | --- |
-| **Test de la amistad** | Cinco preguntas en secreto de una bolsa de 17 (sin repetir hasta gastarla): tres de 2 opciones, una de 3 y una de 4. Coincidir vale 8, 8, 8, 14 y 20. Después, un minijuego cooperativo que da 42 por la A, 30 por la B, 18 por la C y 8 por la D | Nota sobre 100 (58 + 42) y título |
-| **Barco balancín** | 10 personajes por turnos en tres vergas de 8 huecos (del −4 al +4). Par = Σ peso × posición. 10 s por personaje; si se agotan, cae en un hueco libre al azar | Vuelca si \|par\| pasa de 14 (Mar en calma), 11 (Atardecer) u 8 (Tormenta, con olas de ±2). La Contrarreloj va con el límite de 11 y guarda el mejor tiempo |
+| **Test de la amistad** | Cinco preguntas en secreto de una bolsa de 17 (sin repetir hasta gastarla): tres de 2 opciones, una de 3 y una de 4. Coincidir vale 8, 8, 8, 14 y 20. Después, un minijuego cooperativo que da 42 por la A, 30 por la B, 18 por la C y nada por la D | Nota sobre 100 (58 + 42) y título |
+| **Barco balancín** | 20 personajes, 10 por cabeza y por turnos, en tres vergas de 8 huecos (del −4 al +4). Cada una de las 10 rondas empieza con un cooperativo: superarlo da dos medianos; fallarlo, uno grande y uno pequeño. Par = Σ peso × posición. 10 s por personaje; si se agotan, cae en un hueco libre al azar | Vuelca si \|par\| pasa de 14 (Mar en calma), 11 (Atardecer) u 8 (Tormenta, con olas de ±2). La Contrarreloj va con el límite de 11 y guarda el mejor tiempo |
 | **Emparejados** | Memoria en una plaza con 24 paseantes de camiseta negra: 12 parejas de seis colores. 2 puntos por pareja (4 la de platino), +1 si va encadenada y +4 si repite color. 3 corazones; duelo en las rondas 3, 6 y 9 | Más puntos, 57 como máximo |
 
 ## Hoja de ruta de modos
