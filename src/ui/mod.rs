@@ -1,9 +1,11 @@
 //! Interfaz: acciones, flujo entre pantallas y redibujado.
 //!
 //! Cada pantalla es una función pura `datos -> nodos` (`screens.rs`, `overlays.rs`).
-//! Cuando cambia algo que se muestra, se borra la raíz y se vuelve a dibujar.
+//! Cuando cambia algo que se muestra se vuelve a dibujar, y `morph.rs` lleva las diferencias a lo
+//! que ya había: ni un panel se borra por un cambio de datos.
 
 mod corner;
+mod morph;
 pub mod nav;
 mod overlays;
 pub mod scenery;
@@ -110,8 +112,9 @@ impl Default for UiPrefs {
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UiFlow;
 
+/// Raíz de la pantalla de menú que se está viendo.
 #[derive(Component)]
-struct ScreenRoot;
+pub struct ScreenRoot;
 
 pub struct UiPlugin;
 
@@ -134,6 +137,7 @@ impl Plugin for UiPlugin {
                     draw_screen,
                     draw_overlay,
                     corner::draw,
+                    nav::glints,
                     nav::springs,
                 )
                     .chain()
@@ -206,25 +210,40 @@ pub fn canvas(commands: &mut Commands, z: i32, body: impl FnOnce(&mut Ui)) -> En
         .id()
 }
 
+/// Cambia un dibujo por otro. Si enseñan lo mismo, el antiguo se retoca en su sitio; si no, se va
+/// y el nuevo entra con su animación.
+pub fn swap(commands: &mut Commands, old: impl Iterator<Item = Entity>, new: Entity, same: bool) {
+    let mut keep = same;
+    for e in old {
+        if keep {
+            morph::morph(commands, e, new);
+            keep = false;
+        } else {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
 fn draw_screen(
     mut commands: Commands,
     screen: Res<State<Screen>>,
     mut data: Data,
     old: Query<Entity, With<ScreenRoot>>,
+    mut shown: Local<Option<Screen>>,
 ) {
-    if !screen.is_changed() && !data.changed() {
-        return;
-    }
-    if screen.get().in_game() && !screen.is_changed() {
-        return;
-    }
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    if screen.get().in_game() {
-        return;
-    }
     let s = *screen.get();
+    let same = *shown == Some(s);
+    if same && (s.in_game() || !data.changed()) {
+        return;
+    }
+    *shown = Some(s);
+    if s.in_game() {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    }
     let root = canvas(&mut commands, 0, |p| screens::draw(p, s, &mut data));
     commands.entity(root).insert(ScreenRoot);
+    swap(&mut commands, old.iter(), root, same);
 }
 
 fn draw_overlay(
@@ -235,28 +254,33 @@ fn draw_overlay(
     mut images: Local<Option<(String, Handle<Image>)>>,
     old: Query<Entity, With<nav::ModalRoot>>,
     mut extra: ResMut<nav::Focus>,
+    mut shown: Local<Option<std::mem::Discriminant<Overlay>>>,
 ) {
     // El estado de la carpeta cambia solo mientras se busca en ella.
     let music = matches!(modal.0, Some(Overlay::Music)) && data.music.is_changed();
     if !modal.is_changed() && !data.changed() && !music {
         return;
     }
-    if modal.is_changed() {
+    let kind = modal.0.as_ref().map(std::mem::discriminant);
+    let same = *shown == kind;
+    if !same {
         extra.action = None;
     }
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    if let Some(o) = modal.0 {
-        let qr = data.net.url().map(|url| match &*images {
-            Some((u, h)) if *u == url => h.clone(),
-            _ => {
-                let h = data.photos.add_image(overlays::qr_image(&url));
-                *images = Some((url, h.clone()));
-                h
-            }
-        });
-        let in_game = screen.get().in_game();
-        overlays::draw(&mut commands, o, in_game, qr, &mut data);
-    }
+    *shown = kind;
+    let Some(o) = modal.0 else {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    };
+    let qr = data.net.url().map(|url| match &*images {
+        Some((u, h)) if *u == url => h.clone(),
+        _ => {
+            let h = data.photos.add_image(overlays::qr_image(&url));
+            *images = Some((url, h.clone()));
+            h
+        }
+    });
+    let root = overlays::draw(&mut commands, o, screen.get().in_game(), qr, &mut data);
+    swap(&mut commands, old.iter(), root, same);
 }
 
 #[derive(SystemParam)]
@@ -338,6 +362,10 @@ impl Flow<'_> {
 }
 
 fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
+    // En cuanto llega la segunda persona, el aviso de que faltaba se va solo.
+    if f.modal.0 == Some(Overlay::NeedTwo) && (2..=f.seats.humans()).contains(&f.lobby.game.min_humans()) {
+        f.modal.0 = None;
+    }
     for Activate(action) in events.read() {
         let screen = *f.screen.get();
         match action.clone() {
