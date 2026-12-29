@@ -844,7 +844,7 @@ impl MinigameId {
             MinigameId::CoopTripleShots => Info {
                 title: "Triples en Pareja",
                 text: "Una canasta, dos balones y muy poca coordinación.",
-                rules: "Los dos tiráis triples al mismo aro. Si tiráis a la vez, los balones chocan en el aire y no entra ninguno. Alternaos y encestad todo lo que podáis en 30 segundos.",
+                rules: "Los dos tiráis al mismo aro, que no para quieto: tirad justo cuando vaya a frenar. Si tiráis a la vez, los balones chocan y no entra ninguno. ¡Turnaos y encestad todo lo que podáis en 30 segundos!",
                 how: "Levanta el móvil como si tiraras a canasta, o desliza hacia arriba.",
                 pc: "Jugador 1: Espacio. Jugador 2: L. ¡Nunca a la vez!",
                 button: "¡TIRA!",

@@ -17,7 +17,7 @@ use crate::textures::Tex;
 const LENGTH: f32 = 150.0;
 const LIMIT: f32 = 55.0;
 /// Segundos para la A, la B y la C: con cruzar la meta ya se saca una C.
-const RANKS: [f32; 3] = [33.0, 43.0, LIMIT];
+const RANKS: [f32; 3] = [34.5, 43.0, LIMIT];
 /// Margen para que las dos paladas cuenten como una.
 const SYNC: f32 = 0.28;
 /// Una palada no vale hasta que el remo ha vuelto.
