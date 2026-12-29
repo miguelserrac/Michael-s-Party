@@ -835,7 +835,9 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
         kids.extend(bidder(&mut kit, e, i, at, gap(n).min(1.5), PURSE, None));
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 4.5, 14.2), Vec3::new(0.0, 1.62, -0.6), 0.55);
+    // Con poca gente, más cerca: que se lean bien las caras.
+    let (fov, look) = if n <= 3 { (0.49, 1.4) } else { (0.55, 1.62) };
+    rig.cut_to(Vec3::new(0.0, 4.5, 14.2), Vec3::new(0.0, look, -0.6), fov);
     kit.commands.insert_resource(Sale {
         all: vec![Bidder { money: PURSE, points: 0 }; n],
         lots: deal(rand::random),
