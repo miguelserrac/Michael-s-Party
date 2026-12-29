@@ -191,7 +191,8 @@ fn statue(k: usize, r: f32) -> Geo {
 /// Columna rota con hiedra: tapa, pero deja ver quién corre por detrás.
 fn ruin(k: usize, r: f32) -> Geo {
     let c = hex(0xcfcae6);
-    let h = 1.5 + 0.7 * dice(k);
+    // Alta de sobra: su sombra tiene que tapar de verdad todo lo que protege `covered`.
+    let h = 2.3 + 0.4 * dice(k);
     let mut g = Geo::new();
     g.tex(Tex::Masonry).block(Vec3::Y * 0.14, Vec3::new(r * 1.4, 0.14, r * 1.4), c).torus(Vec3::Y * 0.34, r * 1.08, r * 0.2, c);
     g.tex(Tex::Concrete).surface(36, 6, true, |u, v| {
