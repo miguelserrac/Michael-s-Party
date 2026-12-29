@@ -6,6 +6,8 @@ use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
 use crate::booth::dressed;
+use crate::props;
+use crate::sky::{Look, Mood};
 use crate::textures::Tex;
 
 const SECONDS: f32 = 30.0;
@@ -64,6 +66,50 @@ pub fn plugin(app: &mut App) {
     install(app, MinigameId::PenguinStampede, setup, play);
 }
 
+/// Témpano con vida: iglú, hinchada o faro, según toque.
+fn floe(k: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Snow).ellipsoid(Vec3::Y * 0.15, Vec3::new(3.4, 0.5, 2.6), Color::WHITE);
+    g.tex(Tex::Ice).ellipsoid(Vec3::Y * -0.25, Vec3::new(3.7, 0.55, 2.9), hex(0xa9dcf5));
+    match k % 4 {
+        0 => {
+            g.append(&igloo(), put(-0.9, 0.5, -0.5, 0.5, 0.85));
+            g.append(&penguin(hex(0xffc93a)), put(1.1, 0.6, 0.9, 0.3, 0.9)).append(&penguin(hex(0x4fcf7a)), put(1.9, 0.5, 0.2, 0.2, 0.7));
+            g.append(&flag(hex(0xff5f6d), 1.7), put(2.4, 0.4, -0.7, 0.0, 1.0));
+        }
+        1 => {
+            g.append(&snowman(0.95), put(-1.2, 0.5, 0.0, 0.3, 1.0)).append(&props::pine(hex(0x3f8a72), 1.0), put(0.9, 0.5, -0.9, 0.0, 1.7)).append(&props::pine(hex(0x4f9a7a), 3.0), put(2.0, 0.4, -0.2, 1.0, 1.1));
+            g.append(&penguin(hex(0xff7ab0)), put(0.4, 0.6, 1.2, -0.2, 0.8));
+        }
+        2 => {
+            g.append(&lighthouse(), put(0.0, 0.5, -0.2, 0.0, 0.95)).append(&penguin(hex(0x3aa0ff)), put(1.6, 0.5, 1.0, 0.2, 0.8));
+        }
+        _ => {
+            // Puesto de pesca: agujero, caña y cubo.
+            g.tex(Tex::Plain).disc(Vec3::new(0.7, 0.66, 0.5), 0.5, hex(0x2f6fa8));
+            g.append(&penguin(hex(0xff8a2e)), put(-0.3, 0.6, 0.7, 1.1, 1.0));
+            g.tex(Tex::Wood).tube(&[Vec3::new(-0.05, 1.0, 0.75), Vec3::new(0.5, 1.8, 0.6), Vec3::new(0.75, 1.9, 0.5)], 0.03, WALNUT);
+            g.tex(Tex::Plain).capsule(Vec3::new(0.75, 1.9, 0.5), Vec3::new(0.75, 0.6, 0.5), 0.008, 0.008, CREAM);
+            g.tex(Tex::Metal).lathe(Vec3::new(-1.2, 0.55, 0.8), &[(0.2, 0.0), (0.28, 0.45), (0.0, 0.4)], 16, hex(0x4fa8e0));
+            g.append(&props::pine(hex(0x3f8a72), 5.0), put(-1.7, 0.4, -0.8, 0.0, 1.5));
+        }
+    }
+    g
+}
+
+/// Ballena curiosa: lomo, aleta y cola fuera del agua.
+fn whale() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0x3f6fa8);
+    g.tex(Tex::Skin).ellipsoid(Vec3::ZERO, Vec3::new(2.6, 1.25, 1.35), c).ellipsoid(Vec3::new(0.45, -0.32, 0.0), Vec3::new(2.3, 1.05, 1.36), hex(0xdceaf5));
+    g.tube_tapered(&[Vec3::new(-1.9, 0.1, 0.0), Vec3::new(-3.0, 0.5, 0.0), Vec3::new(-3.6, 1.5, 0.0)], |k| 0.75 - 0.5 * k, c);
+    for s in [-1.0f32, 1.0] {
+        g.ellipsoid(Vec3::new(-3.7, 1.75, s * 0.55), Vec3::new(0.35, 0.12, 0.65), c);
+        g.tex(Tex::Plain).ball(Vec3::new(1.75, 0.25, s * 1.02), 0.13, Color::WHITE).ball(Vec3::new(1.8, 0.25, s * 1.12), 0.07, COAL).tex(Tex::Skin);
+    }
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     let half = LANES as f32 * W / 2.0 + 0.25;
@@ -96,7 +142,26 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.tex(Tex::Ice).tube_tapered(&[Vec3::new(s * half * 0.8, -0.5, 4.0 - k as f32 * 11.0), Vec3::new(s * half * 0.95, SEA - 1.0, 4.0 - k as f32 * 11.0)], |q| 0.7 + 0.7 * q, hex(0xa9dcf5));
         }
     }
+    // Rodadas de tantas carreras, nieve acumulada y banderines de salida.
+    for k in 0..34usize {
+        let (x, z) = ((dice(k) * 2.0 - 1.0) * (half - 0.7), 6.0 - 30.0 * dice(k + 50));
+        g.tex(Tex::Snow).ellipsoid_res(Vec3::new(x, -0.005, z), Vec3::new(0.35 + 0.6 * dice(k + 8), 0.025, 0.2 + 0.3 * dice(k + 9)), hex(0xf4fbff), 14, 4);
+    }
+    for z in [-3.4f32, -11.0] {
+        bunting(&mut g, Vec3::new(-half - 0.4, 3.4, z), Vec3::new(half + 0.4, 3.4, z), 0.5);
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Stripes).capsule(Vec3::new(s * (half + 0.4), -0.4, z), Vec3::new(s * (half + 0.4), 3.5, z), 0.11, 0.09, hex(0xff5a6a));
+            g.tex(Tex::Plain).ball(Vec3::new(s * (half + 0.4), 3.62, z), 0.17, GOLD);
+        }
+    }
     // De dónde salen: un glaciar con su cueva.
+    let mouth: Vec<Vec3> = (0..=20).map(|i| { let a = i as f32 / 20.0 * std::f32::consts::PI; Vec3::new(a.cos() * (half + 1.6), a.sin() * 6.4 - 0.4, -36.5) }).collect();
+    g.tex(Tex::Snow).tube(&mouth, 1.5, hex(0xe4f4ff));
+    g.tex(Tex::Plain).disc_z(Vec3::new(0.0, -0.4, -37.0), 6.4, hex(0x1f3f70)).disc_z(Vec3::new(0.0, -0.4, -36.9), 4.6, hex(0x16305c));
+    for k in 0..11 {
+        let a = 0.35 + k as f32 / 10.0 * 2.44;
+        g.tex(Tex::Ice).lathe(Vec3::new(a.cos() * 5.1, a.sin() * 5.2 - 1.4, -35.6), &[(0.0, 0.0), (0.12, 0.5), (0.3, 1.1 + 0.4 * dice(k))], 8, hex(0xd8f3ff));
+    }
     for k in 0..9usize {
         let x = -22.0 + k as f32 * 5.5;
         g.append(&iceberg(k + 3), put(x, SEA, -44.0 - 5.0 * dice(k), k as f32, 7.0 + 4.0 * dice(k + 8)));
@@ -113,12 +178,32 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kit.commands.entity(e).insert(Bob { base: at, amp: 0.13, speed: 0.9, phase: k as f32 });
         kids.push(e);
     }
+    for (k, (x, z)) in [(-10.6f32, -5.5f32), (11.6, -13.0), (-13.5, -19.0), (10.6, -1.0)].into_iter().enumerate() {
+        let at = Vec3::new(x, SEA, z);
+        let e = kit.toy(floe([0, 1, 2, 3][k]), put(x, SEA, z, -x.signum() * -0.25, 1.15));
+        kit.commands.entity(e).insert(Bob { base: at, amp: 0.1, speed: 0.8, phase: k as f32 * 2.0 });
+        kids.push(e);
+    }
+    let at = Vec3::new(14.5, SEA - 0.15, -22.0);
+    let w = kit.toy(whale(), Transform::from_translation(at).with_rotation(Quat::from_rotation_y(-2.6)).with_scale(Vec3::splat(1.5)));
+    kit.commands.entity(w).insert(Bob { base: at, amp: 0.35, speed: 0.7, phase: 1.0 });
+    let mut jet = Geo::new();
+    jet.tex(Tex::Snow).lathe(Vec3::ZERO, &[(0.09, 0.0), (0.13, 0.7), (0.5, 1.3), (0.55, 1.15), (0.2, 0.95), (0.0, 0.9)], 16, Color::WHITE);
+    let j = kit.toy(jet, xyz(0.5, 1.2, 0.0));
+    kit.commands.entity(j).insert((Flicker(Vec3::splat(0.9), 2.0), NotShadowCaster));
+    kit.adopt(w, &[j]);
+    kids.push(w);
+    for k in 0..5usize {
+        let e = kit.toy(gull(), xyz(-16.0 + 7.0 * k as f32, 3.4 + 1.6 * dice(k), -15.0 - 6.0 * dice(k + 4)));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.6 + dice(k)), limit: 26.0 });
+        kids.push(e);
+    }
     kids.extend(flurry(kit, 110, Color::WHITE, Vec3::new(13.0, 8.0, 12.0), 1.3, 0.045));
-    kids.extend(crate::sky::spawn(kit, hex(0xe2f3ff), hex(0x5a9fe0)));
+    kids.extend(crate::sky::spawn(kit, hex(0xffe0d2), hex(0x4f8fdc)));
     kids
 }
 
-fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
+fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>, mut mood: ResMut<Mood>) {
     let root = scene_root(&mut kit);
     let n = session.len();
     let mut kids = scenery(&mut kit);
@@ -129,7 +214,11 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 8.2, 13.2), Vec3::new(0.0, 0.3, -3.4), 0.62);
+    // Amanecer polar: sol bajo y dorado, sombras azules.
+    mood.cut(Look { sun: hex(0xffdcb0), lux: 9_600.0, ambient: hex(0xa8c8ff), brightness: 760.0, haze: hex(0xe6d2dc), fog: (42.0, 150.0), tint: Color::srgb(1.4, 1.35, 1.45), ..Look::ARCTIC });
+    rig.cut_to(Vec3::new(0.0, 7.0, 13.4), Vec3::new(0.0, 0.9, -3.3), 0.62);
+    // A ras de hielo, detrás de los valientes, mirando a la cueva.
+    opening(&mut kit, &rig, vec![(Vec3::new(-3.4, 0.9, 6.6), Vec3::new(0.8, 1.7, -12.0), 0.74), (Vec3::new(4.2, 2.6, 9.4), Vec3::new(0.0, 1.5, -7.0), 0.68)], 0.0);
     let level = lobby.difficulty;
     let skill = (0..n).map(|_| (by_level(level, [0.62, 0.4, 0.24]), by_level(level, [0.74, 0.88, 1.0]) * gauss(1.0, 0.04))).collect();
     kit.commands.insert_resource(Bridge { all, lost: vec![None; n], herds: vec![], next: 0.4, root, skill, ended: None });
@@ -169,6 +258,13 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Bridge>, mut actors: Query
                 p.rotation = Quat::from_rotation_z(0.2 * w) * Quat::from_rotation_x(0.16);
             }
         }
+    }
+    // La manada levanta nieve a su paso.
+    if let Some(h) = s.herds.iter().filter(|h| h.z > -16.0 && h.z < 7.0).max_by(|a, b| a.z.total_cmp(&b.z))
+        && rand::random::<f32>() < 9.0 * dt
+        && let Some((k, _)) = h.birds.get(rand::random_range(0..h.birds.len()))
+    {
+        burst(&mut kit, Vec3::new(lane_x(*k), 0.15, h.z - 0.4), Color::WHITE, 4, 0.15, 1.7);
     }
     s.herds.retain(|h| {
         if h.z > 12.0 {
@@ -262,6 +358,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Bridge>, mut actors: Query
         for m in s.all.iter().filter(|m| !m.out) {
             hooray(&mut kit, Vec3::new(m.at.x, 2.0, m.at.y));
         }
+        if let (1, Some(m)) = (alive, s.all.iter().find(|m| !m.out)) {
+            close_up(&mut table.rig, Vec3::new(m.at.x, 0.9, m.at.y), 7.5);
+        }
     }
     table.clock(format!("{}", (SECONDS - s.ended.unwrap_or(t)).max(0.0).ceil()));
     for i in 0..n {
@@ -285,7 +384,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     for (i, (x, z)) in [(-0.4, 2.2), (1.5, 2.9)].into_iter().enumerate() {
         kids.push(kit.avatar_playing(&dressed(i, [0, 5][i]), put(x, 0.0, z, [0.3, -0.4][i], 0.85), Anim::Run, i as f32 * 0.4));
     }
-    (Vec3::new(1.2, 3.8, 8.6), Vec3::new(0.0, 0.9, 0.0), 0.62, hex(0x7ac0f0))
+    (Vec3::new(1.2, 3.0, 8.4), Vec3::new(0.1, 1.15, 0.0), 0.62, hex(0x8fc4ee))
 }
 
 #[cfg(test)]

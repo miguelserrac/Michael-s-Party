@@ -106,6 +106,10 @@ struct Garden {
     lids: Vec<Entity>,
 }
 
+/// El árbol contra el que se cuenta, y dónde se pone quien cuenta.
+const TREE: Vec3 = Vec3::new(-6.9, 0.0, 1.9);
+const COUNT: Vec3 = Vec3::new(-5.75, 0.0, 2.7);
+
 /// Sitio del escondite `k` de `n`: el visible en el centro delante y el resto en arco.
 fn spot(k: usize, n: usize) -> Vec3 {
     if k == VISIBLE {
@@ -235,12 +239,65 @@ fn glass_box(kit: &mut Kit, at: Vec3) -> Entity {
     frame
 }
 
+/// Seto recortado: 0, bolas en torre; 1, espiral; 2, un conejo de jardín.
+fn topiary(kind: usize) -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0x5a9e58);
+    g.tex(Tex::Masonry).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.34, 0.0), (0.46, 0.5), (0.52, 0.52), (0.52, 0.62), (0.0, 0.58)], 24, hex(0xe8d8c0));
+    g.tex(Tex::Bark).capsule(Vec3::Y * 0.5, Vec3::Y * 1.1, 0.07, 0.06, WALNUT);
+    g.tex(Tex::Leaf);
+    match kind % 3 {
+        0 => {
+            for (y, r) in [(1.15f32, 0.5f32), (1.85, 0.37), (2.36, 0.24)] {
+                g.sphere(Vec3::Y * y, r, mix(c, lighten(c, 0.2), y - 1.0));
+            }
+        }
+        1 => {
+            g.cone(Vec3::Y * 0.8, 0.46, 1.9, c);
+            let line: Vec<Vec3> = (0..=40).map(|k| { let q = k as f32 / 40.0; let a = q * 17.0; Vec3::new(a.cos() * 0.5 * (1.0 - q), 0.9 + 1.75 * q, a.sin() * 0.5 * (1.0 - q)) }).collect();
+            g.tube(&line, 0.09, lighten(c, 0.15));
+        }
+        _ => {
+            g.ellipsoid(Vec3::Y * 1.1, Vec3::new(0.42, 0.5, 0.38), c).sphere(Vec3::new(0.0, 1.82, 0.08), 0.32, lighten(c, 0.08));
+            for s in [-1.0f32, 1.0] {
+                g.capsule(Vec3::new(s * 0.12, 2.05, 0.05), Vec3::new(s * 0.2, 2.6, 0.0), 0.09, 0.08, c).ball(Vec3::new(s * 0.25, 1.15, 0.36), 0.12, lighten(c, 0.1));
+            }
+        }
+    }
+    g
+}
+
+/// Perro guardián de siesta, con su cuenco. No piensa chivarse.
+fn dog() -> Geo {
+    let mut g = Geo::new();
+    let c = hex(0xe0b27a);
+    g.tex(Tex::Hair).ellipsoid(Vec3::new(0.0, 0.2, 0.0), Vec3::new(0.42, 0.2, 0.22), c).ellipsoid(Vec3::new(0.46, 0.2, 0.06), Vec3::new(0.19, 0.16, 0.16), c).ellipsoid(Vec3::new(0.62, 0.14, 0.09), Vec3::new(0.12, 0.08, 0.09), CREAM);
+    for z in [-1.0f32, 1.0] {
+        g.ellipsoid(Vec3::new(0.42, 0.24, 0.06 + z * 0.17), Vec3::new(0.09, 0.15, 0.04), hex(0x9a6a40)).capsule(Vec3::new(0.25, 0.07, z * 0.16), Vec3::new(0.52, 0.06, z * 0.2), 0.06, 0.055, c);
+        g.tex(Tex::Plain).capsule(Vec3::new(0.56, 0.24, 0.06 + z * 0.07), Vec3::new(0.6, 0.235, 0.06 + z * 0.1), 0.012, 0.012, COAL).tex(Tex::Hair);
+    }
+    g.tube(&[Vec3::new(-0.38, 0.22, 0.0), Vec3::new(-0.6, 0.16, 0.16), Vec3::new(-0.5, 0.1, 0.34)], 0.05, c);
+    g.tex(Tex::Plain).ball(Vec3::new(0.73, 0.17, 0.09), 0.035, COAL);
+    g.tex(Tex::Metal).lathe(Vec3::new(0.95, 0.0, 0.45), &[(0.0, 0.03), (0.2, 0.0), (0.24, 0.12), (0.18, 0.12), (0.0, 0.07)], 18, hex(0xe2574c));
+    g
+}
+
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
-    meadow(&mut g, Tex::Grass, -0.02, 13.0, 70.0, hex(0x86cf62));
-    // Camino de losas y parterres.
+    meadow(&mut g, Tex::Grass, -0.02, 13.0, 70.0, hex(0xc8c49e));
+    // Césped recién cortado, a franjas, y un paseo de grava con bordillo de ladrillo.
+    for k in 0..11 {
+        g.tex(Tex::Grass).block(Vec3::new(0.0, -0.045, -8.8 + k as f32 * 1.6), Vec3::new(9.4, 0.04, 0.8), if k % 2 == 0 { hex(0xc4c4a0) } else { hex(0xf0e4bc) });
+    }
+    g.tex(Tex::Sand).block(Vec3::new(0.0, -0.028, -1.6), Vec3::new(1.15, 0.04, 9.6), hex(0xeed9b0));
+    for s in [-1.0f32, 1.0] {
+        for k in 0..24 {
+            g.tex(Tex::Brick).rounded_box(Vec3::new(s * 1.22, 0.02, -11.0 + k as f32 * 0.8), Vec3::new(0.09, 0.05, 0.36), 0.03, hex(0xf0c0a8));
+        }
+    }
+    // Losas y parterres.
     for k in 0..13usize {
-        g.tex(Tex::Rock).ellipsoid_res(Vec3::new(0.5 * (k as f32 * 1.7).sin(), 0.0, 7.0 - k as f32 * 1.5), Vec3::new(0.75, 0.04, 0.5), mix(hex(0xe6dcc8), hex(0xcfc2aa), dice(k)), 16, 6);
+        g.tex(Tex::Concrete).ellipsoid_res(Vec3::new(0.5 * (k as f32 * 1.7).sin(), 0.02, 7.0 - k as f32 * 1.5), Vec3::new(0.75, 0.04, 0.5), mix(Color::WHITE, hex(0xf4e8d4), dice(k)), 16, 6);
     }
     // La mansión.
     g.tex(Tex::Masonry).block(Vec3::new(0.0, 3.2, -14.5), Vec3::new(9.0, 3.4, 2.0), hex(0xfff0d6));
@@ -266,7 +323,29 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             g.append(&props::flowers(PLAYER_COLORS[(k + 3) % 8], k as f32), put(s * (8.8 - 0.4 * dice(k)), 0.0, -8.6 + k as f32 * 1.6, 0.0, 1.5));
             g.append(&props::bush(hex(0x4fae4c), k as f32), put(s * (3.0 + k as f32 * 0.8), 0.0, -10.2, k as f32, 0.9));
         }
+        // Setos recortados que cierran el jardín, y figuras de topiario.
+        g.tex(Tex::Leaf).rounded_box(Vec3::new(s * 8.75, 0.45, -5.6), Vec3::new(0.35, 0.5, 2.6), 0.14, hex(0x5a9a56)).rounded_box(Vec3::new(s * 5.9, 0.45, -8.0), Vec3::new(2.5, 0.5, 0.35), 0.14, hex(0x659f5c));
+        for (k, z) in [-8.0f32, -2.5].into_iter().enumerate() {
+            g.append(&topiary(k + (s > 0.0) as usize), put(s * 8.7, 0.0, z, -s * 0.4, 1.0));
+        }
+        g.append(&topiary(2), put(s * 2.75, 0.0, -8.0, -s * 0.3, 1.0));
+        for k in 0..3 * (s > 0.0) as usize {
+            g.tex(Tex::Masonry).block(Vec3::new(0.0, 0.08 + 0.12 * k as f32, -10.5 - 0.4 * k as f32), Vec3::new(2.4 - 0.2 * k as f32, 0.09, 0.45), hex(0xf6ead6));
+        }
+        g.append(&lamp_post(), put(s * 2.3, 0.0, -9.4, 0.0, 0.85));
+        // Hiedra en las esquinas de la fachada.
+        for k in 0..26usize {
+            let (x, y) = (s * (8.9 - 1.5 * dice(k) * dice(k + 3)), 6.2 * dice(k + 60));
+            g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x, y, -12.42), Vec3::new(0.45, 0.36, 0.14), mix(hex(0x4f8a4c), hex(0x86b85c), dice(k + 80)), 10, 6);
+        }
     }
+    // El árbol donde se cuenta hasta cien, y la merienda a medio recoger.
+    g.append(&props::tree(hex(0x7fb858), 3.0), put(TREE.x, 0.0, TREE.z, 0.6, 2.6));
+    g.append(&dog(), put(5.7, 0.0, 0.7, -0.9, 1.2));
+    g.tex(Tex::Gingham).block(Vec3::new(6.7, 0.0, 3.0), Vec3::new(1.15, 0.02, 0.85), Color::WHITE);
+    g.append(&crate_box(0.55, Some(hex(0xf0605a))), put(6.2, 0.02, 2.7, 0.4, 1.0));
+    g.tex(Tex::Plain).cylinder(Vec3::new(7.1, 0.03, 3.2), 0.24, 0.04, 0.01, Color::WHITE).tex(Tex::Cloth).ellipsoid(Vec3::new(7.1, 0.1, 3.2), Vec3::new(0.18, 0.11, 0.18), hex(0xe0a050));
+    g.append(&teddy(hex(0xc98a5a)), put(7.4, 0.02, 2.5, -0.6, 0.95));
     for k in 0..12usize {
         let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
         g.append(&props::tree(mix(hex(0x4fae4c), hex(0x9ad454), dice(k)), k as f32), put(s * (12.0 + 6.0 * dice(k + 5)), 0.0, 3.0 - 16.0 * dice(k + 11), k as f32, 1.5 + 0.7 * dice(k)));
@@ -276,6 +355,38 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     g.tex(Tex::Plain).disc(Vec3::new(-7.4, 0.38, -7.2), 1.1, hex(0x6fd3f2));
     g.append(&column(1.3, 0.18, hex(0xf3ead8)), xyz(-7.4, 0.2, -7.2));
     let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    // Agua de la fuente, molinillos al viento y mariposas entre las flores.
+    let e = kit.toy(fountain_jet(0.8, 0.8), xyz(-7.4, 1.5, -7.2));
+    kit.commands.entity(e).insert((Flicker(Vec3::ONE, 0.0), NotShadowCaster));
+    kids.push(e);
+    for (k, (x, z)) in [(5.6f32, -5.9f32), (-8.2, -1.6), (8.5, -1.5)].into_iter().enumerate() {
+        let mut w = Geo::new();
+        for j in 0..6 {
+            w.tex(Tex::Plain).prism(&[Vec2::ZERO, Vec2::new(0.13, 0.2), Vec2::new(0.0, 0.42)], 0.02, Transform::from_rotation(Quat::from_rotation_z(j as f32 * std::f32::consts::TAU / 6.0)), PLAYER_COLORS[(j + k) % 8]);
+        }
+        let mut stick = Geo::new();
+        stick.tex(Tex::Wood).capsule(Vec3::ZERO, Vec3::Y * 1.0, 0.025, 0.02, CREAM);
+        let (a, b) = (kit.toy(stick, xyz(x, 0.0, z)), kit.toy(w, xyz(0.0, 1.0, 0.05)));
+        kit.commands.entity(b).insert(Spin(Vec3::Z * (2.0 + k as f32)));
+        kit.adopt(a, &[b]);
+        kids.push(a);
+    }
+    for k in 0..7usize {
+        let mesh = kit.cached_kind("mariposa", k % 4, || {
+            let mut g = Geo::new();
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Plain).prism(&[Vec2::ZERO, Vec2::new(s * 0.16, 0.13), Vec2::new(s * 0.19, 0.02), Vec2::new(s * 0.1, -0.12)], 0.012, Transform::from_rotation(Quat::from_rotation_x(-0.9)), four(k));
+            }
+            g.capsule(Vec3::new(0.0, -0.05, 0.06), Vec3::new(0.0, 0.04, -0.06), 0.016, 0.012, COAL);
+            g
+        });
+        let m = kit.mats.toy.clone();
+        let root = kit.root(xyz(-8.0 + 2.6 * k as f32, 0.9 + 1.1 * dice(k), -5.6 + 8.6 * dice(k + 4)));
+        kit.commands.entity(root).insert(Cross { velocity: Vec3::X * if k % 2 == 0 { 0.5 } else { -0.4 }, limit: 9.0 });
+        let b = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Flicker(Vec3::splat(1.3), k as f32 * 1.9))).id();
+        kit.adopt(root, &[b]);
+        kids.push(root);
+    }
     kids.extend(crate::sky::spawn(kit, hex(0xdff3ff), hex(0x4fb0f5)));
     kids
 }
@@ -311,11 +422,13 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
         name_over(&mut kit, e, hiders[k], &session, 2.2);
         kids.push(e);
     }
-    let e = player(&mut kit, &session, solo, put(-7.4, 0.0, 4.0, 2.4, 0.95), Anim::Sad);
+    let e = player(&mut kit, &session, solo, put(COUNT.x, COUNT.y, COUNT.z, -1.9, 0.95), Anim::Sad);
     name_over(&mut kit, e, solo, &session, 2.3);
     kids.push(e);
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 7.6, 13.4), Vec3::new(0.0, 0.9, -0.9), 0.62);
+    rig.cut_to(Vec3::new(0.0, 7.6, 14.7), Vec3::new(0.0, 1.0, -0.6), 0.62);
+    // Un paseo por el jardín, de quien cuenta a los escondites.
+    opening(&mut kit, &rig, vec![(Vec3::new(-3.4, 1.5, 6.4), Vec3::new(-6.2, 1.2, 1.6), 0.7), (Vec3::new(3.0, 2.2, 6.6), Vec3::new(0.8, 1.1, -2.4), 0.68)], 0.0);
     kit.commands.insert_resource(Garden { solo, vote: Vote::new(n, HIDE, false), hiders, hunt: None, stage: Stage::Hide, clock: 0.0, wait: 1.2, opened: false, lids });
 }
 
@@ -429,6 +542,14 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Garden>, mut actors: Query
         _ => {}
     }
 
+    // La cámara se asoma a lo que se va a abrir y vuelve.
+    let (eye, look) = match s.stage {
+        Stage::Open(k) => { let at = spot(k, spots); (Vec3::new(at.x * 0.55, 5.2, at.z + 10.6), Vec3::new(at.x * 0.75, 1.2, at.z)) }
+        Stage::Over(_) => (Vec3::new(0.0, 4.6, 11.6), Vec3::new(0.0, 1.3, 0.0)),
+        _ => (Vec3::new(0.0, 7.6, 14.7), Vec3::new(0.0, 1.0, -0.6)),
+    };
+    table.rig.speed = 2.6;
+    table.rig.aim(eye, look, 0.62);
     // Tapas: se abren de un brinco y se quedan volcadas.
     if let Stage::Open(k) = s.stage {
         let at = spot(k, spots);
@@ -450,7 +571,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Garden>, mut actors: Query
         let i = a.0;
         if i == solo {
             let (goal, rest) = match s.stage {
-                Stage::Hide => (Vec3::new(-7.4, 0.0, 4.0), Anim::Sad),
+                Stage::Hide => (COUNT, Anim::Sad),
                 Stage::Open(k) => (spot(k, spots) + Vec3::Z * 1.7, if s.clock > LOOK { Anim::Present } else { Anim::Think }),
                 Stage::Over(won) => (Vec3::new(0.0, 0.0, 3.4), if won { Anim::Party } else { Anim::Sad }),
                 _ => (Vec3::new(-1.8, 0.0, 3.4), Anim::Think),
@@ -526,7 +647,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     hideouts(kit, 6, false, kids);
     kids.push(kit.avatar_playing(&dressed(1, 5), put(0.0, 0.05, 0.5, 0.0, 0.85), Anim::Wave, 0.3));
     kids.push(kit.avatar_playing(&dressed(0, 0), put(2.0, 0.0, 3.0, 3.6, 1.0), Anim::Think, 0.0));
-    (Vec3::new(0.8, 4.0, 9.4), Vec3::new(0.0, 1.0, -0.8), 0.62, hex(0x8ad46a))
+    (Vec3::new(0.8, 3.7, 9.4), Vec3::new(0.0, 1.15, -0.8), 0.62, hex(0x8ad46a))
 }
 
 #[cfg(test)]
