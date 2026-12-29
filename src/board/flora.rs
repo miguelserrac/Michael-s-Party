@@ -74,7 +74,7 @@ impl Plant {
             Plant::Broad => fern(mix(green, hex(0x2f8a4a), 0.4), s, 0.34, 8),
             Plant::Flowers => flowers([hex(0xff5f8f), hex(0xffd23a), hex(0xfff6ee), hex(0xb984ff)][k % 4], s),
             Plant::Tuft => tuft(mix(green, hex(0xb5d84e), 0.4), s),
-            Plant::Rock => boulder(hex(0xf0e4d0), s),
+            Plant::Rock => boulder(hex(0xb9ab9a), s),
             Plant::Ember => boulder(hex(0x6a5a5c), s),
             Plant::Coral => coral([hex(0xff8f7a), hex(0xffc46a), hex(0xd98ae0), hex(0x7fd6c0)][k % 4], s),
         }
@@ -273,9 +273,9 @@ fn tuft(c: Color, s: f32) -> Geo {
 }
 
 /// Bloque de roca de cantos romos: medio caja, medio bola, con caras algo torcidas.
-fn block(g: &mut Geo, at: Transform, half: Vec3, c: Color, s: f32) {
+fn block(g: &mut Geo, at: Transform, half: Vec3, tex: Tex, c: Color, s: f32) {
     let mut b = Geo::new();
-    b.tex(Tex::Rock).surface(
+    b.tex(tex).surface(
         12,
         8,
         true,
@@ -296,9 +296,9 @@ fn block(g: &mut Geo, at: Transform, half: Vec3, c: Color, s: f32) {
 
 fn boulder(c: Color, s: f32) -> Geo {
     let mut g = Geo::new();
-    block(&mut g, Transform::from_xyz(0.0, 0.18, 0.0).with_rotation(Quat::from_euler(EulerRot::XYZ, 0.25 * s.sin(), s, 0.2 * (s * 1.7).cos())), Vec3::new(0.42, 0.3, 0.36), c, s);
+    block(&mut g, Transform::from_xyz(0.0, 0.18, 0.0).with_rotation(Quat::from_euler(EulerRot::XYZ, 0.25 * s.sin(), s, 0.2 * (s * 1.7).cos())), Vec3::new(0.42, 0.3, 0.36), Tex::Plain, c, s);
     if s.sin() > 0.0 {
-        block(&mut g, Transform::from_xyz(0.42, 0.08, 0.16).with_rotation(Quat::from_rotation_y(s * 2.0)), Vec3::new(0.2, 0.15, 0.18), c, s + 1.0);
+        block(&mut g, Transform::from_xyz(0.42, 0.08, 0.16).with_rotation(Quat::from_rotation_y(s * 2.0)), Vec3::new(0.2, 0.15, 0.18), Tex::Plain, c, s + 1.0);
     }
     g
 }
@@ -328,7 +328,7 @@ pub fn garden() -> Vec<Sprout> {
     let idols = [23, 68].map(|n| { let p = isle(n as f32); p - outward(p) * 1.95 });
     let mut out: Vec<(Sprout, f32)> = Vec::new();
     // Primero lo grande, por la isla entera; luego lo menudo rellena los huecos.
-    for (count, tries, big) in [(330, 7000, true), (760, 9000, false)] {
+    for (count, tries, big) in [(330, 12000, true), (760, 9000, false)] {
         let full = out.len() + count;
         for _ in 0..tries {
             if out.len() >= full {
@@ -341,7 +341,7 @@ pub fn garden() -> Vec<Sprout> {
                 continue;
             }
             let (free, shade) = (clearance(p), grove(p));
-            if free < if big { 2.3 } else { 1.55 } || ash(p) > 0.05 || p.distance(HUB) < 5.4 || off_stream(p) < 0.5 {
+            if free < if big { 2.3 } else { 1.55 } || ash(p) > 0.05 || p.distance(HUB) < if big && p.y > HUB.y - 3.0 { 8.8 } else { 5.4 } || off_stream(p) < 0.5 {
                 continue;
             }
             let at = Vec3::new(p.x, y, p.y);
@@ -382,7 +382,7 @@ pub fn garden() -> Vec<Sprout> {
             let hides = trail.iter().any(|(q, o)| {
                 let d = at - *q;
                 let ahead = d.dot(*o);
-                ahead > 0.2 && ahead < 12.0 && top > q.y + 0.2 + 0.52 * ahead && (d - *o * ahead).xz().length() < 2.1 + 0.06 * ahead
+                ahead > 0.2 && ahead < 12.0 && top > q.y + 0.2 + 0.52 * ahead && (d - *o * ahead).xz().length() < 2.1 + 0.06 * ahead + if kind == Plant::Palm { 0.7 * scale } else { 0.0 }
             });
             let room = match kind { Plant::Palm | Plant::Tree | Plant::Pine => 0.85 * scale, _ => 0.42 * scale };
             if hides || out.iter().any(|(t, w)| t.at.translation.xz().distance(p) < if big { room.max(*w) } else { room.min(0.7) }) {
@@ -465,7 +465,7 @@ pub fn crags() -> Geo {
                 // Cada piso se retranquea un poco sobre el de abajo.
                 let back = dir * (0.16 * k as f32 + 0.12 * (a * 7.0 + k as f32).sin() - 0.1);
                 let q = p + back;
-                block(&mut g, Transform::from_xyz(q.x, base + h * 0.5, q.y).with_rotation(turn * Quat::from_rotation_z(0.05 * (c * 9.0 + k as f32).sin())), Vec3::new(wide * (1.0 - 0.06 * k as f32), h * 0.56, wide * 0.8), hex(0xf3e2c8), a * 20.0 + k as f32);
+                block(&mut g, Transform::from_xyz(q.x, base + h * 0.5, q.y).with_rotation(turn * Quat::from_rotation_z(0.05 * (c * 9.0 + k as f32).sin())), Vec3::new(wide * (1.0 - 0.06 * k as f32), h * 0.56, wide * 0.8), Tex::Rock, hex(0xfff0dc), a * 20.0 + k as f32);
                 base += h * 0.97;
             }
             if c < 0.2 {
@@ -486,11 +486,25 @@ fn rim(a: f32) -> (f32, f32) {
     (near, wide)
 }
 
+/// Copas de los árboles del horizonte: cúpulas apretadas de distinto tamaño, de 0 a 1.
+fn canopy(p: Vec2) -> f32 {
+    let c = p / 5.2;
+    let cell = c.floor();
+    let mut best: f32 = 0.0;
+    for (i, j) in (-1..=1).flat_map(|j| (-1..=1).map(move |i| (i, j))) {
+        let o = cell + Vec2::new(i as f32, j as f32);
+        let h = |s: f32| ((o.x * 12.71 + o.y * 31.17 + s).sin() * 437.58).rem_euclid(1.0);
+        let m = o + Vec2::new(h(0.0), h(3.0));
+        best = best.max((1.0 - (c.distance(m) / 0.9).powi(2)).max(0.0).sqrt() * (0.6 + 0.4 * h(5.0)));
+    }
+    best
+}
+
 pub fn atoll() -> Geo {
     let mut g = Geo::new();
     let n = 760;
     let strip = |g: &mut Geo, nv: usize, f: &dyn Fn(f32, f32) -> Vec3| {
-        g.surface(n, nv, true, |u, v| f(-u * TAU, v), |_, _| Color::WHITE);
+        g.surface(n, nv, true, |u, v| f(u * TAU, v), |_, _| Color::WHITE);
     };
     // Playa: del agua a los primeros árboles.
     g.tex(Tex::Sand);
@@ -508,27 +522,14 @@ pub fn atoll() -> Geo {
         let k = (wide / 14.0).min(1.0);
         let r = near + 5.0 * k + wide * v;
         let d = Vec2::from_angle(a) * r;
-        let dome = {
-            let c = d / 4.2;
-            let cell = c.floor();
-            let mut best: f32 = 0.0;
-            for j in -1..=1 {
-                for i in -1..=1 {
-                    let o = cell + Vec2::new(i as f32, j as f32);
-                    let h = |s: f32| ((o.x * 127.1 + o.y * 311.7 + s).sin() * 43758.547).rem_euclid(1.0);
-                    let m = o + Vec2::new(h(0.0), h(3.0));
-                    best = best.max((1.0 - (c.distance(m) / 0.95).powi(2)).max(0.0).sqrt() * (0.7 + 0.5 * h(5.0)));
-                }
-            }
-            best
-        };
-        let hill = 11.0 * smooth(0.12, 0.42, wobble(d * 0.32, 94)) + 4.0 * (v * PI).sin();
+        let dome = canopy(d);
+        let hill = 9.0 * smooth(0.12, 0.42, wobble(d * 0.32, 94)) + 4.0 * (v * PI).sin();
         let edge = smooth(0.0, 0.06, v) * smooth(1.0, 0.94, v);
-        Vec3::new(d.x, -1.0 + (2.2 + hill * (v * PI).sin() + 3.4 * dome) * k * edge, d.y)
+        Vec3::new(d.x, -1.0 + (2.2 + hill * (v * PI).sin() + 4.6 * dome) * k * edge, d.y)
     });
     wood.paint(|p, n| {
         let c = mix(hex(0x3f8a3a), hex(0x86b84a), 0.5 + 0.9 * wobble(p.xz() * 0.9, 95));
-        mix(darken(c, 0.5), c, smooth(0.35, 0.95, n.y))
+        mix(darken(c, 0.62), lighten(c, 0.06), smooth(0.1, 0.85, canopy(p.xz())) * smooth(0.1, 0.7, n.y))
     });
     g.append(&wood, Transform::IDENTITY);
     g
@@ -538,7 +539,7 @@ pub fn atoll() -> Geo {
 pub fn shallows() -> Geo {
     let mut g = Geo::new();
     g.surface(400, 4, true, |u, v| {
-        let a = -u * TAU;
+        let a = u * TAU;
         let (near, wide) = rim(a);
         let d = Vec2::from_angle(a) * (near + 1.4 - 17.0 * (1.0 - v) * (wide / 12.0).min(1.0));
         Vec3::new(d.x, 0.05, d.y)

@@ -229,7 +229,7 @@ fn torches() -> Vec<Vec3> {
 pub fn guardian() -> (Vec3, Vec3) {
     let goal = isle(GOAL as f32);
     let o = outward(goal);
-    (Vec3::new(goal.x, SUMMIT, goal.z) - o * 2.55, o)
+    (Vec3::new(goal.x, SUMMIT, goal.z) - o * 2.85, o)
 }
 
 /// Templo de la cima, a la espalda del Guardián: el eje de toda la espiral.
@@ -292,7 +292,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     kids.push(kit.geo(models::temple_gold(), &gold, Transform::from_translation(shrine).with_rotation(q)));
     // El tesoro que guarda el dragón, sobre el altar del templo.
     kids.push(kit.toy(props::chest(), Transform::from_translation(shrine + q * Vec3::new(0.0, 1.05, 3.55)).with_rotation(q).with_scale(Vec3::splat(0.75))));
-    let body = kit.geo(models::dragon(), &toy, Transform::from_translation(den).with_rotation(q));
+    let body = kit.geo(models::dragon(), &toy, Transform::from_translation(den).with_rotation(q).with_scale(Vec3::splat(1.3)));
     let head = kit.geo(models::dragon_head(), &toy, Transform::from_xyz(0.0, 2.55, 0.12));
     let eyes = kit.geo(models::dragon_eyes(), &glow, Transform::IDENTITY);
     kit.commands.entity(head).insert(Gaze);
@@ -347,7 +347,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     // Humo, bombas de lava, ceniza y espuma.
     let mut r = Random(5);
     let ball = kit.ball();
-    let (smoke, dark, fire, white) = (kit.paint(hex(0xb9b0b4), false), kit.paint(hex(0x4a3f44), false), kit.paint(hex(0xff7a1a), true), kit.paint(hex(0xd4eaf2), true));
+    let (smoke, dark, fire, white) = (kit.paint(hex(0xb9b0b4), false), kit.paint(hex(0x4a3f44), false), kit.paint(hex(0xff7a1a), true), kit.paint(Color::WHITE, true));
     let mut puffs: Vec<(Handle<StandardMaterial>, Puff)> = Vec::new();
     let base = Puff { from: Vec3::ZERO, velocity: Vec3::ZERO, gravity: 0.0, life: 1.0, t: 0.0, size: (0.1, 0.1), eruption: false, around: false, once: false };
     for i in 0..16 {
@@ -518,7 +518,7 @@ fn gate(time: Res<Time>, board: Res<Board>, mut gates: Query<(&mut Gate, &Childr
             match m {
                 Mouth::Jaw => t.rotation = Quat::from_rotation_x(0.75 * g.open),
                 Mouth::Throat => t.scale = Vec3::new(1.0, 0.85 + 0.15 * g.open, 1.0),
-                Mouth::Light => if let Some(mut l) = light { l.intensity = 450_000.0 + 2_600_000.0 * g.open * g.open },
+                Mouth::Light => if let Some(mut l) = light { l.intensity = 350_000.0 + 1_500_000.0 * g.open * g.open },
             }
         }
     }

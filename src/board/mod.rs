@@ -549,11 +549,12 @@ fn portrait_of(t: Tile) -> Option<(Vec3, Vec3)> {
         Tile::Wall => (from_sea(WALL as f32, 11.0, -1.1, 5.2), lerp(WALL as f32 + 0.35, 1.4)),
         // Río abajo, con la cascada de fondo.
         Tile::River => (from_sea(RIVER as f32 + 0.5, 13.0, -0.25, 7.5), lerp(RIVER as f32 + 0.4, -0.2)),
-        Tile::Cliff => (from_sea(CLIFF as f32 + 0.2, 12.0, -0.42, 6.6), lerp(CLIFF as f32 + 0.4, -0.3)),
-        // La cabeza entera del dragón y, a sus pies, quien lo desafía.
+        Tile::Cliff => (from_sea(CLIFF as f32 + 0.4, 13.5, -0.18, 5.4), lerp(CLIFF as f32 + 0.4, -0.2)),
+        // De frente a las fauces, con quien las desafía a sus pies.
         Tile::Dragon => {
-            let (den, _) = terrain::dragon_den();
-            (from_sea(DRAGON as f32, 14.0, -0.55, 4.6), den.lerp(isle(DRAGON as f32), 0.45) + Vec3::Y * 2.3)
+            let (den, aim) = terrain::dragon_den();
+            let look = den.lerp(isle(DRAGON as f32), 0.5) + Vec3::Y * 2.6;
+            (look + (aim + outward(den) * 0.35).normalize() * 12.5 + Vec3::Y * 2.6, look)
         }
         _ => return None,
     })
@@ -567,26 +568,26 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
     }
     if board.aerial {
         let (eye, look) = aerial();
-        rig.aim(eye, look, 0.7);
+        go(&mut rig, eye, look);
         return;
     }
     let bursting = board.phase == Phase::Outcome && board.banner.as_ref().is_some_and(|b| b.tile == Tile::Volcano);
     if bursting && board.t < 2.0 || board.phase == Phase::Calm {
         // Desde el sur, con la gruta y la lengua de lava a los pies del volcán.
-        rig.aim(terrain::CRATER + Vec3::new(-7.0, 7.0, 34.0), terrain::CRATER + Vec3::new(-2.0, 0.0, 0.0), 0.7);
+        go(&mut rig, terrain::CRATER + Vec3::new(-7.0, 7.0, 34.0), terrain::CRATER + Vec3::new(-2.0, 0.0, 0.0));
         return;
     }
     if let Some(at) = boulder.iter().next() {
         // La bola del dragón se sigue cuesta abajo, con quien va llevándose por delante.
         let look = at.translation;
         let out = outward(look);
-        rig.aim(look + out * 13.5 + Vec3::Y * 9.0, look, 0.7);
+        go(&mut rig, look + out * 13.5 + Vec3::Y * 9.0, look);
         return;
     }
     if question.open() {
         // Las dos pasarelas y las dos orillas, por encima del panel.
         let c = isle(RIVER as f32 + 0.45);
-        rig.aim(c + outward(c) * 14.0 + Vec3::Y * 11.0, c - Vec3::Y * 1.3, 0.7);
+        go(&mut rig, c + outward(c) * 14.0 + Vec3::Y * 11.0, c - Vec3::Y * 1.3);
         return;
     }
     let all = board.phase == Phase::Announce;
@@ -607,8 +608,8 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
     if board.focus.len() == 1 && board.focus.iter().all(summit) && points[0].distance(point(Place::Isle(GOAL))) < 1.5 {
         // En la cima se encuadra al Guardián de cuerpo entero junto a quien lo reta.
         let (g, o) = scene::guardian();
-        look = g + o * 1.0 + Vec3::Y * 2.0;
-        eye = look + Quat::from_rotation_y(0.55) * o * 11.6 + Vec3::Y * 3.4;
+        look = g + o * 0.6 + Vec3::Y * 2.7;
+        eye = look + Quat::from_rotation_y(0.4) * o * 13.0 + Vec3::Y * 2.6;
     }
     // Ante un obstáculo, su propio plano, mientras quien lo reta siga delante.
     let trial = match (&board.event, &board.banner) {
@@ -637,9 +638,23 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
     if look.distance(rig.look) > 16.0 && matches!(board.phase, Phase::Move | Phase::Outcome) {
         rig.cut_to(eye, look, 0.7);
     } else {
+        go(&mut rig, eye, look);
+    }
+}
+
+/// Lleva la cámara a otro plano. Si para ello tuviera que darse la vuelta o atravesar la
+/// montaña, corta, como en el cine.
+fn go(rig: &mut CameraRig, eye: Vec3, look: Vec3) {
+    let facing = |e: Vec3, l: Vec3| (l - e).with_y(0.0).normalize_or_zero();
+    let turns = facing(rig.eye, rig.look).dot(facing(eye, look)) < 0.0;
+    let buried = |t: f32| { let p = rig.eye.lerp(eye, t); p.y < terrain::height(p.xz()) + 1.0 };
+    if turns || rig.eye.distance(eye) > 3.0 && (1..12).any(|k| buried(k as f32 / 12.0)) {
+        rig.cut_to(eye, look, 0.7);
+    } else {
         rig.aim(eye, look, 0.7);
     }
 }
+
 
 fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, boulder: Query<(), With<fx::Boulder>>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
     let dt = time.delta_secs();

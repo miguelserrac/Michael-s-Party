@@ -106,7 +106,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let stone = mix(tap(ROCK, side.zw), tap(ROCK, side.xy), blend);
         // Estratos anchos: vetas claras y rojizas que recorren todo el acantilado.
         let layers = 0.5 + 0.5 * sin(p.y * 2.3 + 2.2 * mid + 0.5 * sin(p.y * 5.1));
-        let rock = vec4(stone.rgb * mix(vec3(0.90, 0.80, 0.68), vec3(1.26, 1.14, 0.95), layers), stone.a);
+        let rock = vec4(stone.rgb * mix(vec3(1.0, 0.93, 0.84), vec3(1.42, 1.33, 1.18), layers), stone.a);
         let dark = mix(tap(BASALT, side.zw), tap(BASALT, side.xy), blend);
         let floor_dark = tap(BASALT, p.xz * 0.2);
         let steep = smoothstep(0.84, 0.62, n.y + (g1.a - 0.5) * 0.22 + (big - 0.5) * 0.15);
@@ -142,8 +142,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let far = select(smoothstep(45.0, 120.0, length(p.xz)), 0.0, booth) * in.color.a;
         // Arena clara en la orilla, turquesa en el bajío y azul hondo mar adentro.
         var c = mix(vec3(0.24, 0.70, 0.62), vec3(0.025, 0.47, 0.54), smoothstep(0.02, 0.26, depth));
-        c = mix(c, vec3(0.012, 0.27, 0.46), smoothstep(0.3, 0.95, depth));
-        c = mix(c, vec3(0.010, 0.19, 0.42), far * 0.7);
+        c = mix(c, vec3(0.006, 0.22, 0.42), smoothstep(0.3, 0.95, depth));
+        c = mix(c, vec3(0.006, 0.15, 0.36), far * 0.7);
         // Corales y algas que se adivinan bajo la superficie, movidos por las ondas.
         let sway = vec2(a.a - 0.5, b.a - 0.5) * 0.5;
         let clump = tap(0, p.xz * 0.16 + sway * 0.12).a;

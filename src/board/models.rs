@@ -349,14 +349,14 @@ pub fn raft_sign(which: usize) -> Geo {
 /// el fuego de la garganta van aparte.
 pub fn gate_head() -> Geo {
     let mut g = Geo::new();
-    let c = hex(0xb3a79b);
+    let c = hex(0xe2d6c6);
     let dark = darken(c, 0.16);
     g.tex(Tex::Rock);
     // Cuello que sale del monte, con sus placas.
-    g.tube_tapered(&[v(0.0, -0.8, -4.4), v(0.0, 1.0, -3.4), v(0.0, 2.2, -2.0), v(0.0, 2.7, -0.6)], |t| 1.75 - 0.35 * t, c);
+    g.tube_tapered(&[v(0.0, -0.8, -2.8), v(0.0, 0.9, -2.5), v(0.0, 2.1, -1.6), v(0.0, 2.7, -0.6)], |t| 1.5 - 0.15 * t, c);
     for i in 0..6 {
         let t = i as f32 / 5.0;
-        g.cone(v(0.0, 1.9 + 2.0 * t, -4.0 + 3.2 * t), 0.42, 1.0, dark);
+        g.cone(v(0.0, 1.5 + 2.4 * t, -3.5 + 2.7 * t), 0.4, 0.95, dark);
     }
     // Cráneo, hocico y pómulos.
     g.ellipsoid(v(0.0, 2.75, -0.35), v(1.55, 1.15, 1.45), c);
@@ -381,7 +381,7 @@ pub fn gate_head() -> Geo {
         g.tex(Tex::Plain).lathe(v(k as f32 * 0.36, 2.2, 2.16), &[(0.13, 0.0), (0.0, -0.46)], 10, hex(0xfffaf0)).tex(Tex::Rock);
     }
     // Peñasco del que nace, con musgo.
-    for (x, y, z, r) in [(-2.0, 0.2, -2.6, 1.7), (2.1, 0.1, -2.4, 1.6), (-1.5, -0.2, -0.6, 0.95), (1.6, -0.3, -0.5, 0.9), (0.0, 0.6, -4.6, 2.2)] {
+    for (x, y, z, r) in [(-1.3, 0.1, -2.2, 0.75), (1.7, 0.1, -2.2, 1.1), (-1.4, -0.1, -0.6, 0.6), (1.6, -0.3, -0.5, 0.9), (0.3, 0.2, -3.2, 0.8)] {
         g.append(&crate::props::rock(darken(c, 0.05), r * 3.0), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(r * 1.5)));
     }
     // Escamas por el lomo del hocico y cresta de púas tras los cuernos.
@@ -404,7 +404,7 @@ pub fn gate_head() -> Geo {
 /// Mandíbula: gira por su bisagra al abrir la boca.
 pub fn gate_jaw() -> Geo {
     let mut g = Geo::new();
-    let c = hex(0xa89c90);
+    let c = hex(0xd6c9b8);
     g.tex(Tex::Rock).rounded_box(v(0.0, -0.28, 1.2), v(0.86, 0.24, 1.2), 0.2, c);
     g.tex(Tex::Velvet).rounded_box(v(0.0, -0.02, 1.1), v(0.42, 0.07, 0.95), 0.06, hex(0xc4373a));
     for s in [-1.0, 1.0] {

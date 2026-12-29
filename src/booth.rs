@@ -284,7 +284,9 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
     match m {
         Mode::Island => {
             crate::board::scene::spawn_island(kit, kids, None);
-            (Vec3::new(15.0, 37.0, 74.0), Vec3::new(5.0, 2.5, 0.0), 0.6, blue_sky)
+            let dome = crate::sky::dome(kit, hex(0xd9f1ff), hex(0x3f9ff0));
+            kids.push(dome);
+            (Vec3::new(13.0, 40.0, 92.0), Vec3::new(8.0, 4.5, 0.0), 0.62, blue_sky)
         }
         Mode::WorldTour => {
             let mut g = Geo::new();
