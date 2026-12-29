@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -321,25 +321,12 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             (Vec3::new(0.0, 6.2, 8.6), Vec3::new(0.0, 0.5, 0.1), 0.6, hex(0xffe6cf))
         }
         Mode::LuckyWheel => {
-            ground(kit, kids, hex(0x5b3fa8));
-            let mut g = Geo::new();
-            for i in 0..12usize {
-                let (a, b) = (i as f32 / 12.0 * TAU, (i + 1) as f32 / 12.0 * TAU);
-                let mut o = vec![Vec2::ZERO];
-                o.extend((0..=5).map(|k| Vec2::from_angle(a + (b - a) * k as f32 / 5.0) * 2.0));
-                g.prism(&o, 0.3, Transform::IDENTITY, if i % 6 == 0 { hex(0xffe04a) } else { PLAYER_COLORS[i % 8] });
+            kids.extend(crate::modes::spin_stage::miniature(kit));
+            for (i, (x, z)) in [(0.0f32, 2.5f32), (-2.7, 0.2), (2.7, 0.2), (-1.5, -2.4), (1.5, -2.4)].into_iter().enumerate() {
+                let at = Transform::from_xyz(x, crate::modes::spin_stage::DECK, z).with_scale(Vec3::splat(1.6)).with_rotation(Quat::from_rotation_y(-x * 0.08));
+                kids.push(kit.avatar_playing(&cast(i * 2 + 1), at, if i == 0 { Anim::Cheer } else { Anim::Wave }, i as f32 * 0.6));
             }
-            g.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0), 2.08, 0.17, hex(0xffc93a));
-            g.sphere(Vec3::Z * 0.1, 0.42, hex(0xffc93a));
-            for i in 0..12 {
-                let d = Vec2::from_angle(i as f32 / 12.0 * TAU) * 2.08;
-                g.ball(d.extend(0.17), 0.09, Color::WHITE);
-            }
-            kids.push(kit.geo(g, &gloss, Transform::from_xyz(0.0, 2.35, -0.6)));
-            for (i, x) in [-3.0f32, 3.0].into_iter().enumerate() {
-                kids.push(kit.avatar_playing(&cast(i * 4 + 2), Transform::from_xyz(x, 0.0, 0.6), Anim::Cheer, 0.4));
-            }
-            (Vec3::new(0.0, 2.3, 9.6), Vec3::new(0.0, 2.0, 0.0), 0.54, hex(0x7d58d8))
+            (Vec3::new(0.0, 9.4, 25.5), Vec3::new(0.0, 6.9, 0.0), 0.62, hex(0x1a1040))
         }
         Mode::Bingo => {
             ground(kit, kids, hex(0xf3b8ff));

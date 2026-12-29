@@ -630,13 +630,32 @@ impl Painter {
     }
 }
 
+/// Imagen cuadrada calculada punto a punto, repartida entre hilos. `f` recibe la posición de 0 a
+/// 1 (con Y hacia abajo) y devuelve el color sRGB. Para láminas grandes, donde `Painter` tarda.
+pub fn shaded(side: usize, tiled: bool, f: impl Fn(Vec2) -> Vec4 + Sync) -> Image {
+    let rows = side.div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get()));
+    let mut data = vec![0u8; side * side * 4];
+    std::thread::scope(|s| {
+        for (k, part) in data.chunks_mut(rows * side * 4).enumerate() {
+            let f = &f;
+            s.spawn(move || {
+                for (i, px) in part.chunks_exact_mut(4).enumerate() {
+                    let at = Vec2::new((i % side) as f32 + 0.5, (k * rows + i / side) as f32 + 0.5) / side as f32;
+                    px.copy_from_slice(&f(at).to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
+                }
+            });
+        }
+    });
+    image(with_mips(data, side), side, 1, if tiled { ImageAddressMode::Repeat } else { ImageAddressMode::ClampToEdge })
+}
+
 /// Grano de piedra muy suave, para `Painter::tint`.
 pub fn grain(p: Vec2) -> Vec3 {
     Vec3::splat(0.93 + 0.1 * fbm(p * 0.5 + 0.5, 12, 4, 7))
 }
 
 /// Contornos de cada letra de un texto centrado en el origen.
-fn lettering(text: &str, h: f32) -> Vec<Vec<Vec<Vec2>>> {
+pub fn lettering(text: &str, h: f32) -> Vec<Vec<Vec<Vec2>>> {
     struct Pen {
         loops: Vec<Vec<Vec2>>,
         at: Vec2,
@@ -691,7 +710,7 @@ fn lettering(text: &str, h: f32) -> Vec<Vec<Vec<Vec2>>> {
 }
 
 /// Distancia al borde de una letra, con sus huecos.
-fn outline(p: Vec2, loops: &[Vec<Vec2>]) -> f32 {
+pub fn outline(p: Vec2, loops: &[Vec<Vec2>]) -> f32 {
     let (mut d, mut winding) = (f32::MAX, 0);
     for l in loops {
         for i in 0..l.len() {

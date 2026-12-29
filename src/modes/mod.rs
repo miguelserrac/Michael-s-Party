@@ -12,6 +12,7 @@ pub mod globe_map;
 pub mod globe_trot;
 pub mod match_up;
 pub mod spin_off;
+pub mod spin_stage;
 
 use std::f32::consts::TAU;
 
