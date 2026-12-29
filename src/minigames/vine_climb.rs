@@ -219,7 +219,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         hut.tex(Tex::Leaf).lathe(Vec3::Y * 1.55, &[(1.75, 0.0), (1.0, 0.65), (0.0, 1.25)], 22, hex(0xd8c06a));
         hut.tex(Tex::Lamp).ellipsoid(Vec3::new(0.0, 1.0, 0.98), Vec3::new(0.34, 0.45, 0.12), hex(0xffd888));
         for k in 0..12 {
-            let d = Vec2::from_angle(k as f32 * 0.5236) * 1.6;
+            let d = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_6) * 1.6;
             hut.tex(Tex::Wood).capsule(Vec3::new(d.x, 0.2, d.y), Vec3::new(d.x, 0.75, d.y), 0.04, 0.04, WALNUT);
         }
         hut.torus(Vec3::Y * 0.75, 1.6, 0.045, WALNUT);

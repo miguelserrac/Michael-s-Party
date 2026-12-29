@@ -269,7 +269,7 @@ fn sunflower(h: f32, seed: usize) -> Geo {
     }
     let q = Quat::from_rotation_x(-0.2);
     for k in 0..12 {
-        let a = Quat::from_rotation_z(k as f32 * 0.5236);
+        let a = Quat::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_6);
         g.tex(Tex::Cloth).append(Geo::new().tex(Tex::Cloth).ellipsoid_res(Vec3::Y * 0.21, Vec3::new(0.06, 0.13, 0.02), if k % 2 == 0 { hex(0xffc91f) } else { hex(0xffa91a) }, 8, 5), Transform::from_translation(top).with_rotation(q * a));
     }
     g.tex(Tex::Bark).ellipsoid_res(top + Vec3::Z * 0.02, Vec3::new(0.14, 0.14, 0.06), hex(0x6b3f22), 14, 9);
@@ -321,7 +321,7 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
         // Primer plano: barril tumbado, manzanas y hierba alta en las esquinas.
         let (z, w) = (3.4, (distance(n) - 3.4) * 0.55);
         g.append(&crate_box(1.15, Some(if s < 0.0 { hex(0xe8402f) } else { hex(0xffb52e) })), put(s * (w - 0.45), 0.0, z, 0.35 * s, 1.0));
-        g.append(&props::barrel(PLAYER_COLORS[if s < 0.0 { 5 } else { 0 }]), Transform::from_xyz(s * (w + 0.55), 0.62, z - 0.9).with_rotation(Quat::from_rotation_y(0.9 * s) * Quat::from_rotation_z(1.5708)).with_scale(Vec3::splat(1.2)));
+        g.append(&props::barrel(PLAYER_COLORS[if s < 0.0 { 5 } else { 0 }]), Transform::from_xyz(s * (w + 0.55), 0.62, z - 0.9).with_rotation(Quat::from_rotation_y(0.9 * s) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)).with_scale(Vec3::splat(1.2)));
         for k in 0..4usize {
             g.append(&tuft(hex(0x9ac24e), k * 7), put(s * (w - 1.5 + 0.5 * k as f32), 0.0, z + 0.9 - 0.2 * k as f32, 0.0, 1.35));
         }
@@ -342,7 +342,7 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
             let h = 1.0 + 0.35 * dice(id);
             g.tex(Tex::Leaf).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, h, z), 0.035, 0.02, hex(0x86b04a));
             for j in 0..3 {
-                let a = dice(id + j) * 6.28;
+                let a = dice(id + j) * std::f32::consts::TAU;
                 let base = Vec3::new(x, h * (0.3 + 0.22 * j as f32), z);
                 let d = Vec3::new(a.cos(), 0.0, a.sin()) * 0.34;
                 g.tube_tapered(&[base, base + d * 0.6 + Vec3::Y * 0.2, base + d + Vec3::Y * 0.08], |t| 0.045 * (1.0 - 0.8 * t), hex(0xa4c653));
@@ -542,10 +542,11 @@ fn play(
                 s.stage = Stage::Reveal;
                 s.t = 0.0;
                 if s.history.len() == ROUNDS {
-                    // Última ronda: la cámara se acerca a quien mejor ha frenado.
+                    // Última ronda: un empujoncito hacia quien mejor ha frenado, sin dejar a nadie fuera.
                     let last = &s.history[ROUNDS - 1];
                     let best = (0..n).min_by(|a, b| last[*a].unwrap_or(9.0).total_cmp(&last[*b].unwrap_or(9.0))).unwrap_or(0);
-                    close_up(&mut rig, Vec3::new(column(best, n), 2.1, 0.0), 8.2);
+                    let (at, far) = (rig.look + Vec3::new(column(best, n) * 0.1, -0.35, 0.0), rig.eye.distance(rig.look) * 0.92);
+                    close_up(&mut rig, at, far);
                 }
                 let points = round_points(s.history.last().expect("ronda recién apuntada"));
                 let best = points.iter().copied().max().unwrap_or(0);

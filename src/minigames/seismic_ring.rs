@@ -2,7 +2,7 @@
 //!
 //! `Sim` es la simulación pura (sin Bevy); el resto solo la dibuja.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::prelude::*;
 
@@ -309,13 +309,13 @@ fn drum() -> Geo {
         let (a0, a1) = (k as f32 / 36.0 * TAU, (k as f32 + 1.0) / 36.0 * TAU);
         g.tex(Tex::Wood).surface(2, 6, false, |u, v| {
             let a = -(a0 + (a1 - a0) * u);
-            at(a, r * (0.8 + 0.2 * v) + 0.22 * (v * 3.14).sin(), -3.9 + 3.6 * v)
+            at(a, r * (0.8 + 0.2 * v) + 0.22 * (v * PI).sin(), -3.9 + 3.6 * v)
         }, |_, _| if k % 2 == 0 { hex(0x2f8f8c) } else { hex(0x37a39c) });
     }
     let n = 26;
     for k in 0..n {
         let a = |j: f32| (k as f32 + j) / n as f32 * TAU;
-        let side = |v: f32| r * (0.8 + 0.2 * v) + 0.22 * (v * 3.14).sin() + 0.06;
+        let side = |v: f32| r * (0.8 + 0.2 * v) + 0.22 * (v * PI).sin() + 0.06;
         g.tex(Tex::Cloth).tube(&[at(a(0.0), side(0.97), -0.42), at(a(0.25), side(0.66), -1.5), at(a(0.5), side(0.34), -2.65)], 0.055, cream);
         g.tube(&[at(a(0.5), side(0.34), -2.65), at(a(0.75), side(0.66), -1.5), at(a(1.0), side(0.97), -0.42)], 0.055, cream);
         g.tex(Tex::Metal).ball(at(a(0.5), side(0.34), -2.65), 0.13, gold);
@@ -438,7 +438,7 @@ fn canoe(k: usize) -> Geo {
     let mut g = Geo::new();
     let c = [hex(0xf5bd3f), hex(0xe2574c), hex(0x7a6ad8)][k % 3];
     g.tex(Tex::Wood).surface(24, 8, false, |u, v| {
-        let (x, a) = (u * 2.0 - 1.0, (v - 0.5) * 3.1416);
+        let (x, a) = (u * 2.0 - 1.0, (v - 0.5) * PI);
         let w = 0.62 * (1.0 - x * x).max(0.0).powf(0.6);
         Vec3::new(x * 1.7, -a.cos() * 0.5 * (1.0 - 0.3 * x * x) + 0.35 + 0.35 * x * x * x * x, a.sin() * w)
     }, |p, _| if p.y > 0.16 { lighten(c, 0.35) } else { c });

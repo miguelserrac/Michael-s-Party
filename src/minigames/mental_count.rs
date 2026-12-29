@@ -103,7 +103,7 @@ fn tall_clock(c: Color) -> Geo {
     g.tex(Tex::Metal).cylinder_z(Vec3::new(0.0, 3.55, 0.5), 0.66, 0.06, trim);
     g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 3.55, 0.565), 0.56, hex(0xfff0c4));
     for k in 0..12 {
-        let q = Quat::from_rotation_z(k as f32 * 0.5236);
+        let q = Quat::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_6);
         g.tex(Tex::Plain).block_q(Vec3::new(0.0, 3.55, 0.57) + q * Vec3::Y * 0.46, q, Vec3::new(0.02, 0.05, 0.01), hex(0x6a4a9c));
     }
     g.capsule(Vec3::new(0.0, 3.55, 0.59), Vec3::new(-0.2, 3.8, 0.59), 0.03, 0.02, hex(0x4a3380)).capsule(Vec3::new(0.0, 3.55, 0.59), Vec3::new(0.18, 3.95, 0.59), 0.022, 0.014, hex(0x4a3380));
@@ -146,7 +146,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         g.lathe(Vec3::new(0.0, 0.006 * (12.0 - r), -0.6), &[(r, 0.0), (0.0, 0.0)], 72, hex(c));
     }
     for k in 0..12 {
-        let q = Quat::from_rotation_y(k as f32 * 0.5236);
+        let q = Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_6);
         let long = if k % 3 == 0 { 0.95 } else { 0.5 };
         g.tex(Tex::Lamp).block_q(Vec3::new(0.0, 0.045, -0.6) + q * Vec3::Z * 7.7, q, Vec3::new(if k % 3 == 0 { 0.22 } else { 0.12 }, 0.02, long), hex(0xffe08a));
     }
