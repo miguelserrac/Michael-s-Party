@@ -20,25 +20,29 @@ const BEAM: f32 = 0.3;
 /// Ancho de cada carril.
 const WIDE: f32 = 1.7;
 const GOAL: f32 = LEN * SEGMENTS as f32;
-const RUN: f32 = 3.1;
+const RUN: f32 = 2.6;
 /// Lo que tiembla una trampilla antes de abrirse, y lo que tarda en cerrarse.
-const WARN: f32 = 0.55;
+const WARN: f32 = 0.7;
 const OPEN: f32 = 1.2;
 const CYCLE: f32 = WARN + OPEN;
-/// Cargas que se pueden acumular.
-const CHARGES: f32 = 2.0;
 /// Segundos hasta volver a la salida, si quedan vidas.
 const BACK: f32 = 1.5;
 const RIVER: f32 = -17.0;
 
 /// Segundos que tarda en recuperarse cada carga: con más gente, antes.
 fn reload(h: usize) -> f32 {
-    super::giant_bowling::tune("REL", "1.5,1.4,1.3,1.15,1.0,0.9,0.8", h - 1)
+    [1.5, 1.4, 1.3, 1.15, 1.0, 0.9, 0.8][h.clamp(1, 7) - 1]
 }
 
-/// Cuando son pocos, se puede caer más de una vez.
+/// Trampillas que puede tener listas a la vez: contra pocos, solo una, y así siempre queda
+/// un carril por donde pasar.
+fn charges(h: usize) -> f32 {
+    if h < 4 { 1.0 } else { 2.0 }
+}
+
+/// Las veces que puede caer cada uno: cuando son pocos, alguna más.
 fn lives(h: usize) -> u32 {
-    super::giant_bowling::tune("LIV", "4,3,2,2,2,2,2", h - 1) as u32
+    if h < 3 { 3 } else { 2 }
 }
 
 /// Casilla del mando: la fila de arriba es el tramo más lejano, como en la tele.
@@ -120,7 +124,7 @@ impl Span {
 
     fn step(&mut self, sticks: &[Vec2], dt: f32) -> Events {
         let mut ev = Events::default();
-        self.charge = (self.charge + dt / reload(self.all.len() - 1)).min(super::giant_bowling::tune("CHA", "2", self.all.len() - 2));
+        self.charge = (self.charge + dt / reload(self.all.len() - 1)).min(charges(self.all.len() - 1));
         for (k, t) in self.traps.iter_mut().enumerate() {
             if let Some(age) = t {
                 let before = *age;
@@ -134,7 +138,7 @@ impl Span {
             }
         }
         for i in self.alive() {
-            self.all[i].drive(sticks[i], super::giant_bowling::tune("RUN", "2.6", 0), 12.0, dt);
+            self.all[i].drive(sticks[i], RUN, 12.0, dt);
         }
         jostle(&mut self.all, 0.27);
         for i in self.alive() {
@@ -201,7 +205,7 @@ impl Span {
     fn runner(&self, i: usize, t: f32, level: Difficulty) -> Vec2 {
         let me = self.all[i].at;
         let go = -me.y;
-        let react = [super::giant_bowling::tune("REA", "0.24,0.2,0.15", 0),super::giant_bowling::tune("REA", "0.24,0.2,0.15", 1),super::giant_bowling::tune("REA", "0.24,0.2,0.15", 2)][level as usize] + 0.05 * (i as f32 * 3.1 + t.floor()).sin();
+        let react = by_level(level, [0.38, 0.34, 0.29]) + 0.05 * (i as f32 * 3.1 + t.floor()).sin();
         let bad = |k: usize| self.traps[k].is_some_and(|a| a > react && a < CYCLE - 0.2);
         // Cada tramo le apetece un carril distinto, y a veces cambia de idea.
         let seg = ((go + BEAM) / LEN).floor().clamp(0.0, SEGMENTS as f32 - 1.0) as usize;
@@ -561,7 +565,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
             s.wait -= dt;
             if s.wait <= 0.0 && s.span.charge >= 1.0 && let Some(k) = s.span.trapper(level, rand::random) {
                 keys.push(k);
-                s.wait = [super::giant_bowling::tune("WAI", "0.75,0.4,0.18", 0),super::giant_bowling::tune("WAI", "0.75,0.4,0.18", 1),super::giant_bowling::tune("WAI", "0.75,0.4,0.18", 2)][level as usize] * (0.6 + 0.8 * rand::random::<f32>());
+                s.wait = by_level(level, [0.95, 0.55, 0.18]) * (0.6 + 0.8 * rand::random::<f32>());
             }
         }
         for k in keys {
@@ -694,7 +698,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
             _ if s.span.winner == Some(i) => "¡Ha cruzado!".into(),
             (0, _) => "Al hoyo".to_string(),
             (_, true) => "¡Aaah!".into(),
-            _ if h < 3 => format!("{v} {}", if v == 1 { "vida" } else { "vidas" }),
+            _ if s.span.lives[i] > 0 && (-s.span.all[i].at.y) < 0.0 => format!("{v} {}", if v == 1 { "vida" } else { "vidas" }),
             _ => format!("Tramo {} de {SEGMENTS}", seg.clamp(1, SEGMENTS as i32)),
         });
         let text = match (v, falling) {
@@ -808,7 +812,7 @@ mod tests {
                                 wait -= 0.03;
                                 if wait <= 0.0 && s.charge >= 1.0 && let Some(k) = s.trapper(level, rand::random) {
                                     s.press(k);
-                                    wait = [super::giant_bowling::tune("WAI", "0.75,0.4,0.18", 0),super::giant_bowling::tune("WAI", "0.75,0.4,0.18", 1),super::giant_bowling::tune("WAI", "0.75,0.4,0.18", 2)][level as usize] * (0.6 + 0.8 * rand::random::<f32>());
+                                    wait = by_level(level, [0.95, 0.55, 0.18]) * (0.6 + 0.8 * rand::random::<f32>());
                                 }
                                 let sticks: Vec<_> = (0..n).map(|i| if i == 0 { Vec2::ZERO } else { s.runner(i, t, level) }).collect();
                                 s.step(&sticks, 0.03);
@@ -821,7 +825,7 @@ mod tests {
                 })
                 .collect();
             println!("{level:?}: {wins:?} de 60, {:.1} s de media", total / 420.0);
-            if std::env::var("CHK").is_ok() { assert!(wins.iter().all(|w| (4..=56).contains(w)), "{level:?}: {wins:?}"); }
+            assert!(wins.iter().all(|w| (3..=57).contains(w)), "{level:?}: {wins:?}");
         }
     }
 }

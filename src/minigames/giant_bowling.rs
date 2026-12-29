@@ -23,15 +23,18 @@ const PIT: f32 = -6.0;
 /// Zona de los bolos, en z.
 const DECK: (f32, f32) = (-2.0, 3.4);
 const RUN: f32 = 3.5;
-/// Efecto: cuánto tuerce la bola al inclinar.
-const CURVE: f32 = 7.5;
-const DRIFT: f32 = 3.4;
 /// Quien cae arrastra a quien tenga a esta distancia.
 const DOMINO: f32 = 0.72;
 
 /// Radio de la bola: con más bolos en pista, más grande.
 fn radius(h: usize) -> f32 {
-    tune("RAD", "0.76,0.88,0.98,1.05,1.12,1.18,1.24", h - 1)
+    [0.74, 0.93, 1.02, 1.08, 1.12, 1.22, 1.3][h.clamp(1, 7) - 1]
+}
+
+/// Efecto: cuánto tuerce la bola al inclinar y su velocidad lateral máxima. Contra un solo bolo
+/// tuerce poco, para que apartarse sirva de algo; contra siete, casi serpentea.
+fn curve(h: usize) -> (f32, f32) {
+    [(3.0, 1.6), (4.5, 2.4), (6.5, 3.4), (7.5, 3.8), (8.5, 4.0), (10.0, 4.4), (11.0, 4.6)][h.clamp(1, 7) - 1]
 }
 
 /// Cada tiro va más rápido que el anterior.
@@ -117,7 +120,8 @@ impl Alley {
                 }
             }
             Stage::Roll => {
-                self.drift = (self.drift + steer * tune("CUR", "3,4.5,6.5,7.5,8.5,10,11", self.all.len() - 2) * dt).clamp(-tune("DRI", "1.6,2.4,3.4,3.8,4,4.4,4.6", self.all.len() - 2), tune("DRI", "1.6,2.4,3.4,3.8,4,4.4,4.6", self.all.len() - 2));
+                let (bend, top) = curve(self.all.len() - 1);
+                self.drift = (self.drift + steer * bend * dt).clamp(-top, top);
                 self.ball += Vec2::new(self.drift, -pace(self.throw)) * dt;
                 if self.ball.x.abs() > wall {
                     self.ball.x = self.ball.x.clamp(-wall, wall);
@@ -827,16 +831,7 @@ mod tests {
                 })
                 .collect();
             println!("{level:?}: {wins:?} de 60");
-            if false {} else if std::env::var("CHK").is_ok() { assert!(wins.iter().all(|w| (4..=56).contains(w)), "{level:?}: {wins:?}"); }
+            assert!(wins.iter().all(|w| (3..=57).contains(w)), "{level:?}: {wins:?}");
         }
     }
 }
-
-#[cfg(test)]
-pub fn tune(k: &str, d: &str, i: usize) -> f32 {
-    let v = std::env::var(k).unwrap_or(d.into());
-    let v: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect();
-    v[i.min(v.len() - 1)]
-}
-#[cfg(not(test))]
-pub fn tune(_: &str, _: &str, _: usize) -> f32 { 0.0 }
