@@ -989,7 +989,6 @@ fn play(
             table.clock(if won.is_some() { "¡Adjudicado!" } else { "¡Desierto!" });
             if s.beat == 0 && s.t > 0.45 {
                 s.beat = 1;
-                let top = CHEST + Vec3::new(0.0, 2.6, 0.4);
                 let good = lot != Lot::Trap;
                 let c = if good { hex(0xffd23f) } else { hex(0x7fcf5a) };
                 burst(&mut kit, CHEST + Vec3::Y * 1.6, c, 26, 0.12, 4.2);
