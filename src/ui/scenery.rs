@@ -460,7 +460,7 @@ fn menu_cast(
         Want::Podiums(specs, aside) => {
             let mut spots = pedestal_spots(specs.len());
             if aside {
-                spots.iter_mut().zip([-4.0, 4.0]).for_each(|(at, x)| at.x = x);
+                spots.iter_mut().zip([-3.85, 3.85]).for_each(|(at, x)| at.x = x);
             }
             let prev = if let Want::Podiums(p, was) = before && was == aside { p } else { Vec::new() };
             for (i, (spec, human)) in specs.iter().enumerate() {
