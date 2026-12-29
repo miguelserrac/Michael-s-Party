@@ -44,7 +44,7 @@ impl Prize {
     /// `dice` de 0 a 1. Con prisas salen más doradas.
     fn roll(dice: f32, frenzy: bool) -> Self {
         let gold = if frenzy { 0.27 } else { 0.15 };
-        if dice < gold { Prize::Gold } else if dice > 0.74 { Prize::Crab } else { Prize::White }
+        if dice < gold { Prize::Gold } else if dice > 0.77 { Prize::Crab } else { Prize::White }
     }
 
     fn worth(self) -> i32 {
@@ -152,7 +152,7 @@ impl Reef {
                 c.len = match c.prize {
                     Prize::White => 2.3 + 0.9 * dice(),
                     Prize::Gold => 1.9 + 0.4 * dice(),
-                    Prize::Crab => 2.3 + 0.5 * dice(),
+                    Prize::Crab => 1.9 + 0.4 * dice(),
                 };
                 ev.opened.push(k);
             } else {
@@ -552,13 +552,14 @@ fn wreckage() -> Geo {
 
 /// Escafandra: burbuja de cristal con su collar, y la bombona a la espalda.
 fn gear(kit: &mut Kit, c: Color) -> Vec<Entity> {
-    let m = kit.material("arrecife-casco", hex(0xd8f6ff), |c| StandardMaterial { base_color: c.with_alpha(0.26), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.25, reflectance: 0.4, ..default() });
+    let m = kit.material("arrecife-casco", hex(0xd8f6ff), |c| StandardMaterial { base_color: c.with_alpha(0.13), alpha_mode: AlphaMode::Blend, unlit: true, ..default() });
     let bubble = kit.cached("arrecife-casco", || { let mut g = Geo::new(); g.ellipsoid(Vec3::ZERO, Vec3::new(0.5, 0.52, 0.5), Color::WHITE); g });
     let glass = kit.commands.spawn((Mesh3d(bubble), MeshMaterial3d(m), Transform::from_xyz(0.0, 1.68, 0.03), NotShadowCaster)).id();
     let mut g = Geo::new();
     g.tex(Tex::Metal).capsule(Vec3::new(-0.12, 0.95, -0.26), Vec3::new(-0.12, 1.3, -0.26), 0.11, 0.11, GOLD).capsule(Vec3::new(0.12, 0.95, -0.26), Vec3::new(0.12, 1.3, -0.26), 0.11, 0.11, GOLD);
     g.tex(Tex::Plain).rounded_box(Vec3::new(0.0, 1.12, -0.27), Vec3::new(0.26, 0.05, 0.13), 0.03, c);
     g.torus(Vec3::new(0.0, 1.35, 0.0), 0.2, 0.05, c);
+    g.tex(Tex::Lamp).tube(&(0..=6).map(|k| { let a = 0.5 + 0.13 * k as f32; Vec3::new(-0.36 * a.sin() - 0.02, 1.68 + 0.5 * a.cos(), 0.33 * a.sin() + 0.03) }).collect::<Vec<_>>(), 0.022, Color::WHITE);
     vec![glass, kit.toy(g, Transform::IDENTITY)]
 }
 

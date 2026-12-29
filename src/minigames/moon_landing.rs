@@ -626,7 +626,7 @@ fn speedo(commands: &mut Commands, module: Entity, i: usize, session: &Session) 
             DespawnOnExit(Screen::Minigame),
         ))
         .with_children(|p| {
-            label(p, name, (w * 1.55 / name.chars().count().max(5) as f32).min(18.0), mix(PLAYER_COLORS[i], Color::WHITE, 0.55));
+            label(p, name, (w * 1.32 / name.chars().count().max(5) as f32).min(18.0), mix(PLAYER_COLORS[i], Color::WHITE, 0.55));
             p.spawn((Text::new(""), bold(if small { 20.0 } else { 23.0 }), TextColor(Color::WHITE), TextLayout::new_with_no_wrap(), Speedo(i)));
             p.spawn((Node { width: percent(100.0), height: px(7.0), border_radius: BorderRadius::all(px(4.0)), ..default() }, BackgroundColor(alpha(Color::WHITE, 0.22)))).with_children(|p| {
                 p.spawn((Node { width: percent(100.0), height: percent(100.0), border_radius: BorderRadius::all(px(4.0)), ..default() }, BackgroundColor(FOIL), Tank(i)));

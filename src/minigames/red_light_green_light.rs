@@ -652,7 +652,7 @@ fn view(last: f32, first: f32, red: bool) -> (Vec3, Vec3, f32) {
     let pitch = |y: f32, z: f32| ((y - eye.y) / (eye.z - z)).atan();
     let tilt = (pitch(0.0, back + 0.4) + pitch(guard_at().y + (NECK + 3.0) * GIANT, guard_at().z)) / 2.0;
     let look = eye + Vec3::new(0.0, tilt.sin(), -tilt.cos()) * 20.0;
-    (eye, look, if red { 0.61 } else { 0.64 })
+    (eye, look, if red { 0.54 } else { 0.57 })
 }
 
 /// Con el robot mirando, el jardín se pone de mal humor.
@@ -856,7 +856,7 @@ fn say(kit: &mut Kit, s: &mut Garden, text: &str, c: Color) {
         kit.commands.entity(e).try_despawn();
     }
     let big = if text.chars().count() > 6 { 52.0 } else { 44.0 };
-    let e = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(guard_at() + Vec3::new(7.4, 6.6, 1.0)), text, big, c, Color::WHITE);
+    let e = crate::ui::world::tag(&mut kit.commands, WorldLabel::point(guard_at() + Vec3::new(9.4, 7.0, 1.0)), text, big, c, Color::WHITE);
     kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
     s.bubble = Some(e);
 }
