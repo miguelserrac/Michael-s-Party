@@ -264,12 +264,12 @@ De 2 a 8 jugadores, con los minijuegos de todos contra todos como motor. La fuen
 
 ## Modos en pareja
 
-De 1 o 2 jugadores; a solas, con la CPU. Marcas en `records.json`.
+De 1 o 2 jugadores; a solas, con la CPU, salvo el Test de la amistad, que exige dos personas (`min_humans`; si falta una, `Overlay::NeedTwo`). Marcas en `records.json`.
 
 | Modo | En qué consiste | Cómo acaba |
 | --- | --- | --- |
 | **Test de la amistad** | Cinco preguntas en secreto de una bolsa de 17 (sin repetir hasta gastarla): tres de 2 opciones, una de 3 y una de 4. Coincidir vale 8, 8, 8, 14 y 20. Después, un minijuego cooperativo que da 42 por la A, 30 por la B, 18 por la C y nada por la D | Nota sobre 100 (58 + 42) y título |
-| **Barco balancín** | 20 personajes, 10 por cabeza y por turnos, en tres vergas de 8 huecos (del −4 al +4). Cada una de las 10 rondas empieza con un cooperativo: superarlo da dos medianos; fallarlo, uno grande y uno pequeño. Par = Σ peso × posición. 10 s por personaje; si se agotan, cae en un hueco libre al azar | Vuelca si \|par\| pasa de 14 (Mar en calma), 11 (Atardecer) u 8 (Tormenta, con olas de ±2). La Contrarreloj va con el límite de 11 y guarda el mejor tiempo |
+| **Barco balancín** | 20 personajes, 10 por cabeza y por turnos, en tres vergas de 8 huecos (del −4 al +4). Cada una de las 10 rondas empieza con un cooperativo: superarlo da dos medianos; fallarlo, uno grande y uno pequeño. Par = Σ peso × posición. 10 s por personaje; si se agotan, cae en un hueco libre al azar | Vuelca si \|par\| pasa de 14 (Mar en calma), 11 (Atardecer) u 8 (Tormenta, con olas de ±2). La Contrarreloj se abre al superar la Tormenta: los 20 seguidos, sin minijuegos, con el límite de 11, y guarda el mejor tiempo |
 | **Emparejados** | Memoria en una plaza con 24 paseantes de camiseta negra: 12 parejas de seis colores. 2 puntos por pareja (4 la de platino), +1 si va encadenada y +4 si repite color. 3 corazones; duelo en las rondas 3, 6 y 9 | Más puntos, 57 como máximo |
 
 ## Hoja de ruta de modos
