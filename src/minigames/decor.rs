@@ -5,12 +5,14 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
+use super::{Phase, Run};
 use crate::avatar::spec::SKINS;
 use crate::geo::*;
 use crate::kit::Kit;
 use crate::props;
-use crate::state::PLAYER_COLORS;
+use crate::state::{PLAYER_COLORS, Screen};
 use crate::textures::Tex;
+use crate::ui::scenery::{CameraRig, SceneRoot};
 
 /// Rojo, azul, verde y amarillo: los cuatro botones de Simón y de las teclas relámpago.
 pub fn four(k: usize) -> Color {
@@ -242,6 +244,10 @@ fn fan(g: &mut Geo, at: Vec3, k: usize) {
     g.tex(Tex::Skin).ellipsoid_res(at + Vec3::Y * 0.98, Vec3::new(0.18, 0.21, 0.18), skin, 10, 8);
     let hair = [hex(0x3a2a22), hex(0x7a4a2a), hex(0xe0b050), hex(0xb04a2a)][k % 4];
     g.tex(Tex::Hair).ellipsoid_res(at + Vec3::new(0.0, 1.06, -0.04), Vec3::new(0.2, 0.19, 0.19), hair, 10, 6);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(s * 0.068, 1.0, 0.165), Vec3::new(0.026, 0.038, 0.02), COAL, 6, 4);
+    }
+    g.ellipsoid_res(at + Vec3::new(0.0, 0.9, 0.158), Vec3::new(0.055, 0.03, 0.02), hex(0x8a2f3a), 6, 4);
     if dice(k + 5) > 0.5 {
         for s in [-1.0f32, 1.0] {
             g.tex(Tex::Skin).capsule(at + Vec3::new(s * 0.22, 0.62, 0.0), at + Vec3::new(s * 0.38, 1.18 + 0.15 * dice(k + 8), 0.05), 0.055, 0.05, skin);
@@ -577,6 +583,46 @@ pub fn hills(g: &mut Geo, t: Tex, y: f32, z: f32, c: Color) {
         let r = 11.0 + 7.0 * dice(i + 70);
         g.ellipsoid(Vec3::new(x, y - r * 0.3, z - 8.0 * dice(i + 80)), Vec3::new(r, r * 0.62, r * 0.6), mix(c, lighten(c, 0.3), dice(i + 90)));
     }
+}
+
+// ---------------------------------------------------------------- Cámara y piezas de ambiente
+
+/// Ojo, punto de mira y ángulo.
+pub type Framing = (Vec3, Vec3, f32);
+
+/// Plano de entrada: mientras se cuenta 3, 2, 1, la cámara vuela por estos encuadres.
+#[derive(Component)]
+pub struct Opening {
+    path: Vec<Framing>,
+    sway: f32,
+}
+
+/// Encarga el plano de entrada. Se llama con la cámara ya colocada para jugar: ahí se posa, y
+/// ahí se queda meciéndose `sway` radianes.
+pub fn opening(kit: &mut Kit, rig: &CameraRig, mut path: Vec<Framing>, sway: f32) {
+    path.push((rig.eye, rig.look, rig.fov));
+    kit.commands.spawn((Opening { path, sway }, SceneRoot, DespawnOnExit(Screen::Minigame)));
+}
+
+pub(super) fn take_off(mut commands: Commands, run: Res<Run>, mut rig: ResMut<CameraRig>, q: Query<(Entity, &Opening)>) {
+    if run.phase != Phase::Countdown {
+        return;
+    }
+    for (e, o) in &q {
+        rig.fly(o.path.clone(), 2.35);
+        if o.sway > 0.0 {
+            rig.drift(o.sway, 0.0);
+        }
+        commands.entity(e).despawn();
+    }
+}
+
+/// Acerca la cámara a un punto hasta quedar a `far`, sin cambiar de lado: para el desenlace.
+pub fn close_up(rig: &mut CameraRig, at: Vec3, far: f32) {
+    let from = (rig.eye - rig.look).normalize_or(Vec3::Z);
+    let fov = rig.fov;
+    rig.speed = 1.5;
+    rig.aim(at + from * far, at, fov);
 }
 
 impl Geo {

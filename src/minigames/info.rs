@@ -291,6 +291,9 @@ impl MinigameId {
     pub fn look(self) -> Look {
         match self {
             MinigameId::MentalCount => Look::MENU,
+            MinigameId::SequenceTug => super::sequence_tug::LOOK,
+            MinigameId::SyncRowing => super::sync_rowing::LOOK,
+            MinigameId::JumpRope => super::jump_rope::LOOK,
             MinigameId::ChopVeggies | MinigameId::PerfectPhoto | MinigameId::BookSquirm | MinigameId::PizzaTower => Look::INDOOR,
             MinigameId::RockBaby | MinigameId::ZombieTag | MinigameId::SpotlightHunter | MinigameId::MinecartPump | MinigameId::VaultRush | MinigameId::CoopFlashlight => Look::NIGHT,
             MinigameId::MoonLanding | MinigameId::MeteorDodge => Look::SPACE,
@@ -300,7 +303,7 @@ impl MinigameId {
             MinigameId::CoopRiverBoat | MinigameId::CoopTwoLevelTemple => Look::JUNGLE,
             MinigameId::PenguinSled | MinigameId::SkiJump | MinigameId::PenguinStampede => Look::ARCTIC,
             MinigameId::CowboyGallery | MinigameId::TrainCount | MinigameId::BombDetonator | MinigameId::ColossalTug | MinigameId::WildWestDuel => Look::SUNSET,
-            MinigameId::VineClimb | MinigameId::SyncRowing | MinigameId::LogDuel => Look::JUNGLE,
+            MinigameId::VineClimb | MinigameId::LogDuel => Look::JUNGLE,
             MinigameId::ColorFlash | MinigameId::SimonSays | MinigameId::ForbiddenNumber | MinigameId::SpotlightFight | MinigameId::PoseMaster | MinigameId::HotBombTeam | MinigameId::DontLook => Look::STAGE,
             _ => Look::DAY,
         }
