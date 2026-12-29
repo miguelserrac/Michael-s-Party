@@ -78,7 +78,9 @@ impl CameraRig {
     /// Mece la cámara `sway` radianes a cada lado del encuadre actual y la acerca una parte
     /// `push` de la distancia, muy despacio. Se apaga sola en cuanto se apunta a otro sitio.
     pub fn drift(&mut self, sway: f32, push: f32) {
-        self.drift = Some(Drift { home: (self.eye, self.look, self.fov), sway, push, t: 0.0 });
+        // Si ya se mecía, sigue por donde iba: así no hay salto.
+        let t = self.drift.map_or(0.0, |d| d.t);
+        self.drift = Some(Drift { home: (self.eye, self.look, self.fov), sway, push, t });
     }
 
     /// Plano secuencia: pasa por todos los encuadres en una sola curva, sale y llega con suavidad
@@ -120,6 +122,9 @@ impl CameraRig {
         }
         let on = self.drift.is_some_and(|d| d.home == want) && self.flight.is_none();
         self.drifting += ((on as u8) as f32 - self.drifting) * (1.0 - (-1.3 * dt).exp());
+        if self.flight.is_some() {
+            return self.now;
+        }
         let Some(d) = self.drift.as_mut().filter(|_| on || self.drifting > 1e-3) else {
             self.drift = None;
             return self.now;
@@ -314,19 +319,19 @@ fn menu_backdrop(
         let r = 17.0 + 3.0 * (i as f32 * 2.7).sin();
         let h = 1.7 + 6.2 * t.abs().powf(1.3) + 1.7 * (i as f32 * 1.9).sin().abs();
         let w = 0.5 + 0.42 * (i as f32 * 3.3).cos().abs();
-        columns.rounded_box_q(
-            Vec3::new(a.sin() * r, h / 2.0 - 1.0, 3.0 - a.cos() * r),
-            Quat::from_rotation_y(-a),
-            Vec3::new(w, h / 2.0 + 1.0, w),
-            0.16,
-            Color::WHITE,
-        );
+        // Torres redondas de caramelo, cada una de su color y con una bola encima.
+        let tint = [hex(0xb9a6ff), hex(0xffb3d1), hex(0xa4c8ff), hex(0xffd3a1), hex(0xa5e6d3)][i * 2 % 5];
+        let at = Vec3::new(a.sin() * r, -1.0, 3.0 - a.cos() * r);
+        let mut tower = Geo::new();
+        tower.cylinder(at, w * 1.15, h + 1.0, 0.22, Color::WHITE);
+        tower.torus(at + Vec3::Y * (h * 0.8 + 1.0), w * 1.15, 0.1, Color::WHITE);
+        if i % 3 != 1 {
+            tower.sphere(at + Vec3::Y * (h + 1.0 + w * 0.62), w * 0.7, Color::WHITE);
+        }
+        // Se funden con el suelo blanco por abajo.
+        tower.paint(|p, _| mix(hex(0xf6f7ff), tint, ((p.y - 0.1) / 4.2).clamp(0.0, 0.85)));
+        columns.append(&tower, Transform::IDENTITY);
     }
-    // Se funden con el suelo blanco por abajo y con el cielo por arriba.
-    columns.paint(|p, n| {
-        let c = mix(Color::WHITE, hex(0xcfd6ff), ((p.y - 0.2) / 4.5).clamp(0.0, 1.0));
-        if n.y > 0.6 { Color::WHITE } else { c }
-    });
     let matte = kit.mats.toy.clone();
     let c = kit.geo(columns, &matte, Transform::IDENTITY);
     kit.commands.entity(c).insert(NotShadowCaster);
@@ -358,6 +363,14 @@ fn menu_backdrop(
         let e = kit.geo(g, &halo, Transform::from_translation(base));
         kit.commands.entity(e).insert((NotShadowCaster, Float { base, amp: 0.5, speed: 0.25 + 0.05 * f, phase: f }));
         kids.push(e);
+    }
+    // Y globos entre las torres.
+    for i in 0..9usize {
+        let f = i as f32;
+        let mesh = kit.cached_kind("globo de menú", i % 8, || crate::minigames::decor::balloon(lighten(PLAYER_COLORS[i % 8], 0.18)));
+        let base = Vec3::new(-10.4 + f * 2.6, 4.2 + 2.0 * (f * 1.9).sin(), -9.5 - 2.0 * (f * 2.7).cos());
+        let e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(matte.clone()), Transform::from_translation(base).with_scale(Vec3::splat(1.25)), NotShadowCaster, Float { base, amp: 0.6, speed: 0.16 + 0.02 * f, phase: f * 1.3 }));
+        kids.push(e.id());
     }
     kit.adopt(root, &kids);
 }
@@ -436,6 +449,8 @@ fn menu_cast(
     if *have == want {
         return;
     }
+    // Nunca del todo quieta: un vaivén que apenas se nota.
+    rig.drift(0.03, 0.0);
     let before = std::mem::replace(&mut *have, want.clone());
     old.iter().for_each(|e| kit.commands.entity(e).despawn());
     match want {
@@ -599,6 +614,7 @@ mod tests {
         for k in 0..240 {
             if k == 180 {
                 assert_eq!((rig.now, rig.flight.is_none()), (end, true));
+                assert!(rig.drift.is_some() && before.0 != end.0, "al posarse, la cámara se mece");
                 rig.aim(Vec3::X * 4.0, Vec3::ZERO, 0.5);
             }
             let now = rig.step(1.0 / 60.0);

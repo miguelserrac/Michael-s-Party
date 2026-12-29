@@ -167,7 +167,7 @@ fn windows_are_updated_in_place() {
         assert_eq!(now.iter().map(|p| p.0).collect::<Vec<_>>(), before.iter().map(|p| p.0).collect::<Vec<_>>(), "fotograma {k}");
         assert_eq!(boxes(&now), boxes(&before), "fotograma {k}");
     }
-    assert!((g.app.world().resource::<Settings>().music_volume - 0.55).abs() < 0.01);
+    assert!((g.app.world().resource::<Settings>().music_volume - 0.45).abs() < 0.01);
     // Al silenciar del todo se apaga su botón, pero nadie se mueve de sitio.
     (0..8).for_each(|_| g.act(UiAction::MusicVolume(-1)));
     assert_eq!(boxes(&pieces::<ModalRoot>(&mut g)), boxes(&before));

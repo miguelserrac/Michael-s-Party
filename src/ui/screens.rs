@@ -115,7 +115,7 @@ fn main_menu(p: &mut Ui, d: &mut Data) {
                 stroked(p, title, Stroke::light(33.0, darken(color, 0.5)));
                 p.spawn(Node { align_items: AlignItems::Center, column_gap: px(14.0), ..default() }).with_children(|p| {
                     people(p, n, 19.0, Color::WHITE);
-                    chip(p, players, 21.0, alpha(Color::WHITE, 0.24), Color::WHITE);
+                    chip(p, players, 21.0, alpha(Color::WHITE, 0.95), darken(color, 0.5));
                 });
             });
     };
@@ -144,7 +144,7 @@ fn home_party(p: &mut Ui, d: &mut Data) {
         p.spawn(Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, padding: UiRect::horizontal(px(46.0)), ..at(0.0, 0.0, 692.0, 46.0) })
             .with_children(|p| {
                 stroked(p, "Fiesta en casa", Stroke::light(29.0, darken(MINT, 0.5)));
-                chip(p, "De 2 a 8 jugadores", 20.0, alpha(Color::WHITE, 0.24), Color::WHITE);
+                chip(p, "De 2 a 8 jugadores", 20.0, alpha(Color::WHITE, 0.95), darken(MINT, 0.5));
             });
         for (i, m) in Mode::HOME.into_iter().enumerate() {
             let (x, y) = if i < 3 { (22.0 + i as f32 * 221.0, 56.0) } else { (132.0 + (i - 3) as f32 * 221.0, 274.0) };
