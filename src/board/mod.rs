@@ -610,8 +610,8 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
     if board.focus.len() == 1 && board.focus.iter().all(summit) && points[0].distance(point(Place::Isle(GOAL))) < 1.5 {
         // En la cima se encuadra al Guardián de cuerpo entero junto a quien lo reta.
         let (g, o) = scene::guardian();
-        look = g + o * 0.6 + Vec3::Y * 2.7;
-        eye = look + Quat::from_rotation_y(0.4) * o * 13.0 + Vec3::Y * 2.6;
+        look = g + o * 0.9 + Vec3::Y * 1.9;
+        eye = look + Quat::from_rotation_y(0.4) * o * 13.6 + Vec3::Y * 3.2;
     }
     // Ante un obstáculo, su propio plano, mientras quien lo reta siga delante.
     let trial = match (&board.event, &board.banner) {
