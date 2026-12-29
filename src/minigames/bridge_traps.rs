@@ -546,8 +546,14 @@ fn lever() -> Geo {
     g
 }
 
+/// Cuánto avanza la cámara, según por dónde vaya cada uno.
+fn follow(ahead: &[f32]) -> f32 {
+    let (last, first) = ahead.iter().fold((f32::MAX, 0.0f32), |(a, b), x| (a.min(*x), b.max(*x)));
+    (first.min(GOAL - 3.0) * 0.72).min(last + 0.4).max(0.0)
+}
+
 fn view(lead: f32) -> (Vec3, Vec3, f32) {
-    let z = -lead.clamp(0.0, GOAL - 3.0) * 0.72;
+    let z = -lead;
     (Vec3::new(0.0, 5.7, z + 10.0), Vec3::new(0.0, 0.2, z - 6.0), 0.68)
 }
 
@@ -651,8 +657,9 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Canyon>, mut actors: Query
     if let Ok(mut p) = tf.get_mut(s.lever) {
         p.rotation = Quat::from_rotation_x(if s.slam < 0.35 { 0.9 * (1.0 - s.slam / 0.35) } else { -0.35 });
     }
-    // La cámara acompaña a quien va en cabeza.
-    let lead = s.span.alive().into_iter().map(|i| -s.span.all[i].at.y).fold(0.0f32, f32::max);
+    // La cámara acompaña a quien va en cabeza, sin dejar a nadie detrás del marcador.
+    let ahead: Vec<f32> = s.span.alive().into_iter().map(|i| -s.span.all[i].at.y).collect();
+    let lead = follow(&ahead);
     s.lead += (lead - s.lead) * (1.0 - (-1.6 * dt).exp());
     let (eye, look, fov) = view(s.lead);
     table.rig.aim(eye, look, fov);
@@ -803,6 +810,14 @@ mod tests {
         s.all[0].at = Vec2::new(-0.85, -1.65);
         s.press(cell(0, 0));
         (0..90).for_each(|_| assert!(s.step(&[Vec2::NEG_Y; 2], 0.02).fell.is_empty()));
+    }
+
+    #[test]
+    fn the_camera_never_leaves_anyone_behind() {
+        assert_eq!(follow(&[]), 0.0);
+        assert_eq!(follow(&[12.0, -0.5]), 0.0, "si alguien sigue en la salida, no se mueve");
+        assert!((follow(&[12.0, 4.0]) - 4.4).abs() < 1e-4);
+        assert!(follow(&[12.0]) > 8.0);
     }
 
     #[test]

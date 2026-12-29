@@ -507,7 +507,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     let mut g = Geo::new();
     g.tex(Tex::Metal).rounded_box(Vec3::ZERO, Vec3::new(LANE - 0.1, 0.42, 0.12), 0.08, hex(0x4a3190));
     g.tex(Tex::Lamp).capsule(Vec3::new(-LANE + 0.3, 0.1, 0.13), Vec3::new(LANE - 0.3, 0.1, 0.13), 0.05, 0.05, hot(3));
-    let sweep = kit.toy(g, xyz(0.0, 4.2, -4.9));
+    let sweep = kit.toy(g, xyz(0.0, 4.2, -7.0));
     let mesh = kit.cached("bolera: bolo", || pin(1.75));
     let toy = kit.mats.toy.clone();
     let dummies: Vec<Dummy> = (0..7usize)
@@ -640,7 +640,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut actors: Query<(
     if let Ok(mut p) = tf.get_mut(s.sweep) {
         let q = if stage == Stage::Rest { ((s.alley.since - 0.5) / 1.2).clamp(0.0, 1.0) } else { 0.0 };
         let low = (q * PI).sin();
-        p.translation = Vec3::new(0.0, 4.2 - 3.75 * (low * 2.5).min(1.0), -4.9 + 2.6 * (q * TAU).sin().max(0.0) * 0.6);
+        p.translation = Vec3::new(0.0, 4.2 - 3.75 * (low * 2.5).min(1.0), -7.0 + 3.7 * (q * TAU).sin().max(0.0));
     }
     // Cámara: detrás de la bola al apuntar; después baja con ella a ver el destrozo.
     let (mut eye, mut look, fov) = aim_camera(&mut table.rig);
@@ -652,7 +652,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut actors: Query<(
         look.x += ball.x * 0.1;
     }
     if stage == Stage::Over {
-        eye = Vec3::new(0.0, 3.4, 10.0);
+        eye = Vec3::new(0.0, 3.8, 11.2);
     }
     table.rig.aim(eye, look, fov);
 
@@ -670,7 +670,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut actors: Query<(
             // Al lado de la bola, por donde quepa, para no tapar la pista.
             let beside = ball.x + (r + 0.75) * if ball.x > LANE - 2.0 * r - 0.9 { -1.0 } else { 1.0 };
             // Al acabar se planta en la pista para celebrarlo o lamentarse.
-            let home = if ended.is_some() { Vec3::new(0.0, 0.0, 4.9) } else { Vec3::new(if aiming { beside } else { p.translation.x }, 0.0, LINE + 0.35) };
+            let home = if ended.is_some() { Vec3::new(0.0, 0.0, 2.4) } else { Vec3::new(if aiming { beside } else { p.translation.x }, 0.0, LINE + 0.35) };
             p.translation = home;
             p.rotation = Quat::from_rotation_y(if ended.is_some() { 0.0 } else { PI });
             anim.play(match (ended, stage) {
@@ -683,7 +683,7 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Show>, mut actors: Query<(
             continue;
         }
         if s.alley.down[i].is_some() {
-            let k = s.alley.down.iter().take(i).filter(|d| d.is_some()).count();
+            let k = i - usize::from(i > solo);
             let f = s.alley.fly[i];
             if f > 0.0 {
                 // Por los aires, dando vueltas como un bolo de verdad.
