@@ -478,6 +478,8 @@ impl Maker {
         let lane = self.lanes.iter().map(|(a, b)| segment(p, *a, *b)).fold(f32::MAX, f32::min);
         // Junto a casillas, caminos y monumentos el suelo es llano y despejado.
         let free = smooth(0.8, 1.5, clear) * smooth(1.2, 1.9, sight);
+        // Y delante de cada monumento no crece nada que se cuele en la foto.
+        let stage = (0..globe::COUNTRIES).map(|c| p - globe::monument_at(c)).any(|d| d.x.abs() < 1.5 + d.y * 0.1 && (0.0..4.4).contains(&d.y));
         let open = free * (0.35 + 0.65 * smooth(0.2, 0.8, lane));
 
         let wild = degrees(p) + Vec2::new(fbm(p * 0.7 + 40.0), fbm(p * 0.7 + 80.0)) * Vec2::new(9.0, 7.0);
@@ -538,7 +540,7 @@ impl Maker {
             stone * 1.45,
             white * 1.7,
         ];
-        let life = open * smooth(0.3, 0.6, s) * (1.0 - beach) * (1.0 - smooth(0.3, 0.6, peak)) * (1.0 - snow);
+        let life = if stage { 0.0 } else { 1.0 } * open * smooth(0.3, 0.6, s) * (1.0 - beach) * (1.0 - smooth(0.3, 0.6, peak)) * (1.0 - snow);
         let clump = smooth(-0.12, 0.1, fbm(p * 0.75 + 21.0));
         let forest = Vec3::new(
             (taiga * 0.85 + 0.25 * smooth(40.0, 50.0, polar) * clump) * (1.0 - dry),

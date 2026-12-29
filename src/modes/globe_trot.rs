@@ -891,7 +891,7 @@ fn play(mut s: Stage, mut g: ResMut<Game>) {
                 let m = Vec3::new(m.x, atlas::height(m), m.y);
                 // De frente, a ras de suelo: quien posa delante y el monumento detrás.
                 s.rig.speed = 2.4;
-                s.rig.aim(m + Vec3::new(0.9, 1.7, 8.4), m + Vec3::new(-0.15, 0.95, 0.6), 0.54);
+                s.rig.aim(m + Vec3::new(0.7, 2.7, 7.4), m + Vec3::new(-0.15, 0.95, 0.4), 0.56);
                 s.party.tune = Tune::Photo;
                 let extra = if g.tour.over { ". ¡Y una foto extra!" } else { "" };
                 s.say(Some(who), format!("¡Foto en {}!", WORLD[c].name), format!("{}{extra}", WORLD[c].souvenirs[topic]), MINT, 5.6);
@@ -1505,8 +1505,8 @@ pub fn world(kit: &mut Kit) -> Vec<Entity> {
 fn grow(time: Res<Time>, g: Res<Game>, rig: Res<CameraRig>, mut q: Query<(&Sight, &mut Transform)>) {
     for (s, mut t) in &mut q {
         let want = match (rig.eye.y > 30.0, g.tour.active(s.0)) {
-            (true, true) => 2.0 + 0.06 * (time.elapsed_secs() * 3.0).sin(),
-            (true, false) => 1.5,
+            (true, true) => 1.9 + 0.06 * (time.elapsed_secs() * 3.0).sin(),
+            (true, false) => 1.3,
             _ => 1.1,
         };
         let now = t.scale.x + (want - t.scale.x) * (time.delta_secs() * 4.0).min(1.0);
@@ -1675,7 +1675,9 @@ fn alive(
             let beat = now * 3.0 + b.0 as f32;
             match b.1 {
                 Mark::Arrow => {
-                    t.translation = at + Vec3::Y * (1.95 * size + 0.16 * beat.sin());
+                    // De lejos señala al monumento, que es lo que se ve.
+                    let from = if wide { globe::monument_at(*c).extend(4.9).xzy() } else { at + Vec3::Y * 1.95 };
+                    t.translation = from + Vec3::Y * 0.16 * beat.sin();
                     t.rotation = Quat::from_rotation_y(now * 1.6);
                 }
                 Mark::Beam => {
@@ -1705,7 +1707,8 @@ fn alive(
         for c in near {
             let at = globe::floor(globe::country_node(c));
             if g.tour.active(c) {
-                put(WorldLabel::point(at + Vec3::Y * if wide { 4.1 } else { 2.75 }), WORLD[c].name, 26.0, hex(0xffe27a), hex(0x4a2a08));
+                let top = if wide { globe::monument_at(c).extend(6.4).xzy() } else { at + Vec3::Y * 2.75 };
+                put(WorldLabel::point(top), WORLD[c].name, 26.0, hex(0xffe27a), hex(0x4a2a08));
             } else {
                 put(WorldLabel::point(at + Vec3::new(0.0, 0.0, 1.05)), WORLD[c].name, 20.0, Color::WHITE, darken(WORLD[c].color, 0.45));
             }

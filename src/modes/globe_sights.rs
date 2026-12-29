@@ -47,7 +47,7 @@ fn peak(g: &mut Geo, at: Vec3, r: f32, h: f32, c: Color, snow: f32, seed: f32) {
     }, |p, n| {
         let t = (p.y - at.y) / h;
         let edge = snow + 0.09 * (p.x * 9.0 + seed).sin() + 0.07 * (p.z * 11.0).cos();
-        if t > edge { hex(0xfbfdff) } else { mix(c, lighten(c, 0.3), (n.y * 1.3).clamp(0.0, 1.0)) }
+        if t > edge { hex(0xfbfdff) } else { mix(darken(c, 0.35), darken(c, 0.02), (n.y * 1.3).clamp(0.0, 1.0)) }
     });
 }
 
@@ -603,7 +603,7 @@ fn maya(g: &mut Geo) {
     for (k, reach) in [0.92f32, 1.0, 0.92, 1.0].into_iter().enumerate() {
         let q = Quat::from_rotation_y(k as f32 * PI / 2.0);
         let mid = V(0.0, 0.7, -0.15) + q * V(0.0, 0.0, reach - 0.34 + 0.05);
-        let tilt = q * Quat::from_rotation_x(-slope);
+        let tilt = q * Quat::from_rotation_x(slope);
         g.tex(Tex::Plain).block_q(mid, tilt, V(0.18, 0.04, 0.8), hex(0xfff2d2));
         for s in 0..12 {
             g.block_q(mid + tilt * V(0.0, 0.045, -0.74 + s as f32 * 0.135), tilt, V(0.15, 0.012, 0.03), hex(0xd2bd8f));
@@ -696,7 +696,7 @@ pub fn curiosities() -> Geo {
     set((27.0, 3.0), 0.5, 0.8, elephant());
     set((31.5, -8.5), -0.5, 0.62, elephant());
     set((26.0, -10.0), 0.2, 0.95, giraffe());
-    set((22.5, 12.6), 0.9, 0.85, giraffe());
+    set((33.0, 11.0), 0.9, 0.85, giraffe());
     set((125.0, -29.0), 0.5, 0.7, kangaroo());
     set((139.0, -22.4), -0.6, 0.6, kangaroo());
     set((-69.5, -44.0), 0.4, 0.6, llama());

@@ -79,7 +79,7 @@ impl Place {
             Place::Airport(_) => hex(0x2f86e8),
             Place::Port(_) => hex(0x1a4f9a),
             Place::Versus => hex(0xd6249a),
-            Place::Job => hex(0xf0a81a),
+            Place::Job => hex(0xe07c12),
             Place::Train => hex(0x8a5a34),
             Place::Surprise => hex(0x7a4ce0),
         }
@@ -143,7 +143,7 @@ const LINKS: [Link; 8] = [
 
 /// Dónde se levanta el monumento de cada país, sin tapar casillas ni caminos.
 const SIGHTS: [(f32, f32); COUNTRIES] = [
-    (17.6, 49.4), (145.5, -29.4), (-50.0, -10.4), (-108.5, 51.3), (23.0, 24.4), (-96.0, 40.4),
+    (17.6, 49.4), (145.5, -29.4), (-50.0, -10.4), (-108.5, 51.3), (21.6, 22.8), (-95.4, 40.2),
     (86.4, 26.4), (142.6, 39.4), (51.6, -14.6), (-1.5, 27.4), (-99.5, 28.5), (110.4, 7.6),
 ];
 
