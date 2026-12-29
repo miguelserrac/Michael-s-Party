@@ -501,9 +501,13 @@ impl Maker {
         let dry = over(wild, SAVANNA) * (1.0 - 0.6 * jungle);
         let desert = over(wild, DESERT);
         let outback = desert * smooth(105.0, 115.0, wild.x) * smooth(-8.0, -14.0, wild.y);
-        let taiga = smooth(50.0, 57.0, polar) * (1.0 - smooth(64.0, 69.0, polar));
+        let taiga = smooth(50.0, 57.0, wild.y) * (1.0 - smooth(64.0, 69.0, polar));
         let tundra = smooth(62.0, 67.0, polar);
         let mut snow = smooth(67.0, 71.5, polar);
+        // En la Antártida, todo blanco.
+        if wild.y < -50.0 {
+            snow = 1.0;
+        }
         if (-75.0..-12.0).contains(&wild.x) && wild.y > 60.0 {
             snow = snow.max(smooth(61.0, 64.0, wild.y) * smooth(-60.0, -52.0, wild.x) * smooth(-22.0, -28.0, wild.x));
         }
@@ -646,8 +650,8 @@ pub fn sea() -> Geo {
         let p = Vec2::new(p.x, p.z);
         let s = if p.abs().cmpgt(EDGE).any() { 4.0 } else { -f.read(p, |s| s.shore) };
         // Plataforma turquesa junto a la costa y fosas azules mar adentro.
-        let deep = 0.72 + 0.5 * fbm(p * 0.16 + 12.0) + 0.16 * fbm(p * 0.6);
-        Vec4::new((0.03 + 0.42 * smooth(0.0, 0.9, s) + (deep - 0.4) * smooth(0.6, 3.6, s)).clamp(0.02, 1.0), 0.0, 0.0, 1.0)
+        let deep = 0.95 + 0.4 * fbm(p * 0.16 + 12.0) + 0.14 * fbm(p * 0.6);
+        Vec4::new((0.03 + 0.42 * smooth(0.0, 0.8, s) + (deep - 0.45) * smooth(0.5, 2.4, s)).clamp(0.02, 1.0), 0.0, 0.0, 1.0)
     });
     g
 }

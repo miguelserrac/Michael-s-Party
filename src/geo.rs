@@ -397,7 +397,7 @@ impl Geo {
                         let k = base + j * w + i;
                         let (a, b, c, d) = (k, k + 1, k + w + 1, k + w);
                         if sign > 0.0 {
-                            self.idx.extend([a, c, b, a, d, c]);
+                            self.idx.extend([a, b, c, a, c, d]);
                         } else {
                             self.idx.extend([a, c, b, a, d, c]);
                         }

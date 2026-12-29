@@ -1215,6 +1215,9 @@ enum Mark {
 }
 #[derive(Component)]
 struct Vehicle(Ride);
+/// El monumento de un país.
+#[derive(Component)]
+struct Sight(usize);
 /// La avioneta de la presentación.
 #[derive(Component)]
 struct Guide;
@@ -1462,17 +1465,17 @@ fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
     }
 }
 
-/// Un día muy claro: la bruma empieza más allá del mapa.
-const SKY: Look = Look { fog: (95.0, 300.0), ..Look::DAY };
+/// Un día muy claro: la bruma empieza más allá del mapa. Con menos sol que en la isla, que desde
+/// tan arriba la arena y la nieve se queman.
+const SKY: Look = Look { lux: 8_600.0, brightness: 640.0, fog: (110.0, 330.0), ..Look::DAY };
 
 /// Lo que no se mueve: tierra, bosques, mar, monumentos, peanas y rutas.
 pub fn world(kit: &mut Kit) -> Vec<Entity> {
     let (toy, sea) = (kit.mats.toy.clone(), kit.mats.sea.clone());
-    let parts: [(&'static str, fn() -> Geo, bool); 8] = [
+    let parts: [(&'static str, fn() -> Geo, bool); 7] = [
         ("gira: tierra", atlas::land, true),
         ("gira: bosques", atlas::woods, true),
         ("gira: hielo", atlas::ice, true),
-        ("gira: monumentos", sights::monuments, true),
         ("gira: curiosidades", sights::curiosities, true),
         ("gira: peanas", globe::stands, true),
         ("gira: senderos", globe::trail, false),
@@ -1489,7 +1492,26 @@ pub fn world(kit: &mut Kit) -> Vec<Entity> {
     }
     let mesh = kit.cached("gira: mar", atlas::sea);
     kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea), Transform::IDENTITY, NotShadowCaster)).id());
+    for c in 0..COUNTRIES {
+        let mesh = kit.cached_kind("gira: monumento", c, || sights::monument(c));
+        let p = globe::monument_at(c);
+        kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::from_xyz(p.x, atlas::height(p) - 0.03, p.y), Sight(c))).id());
+    }
     kids
+}
+
+/// Los monumentos crecen en el plano general, y aún más los de los destinos: así se ven desde
+/// el sofá. De cerca vuelven a su tamaño y dejan sitio a las casillas.
+fn grow(time: Res<Time>, g: Res<Game>, rig: Res<CameraRig>, mut q: Query<(&Sight, &mut Transform)>) {
+    for (s, mut t) in &mut q {
+        let want = match (rig.eye.y > 30.0, g.tour.active(s.0)) {
+            (true, true) => 2.0 + 0.06 * (time.elapsed_secs() * 3.0).sin(),
+            (true, false) => 1.5,
+            _ => 1.1,
+        };
+        let now = t.scale.x + (want - t.scale.x) * (time.delta_secs() * 4.0).min(1.0);
+        t.scale = Vec3::splat(now);
+    }
 }
 
 /// La tarjeta del modo: el mapa de verdad, con monumentos de gigante y alguien de viaje.
@@ -1826,7 +1848,7 @@ fn phones(g: Res<Game>, party: Res<Party>, session: Res<Session>, seats: Res<Sea
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Game>();
-    install(app, Mode::WorldTour, setup, play, (alive, live, hud, phones).chain());
+    install(app, Mode::WorldTour, setup, play, (alive, grow, live, hud, phones).chain());
 }
 
 #[cfg(test)]

@@ -39,7 +39,7 @@ fn niche(g: &mut Geo, at: Vec3, yaw: f32, w: f32, h: f32, c: Color) {
 
 /// Pico con aristas y la cumbre nevada desde la fracción `snow` de su altura.
 fn peak(g: &mut Geo, at: Vec3, r: f32, h: f32, c: Color, snow: f32, seed: f32) {
-    g.tex(Tex::Rock).surface(30, 12, true, |u, v| {
+    g.tex(Tex::Snow).surface(30, 12, true, |u, v| {
         let a = -u * TAU;
         let folds = 0.16 * (a * 5.0 + seed).sin() + 0.09 * (a * 11.0 + seed * 2.0 + v * 3.0).sin();
         let k = (1.0 - v).max(0.0).powf(0.92) * (1.0 + folds * (1.0 - v * 0.7));
@@ -47,7 +47,7 @@ fn peak(g: &mut Geo, at: Vec3, r: f32, h: f32, c: Color, snow: f32, seed: f32) {
     }, |p, n| {
         let t = (p.y - at.y) / h;
         let edge = snow + 0.09 * (p.x * 9.0 + seed).sin() + 0.07 * (p.z * 11.0).cos();
-        if t > edge { hex(0xfbfdff) } else { mix(darken(c, 0.12), lighten(c, 0.18), (n.y * 1.3).clamp(0.0, 1.0)) }
+        if t > edge { hex(0xfbfdff) } else { mix(c, lighten(c, 0.3), (n.y * 1.3).clamp(0.0, 1.0)) }
     });
 }
 
@@ -70,26 +70,16 @@ pub fn monument(c: usize) -> Geo {
     g
 }
 
-/// Los doce, cada uno en su sitio.
-pub fn monuments() -> Geo {
-    let mut g = Geo::new();
-    for c in 0..COUNTRIES {
-        let p = super::globe_map::monument_at(c);
-        g.append(&monument(c), Transform::from_xyz(p.x, height(p) - 0.03, p.y).with_scale(Vec3::splat(super::globe_map::MONUMENT)));
-    }
-    g
-}
-
 // ---------------------------------------------------------------- Los doce países
 
 /// Castillo de cuento sobre su peñasco: palacio largo, torres finas y tejados azul pizarra.
 fn castle(g: &mut Geo) {
     let (wall, roof, brick) = (hex(0xfbf6ec), hex(0x4f6c9c), hex(0xc9583e));
-    g.tex(Tex::Rock).surface(22, 6, true, |u, v| {
+    g.tex(Tex::Snow).surface(22, 6, true, |u, v| {
         let a = -u * TAU;
         let r = [1.12, 1.08, 1.0, 0.9, 0.8, 0.72, 0.0][(v * 6.0).round() as usize] * (1.0 + 0.08 * (a * 5.0).sin());
         V(a.cos() * r, [0.0, 0.16, 0.3, 0.42, 0.5, 0.52, 0.53][(v * 6.0).round() as usize], a.sin() * r * 0.72)
-    }, |_, n| if n.y > 0.75 { hex(0x86b85a) } else { hex(0xb5a690) });
+    }, |_, n| if n.y > 0.75 { hex(0x8cc45e) } else { hex(0xb9a88e) });
     // Palacio con su tejado a dos aguas.
     g.tex(Tex::Plain).block(V(0.08, 0.98, -0.04), V(0.46, 0.5, 0.2), wall);
     g.tex(Tex::Tiles).prism(&[Vec2::new(-0.25, 0.0), Vec2::new(0.25, 0.0), Vec2::new(0.0, 0.42)], 0.96, Transform::from_xyz(0.08, 1.47, -0.04).with_rotation(Quat::from_rotation_y(PI / 2.0)), roof);
@@ -128,7 +118,7 @@ fn sail(g: &mut Geo, at: Vec3, yaw: f32, len: f32, h: f32, w: f32) {
     let shell = hex(0xfffaf0);
     for s in [-1.0f32, 1.0] {
         for flip in [false, true] {
-            g.tex(Tex::Tiles).surface(8, 9, false, |u, v| f(s, if flip { 1.0 - u } else { u }, v), |_, _| if (s > 0.0) == flip { shell } else { hex(0xe6dccb) });
+            g.tex(Tex::Plain).surface(8, 9, false, |u, v| f(s, if flip { 1.0 - u } else { u }, v), |_, _| if (s > 0.0) == flip { shell } else { hex(0xe6dccb) });
         }
     }
     // Cristalera de la boca, un poco metida.
@@ -182,7 +172,7 @@ fn corcovado(g: &mut Geo) {
         let r = (1.0 - v).max(0.0).powf(0.62) * 0.95 * (1.0 + 0.1 * (a * 4.0).sin()) + 0.13;
         V(-0.35 + a.cos() * r, v * 1.25, -0.35 + a.sin() * r * 0.85)
     };
-    g.tex(Tex::Rock).surface(26, 12, true, |u, v| hill(-u * TAU, v), |p, n| if n.y > 0.42 && p.y < 1.1 { hex(0x4f9a3f) } else { hex(0x9c8a78) });
+    g.tex(Tex::Snow).surface(26, 12, true, |u, v| hill(-u * TAU, v), |p, n| if n.y > 0.42 && p.y < 1.1 { hex(0x5fb04a) } else { hex(0xb39c82) });
     for k in 0..26 {
         let (a, v) = (k as f32 * 2.4, 0.06 + 0.6 * dice(k + 3));
         g.append(&bushy(k), Transform::from_translation(hill(a, v)).with_scale(Vec3::splat(0.5 + 0.3 * dice(k))));
@@ -473,15 +463,15 @@ fn fuji(g: &mut Geo) {
     g.tex(Tex::Snow).surface(40, 14, true, |u, v| {
         let a = -u * TAU;
         // Falda cóncava y cráter plano.
-        let r = 0.16 + 0.98 * (1.0 - v).max(0.0).powf(1.75);
+        let r = 0.19 + 1.12 * (1.0 - v).max(0.0).powf(1.4);
         let gully = 1.0 + 0.035 * (a * 12.0).sin() * (1.0 - v);
-        V(a.cos() * r * gully, 1.7 * v, -0.5 + a.sin() * r * gully * 0.86)
+        V(a.cos() * r * gully, 1.55 * v, -0.5 + a.sin() * r * gully * 0.86)
     }, |p, _| {
         let a = (p.z + 0.5).atan2(p.x);
-        let edge = 1.05 + 0.16 * (a * 6.0).sin() + 0.08 * (a * 13.0).cos();
+        let edge = 0.88 + 0.16 * (a * 6.0).sin() + 0.08 * (a * 13.0).cos();
         if p.y > edge { hex(0xffffff) } else { mix(hex(0x4f8a5c), blue, (p.y / 0.45).clamp(0.0, 1.0)) }
     });
-    g.tex(Tex::Rock).lathe(V(0.0, 1.62, -0.5), &[(0.17, 0.08), (0.1, 0.0), (0.0, 0.0)], 20, hex(0x7f8fb4));
+    g.tex(Tex::Rock).lathe(V(0.0, 1.47, -0.5), &[(0.2, 0.08), (0.1, 0.0), (0.0, 0.0)], 20, hex(0x7f8fb4));
     // Arco rojo sobre un espejo de agua.
     let red = hex(0xe23b2c);
     g.tex(Tex::Plain).lathe(V(0.1, 0.02, 0.72), &[(0.6, 0.0), (0.56, 0.025), (0.0, 0.025)], 26, hex(0x45aee0));

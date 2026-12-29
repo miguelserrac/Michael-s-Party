@@ -147,9 +147,6 @@ const SIGHTS: [(f32, f32); COUNTRIES] = [
     (86.4, 26.4), (142.6, 39.4), (51.6, -14.6), (-1.5, 27.4), (-99.5, 28.5), (110.4, 7.6),
 ];
 
-/// Tamaño de los monumentos sobre el mapa.
-pub const MONUMENT: f32 = 1.0;
-
 pub fn map() -> &'static [Node] {
     static MAP: OnceLock<Vec<Node>> = OnceLock::new();
     MAP.get_or_init(|| {
