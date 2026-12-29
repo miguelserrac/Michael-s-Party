@@ -796,7 +796,7 @@ impl MinigameId {
             MinigameId::TurfPaint => Info {
                 title: "Pinta el Suelo",
                 text: "Cada zapatilla, un color. Y el suelo, recién fregado.",
-                rules: "Pintas con tu color cada baldosa que pisas, también las de los demás. Da un acelerón para robar más deprisa. A los 30 segundos, ¡gana quien tenga más suelo pintado!",
+                rules: "Cada uno va por libre: pintas las baldosas que pisas y robas las ajenas. El acelerón pinta más ancho y los cubos salpican. A los 30 segundos, ¡gana quien tenga más suelo!",
                 how: "Inclina el móvil para correr y toca para acelerar.",
                 pc: "Jugador 1: flechas o WASD, y Espacio para acelerar. Jugador 2: IJKL y su tecla.",
                 button: "¡ACELERA!",

@@ -337,18 +337,27 @@ fn outline(sites: &[Vec2], k: usize) -> Vec<Vec2> {
     poly
 }
 
+/// Trazo plano en el suelo de `a` a `b`, con las puntas afiladas.
+fn streak(g: &mut Geo, a: Vec2, b: Vec2, w: f32, y: f32, c: Color) {
+    let d = (b - a).normalize_or(Vec2::X);
+    let side = d.perp() * w;
+    let rim = [a - d * w, a + side, b + side, b + d * w, b - side, a - side].map(|p| Vec3::new(p.x, y, p.y));
+    let mid = (a + b) / 2.0;
+    g.fan(Vec3::new(mid.x, y, mid.y), &rim, |_| Vec3::Y, c);
+}
+
 /// Losa de roca lunar, con el canto roto y, si está tocada, grietas al rojo.
 fn slab(sites: &[Vec2], k: usize, cracked: bool) -> Geo {
     let poly = outline(sites, k);
     let mid = sites[k];
-    let tone = mix(hex(0xc3b6ee), hex(0xf0e6ff), dice(k * 3 + 1));
+    let tone = mix(hex(0xaaa2ff), hex(0xd6d2ff), dice(k * 3 + 1));
     let tone = if cracked { mix(tone, hex(0x7a5a94), 0.5) } else { tone };
     let ring = |s: f32, y: f32| -> Vec<Vec3> { poly.iter().map(|p| (*p - mid) * s).map(|p| Vec3::new(p.x, y, p.y)).collect() };
     // De arriba abajo: borde de la cara, bisel, canto y raíz.
     let deep = 0.85 + 0.7 * dice(k + 40);
     let rings = [ring(0.93, 0.0), ring(0.98, -0.06), ring(0.95, -0.42), ring(0.5, -deep)];
     let mut g = Geo::new();
-    g.tex(Tex::Concrete);
+    g.tex(Tex::Sand);
     let mut top = rings[0].clone();
     if (top[1] - top[0]).cross(top[2] - top[0]).y < 0.0 {
         top.reverse();
@@ -357,7 +366,7 @@ fn slab(sites: &[Vec2], k: usize, cracked: bool) -> Geo {
     let n = poly.len();
     for (r, pair) in rings.windows(2).enumerate() {
         let c = [lighten(tone, 0.12), darken(tone, 0.25), hex(0x7a5cb8)][r];
-        g.tex(if r == 0 { Tex::Concrete } else { Tex::Rock });
+        g.tex(if r == 0 { Tex::Sand } else { Tex::Rock });
         for i in 0..n {
             let j = (i + 1) % n;
             let mut quad = [pair[0][i], pair[0][j], pair[1][j], pair[1][i]];
@@ -371,18 +380,16 @@ fn slab(sites: &[Vec2], k: usize, cracked: bool) -> Geo {
         }
     }
     g.fan(Vec3::Y * -deep, &top.iter().rev().map(|p| Vec3::new(p.x * 0.53, -deep, p.z * 0.53)).collect::<Vec<_>>(), |_| Vec3::NEG_Y, hex(0x3c2c60));
-    g.tex(Tex::Concrete);
+    g.tex(Tex::Sand);
     if cracked {
         for a in 0..4 {
             let turn = dice(k * 5 + a) * 1.2 + a as f32 * TAU / 4.0;
             let mut p = Vec2::from_angle(turn) * 0.05;
             for s in 0..3 {
                 let q = p + Vec2::from_angle(turn + (dice(k + a * 7 + s) - 0.5) * 1.7) * 0.2;
-                let (d, m) = (q - p, (p + q) / 2.0);
                 let w = 0.036 - 0.009 * s as f32;
-                let at = Quat::from_rotation_y(-d.y.atan2(d.x));
-                g.tex(Tex::Plain).block_q(Vec3::new(m.x, 0.003, m.y), at, Vec3::new(d.length() * 0.58, 0.004, w * 1.9), hex(0x35203f));
-                g.tex(Tex::Lamp).block_q(Vec3::new(m.x, 0.008, m.y), at, Vec3::new(d.length() * 0.56, 0.005, w), hex(0xff8a2a));
+                streak(g.tex(Tex::Plain), p, q, w * 2.0, 0.006, hex(0x35203f));
+                streak(g.tex(Tex::Lamp), p, q, w, 0.012, hex(0xff8a2a));
                 p = q;
             }
         }
@@ -495,7 +502,7 @@ fn ringed(c: [u32; 3], rings: bool) -> Geo {
         56,
         40,
         true,
-        |u, v| crate::geo::sphere_dir(u, v),
+        crate::geo::sphere_dir,
         |p, _| {
             let w = (p.y * 11.0 + 0.5 * (p.x * 4.0).sin() + 0.35 * (p.z * 7.0 + p.y * 5.0).sin()).sin();
             let band = mix(c[0], c[1], (w * 1.6 * 0.5 + 0.5).clamp(0.0, 1.0));
@@ -643,9 +650,10 @@ fn suit(kit: &mut Kit, avatar: Entity, i: usize) {
     let glass = kit.commands.spawn((Mesh3d(bubble), MeshMaterial3d(clear), xyz(0.0, 0.36, 0.0), NotShadowCaster)).id();
     let gear = kit.cached_kind("collarin", i, || {
         let mut g = Geo::new();
-        g.tex(Tex::Metal).torus(Vec3::Y * -0.01, 0.235, 0.055, c);
+        g.tex(Tex::Metal).torus(Vec3::Y * -0.01, 0.2, 0.036, c);
         // Un reflejo pintado, para que se lea el cristal.
-        g.tex(Tex::Lamp).tube_tapered(&[Vec3::new(-0.34, 0.47, 0.28), Vec3::new(-0.29, 0.6, 0.26), Vec3::new(-0.18, 0.71, 0.24)], |t| 0.028 * (1.0 - (2.0 * t - 1.0).powi(2)).max(0.1), Color::WHITE);
+        let shine: Vec<Vec3> = (0..=10).map(|k| 2.35 + 0.06 * k as f32).map(|a| Vec3::new(a.cos() * 0.44, 0.36 + a.sin() * 0.45, 0.17)).collect();
+        g.tex(Tex::Lamp).tube_tapered(&shine, |t| 0.016 * (PI * t).sin().max(0.15), Color::WHITE);
         g
     });
     let toy = kit.mats.toy.clone();
@@ -935,7 +943,7 @@ mod tests {
         assert!((total - PI * HALF.x * HALF.y).abs() < 2.0, "{total}");
         assert!((40..75).contains(&s.len()) && each.iter().all(|a| *a > 0.5), "{each:?}");
         for k in 0..s.len() {
-            assert!(slab(&s, k, true).vertex_count() < 1600);
+            assert!(slab(&s, k, true).vertex_count() < 900);
             assert_eq!(Field::new(2).under(s[k]), Some(k));
         }
     }

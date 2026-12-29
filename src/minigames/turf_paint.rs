@@ -146,7 +146,7 @@ impl Game {
         for i in 0..self.all.len() {
             let m = &self.all[i];
             // A quien va por los aires se le ha caído el rodillo.
-            if m.stun > 0.0 || m.vel.length() < 0.4 && self.floor.0.iter().any(|t| *t == Some(i as u8)) {
+            if m.stun > 0.0 || m.vel.length() < 0.4 && self.floor.0.contains(&Some(i as u8)) {
                 continue;
             }
             let r = if self.dash[i].0 > 0.0 { WIDE } else { BRUSH };
@@ -233,7 +233,7 @@ fn think(g: &Game, i: usize, mind: &mut Mind, level: Difficulty, dt: f32) -> (Ve
 /// Baldosa de color blanco: el tono se lo pone el material.
 fn tile() -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Concrete).rounded_box(Vec3::Y * -0.09, Vec3::new(SIDE * 0.482, 0.09, SIDE * 0.482), 0.045, Color::WHITE);
+    g.tex(Tex::Plain).rounded_box(Vec3::Y * -0.09, Vec3::new(SIDE * 0.482, 0.09, SIDE * 0.482), 0.045, Color::WHITE);
     g
 }
 
@@ -396,7 +396,7 @@ fn plaza(kit: &mut Kit) -> Vec<Entity> {
         let side = |x: f32, z: f32, yaw: f32, k: f32| put(s * x, -0.26, z, -s * yaw, k);
         g.append(&stand(5.4, 3, if s > 0.0 { 40 } else { 90 }), side(9.4, -1.2, 1.45, 0.9));
         g.append(&stall(if s > 0.0 { hex(0xf0434c) } else { hex(0x2f7bf0) }, if s > 0.0 { 1 } else { 4 }), side(9.7, 3.4, 1.0, 0.9));
-        g.append(&lamp_post(), side(8.2, 5.4, 0.0, 0.95));
+        g.append(&lamp_post(), side(8.3, -7.0, 0.0, 0.95));
         g.append(&props::tree(hex(0x6fbf4a), s * 3.0), side(12.6, -3.6, 0.0, 1.25));
         g.append(&props::tree(hex(0x86c24a), s * 7.0), side(13.2, 1.8, 0.0, 1.4));
         g.append(&props::flowers(hex(0xff6fa5), s), side(8.2, 6.4, 0.0, 1.0));
@@ -407,7 +407,7 @@ fn plaza(kit: &mut Kit) -> Vec<Entity> {
     for (k, (x, y, z)) in [(-7.6, 5.6, -7.4), (7.4, 6.0, -7.2), (-11.4, 5.4, -4.0), (11.6, 5.6, -3.6)].into_iter().enumerate() {
         let at = Vec3::new(x, y, z);
         let e = kit.toy(balloon(PLAYER_COLORS[(k * 3 + 1) % 8]), Transform::from_translation(at));
-        kit.commands.entity(e).insert(Bob { base: at, amp: 0.3, speed: 0.9 + 0.2 * k as f32, phase: k as f32 * 2.0 });
+        kit.commands.entity(e).insert((Bob { base: at, amp: 0.3, speed: 0.9 + 0.2 * k as f32, phase: k as f32 * 2.0 }, NotShadowCaster));
         kids.push(e);
     }
     for k in 0..3 {
@@ -532,15 +532,11 @@ fn share_bar(commands: &mut Commands, n: usize) {
     let e = canvas(commands, 7, |p| {
         p.spawn((Node { padding: UiRect::all(px(4.0)), border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(14.0)), overflow: Overflow::clip(), ..at(340.0, 76.0, 600.0, 28.0) }, dark_glass(0.72))).with_children(|p| {
             for i in 0..n {
-                p.spawn((Node { width: percent_of(0.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(px(5.0)), ..default() }, BackgroundColor(PLAYER_COLORS[i]), Slice(i)));
+                p.spawn((Node { width: Val::Percent(0.0), height: Val::Percent(100.0), border_radius: BorderRadius::all(px(5.0)), ..default() }, BackgroundColor(PLAYER_COLORS[i]), Slice(i)));
             }
         });
     });
     commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Minigame)));
-}
-
-fn percent_of(v: f32) -> Val {
-    Val::Percent(v)
 }
 
 fn play(
@@ -622,7 +618,7 @@ fn play(
     let (mut can, mut spot) = (Transform::from_scale(HIDDEN), Transform::from_scale(HIDDEN));
     if let Some((at, fall)) = s.g.bucket {
         let y = if fall > 0.0 { fall * 11.0 } else { 0.07 * (t * 4.0).sin().abs() };
-        can = put(at.x, y, at.y, t * 1.4, 1.25);
+        can = put(at.x, y, at.y, t * 1.4, 1.1);
         spot = xyz(at.x, 0.03, at.y).with_scale(Vec3::splat(0.75 + 0.08 * (t * 6.0).sin()));
     }
     for (e, at) in [(s.bucket, can), (s.ring, spot)] {
@@ -735,9 +731,9 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
         roller(kit, e, i);
         kids.push(e);
         for k in 0..12 {
-            let (a, r) = (dice(i * 40 + k) * TAU, 0.35 + 0.75 * dice(i * 40 + k + 13));
+            let (a, r) = (dice(i * 40 + k) * TAU, 0.75 + 0.8 * dice(i * 40 + k + 13));
             let c = Vec3::new(x + yaw.sin() * 1.2 + a.cos() * r, 0.1 + 0.8 * dice(i * 40 + k + 21), z + yaw.cos() * 1.2 + a.sin() * r * 0.6);
-            drops.tex(Tex::Plain).ellipsoid_res(c, Vec3::splat(0.05 + 0.07 * dice(k + 3)), PLAYER_COLORS[i], 10, 7);
+            drops.tex(Tex::Plain).ellipsoid_res(c, Vec3::splat(0.03 + 0.06 * dice(k + 3)), PLAYER_COLORS[i], 10, 7);
         }
     }
     kids.push(kit.toy(drops, Transform::IDENTITY));
