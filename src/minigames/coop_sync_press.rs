@@ -197,7 +197,7 @@ fn wave_geo(colors: [Color; 2]) -> Geo {
             g.tube(&pts, r, tone);
         }
     }
-    g.append(&crate::props::heart(Color::WHITE), xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(0.4)));
+    g.append(&crate::props::heart(Color::WHITE), xyz(0.0, 0.0, 0.22).with_scale(Vec3::splat(0.55)));
     g
 }
 
@@ -357,7 +357,7 @@ fn lights(kit: &mut Kit) -> Vec<Entity> {
     let light = light_material(kit);
     // Franja dorada translúcida.
     let mut g = Geo::new();
-    g.block(Vec3::ZERO, Vec3::new(HALF + 0.3, 0.34, 0.02), hex(0xa86a10));
+    g.block(Vec3::ZERO, Vec3::new(HALF + 0.3, 0.34, 0.02), hex(0xc9a010));
     let e = kit.geo(g, &light, xyz(0.0, ZONE, WALL + 0.08));
     kit.commands.entity(e).insert((Part::Zone, NotShadowCaster));
     kids.push(e);
@@ -443,7 +443,8 @@ fn play(mut kit: Kit, mut table: Table, mut s: ResMut<Concert>, mut parts: Query
                         hooray(&mut kit, Vec3::new(x, 3.2, 1.5));
                         burst(&mut kit, Vec3::new(x * 1.8, 7.0, WALL + 1.0), [GILT, hex(0xff4fa0)][(x > 0.0) as usize], 26, 0.13, 4.6);
                     }
-                    shout(&mut kit.commands, &format!("¡Combo x{}!", s.track.combo), GILT, 0.9);
+                    // Abajo, entre los dos: arriba taparía las ondas que vienen.
+                    pop_text(&mut kit, Vec3::new(0.0, 1.6, 1.6), &format!("¡Combo x{}!", s.track.combo), 58.0, GILT, 1.1);
                 }
             }
             Verdict::Apart | Verdict::Miss => {

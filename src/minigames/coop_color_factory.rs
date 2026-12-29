@@ -445,7 +445,7 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
 }
 
 /// La palanca, respecto a los pies de quien la lleva.
-const LEVER: Vec3 = Vec3::new(0.62, 0.0, 0.42);
+const LEVER: Vec3 = Vec3::new(0.74, 0.0, 0.36);
 
 /// Compuertas, flechas, tolvas, tablillas de la cinta y prensa.
 fn machinery(kit: &mut Kit) -> Vec<Entity> {
@@ -492,10 +492,12 @@ fn machinery(kit: &mut Kit) -> Vec<Entity> {
         let mut g = Geo::new();
         // Embudo hondo con el borde bien gordo y su cartel delante.
         g.tex(Tex::Metal).lathe(Vec3::ZERO, &[(0.42, -1.1), (0.5, -0.55), (1.12, 0.1)], 28, color);
-        g.lathe(Vec3::ZERO, &[(1.02, 0.1), (0.44, -0.5), (0.0, -0.52)], 28, darken(color, 0.45));
+        g.lathe(Vec3::ZERO, &[(1.02, 0.1), (0.7, -0.28), (0.0, -0.3)], 28, darken(color, 0.45));
+        // El dibujo también en el fondo: el marcador puede tapar el cartel.
+        g.tex(Tex::Plain).append(&emblem(c, lighten(color, 0.55)), xyz(0.0, -0.24, 0.0).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::splat(1.15)));
         g.torus(Vec3::Y * 0.1, 1.08, 0.12, lighten(color, 0.35));
         g.tex(Tex::Metal).cylinder(Vec3::NEG_Y * 1.12, 0.52, 0.2, 0.04, STEEL);
-        g.tex(Tex::Plain).rounded_box_q(Vec3::new(0.0, -0.42, 1.12), Quat::from_rotation_x(-0.35), Vec3::new(0.66, 0.5, 0.07), 0.08, color);
+        g.tex(Tex::Plain).rounded_box_q(Vec3::new(0.0, -0.42, 1.12), Quat::from_rotation_x(-0.35), Vec3::new(0.8, 0.52, 0.07), 0.08, color);
         g.append(&emblem(c, Color::WHITE), xyz(0.0, -0.4, 1.23).with_rotation(Quat::from_rotation_x(-0.35)).with_scale(Vec3::splat(0.95)));
         let e = kit.toy(g, Transform::from_translation(Vec3::new(end.x, 1.12, 4.05)));
         kit.commands.entity(e).insert(Part::Hopper(h));
@@ -535,7 +537,7 @@ pub fn plugin(app: &mut App) {
 
 fn stance(i: usize) -> Transform {
     let p = POST[i];
-    put(p.x, p.y, p.z, 0.35, 0.95)
+    put(p.x, p.y, p.z, 0.3, 1.15)
 }
 
 fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
@@ -548,7 +550,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 10.4, 14.6), Vec3::new(0.0, 2.35, -1.0), 0.6);
+    rig.cut_to(Vec3::new(0.0, 10.4, 14.8), Vec3::new(0.0, 1.45, -1.0), 0.63);
     kit.commands.insert_resource(Plant {
         line: Line { next: 0.5, ..default() },
         workers: [Worker::new(lobby.difficulty), Worker::new(lobby.difficulty)],
@@ -671,9 +673,10 @@ fn play(
             None => Anim::Idle,
         });
     }
-    table.clock(if s.end.is_some() { "¡Fin!".into() } else { format!("{} de turno", (SHIFT - t).max(0.0).ceil()) });
+    table.clock(if s.end.is_some() { "¡Fin!".into() } else { format!("{}", (SHIFT - t).max(0.0).ceil()) });
     for i in 0..2 {
-        table.score(i, format!("{:.0} cajas", s.line.net()));
+        let n = s.line.net();
+        table.score(i, format!("{n:.0} {}", if n == 1.0 { "caja" } else { "cajas" }));
         let side = if s.line.gate[i] { "DERECHA" } else { "IZQUIERDA" };
         let text = match s.line.coming(i) {
             Some(p) => format!("Viene una {}. Ahora mandas a la {side}", NAME[p.color as usize]),

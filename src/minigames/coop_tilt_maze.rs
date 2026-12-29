@@ -4,6 +4,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use super::decor::*;
+use super::shared::HIDDEN;
 use super::table::*;
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
@@ -295,9 +296,9 @@ const CHERRY: Color = hex(0xb5562f);
 const MAPLE: Color = hex(0xf6d6a0);
 const BRASS: Color = hex(0xf2b838);
 /// Altura del eje del tablero.
-const AXIS: f32 = 1.75;
+const AXIS: f32 = 2.35;
 /// Inclinación máxima que se ve.
-const LEAN: f32 = 0.17;
+const LEAN: f32 = 0.115;
 
 #[derive(Component, Clone, Copy)]
 enum Part {
@@ -305,6 +306,7 @@ enum Part {
     Wheel(usize),
     Coin(usize),
     Safe(usize),
+    Ring,
 }
 
 #[derive(Component)]
@@ -405,16 +407,16 @@ fn board() -> Geo {
 
 fn gold_ball() -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Metal).sphere(Vec3::ZERO, BALL, hex(0xffcf3a));
+    g.tex(Tex::Metal).sphere(Vec3::ZERO, BALL, hex(0xffa800));
     // Un par de aros grabados, para que se vea rodar.
-    g.torus(Vec3::ZERO, BALL - 0.006, 0.022, hex(0xb87412)).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(FRAC_PI_2), BALL - 0.006, 0.022, hex(0xfff2b0));
+    g.torus(Vec3::ZERO, BALL - 0.006, 0.03, hex(0x7a3d08)).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(FRAC_PI_2), BALL - 0.006, 0.03, hex(0xfff2b0));
     g
 }
 
 fn coin() -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Metal).cylinder_z(Vec3::ZERO, 0.21, 0.035, BRASS).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(FRAC_PI_2), 0.2, 0.035, lighten(BRASS, 0.3));
-    g.tex(Tex::Plain).prism(&star_outline(5, 0.12, 0.055), 0.1, Transform::IDENTITY, hex(0xfff3c4));
+    g.tex(Tex::Metal).cylinder_z(Vec3::ZERO, 0.21, 0.035, hex(0xc4d2e6)).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(FRAC_PI_2), 0.2, 0.035, hex(0xf2f7ff));
+    g.tex(Tex::Plain).prism(&star_outline(5, 0.12, 0.055), 0.1, Transform::IDENTITY, hex(0x7a4fd0));
     g
 }
 
@@ -459,8 +461,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut g = Geo::new();
     ground(&mut g, Tex::Parquet, 0.0, 30.0, hex(0xc98f5e));
     // Alfombra redonda bajo la mesa.
-    for (r, y, c) in [(10.6f32, 0.0f32, hex(0x9c3a3e)), (10.0, 0.012, hex(0xf0d3a0)), (9.6, 0.024, hex(0x3b7f86))] {
-        g.tex(Tex::Velvet).cylinder(Vec3::Y * y, r, 0.02, 0.005, c);
+    for (r, y, c) in [(10.6f32, 0.0f32, hex(0x9c3a3e)), (10.0, 0.012, hex(0xf0d3a0)), (9.6, 0.024, hex(0x5f9a94))] {
+        g.tex(Tex::Cloth).cylinder(Vec3::Y * y, r, 0.02, 0.005, c);
     }
     // Pared del fondo: tablas, zócalo, ventanas y baldas llenas.
     let back = -10.4;
@@ -504,12 +506,12 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     // Mesa de trabajo y caja del juego.
     let half = Vec2::new(COLS as f32, ROWS as f32) * CELL / 2.0;
     g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.3, 0.0), Vec3::new(half.x + 1.0, 0.3, half.y + 0.95), 0.12, hex(0xa86a3c));
-    g.tex(Tex::Velvet).block(Vec3::Y * 0.61, Vec3::new(half.x + 0.62, 0.012, half.y + 0.58), hex(0x2f6a55));
+    g.tex(Tex::Cloth).block(Vec3::Y * 0.61, Vec3::new(half.x + 0.62, 0.012, half.y + 0.58), hex(0x2f5a62));
     for s in [-1.0f32, 1.0] {
         // Soportes de latón de cada volante.
-        let p = Vec3::new(s * (half.x + 0.78), 0.0, 0.0);
+        let p = Vec3::new(s * (half.x + 0.62), 0.0, 0.0);
         g.tex(Tex::Metal).capsule(p + Vec3::Y * 0.6, p + Vec3::Y * AXIS, 0.12, 0.1, BRASS).ball(p + Vec3::Y * AXIS, 0.19, lighten(BRASS, 0.15));
-        g.capsule(p + Vec3::Y * AXIS - Vec3::X * s * 0.5, p + Vec3::new(s * 0.55, AXIS, 0.0), 0.07, 0.07, STEEL_ROD);
+        g.capsule(p + Vec3::Y * AXIS - Vec3::X * s * 0.2, p + Vec3::new(s * 0.55, AXIS, 0.0), 0.07, 0.07, STEEL_ROD);
         // Banquetas de los jugadores, con el canto de su color.
         let i = (s > 0.0) as usize;
         let f = post(i);
@@ -549,7 +551,7 @@ const STEEL_ROD: Color = hex(0xaab2c0);
 
 /// Banqueta de cada uno: a la izquierda y a la derecha del tablero.
 fn post(i: usize) -> Vec3 {
-    Vec3::new(if i == 0 { -8.35 } else { 8.35 }, 0.62, 0.35)
+    Vec3::new(if i == 0 { -7.95 } else { 7.95 }, 1.15, 0.35)
 }
 
 /// Tablero con sus monedas, sus puntos seguros y los dos volantes.
@@ -577,7 +579,7 @@ fn toybox(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Entity, Vec<Entity>) {
     }
     kit.adopt(b, &on);
     for i in 0..2 {
-        let x = post(i).x * 0.915;
+        let x = post(i).x * 0.9;
         let w = kit.toy(hand_wheel(PLAYER_COLORS[i]), xyz(x, AXIS, 0.0));
         kit.commands.entity(w).insert(Part::Wheel(i));
         kids.push(w);
@@ -597,7 +599,12 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     let maze = Maze::new();
     let ball = kit.toy(gold_ball(), Transform::from_translation(on_board(maze.at, BALL)));
     kit.commands.entity(ball).insert(GoldBall);
-    kit.adopt(board, &[ball]);
+    // Aro claro bajo la bola: se la encuentra de un vistazo.
+    let mut g = Geo::new();
+    g.tex(Tex::Lamp).lathe(Vec3::ZERO, &[(BALL + 0.13, 0.0), (BALL + 0.05, 0.0)], 32, Color::WHITE);
+    let ring = kit.toy(g, Transform::from_scale(HIDDEN));
+    kit.commands.entity(ring).insert((Part::Ring, NotShadowCaster));
+    kit.adopt(board, &[ball, ring]);
     for i in 0..session.len().min(2) {
         let p = post(i);
         let e = player(&mut kit, &session, i, put(p.x, p.y, p.z, if i == 0 { 0.75 } else { -0.75 }, 1.05), Anim::Rock);
@@ -605,7 +612,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kids.push(e);
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 15.4, 10.6), Vec3::new(0.0, 0.9, -0.35), 0.56);
+    rig.cut_to(Vec3::new(0.0, 16.0, 10.8), Vec3::new(0.0, 1.35, 0.25), 0.61);
     kit.commands.insert_resource(Bench {
         maze,
         hands: [Hand::new(lobby.difficulty, 0), Hand::new(lobby.difficulty, 1)],
@@ -706,6 +713,10 @@ fn play(
     for (p, mut at, mut see) in &mut parts {
         match *p {
             Part::Board => at.rotation = spin,
+            Part::Ring => {
+                let out = s.maze.drop.is_some() || s.maze.hold > 0.0;
+                *at = Transform::from_translation(on_board(s.maze.at, 0.022)).with_scale(if out { HIDDEN } else { Vec3::splat(1.0 + 0.08 * (t * 6.0).sin()) });
+            }
             Part::Wheel(i) => at.rotation = at.rotation.slerp(Quat::from_rotation_x(-s.want[i] * 1.15), ease),
             Part::Coin(k) => {
                 at.rotation = Quat::from_rotation_y(t * 2.6 + k as f32);
@@ -768,7 +779,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Col
     kit.adopt(b, &[ball]);
     let p = post(1);
     kids.push(kit.avatar_playing(&dressed(1, 2), put(p.x - 0.1, p.y, p.z, -0.55, 1.25), Anim::Cheer, 0.4));
-    (Vec3::new(5.6, 7.4, 8.8), Vec3::new(4.6, 1.5, 0.0), 0.6, hex(0xb07a4c))
+    (Vec3::new(5.2, 8.2, 8.9), Vec3::new(4.3, 2.0, 0.0), 0.6, hex(0xb07a4c))
 }
 
 #[cfg(test)]
