@@ -289,7 +289,7 @@ fn masonry() -> Geo {
         let d = (b - a).normalize();
         let side = Vec3::new(d.z, 0.0, -d.x) * if which == 0 { 1.15 } else { -1.15 };
         let p = a - d * 0.75 + side;
-        g.append(&models::raft_sign(which), at(Vec3::new(p.x, height(p.xz()).max(RIVER_LEVEL - 0.3), p.z), turn_to(outward(p))));
+        g.append(&models::raft_sign(which), at(Vec3::new(p.x, height(p.xz()).max(river_level() - 0.3), p.z), turn_to(outward(p))));
     }
     for i in 0..=GOAL {
         g.append(&models::slab(HALF, hex(0xf3e8d4)), at(isle(i as f32), tile_turn(Place::Isle(i))));
@@ -466,10 +466,13 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
         let (m, s) = if i % 4 == 0 { (fire.clone(), 0.05) } else { (dark.clone(), 0.065) };
         puffs.push((m, Puff { from, velocity: Vec3::new(r.range(-0.6, 0.9), -1.7, r.range(-0.5, 0.5)), life: 6.0, t: r.next() * 6.0, size: (s, s), eruption: true, around: true, ..base.clone() }));
     }
-    let foam = splash();
-    for i in 0..16 {
-        let a = r.next() * TAU;
-        puffs.push((white.clone(), Puff { from: foam, velocity: Vec3::new(a.cos() * 0.9, 0.7, a.sin() * 0.9), gravity: -0.6, life: 1.6, t: i as f32 / 10.0, size: (0.42, 0.2), ..base.clone() }));
+    // Donde rompe cada cascada, espuma que salpica y una neblina que sube despacio.
+    for (at, wide) in splashes() {
+        for i in 0..14 {
+            let a = r.next() * TAU;
+            let from = at + Vec3::new(a.cos(), 0.0, a.sin()) * wide * 0.6 * r.next();
+            puffs.push((white.clone(), Puff { from, velocity: Vec3::new(a.cos() * 0.9, 1.0, a.sin() * 0.9), gravity: -1.6, life: 1.3, t: i as f32 / 10.0, size: (0.3, 0.12), ..base.clone() }));
+        }
     }
     // El dragón resopla por la nariz.
     for i in 0..8 {

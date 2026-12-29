@@ -627,7 +627,7 @@ fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<Camer
             if beat {
                 // El chapuzón o el golpe de la bola, justo cuando pasa.
                 let water = matches!(m.style, Style::Splash(_));
-                if water { fx::wet(&mut kit, s.at.with_y(terrain::RIVER_LEVEL), true) } else { fx::dust(&mut kit, s.at, true) }
+                if water { fx::wet(&mut kit, s.at.with_y(terrain::river_level()), true) } else { fx::dust(&mut kit, s.at, true) }
                 sfx(&mut kit.commands, if water { Sfx::Splash } else { Sfx::Bonk });
                 kit.commands.write_message(Buzz(i, Haptic::Bad));
             }
