@@ -7,7 +7,7 @@ use super::shared::HIDDEN;
 use super::table::*;
 use super::*;
 use crate::avatar::spec::SKINS;
-use crate::avatar::{Anim, AvatarAnim, AvatarSpec, anim::AvatarParts};
+use crate::avatar::{Anim, AvatarAnim, AvatarSpec, anim::AvatarParts, rig::ELBOW};
 use crate::booth::dressed;
 use crate::network::Pad;
 use crate::textures::Tex;
@@ -811,14 +811,14 @@ fn bidder(kit: &mut Kit, e: Entity, i: usize, at: Vec3, w: f32, money: u8, bid: 
     let stack = piece(stack, xyz(w * 0.24, 0.865, 0.06), Part::Stack(i));
     let card = piece(card, xyz(0.0, -0.24, 0.03).with_rotation(Quat::from_rotation_x(PI)), Part::Paddle(i));
     kit.adopt(d, &[plate, stack]);
-    attach(kit, e, card, |p| p.elbows[0]);
+    attach(kit, e, card, |p| p.joints[ELBOW]);
     vec![d]
 }
 
 fn host(kit: &mut Kit, anim: Anim) -> Entity {
     let e = kit.avatar_playing(&AvatarSpec::michael(), put(HOST.x, HOST.y + 0.1, HOST.z, 0.25, 1.12), anim, 0.4);
     let m = kit.toy(mallet(), xyz(0.0, -0.2, 0.03).with_rotation(Quat::from_rotation_x(0.7)));
-    attach(kit, e, m, |p| p.elbows[0]);
+    attach(kit, e, m, |p| p.joints[ELBOW]);
     kit.commands.entity(e).insert(Host);
     e
 }
@@ -859,7 +859,7 @@ fn setup(mut kit: Kit, session: Res<Session>, mut rig: ResMut<CameraRig>) {
 fn speech(commands: &mut Commands, round: usize, clue: &str) -> Entity {
     let e = canvas(commands, 7, |p| {
         p.spawn((
-            Node { flex_direction: FlexDirection::Column, row_gap: px(2.0), padding: UiRect::axes(px(18.0), px(8.0)), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(24.0)), ..centered(at(20.0, 76.0, 440.0, 108.0)) },
+            Node { flex_direction: FlexDirection::Column, row_gap: px(2.0), padding: UiRect::axes(px(18.0), px(8.0)), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(24.0)), ..centered(at(20.0, 14.0, 440.0, 108.0)) },
             vertical(alpha(Color::WHITE, 0.98), alpha(hex(0xf3ecff), 0.96)),
             BorderColor::all(hex(0x6a3fd0)),
             soft_shadow(0.35),
@@ -993,7 +993,7 @@ fn play(
                 let good = lot != Lot::Trap;
                 let c = if good { hex(0xffd23f) } else { hex(0x7fcf5a) };
                 burst(&mut kit, CHEST + Vec3::Y * 1.6, c, 26, 0.12, 4.2);
-                pop_text(&mut kit, top + Vec3::Y * 1.45, lot.title(), 34.0, if good { hex(0xf0a000) } else { hex(0xe0303f) }, 1.7);
+                pop_text(&mut kit, CHEST + Vec3::new(0.0, 0.55, 1.6), lot.title(), 34.0, if good { hex(0xf0a000) } else { hex(0xe0303f) }, 1.7);
                 if !good {
                     super::shared::smoke(&mut kit, CHEST + Vec3::Y * 1.7, hex(0x9fdc7a), 0.8);
                 }
