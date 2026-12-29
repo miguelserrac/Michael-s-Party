@@ -85,6 +85,11 @@ impl Table<'_, '_> {
         self.motion.hold[i]
     }
 
+    /// Con cuánta fuerza está agitando el móvil, en m/s². En reposo ronda el 0.
+    pub fn shaking(&self, i: usize) -> f32 {
+        self.motion.shake[i]
+    }
+
     pub fn tilt(&self, i: usize) -> Vec2 {
         self.motion.tilt[i]
     }
