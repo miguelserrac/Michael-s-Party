@@ -132,8 +132,9 @@ fn receive(
                 // no echa a la que la sustituyó.
                 if let Some(i) = seats.bypass_change_detection().hold(conn, now) {
                     info!("Jugador {}: se ha cortado su conexión (conn_id={conn}); se le guarda el sitio", i + 1);
-                    // Sin móvil no se inclina nada.
+                    // Sin móvil no se inclina ni se agita nada.
                     motion.tilt[i] = Vec2::ZERO;
+                    motion.shake[i] = 0.0;
                     motion.hold[i] = false;
                 }
                 continue;

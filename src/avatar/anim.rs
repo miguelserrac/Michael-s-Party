@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use super::build::HIP;
 use super::face::Blink;
+use super::rig::*;
 use crate::surface::Surface;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -72,13 +73,10 @@ pub enum Anim {
 
 #[derive(Component)]
 pub struct AvatarParts {
-    pub body: Entity,
-    pub torso: Entity,
-    pub neck: Entity,
-    pub arms: [Entity; 2],
-    pub elbows: [Entity; 2],
-    pub legs: [Entity; 2],
-    pub knees: [Entity; 2],
+    /// Los huesos, en el orden de `rig`.
+    pub joints: [Entity; BONES],
+    /// Lleva falda: el vuelo se mueve y los brazos se separan un poco.
+    pub skirt: bool,
     pub face: Face,
     pub scale: f32,
 }
@@ -404,6 +402,54 @@ fn eyes_open(clock: f32) -> bool {
     clock.rem_euclid(3.4) > 0.12
 }
 
+/// Cuánto gira el paño de una falda para que la pierna no lo atraviese: se deja llevar un
+/// poco y, cuando el muslo llega a la tela, la empuja.
+fn swing(leg: f32) -> [f32; 2] {
+    let push = |x: f32| (x - 0.34).max(x * 0.28);
+    let (front, back) = (leg.max(0.0), (-leg).max(0.0));
+    // Al sentarse, el paño de atrás también se va hacia delante.
+    [push(front) - 0.30 * back, 0.28 * front + 0.75 * (front - 0.95).max(0.0) - push(back)]
+}
+
+/// Giro de cada hueso en una postura.
+fn turns(p: &Pose, skirt: bool) -> Vec<(usize, Quat)> {
+    let euler = |v: Vec3| Quat::from_euler(EulerRot::YXZ, v.y, v.x, v.z);
+    let mut out = vec![(TORSO, euler(p.torso)), (NECK_BONE, euler(p.head))];
+    for (i, side) in [(0, 1.0f32), (1, -1.0)] {
+        let limb = |v: Vec3| Quat::from_rotation_z(side * v.y) * Quat::from_rotation_x(-v.x);
+        // El hueso del medio se queda a medio camino entre el patrón y la postura.
+        let half = |q: Quat, rest: f32| {
+            let rest = Quat::from_rotation_z(side * rest);
+            Quat::IDENTITY.slerp(q * rest.inverse(), 0.5) * rest
+        };
+        let mut arm = p.arms[i];
+        if skirt {
+            // Brazos caídos: que las manos no se metan en la falda.
+            let low = (1.0 - arm.x.abs() / 0.6).clamp(0.0, 1.0);
+            arm.y = arm.y.max(0.30 * low);
+        }
+        let (arm_q, leg_q) = (limb(arm), limb(p.legs[i]));
+        out.extend([
+            (ARM + i, arm_q),
+            (HALF_ARM + i, half(arm_q, ARM_REST)),
+            (ELBOW + i, Quat::from_rotation_x(-arm.z)),
+            (HALF_ELBOW + i, Quat::from_rotation_x(-arm.z * 0.5)),
+            (LEG + i, leg_q),
+            (HALF_LEG + i, half(leg_q, LEG_REST)),
+            (KNEE + i, Quat::from_rotation_x(p.legs[i].z)),
+            (HALF_KNEE + i, Quat::from_rotation_x(p.legs[i].z * 0.5)),
+        ]);
+        if skirt {
+            let [front, back] = swing(p.legs[i].x);
+            let wide = (p.legs[i].y - 0.24).max(p.legs[i].y * 0.25);
+            for (k, x) in [(0, front), (2, back)] {
+                out.push((SKIRT + k + i, limb(Vec3::new(x, wide, 0.0))));
+            }
+        }
+    }
+    out
+}
+
 pub fn animate_avatars(
     time: Res<Time>,
     mut avatars: Query<(Entity, &mut AvatarParts, &mut AvatarAnim)>,
@@ -429,9 +475,8 @@ pub fn animate_avatars(
         // Cada avatar parpadea a su ritmo.
         let open = a.eyes.unwrap_or_else(|| eyes_open(a.clock + (e.index_u32() % 17) as f32 * 0.41));
         let euler = |v: Vec3| Quat::from_euler(EulerRot::YXZ, v.y, v.x, v.z);
-        let limb = |v: Vec3, side: f32| Quat::from_rotation_z(side * v.y) * Quat::from_rotation_x(-v.x);
 
-        if let Ok(mut t) = parts.get_mut(ids.body) {
+        if let Ok(mut t) = parts.get_mut(ids.joints[BODY]) {
             // Conserva el volumen al estirar o aplastar, y gira alrededor de la cadera.
             let wide = 1.0 / now.squash.max(0.15).sqrt();
             let q = euler(now.body);
@@ -440,19 +485,8 @@ pub fn animate_avatars(
             t.rotation = q;
             t.translation = now.offset + pivot * now.squash - q * (pivot * now.squash);
         }
-        for (part, q) in [
-            (ids.torso, euler(now.torso)),
-            (ids.neck, euler(now.head)),
-            (ids.arms[0], limb(now.arms[0], 1.0)),
-            (ids.arms[1], limb(now.arms[1], -1.0)),
-            (ids.legs[0], limb(now.legs[0], 1.0)),
-            (ids.legs[1], limb(now.legs[1], -1.0)),
-            (ids.elbows[0], Quat::from_rotation_x(-now.arms[0].z)),
-            (ids.elbows[1], Quat::from_rotation_x(-now.arms[1].z)),
-            (ids.knees[0], Quat::from_rotation_x(now.legs[0].z)),
-            (ids.knees[1], Quat::from_rotation_x(now.legs[1].z)),
-        ] {
-            if let Ok(mut t) = parts.get_mut(part) {
+        for (bone, q) in turns(&now, ids.skirt) {
+            if let Ok(mut t) = parts.get_mut(ids.joints[bone]) {
                 t.rotation = q;
             }
         }
@@ -478,6 +512,12 @@ mod tests {
                 assert!(p.squash > 0.1 && p.squash < 1.3, "{a:?}");
                 assert!(p.offset.is_finite() && p.offset.y >= 0.0);
             }
+        }
+        // La falda siempre va por delante del muslo.
+        for i in -40..60 {
+            let leg = i as f32 * 0.04;
+            let [front, back] = swing(leg);
+            assert!(front >= leg - 0.341 && back <= leg.max(0.0) + 1e-5 && back <= (leg + 0.341).max(leg * 0.99), "{leg}: {front} {back}");
         }
         let closed = (0..340).filter(|i| !eyes_open(*i as f32 * 0.01)).count();
         assert!((8..20).contains(&closed));

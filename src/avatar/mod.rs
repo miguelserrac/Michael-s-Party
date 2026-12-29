@@ -1,8 +1,12 @@
-//! Avatares propios del juego: datos (`spec`), malla procedural (`build`) y animación (`anim`).
+//! Avatares propios del juego: datos (`spec`), montaje (`build`), cuerpo y ropa (`body`),
+//! peinados (`hair`), huesos (`rig`), cara pintada (`face`) y animación (`anim`).
 
 pub mod anim;
+mod body;
 pub mod build;
 pub mod face;
+mod hair;
+pub mod rig;
 pub mod spec;
 
 pub use anim::{Anim, AvatarAnim};
