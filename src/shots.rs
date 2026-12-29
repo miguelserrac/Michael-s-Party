@@ -387,9 +387,9 @@ fn board(s: &mut Studio) {
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
 fn parties(s: &mut Studio) {
     use crate::catalog::Mode;
-    use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::Wheel};
+    use crate::modes::{bingo::Bingo, color_trio::Trio, globe_trot, spin_off::{Sector, Wheel}};
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
-    let views: [(&str, Mode, fn(&mut World), &[f32]); 14] = [
+    let views: [(&str, Mode, fn(&mut World), &[f32]); 17] = [
         ("wt-intro", Mode::WorldTour, |_| (), &[1.0, 5.0]),
         ("wt-map", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(0), &[3.0]),
         ("wt-fork", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(1), &[2.4]),
@@ -398,8 +398,11 @@ fn parties(s: &mut Studio) {
         ("ct-intro", Mode::ColorTrio, |_| (), &[3.0]),
         ("ct-pick", Mode::ColorTrio, |w| w.resource_mut::<Trio>().choose_now(), &[2.6]),
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
-        ("lw-intro", Mode::LuckyWheel, |_| (), &[4.6]),
-        ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[2.0, 6.0, 9.0]),
+        ("lw-intro", Mode::LuckyWheel, |_| (), &[0.8, 3.4, 5.0]),
+        ("lw-round", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_round(5), &[1.6]),
+        ("lw-turn", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(6, false), &[1.0]),
+        ("lw-spin", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(6, Sector::Lucky), &[1.4, 5.9, 8.0]),
+        ("lw-bank", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_spin(3, Sector::Bank(500)), &[8.0]),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),
         ("bg-pick", Mode::Bingo, |_| (), &[4.0, 8.0]),
         ("bg-ball", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[1.2, 3.4]),
