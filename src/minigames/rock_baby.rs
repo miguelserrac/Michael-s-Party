@@ -210,7 +210,7 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     string_lights(&mut g, Vec3::new(0.0, 5.7, -2.2), Vec3::new(w / 2.0, 5.6, -2.2), 0.45);
     // Caballitos de madera en primer plano, que se mecen solos; con mucha gente, más cerca de la
     // cámara, para no tapar las cunas de las puntas.
-    let (front, near) = if n > 5 { (5.2, 0.6) } else { (3.1, 0.8) };
+    let (front, near) = if n > 5 { (5.2, 0.6) } else { (3.1, 0.74) };
     for s in [-1.0f32, 1.0] {
         let (x, yaw) = (s * ((n as f32 * GAP + 1.4) / 2.0).max(5.2) * near, if s < 0.0 { -0.45 } else { 3.6 });
         let base = Quat::from_rotation_y(yaw);
