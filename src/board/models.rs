@@ -364,10 +364,10 @@ pub fn gate_head() -> Geo {
     g.rounded_box(v(0.0, 2.95, 0.7), v(0.42, 0.34, 1.35), 0.26, lighten(c, 0.07));
     for s in [-1.0, 1.0] {
         g.ellipsoid(v(s * 1.05, 2.25, 0.25), v(0.62, 0.6, 0.85), c);
-        g.ball(v(s * 0.52, 3.02, 2.12), 0.27, c);
-        g.ellipsoid_res(v(s * 0.55, 3.05, 2.34), v(0.12, 0.09, 0.06), hex(0x2a1c1c), 12, 8);
+        g.ball(v(s * 0.48, 2.98, 2.12), 0.2, c);
+        g.ellipsoid_res(v(s * 0.5, 2.98, 2.3), v(0.08, 0.055, 0.04), hex(0x2a1c1c), 12, 8);
         // Cejas de roca, cuernos y púas de la mandíbula.
-        g.rounded_box_q(v(s * 0.86, 3.4, 0.72), Quat::from_rotation_z(s * 0.42) * Quat::from_rotation_y(-s * 0.3), v(0.62, 0.17, 0.42), 0.12, dark);
+        g.rounded_box_q(v(s * 0.86, 3.5, 0.82), Quat::from_rotation_z(s * 0.42) * Quat::from_rotation_y(-s * 0.3), v(0.62, 0.17, 0.42), 0.12, dark);
         g.tex(Tex::Plain).tube_tapered(&[v(s * 0.95, 3.4, -0.5), v(s * 1.6, 4.3, -1.1), v(s * 1.75, 5.2, -1.9), v(s * 1.45, 5.9, -2.8)], |t| 0.42 * (1.0 - 0.88 * t), hex(0xeadcc2));
         g.tube_tapered(&[v(s * 1.45, 2.4, -0.3), v(s * 2.2, 2.5, -0.9), v(s * 2.6, 2.9, -1.6)], |t| 0.26 * (1.0 - 0.85 * t), hex(0xeadcc2));
         g.tex(Tex::Rock);
@@ -420,15 +420,9 @@ pub fn gate_jaw() -> Geo {
 pub fn gate_glow() -> Geo {
     let mut g = Geo::new();
     g.ellipsoid_res(v(0.0, 1.95, 0.35), v(0.72, 0.4, 0.9), hex(0xff7a1a), 18, 12);
-    // Grietas al rojo que le suben por el cuello y las mejillas.
     for s in [-1.0, 1.0] {
-        for (a, b, c) in [(v(1.0, 1.75, 0.95), v(1.5, 2.1, 0.55), v(1.62, 2.55, 0.0)), (v(1.45, 2.05, 0.6), v(1.66, 1.8, 0.2), v(1.6, 1.6, -0.2)), (v(0.42, 3.35, 0.3), v(0.62, 3.72, -0.25), v(0.5, 3.88, -0.7))] {
-            g.tube_tapered(&[a, b, c].map(|p| v(p.x * s, p.y, p.z)), |t| 0.055 * (1.0 - 0.8 * t), hex(0xff8a1f));
-        }
-    }
-    for s in [-1.0, 1.0] {
-        g.ellipsoid_res(v(s * 0.82, 3.13, 0.98), v(0.27, 0.17, 0.2), hex(0xffc62e), 14, 10);
-        g.ellipsoid_res(v(s * 0.86, 3.13, 1.15), v(0.06, 0.15, 0.05), hex(0x501000), 10, 8);
+        g.ellipsoid_res(v(s * 0.9, 3.12, 1.02), v(0.33, 0.24, 0.3), hex(0xffc62e), 16, 10);
+        g.ellipsoid_res(v(s * 0.97, 3.12, 1.3), v(0.06, 0.2, 0.05), hex(0x501000), 10, 8);
     }
     g
 }

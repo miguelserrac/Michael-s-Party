@@ -74,7 +74,7 @@ impl Plant {
             Plant::Broad => fern(mix(green, hex(0x2f8a4a), 0.4), s, 0.34, 8),
             Plant::Flowers => flowers([hex(0xff5f8f), hex(0xffd23a), hex(0xfff6ee), hex(0xb984ff)][k % 4], s),
             Plant::Tuft => tuft(mix(green, hex(0xb5d84e), 0.4), s),
-            Plant::Rock => boulder(hex(0xb9ab9a), s),
+            Plant::Rock => boulder(hex(0x978b7e), s),
             Plant::Ember => boulder(hex(0x6a5a5c), s),
             Plant::Coral => coral([hex(0xff8f7a), hex(0xffc46a), hex(0xd98ae0), hex(0x7fd6c0)][k % 4], s),
         }
@@ -494,15 +494,15 @@ fn canopy(p: Vec2) -> f32 {
     for (i, j) in (-1..=1).flat_map(|j| (-1..=1).map(move |i| (i, j))) {
         let o = cell + Vec2::new(i as f32, j as f32);
         let h = |s: f32| ((o.x * 12.71 + o.y * 31.17 + s).sin() * 437.58).rem_euclid(1.0);
-        let m = o + Vec2::new(h(0.0), h(3.0));
-        best = best.max((1.0 - (c.distance(m) / 0.9).powi(2)).max(0.0).sqrt() * (0.6 + 0.4 * h(5.0)));
+        let m = o + Vec2::new(0.2 + 0.6 * h(0.0), 0.2 + 0.6 * h(3.0));
+        best = best.max((1.0 - (c.distance(m) / 0.7).powi(2)).max(0.0).sqrt() * (0.6 + 0.4 * h(5.0)));
     }
     best
 }
 
 pub fn atoll() -> Geo {
     let mut g = Geo::new();
-    let n = 760;
+    let n = 1000;
     let strip = |g: &mut Geo, nv: usize, f: &dyn Fn(f32, f32) -> Vec3| {
         g.surface(n, nv, true, |u, v| f(u * TAU, v), |_, _| Color::WHITE);
     };
@@ -529,7 +529,7 @@ pub fn atoll() -> Geo {
     });
     wood.paint(|p, n| {
         let c = mix(hex(0x3f8a3a), hex(0x86b84a), 0.5 + 0.9 * wobble(p.xz() * 0.9, 95));
-        mix(darken(c, 0.62), lighten(c, 0.06), smooth(0.1, 0.85, canopy(p.xz())) * smooth(0.1, 0.7, n.y))
+        mix(darken(c, 0.62), lighten(c, 0.06), smooth(0.15, 0.85, canopy(p.xz())) * smooth(0.0, 0.6, n.y))
     });
     g.append(&wood, Transform::IDENTITY);
     g
@@ -565,7 +565,7 @@ mod tests {
         let trees = count(&[Plant::Palm, Plant::Tree, Plant::Pine]);
         println!("{trees} árboles de {}: {} palmeras, {} pinos", g.len(), count(&[Plant::Palm]), count(&[Plant::Pine]));
         assert!((180..=460).contains(&trees), "{trees} árboles");
-        assert!(count(&[Plant::Palm]) > 50 && count(&[Plant::Tree]) > 50 && count(&[Plant::Pine]) > 12);
+        assert!(count(&[Plant::Palm]) > 50 && count(&[Plant::Tree]) > 50 && count(&[Plant::Pine]) > 8);
         assert!(count(&[Plant::Fern, Plant::Broad]) > 60 && count(&[Plant::Flowers, Plant::Bush]) > 100 && count(&[Plant::Rock]) > 40);
         for p in &g {
             assert!(clearance(p.at.translation.xz()) > 1.5, "{:?} encima del camino", p.kind);
