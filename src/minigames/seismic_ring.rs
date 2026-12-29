@@ -2,11 +2,18 @@
 //!
 //! `Sim` es la simulación pura (sin Bevy); el resto solo la dibuja.
 
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
 use bevy::prelude::*;
 
+use super::decor::*;
+use super::shared::{self, flurry, gull};
+use super::table::{Bob, Cross};
 use super::*;
 use crate::avatar::{Anim, AvatarAnim};
+use crate::booth::dressed;
 use crate::props;
+use crate::textures::Tex;
 use crate::ui::world::{WorldLabel, tag};
 
 pub const RADIUS: f32 = 6.0;
@@ -264,22 +271,190 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, (play, flying).chain().in_set(MinigameSet::Play).run_if(playing(MinigameId::SeismicRing)));
 }
 
-fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
-    let root = scene_root(&mut kit);
-    sky(&mut kit, root, hex(0xdaf6ff), hex(0x3fb4ff), 2.0);
-    let mut kids = Vec::new();
+/// Nivel del mar, bajo el tambor.
+const SEA: f32 = -3.0;
+
+/// El ring es un tambor gigante: parche con el dibujo de un sismógrafo, cuerdas en zigzag y
+/// bombillas por todo el aro. El parche queda en `y = 0`.
+fn drum() -> Geo {
+    let mut g = Geo::new();
+    let (rust, cream, gold) = (hex(0xe2574c), hex(0xfff0cf), hex(0xf5bd3f));
+    let r = RADIUS;
+    let at = |a: f32, r: f32, y: f32| Vec3::new(a.cos() * r, y, a.sin() * r);
+    // Parche a franjas: de fuera a dentro, para que mire hacia arriba.
+    let bands = [(0.0f32, gold), (0.9, hex(0xffe3a0)), (2.1, hex(0xf9cf7c)), (4.1, hex(0xffebbf)), (5.55, hex(0xf6c877)), (r, gold)];
+    for w in bands.windows(2) {
+        g.tex(Tex::Cloth).lathe(Vec3::ZERO, &[(w[1].0, 0.0), (w[0].0, 0.0)], 72, w[1].1);
+    }
+    for (rr, amp, teeth, w, c) in [(3.05f32, 0.36f32, 30usize, 0.035f32, rust), (1.5, 0.2, 20, 0.028, hex(0x3fa7a0))] {
+        // Trazo de sismógrafo: dientes grandes y pequeños dando la vuelta.
+        let p: Vec<Vec3> = (0..=teeth * 2).map(|k| {
+            let big = if (k / 6) % 2 == 0 { 1.0 } else { 0.35 };
+            at(k as f32 / (teeth * 2) as f32 * TAU, rr + amp * big * if k % 2 == 0 { 1.0 } else { -1.0 }, 0.012)
+        }).collect();
+        for q in p.windows(2) {
+            let (m, d) = ((q[0] + q[1]) / 2.0, q[1] - q[0]);
+            g.tex(Tex::Plain).block_q(m, Quat::from_rotation_y(-d.z.atan2(d.x)), Vec3::new(d.length() / 2.0 + w, 0.006, w), c);
+        }
+    }
+    g.tex(Tex::Plain).prism(&star_outline(8, 0.8, 0.42), 0.02, Transform::from_xyz(0.0, 0.004, 0.0).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)), rust);
+    // Aro acolchado con bombillas y caja de duelas pintadas.
+    g.tex(Tex::Velvet).torus(Vec3::Y * 0.02, r + 0.12, 0.19, rust);
+    g.tex(Tex::Metal).lathe(Vec3::ZERO, &[(r + 0.05, -0.42), (r + 0.34, -0.4), (r + 0.34, -0.12), (r + 0.1, -0.05)], 72, gold);
+    for k in 0..44usize {
+        let a = k as f32 / 44.0 * TAU;
+        g.tex(Tex::Lamp).ball(at(a, r + 0.36, -0.26), 0.085, if k % 2 == 0 { hex(0xfff2b8) } else { hex(0xff9a6a) });
+    }
+    for k in 0..36 {
+        let (a0, a1) = (k as f32 / 36.0 * TAU, (k as f32 + 1.0) / 36.0 * TAU);
+        g.tex(Tex::Wood).surface(2, 6, false, |u, v| {
+            let a = -(a0 + (a1 - a0) * u);
+            at(a, r * (0.8 + 0.2 * v) + 0.22 * (v * PI).sin(), -3.9 + 3.6 * v)
+        }, |_, _| if k % 2 == 0 { hex(0x2f8f8c) } else { hex(0x37a39c) });
+    }
+    let n = 26;
+    for k in 0..n {
+        let a = |j: f32| (k as f32 + j) / n as f32 * TAU;
+        let side = |v: f32| r * (0.8 + 0.2 * v) + 0.22 * (v * PI).sin() + 0.06;
+        g.tex(Tex::Cloth).tube(&[at(a(0.0), side(0.97), -0.42), at(a(0.25), side(0.66), -1.5), at(a(0.5), side(0.34), -2.65)], 0.055, cream);
+        g.tube(&[at(a(0.5), side(0.34), -2.65), at(a(0.75), side(0.66), -1.5), at(a(1.0), side(0.97), -0.42)], 0.055, cream);
+        g.tex(Tex::Metal).ball(at(a(0.5), side(0.34), -2.65), 0.13, gold);
+    }
+    g
+}
+
+/// Columnas de basalto en racimo, como en una calzada de gigantes.
+fn basalt(g: &mut Geo, at: Vec2, spread: f32, h: f32, seed: usize) {
+    for k in 0..9usize {
+        let d = Vec2::from_angle(k as f32 * 2.4) * spread * (k as f32 / 9.0).sqrt();
+        let top = h * (1.0 - 0.6 * (k as f32 / 9.0)) * (0.8 + 0.4 * dice(seed + k));
+        let r = spread * 0.36;
+        let (x, z) = (at.x + d.x, at.y + d.y);
+        let tone = mix(hex(0xa58a9a), hex(0xd6b8ae), dice(seed + k + 9));
+        g.tex(Tex::Rock).lathe(Vec3::new(x, SEA - 1.5, z), &[(r, 0.0), (r, top + 1.4), (r * 0.88, top + 1.5), (0.0, top + 1.5)], 6, tone);
+        // Musgo en las puntas más altas.
+        if k < 3 {
+            g.tex(Tex::Grass).lathe(Vec3::new(x, SEA + top - 0.02, z), &[(r * 0.96, 0.0), (r * 0.8, 0.09), (0.0, 0.12)], 6, hex(0x9cc45c));
+        }
+    }
+}
+
+/// Cráter inundado: el tambor flota en una laguna rodeada de basalto, cascadas de lava,
+/// palmeras y braseros, con el volcán humeando al fondo.
+fn scenery(kit: &mut Kit) -> Vec<Entity> {
+    let mut kids = crate::sky::spawn(kit, hex(0xffe0c4), hex(0x3f9ae0));
     let mut sea = Geo::new();
-    // Rojo del vértice = profundidad: la espuma rompe contra el ring.
-    let r = |v: f32| 5.0 + 215.0 * (1.0 - v).powi(3);
-    sea.surface(96, 40, true, |u, v| { let p = Vec2::from_angle(-u * std::f32::consts::TAU) * r(v); Vec3::new(p.x, -3.0, p.y) }, |_, _| Color::WHITE);
-    sea.weigh(|p, _| Vec4::new(((p.xz().length() - 7.0) / 9.0).clamp(0.0, 1.0), 0.0, 0.0, 1.0));
+    // Rojo del vértice = profundidad: la espuma rompe contra el tambor.
+    let r = |v: f32| 4.6 + 215.0 * (1.0 - v).powi(3);
+    sea.surface(96, 40, true, |u, v| { let p = Vec2::from_angle(-u * TAU) * r(v); Vec3::new(p.x, SEA, p.y) }, |_, _| Color::WHITE);
+    sea.weigh(|p, _| Vec4::new(((p.xz().length() - 6.0) / 9.0).clamp(0.0, 1.0), 0.0, 0.0, 1.0));
     let water = kit.mats.sea.clone();
     kids.push(kit.geo(sea, &water, Transform::IDENTITY));
-    let gloss = kit.mats.satin.clone();
-    kids.push(kit.geo(props::ring(RADIUS), &gloss, Transform::IDENTITY));
-    for (i, (x, y, z)) in [(-12.0, 1.0, -9.0), (12.5, 0.4, -10.0), (-9.0, -2.3, 5.0), (10.0, -2.2, 4.0), (1.0, 1.8, -17.0)].into_iter().enumerate() {
-        kids.push(kit.toy(props::cloud(0), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(1.5 + 0.2 * i as f32))));
+
+    let mut g = drum();
+    // Boyas y cadenas que sujetan el tambor a las rocas de las esquinas.
+    for (k, (x, z)) in [(-10.6f32, 5.6f32), (10.6, 5.6), (-12.4, -5.6), (12.4, -5.6)].into_iter().enumerate() {
+        basalt(&mut g, Vec2::new(x, z), 1.35, 1.9 + 0.5 * (k / 2) as f32, k * 17 + 3);
+        let from = Vec3::new(x, -0.7, z) * Vec3::new(0.93, 1.0, 0.93);
+        let to = Vec3::new(x, 0.0, z).normalize() * (RADIUS + 0.35) - Vec3::Y * 0.35;
+        for j in 0..=16 {
+            let v = j as f32 / 16.0;
+            let p = from.lerp(to, v) - Vec3::Y * 2.2 * v * (1.0 - v);
+            let q = Quat::from_rotation_y(-(to.z - from.z).atan2(to.x - from.x)) * Quat::from_rotation_x(if j % 2 == 0 { FRAC_PI_2 } else { 0.0 });
+            g.tex(Tex::Metal).append(Geo::new().tex(Tex::Metal).torus(Vec3::ZERO, 0.13, 0.045, hex(0xb9a48e)), Transform::from_translation(p).with_rotation(q).with_scale(Vec3::new(1.35, 1.0, 1.0)));
+        }
     }
+    // Islotes de arena con palmeras y tambores más pequeños.
+    for (k, (x, z, s)) in [(-15.4f32, 0.8f32, 1.0f32), (15.6, 0.4, 1.05), (-9.6, -11.8, 0.9), (9.4, -12.4, 0.95)].into_iter().enumerate() {
+        g.tex(Tex::Sand).ellipsoid(Vec3::new(x, SEA - 0.2, z), Vec3::new(3.0 * s, 0.75, 2.2 * s), hex(0xffe3ae));
+        for (j, (dx, dz, lean)) in [(-0.7f32, -0.4f32, 0.5f32), (0.8, -0.7, -0.45), (0.1, 0.3, 0.3)].into_iter().enumerate() {
+            if j < 2 || k < 2 {
+                g.append(&props::palm(lean), put(x + dx * s, SEA + 0.35, z + dz * s, k as f32 + j as f32, 2.3 + 0.7 * dice(k * 3 + j)));
+            }
+        }
+        g.append(&props::bush(hex(0x6fb84a), k as f32), put(x + 1.5 * s, SEA + 0.3, z + 0.6, 0.0, 1.7));
+        for j in 0..3usize {
+            let c = [hex(0xe2574c), hex(0x37a39c), hex(0xf5bd3f)][(j + k) % 3];
+            let p = Vec3::new(x - 1.4 * s + 0.75 * j as f32, SEA + 0.35, z + 1.1 * s - 0.2 * (j % 2) as f32);
+            g.tex(Tex::Wood).lathe(p, &[(0.24, 0.0), (0.4, 0.55), (0.36, 0.8)], 20, c);
+            g.tex(Tex::Cloth).lathe(p, &[(0.38, 0.76), (0.38, 0.82), (0.0, 0.83)], 20, hex(0xfff0cf));
+        }
+    }
+    // Pared del cráter, con cascadas de lava que caen al agua.
+    for k in 0..15usize {
+        let a = -0.12 - k as f32 / 14.0 * 2.9;
+        let d = 19.0 + 2.6 * dice(k + 60);
+        let h = 5.2 + 3.4 * dice(k + 31) + 2.0 * (a * 1.0).sin().abs();
+        basalt(&mut g, Vec2::new(a.cos() * d * 1.18, a.sin() * d), 2.7, h, k * 23 + 100);
+    }
+    kids.push(kit.toy(g, Transform::IDENTITY));
+    let lava = kit.mats.lava.clone();
+    let mut hot = Geo::new();
+    let mut cone = Geo::new();
+    for (x, z, w, h) in [(-7.6f32, -16.4f32, 1.5f32, 5.4f32), (6.0, -16.8, 1.9, 6.0), (-18.6, -7.6, 1.2, 4.6), (18.4, -8.0, 1.3, 4.8)] {
+        let q = Quat::from_rotation_y((-x).atan2(-z));
+        let mut f = Geo::new();
+        f.tex(Tex::Lava).surface(8, 18, false, |u, v| {
+            // Rebosa por arriba y cae abriéndose en el agua.
+            let y = SEA + h * v;
+            Vec3::new((u - 0.5) * w * (1.0 + 0.5 * (1.0 - v).powi(3)), y, 1.2 * (1.0 - v).powi(2) + 0.18 * (u * 9.0).sin() - 1.2 * (v - 0.86).max(0.0) * 6.0)
+        }, |_, _| Color::WHITE);
+        f.disc(Vec3::new(0.0, SEA + 0.05, 1.5), w * 0.9, Color::WHITE);
+        hot.append(&f, Transform::from_xyz(x, 0.0, z).with_rotation(q));
+        kids.push(super::table::lamp(kit, Vec3::new(x, SEA + 2.4, z) + q * Vec3::Z * 2.4, hex(0xff7a30), 900_000.0, 13.0));
+    }
+    kids.push(kit.geo(hot, &lava, Transform::IDENTITY));
+    // El volcán, lejos y entre la bruma.
+    cone.tex(Tex::Rock).surface(44, 14, true, |u, v| {
+        let a = -u * TAU;
+        let rr = (1.0 - v).powf(1.35) * 17.0 + 3.0 + 0.7 * (a * 7.0).sin() * (1.0 - v);
+        Vec3::new(a.cos() * rr, SEA + 15.0 * v, a.sin() * rr)
+    }, |p, _| mix(hex(0x6b8a5a), hex(0x8a6a72), ((p.y - SEA) / 8.0).clamp(0.0, 1.0)));
+    kids.push(kit.toy(cone, xyz(-4.0, 0.0, -48.0)));
+    // Braseros sobre las rocas, barquitas, gaviotas y pavesas.
+    for (x, y, z) in [(-10.6, 0.5, 5.6), (10.6, 0.5, 5.6), (-12.4, 0.95, -5.6), (12.4, 0.95, -5.6)] {
+        let mut b = Geo::new();
+        b.tex(Tex::Rock).lathe(Vec3::ZERO, &[(0.24, 0.0), (0.18, 0.25), (0.55, 0.55), (0.6, 0.72), (0.46, 0.7), (0.0, 0.55)], 20, hex(0x9c8a86));
+        kids.push(kit.toy(b, xyz(x, y, z)));
+        shared::flame(kit, Vec3::new(x, y + 0.55, z), 3.0, 420_000.0, &mut kids);
+    }
+    for (k, (x, z, yaw)) in [(-8.6f32, 10.2f32, 0.5f32), (13.6, -1.8, -1.9), (-14.8, -2.6, 2.4)].into_iter().enumerate() {
+        let base = Vec3::new(x, SEA + 0.12, z);
+        let e = kit.toy(canoe(k), Transform::from_translation(base).with_rotation(Quat::from_rotation_y(yaw)));
+        kit.commands.entity(e).insert(Bob { base, amp: 0.1, speed: 1.3, phase: k as f32 * 2.0 });
+        kids.push(e);
+    }
+    for k in 0..4usize {
+        let e = kit.toy(gull(), xyz(-18.0 + 9.0 * k as f32, 2.6 + 0.9 * dice(k), -11.0 + 2.4 * k as f32).with_scale(Vec3::splat(1.1)));
+        kit.commands.entity(e).insert(Cross { velocity: Vec3::X * (1.6 + 0.5 * dice(k + 3)), limit: 22.0 });
+        kids.push(e);
+    }
+    kids.extend(flurry(kit, 40, hex(0xffa04a), Vec3::new(14.0, 9.0, 12.0), -0.5, 0.05));
+    kids
+}
+
+/// Barquita de madera con su farol y un par de espectadores.
+fn canoe(k: usize) -> Geo {
+    let mut g = Geo::new();
+    let c = [hex(0xf5bd3f), hex(0xe2574c), hex(0x7a6ad8)][k % 3];
+    g.tex(Tex::Wood).surface(24, 8, false, |u, v| {
+        let (x, a) = (u * 2.0 - 1.0, (v - 0.5) * PI);
+        let w = 0.62 * (1.0 - x * x).max(0.0).powf(0.6);
+        Vec3::new(x * 1.7, -a.cos() * 0.5 * (1.0 - 0.3 * x * x) + 0.35 + 0.35 * x * x * x * x, a.sin() * w)
+    }, |p, _| if p.y > 0.16 { lighten(c, 0.35) } else { c });
+    g.block(Vec3::Y * 0.12, Vec3::new(1.15, 0.03, 0.42), OAK);
+    for (x, j) in [(-0.6f32, 0usize), (0.45, 1)] {
+        let col = PLAYER_COLORS[(k * 2 + j * 3 + 1) % 8];
+        g.tex(Tex::Cloth).ellipsoid_res(Vec3::new(x, 0.5, 0.0), Vec3::new(0.26, 0.4, 0.24), col, 14, 9);
+        g.tex(Tex::Skin).ellipsoid_res(Vec3::new(x, 1.08, 0.0), Vec3::new(0.2, 0.23, 0.2), hex(crate::avatar::spec::SKINS[(k + j * 2) % 6]), 14, 10);
+        g.tex(Tex::Hair).lathe(Vec3::new(x, 1.18, 0.0), &[(0.5, 0.0), (0.3, 0.1), (0.0, 0.24)], 18, hex(0xf0cf80));
+    }
+    g
+}
+
+fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut<CameraRig>) {
+    let root = scene_root(&mut kit);
+    let mut kids = scenery(&mut kit);
     let sim = Sim::new(session.len());
     for (i, p) in session.players.iter().enumerate() {
         let f = &sim.fighters[i];
@@ -289,21 +464,43 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
         kit.commands.entity(a).insert(Actor(i));
         kids.push(a);
         let mut g = Geo::new();
-        g.lathe(Vec3::ZERO, &[(0.62, 0.0), (0.46, 0.0)], 32, PLAYER_COLORS[i]);
+        g.disc(Vec3::Y * 0.004, 0.6, lighten(PLAYER_COLORS[i], 0.45)).lathe(Vec3::Y * 0.008, &[(0.68, 0.0), (0.5, 0.0)], 32, PLAYER_COLORS[i]);
         let glow = kit.mats.glow.clone();
         kids.push(kit.geo(g, &glow, Transform::from_translation(at + Vec3::Y * 0.015)));
         let e = tag(&mut kit.commands, WorldLabel::over(a, 2.35), &p.spec.name, 21.0, accent(i), Color::WHITE);
         kit.commands.entity(e).insert((DespawnOnExit(Screen::Minigame), NameTag(i)));
     }
     kit.adopt(root, &kids);
-    rig.cut_to(Vec3::new(0.0, 11.5, 14.6), Vec3::new(0.0, 0.1, 0.75), 0.58);
-    let wave_material = kit.materials.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() });
+    rig.cut_to(Vec3::new(0.0, 11.3, 15.4), Vec3::new(0.0, 0.35, 0.35), 0.62);
+    // A ras de agua, por delante de la lava, hasta ver el tambor desde arriba.
+    opening(&mut kit, &rig, vec![
+        (Vec3::new(-15.5, -0.6, 9.6), Vec3::new(1.0, 1.2, -9.0), 0.8),
+        (Vec3::new(-8.0, 5.4, 15.0), Vec3::new(0.0, 0.6, -3.0), 0.72),
+    ], 0.0);
+    let wave_material = wave_material(&mut kit);
     kit.commands.insert_resource(Ring {
         bots: (0..sim.fighters.len()).map(|_| Bot::new(lobby.difficulty)).collect(),
         sim,
         wave_material,
         ending: 0.0,
     });
+}
+
+fn wave_material(kit: &mut Kit) -> Handle<StandardMaterial> {
+    kit.material("onda", Color::WHITE, |_| StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() })
+}
+
+pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> (Vec3, Vec3, f32, Color) {
+    kids.extend(scenery(kit));
+    let m = wave_material(kit);
+    for (owner, r) in [(1usize, 2.0f32), (1, 4.1)] {
+        let w = Wave { id: 0, origin: Vec2::new(0.0, 0.9), r, speed: 1.0, owner: Some(owner) };
+        kids.push(kit.geo(wave_geo(&w), &m, Transform::IDENTITY));
+    }
+    for (i, (p, a, o)) in [(Vec3::new(0.0, 0.0, 0.9), Anim::Slam, 0), (Vec3::new(3.3, 1.3, 0.3), Anim::Jump, 1), (Vec3::new(-3.3, 1.0, 0.6), Anim::Jump, 6), (Vec3::new(1.3, 1.2, -3.2), Anim::Jump, 7)].into_iter().enumerate() {
+        kids.push(kit.avatar_playing(&dressed(i + 1, o), Transform::from_translation(p).with_scale(Vec3::splat(1.25)), a, i as f32));
+    }
+    (Vec3::new(0.0, 4.5, 10.6), Vec3::new(0.0, 0.75, -0.6), 0.62, hex(0xffcfa6))
 }
 
 /// Cresta de anchura constante cuyo filo exterior es justo el que golpea, recortada
@@ -456,6 +653,8 @@ fn play(
             }
             waves.iter().for_each(|w| kit.commands.entity(w.0).despawn());
             ring.sim.waves.clear();
+            let last = ring.sim.fighters.iter().find(|f| f.out_at.is_none()).map_or(Vec2::ZERO, |f| f.pos);
+            close_up(&mut rig, Vec3::new(last.x, 1.2, last.y), 9.5);
         }
         ring.ending += time.delta_secs();
         for (_, a, mut t, mut anim) in &mut actors {

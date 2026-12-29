@@ -345,7 +345,7 @@ fn strip(mut commands: Commands, run: Res<Run>, session: Res<Session>, mut photo
     let n = session.len();
     let w = (1240.0 / n as f32 - 8.0).min(218.0);
     let face_size = if n > 6 { 38.0 } else { 48.0 };
-    let room = w - face_size - 20.0;
+    let room = w - face_size - 28.0;
     let e = canvas(&mut commands, 8, |p| {
         p.spawn(Node { column_gap: px(8.0), ..centered(at(0.0, 642.0, 1280.0, 68.0)) }).with_children(|p| {
             for (i, pl) in session.players.iter().enumerate() {

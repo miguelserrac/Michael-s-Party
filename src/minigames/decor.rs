@@ -682,6 +682,39 @@ pub fn mist(kit: &mut Kit, n: usize, c: Color, half: Vec3) -> Vec<Entity> {
         .collect()
 }
 
+/// Mata de hierba alta, con sus briznas dobladas.
+pub fn tuft(c: Color, seed: usize) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Leaf);
+    for k in 0..9 {
+        let (a, h) = (dice(seed + k) * TAU, 0.3 + 0.28 * dice(seed + k + 30));
+        let d = Vec3::new(a.cos(), 0.0, a.sin());
+        g.tube_tapered(&[d * 0.05, d * 0.1 + Vec3::Y * h * 0.6, d * (0.16 + 0.2 * h) + Vec3::Y * h], |t| 0.03 * (1.0 - 0.85 * t), mix(c, lighten(c, 0.25), dice(seed + k + 60)));
+    }
+    g
+}
+
+/// Dientes de un engranaje de radio `r`, de cara a +Z, con sus radios y su buje.
+pub fn gear(r: f32, teeth: usize, c: Color) -> Geo {
+    let mut g = Geo::new();
+    let q = Quat::from_rotation_x(PI / 2.0);
+    let ring = r * 0.8;
+    g.tex(Tex::Metal).lathe(Vec3::ZERO, &[(ring * 0.78, -r * 0.1), (ring, -r * 0.1), (ring, r * 0.1), (ring * 0.78, r * 0.1), (ring * 0.78, -r * 0.1)], 40, c);
+    let mut out = Geo::new();
+    out.append(&g, Transform::from_rotation(q));
+    out.tex(Tex::Metal);
+    for k in 0..teeth {
+        let a = Quat::from_rotation_z(k as f32 / teeth as f32 * TAU);
+        out.rounded_box_q(a * Vec3::Y * r * 0.88, a, Vec3::new(r * PI * 0.4 / teeth as f32, r * 0.14, r * 0.1), r * 0.03, c);
+    }
+    for k in 0..5 {
+        let a = Quat::from_rotation_z(k as f32 / 5.0 * TAU);
+        out.block_q(a * Vec3::Y * r * 0.36, a, Vec3::new(r * 0.07, r * 0.32, r * 0.06), darken(c, 0.12));
+    }
+    out.cylinder_z(Vec3::ZERO, r * 0.2, r * 0.13, lighten(c, 0.2));
+    out
+}
+
 impl Geo {
     /// Disco vertical mirando a +Z.
     pub fn disc_z(&mut self, c: Vec3, r: f32, color: Color) -> &mut Self {
@@ -776,7 +809,7 @@ mod tests {
         let c = OAK;
         for p in [lamp_post(), crate_box(1.0, Some(c)), hay(), cactus(1.0), house(3.0, 4.0, c, 1), bench(), column(4.0, 0.4, c), curtain(3.0, 3.0, c),
             stand(4.0, 2, 1), spotlight(c), beam(c, 4.0, 1.0), gift(Vec3::splat(0.3), c, c), bicycle(), wheel(), igloo(), snowman(1.0), lighthouse(),
-            iceberg(2), penguin(c), teddy(c), balloon(c), trophy(), moon(c), star(1.0, c), finish_arch(4.0, 3.0), mirror_ball()]
+            iceberg(2), penguin(c), teddy(c), balloon(c), trophy(), moon(c), star(1.0, c), finish_arch(4.0, 3.0), mirror_ball(), tuft(c, 3), gear(1.0, 12, c)]
         {
             assert!(p.vertex_count() > 0);
             g.append(&p, Transform::IDENTITY);

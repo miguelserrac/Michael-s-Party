@@ -447,8 +447,9 @@ pub fn miniature(kit: &mut Kit, id: MinigameId, kids: &mut Vec<Entity>) -> (Vec3
         MinigameId::CoopFlashlight => coop_flashlight::miniature,
         MinigameId::CoopTiltMaze => coop_tilt_maze::miniature,
         MinigameId::CoopSyncPress => coop_sync_press::miniature,
-        // Estos tres llevan su propia maqueta en `booth`.
-        MinigameId::Barrels | MinigameId::MentalCount | MinigameId::SeismicRing => forbidden_number::miniature,
+        MinigameId::Barrels => barrels::miniature,
+        MinigameId::MentalCount => mental_count::miniature,
+        MinigameId::SeismicRing => seismic_ring::miniature,
     };
     make(kit, kids)
 }
