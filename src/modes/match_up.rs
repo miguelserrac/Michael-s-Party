@@ -8,7 +8,6 @@ use rand::seq::IndexedRandom;
 
 use super::friend_connection::{HeartIcon, heart_node, puffy};
 use super::*;
-use crate::avatar::anim::AvatarParts;
 use crate::input::{KEYS, Nav, Pick};
 use crate::minigames::decor::*;
 use crate::network::{PhoneView, PhoneViews, Section};
@@ -35,14 +34,11 @@ fn color_name(c: u8) -> &'static str {
 fn outfit(c: u8) -> u8 {
     [0, 1, 2, 3, 4, 12][c as usize % COLORS]
 }
-/// Sin destapar: camiseta negra con interrogación. No es ropa del probador: se cose encima.
-const HIDDEN: u8 = u8::MAX;
-/// Lo que llevan debajo, y su aspecto en los retratos, donde no hay costura que valga.
-const UNDER: u8 = 12;
-const SHADE: u8 = 8;
+/// Sin destapar: la camiseta negra, última de `spec::TEES`; las demás, en el orden de los colores.
+const HIDDEN: u8 = 6;
 
 fn tone(c: u8) -> Color {
-    if c == PLATINUM { hex(0x9fc4e6) } else { hex(spec::OUTFITS[outfit(c) as usize]) }
+    if c == PLATINUM { hex(0x9fc4e6) } else { hex(spec::TEES[c as usize]) }
 }
 
 /// Puntos de una pareja: lo que vale y el extra por ir encadenada a la anterior.
@@ -343,10 +339,17 @@ impl Plaza {
         if self.bare.contains(&k) || self.m.taken[k].is_some() { self.m.colors[k] } else { HIDDEN }
     }
 
-    /// Su retrato, para la tele y el móvil.
+    /// Cómo va vestido ahora, en la plaza y en los retratos de la tele.
     fn look(&self, k: usize) -> AvatarSpec {
+        dressed(&self.cast[k], self.shirt(k))
+    }
+
+    /// Para el móvil, que no conoce estas camisetas: a los tapados los pinta de negro, y a los
+    /// demás, con la ropa del probador de su color.
+    fn sketch(&self, k: usize) -> AvatarSpec {
         let c = self.shirt(k);
-        AvatarSpec { outfit: if c == HIDDEN { SHADE } else { outfit(c) }, height: 2, ..self.cast[k].clone() }
+        let look = self.look(k);
+        if c == HIDDEN { look } else { AvatarSpec { outfit: outfit(c), ..look } }
     }
 
     fn name(&self, k: usize) -> &str {
@@ -377,12 +380,6 @@ struct Doll {
     card: usize,
     shirt: u8,
 }
-/// Recién llegado: falta coserle la camiseta de su color.
-#[derive(Component)]
-struct Sew {
-    shirt: u8,
-    girl: bool,
-}
 /// Aro y flecha sobre quien se señala.
 #[derive(Component)]
 struct Cursor;
@@ -390,100 +387,14 @@ struct Cursor;
 #[derive(Component)]
 struct Dove(f32);
 
-/// Los huesos que llevan la camiseta: el torso y los dos brazos.
-fn bones(p: &AvatarParts) -> [Entity; 3] {
-    [p.torso, p.arms[0], p.arms[1]]
+/// Todos a la misma altura y con la camiseta de un color, o la negra.
+fn dressed(spec: &AvatarSpec, shirt: u8) -> AvatarSpec {
+    AvatarSpec { outfit: spec::TEE + shirt, height: 2, cut: 0, ..spec.clone() }
 }
 
 const EYE: Vec3 = Vec3::new(0.0, 9.6, 13.4);
 const LOOK: Vec3 = Vec3::new(0.0, 1.0, -0.75);
 const FOV: f32 = 0.6;
-
-/// Cuerpo de la camiseta, algo más holgado que la ropa de debajo. `y`, ancho y fondo.
-fn tee(girl: bool, c: Color) -> Geo {
-    const ROWS: [(f32, f32, f32); 9] = [
-        (0.466, 0.086, 0.086), (0.444, 0.126, 0.106), (0.400, 0.192, 0.130), (0.335, 0.210, 0.147), (0.25, 0.196, 0.150),
-        (0.16, 0.174, 0.138), (0.09, 0.178, 0.141), (0.02, 0.188, 0.147), (-0.035, 0.186, 0.146),
-    ];
-    let mut g = Geo::new();
-    g.tex(Tex::Cloth).surface(
-        36,
-        24,
-        true,
-        |u, v| {
-            let k = v * 8.0;
-            let i = (k as usize).min(7);
-            let ((y0, x0, z0), (y1, x1, z1)) = (ROWS[i], ROWS[i + 1]);
-            let mix = |a: f32, b: f32| a + (b - a) * (k - i as f32);
-            // Las chicas, con la cintura más marcada, como su cuerpo.
-            let slim = if girl { 0.95 } else { 1.0 };
-            let a = u * TAU;
-            Vec3::new(a.cos() * mix(x0, x1) * slim, mix(y0, y1), a.sin() * mix(z0, z1))
-        },
-        |_, _| c,
-    );
-    g.torus_oriented(Vec3::new(0.0, 0.458, 0.004), Quat::from_rotation_x(0.16), 0.086, 0.014, lighten(c, 0.1));
-    g
-}
-
-fn sleeve(c: Color) -> Geo {
-    let mut g = Geo::new();
-    g.tex(Tex::Cloth).capsule(Vec3::ZERO, Vec3::NEG_Y * 0.10, 0.075, 0.074, c);
-    g.lathe(Vec3::NEG_Y * 0.19, &[(0.055, 0.006), (0.078, 0.0), (0.081, 0.012), (0.074, 0.09)], 24, c);
-    g
-}
-
-/// Lo que va pintado en la camiseta: interrogación, estrella de platino o corazón.
-fn badge(shirt: u8) -> Geo {
-    let mut g = Geo::new();
-    g.tex(Tex::Lamp);
-    if shirt == HIDDEN {
-        for back in [false, true] {
-            let mut q = Geo::new();
-            q.tex(Tex::Lamp);
-            let hook: Vec<Vec3> = (0..=10).map(|k| {
-                let a = 2.95 - k as f32 * 0.42;
-                Vec3::new(a.cos() * 0.074, 0.305 + a.sin() * 0.068, 0.149)
-            }).chain([Vec3::new(0.0, 0.205, 0.145), Vec3::new(0.0, 0.168, 0.141)]).collect();
-            q.tube(&hook, 0.024, Color::WHITE);
-            q.sphere(Vec3::new(0.0, 0.095, 0.136), 0.032, Color::WHITE);
-            g.append(&q, Transform::from_rotation(Quat::from_rotation_y(if back { PI } else { 0.0 })));
-        }
-    } else if shirt == PLATINUM {
-        g.prism(&star_outline(5, 0.1, 0.047), 0.03, Transform::from_xyz(0.0, 0.265, 0.148), Color::WHITE);
-    } else {
-        g.prism(&heart_outline(0.07), 0.03, Transform::from_xyz(0.0, 0.265, 0.13), Color::WHITE);
-    }
-    g
-}
-
-/// Cose la camiseta a los recién llegados. Las mallas se hacen una sola vez.
-fn sew(mut kit: Kit, fresh: Query<(Entity, &Sew, &AvatarParts)>) {
-    let toy = kit.mats.toy.clone();
-    for (e, &Sew { shirt, girl }, parts) in &fresh {
-        let [torso, left, right] = bones(parts);
-        let mut sewn = vec![(torso, kit.cached_kind("dibujo de camiseta", shirt.min(PLATINUM + 1) as usize, || badge(shirt)))];
-        if matches!(shirt, HIDDEN | PLATINUM) {
-            let (kind, c) = if shirt == HIDDEN { (0, hex(0x1f2029)) } else { (1, hex(0xb4cce2)) };
-            sewn.push((torso, kit.cached_kind("camiseta", kind * 2 + girl as usize, || tee(girl, c))));
-            let m = kit.cached_kind("manga", kind, || sleeve(c));
-            sewn.extend([(left, m.clone()), (right, m)]);
-        }
-        for (bone, m) in sewn {
-            let piece = kit.commands.spawn((Mesh3d(m), MeshMaterial3d(toy.clone()), Transform::IDENTITY)).id();
-            kit.adopt(bone, &[piece]);
-        }
-        kit.commands.entity(e).remove::<Sew>();
-    }
-}
-
-/// Un personaje con su camiseta, listo para coser.
-fn doll(kit: &mut Kit, spec: &AvatarSpec, shirt: u8, at: Transform, anim: Anim, phase: f32) -> Entity {
-    let spec = AvatarSpec { outfit: if shirt == HIDDEN { UNDER } else { outfit(shirt) }, height: 2, ..spec.clone() };
-    let e = kit.avatar_playing(&spec, at, anim, phase);
-    kit.commands.entity(e).insert(Sew { shirt, girl: spec.is_girl() });
-    e
-}
 
 /// Fuente de tres tazas con el agua cayendo.
 fn fountain(g: &mut Geo, at: Vec3) {
@@ -729,7 +640,7 @@ fn dolls(
             Some(who) if g.step != Step::Verdict => seat_at(who, g.seated[who].iter().position(|x| *x == k).unwrap_or(0)),
             _ => Transform::from_translation(g.walks[k].place()).with_scale(Vec3::splat(SIZE)),
         };
-        let e = doll(&mut kit, &g.cast[k], shirt, at, Anim::Idle, k as f32 * 0.53);
+        let e = kit.avatar_playing(&g.look(k), at, Anim::Idle, k as f32 * 0.53);
         kit.commands.entity(e).insert((Doll { card: k, shirt }, SceneRoot, DespawnOnExit(Screen::Party)));
     }
     if let Ok((mut t, mut v, mut m)) = cursor.single_mut() {
@@ -1174,7 +1085,7 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
                     Some(k) => {
                         let mut look = g.look(k);
                         if shown.is_some() {
-                            look.outfit = outfit(g.m.colors[k]);
+                            look.outfit = spec::TEE + g.m.colors[k];
                         }
                         p.spawn((Node { width: px(82.0), height: px(82.0), ..default() }, ImageNode::new(photos.portrait(&look))));
                         // El nombre de pila: entero no cabe.
@@ -1218,7 +1129,7 @@ fn phones(g: Res<Plaza>, party: Res<Party>, session: Res<Session>, seats: Res<Se
         let choosing = mine && g.step == Step::Choose;
         let cells = (0..CARDS).filter(|k| g.m.taken[*k].is_none()).map(|k| {
             let bare = g.bare.contains(&k);
-            let mut c = Cell::face(&g.look(k)).label(g.name(k)).color(if bare { tone(g.m.colors[k]) } else { hex(0x2b2d3e) });
+            let mut c = Cell::face(&g.sketch(k)).label(g.name(k)).color(if bare { tone(g.m.colors[k]) } else { hex(0x2b2d3e) });
             c.hot = bare;
             if choosing {
                 c = c.key(k).off(!g.m.free(k));
@@ -1254,14 +1165,13 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
         (1, HIDDEN, -3.0, 0.6, 1.4, Anim::Idle), (2, HIDDEN, 0.0, 0.2, 1.4, Anim::Think), (5, HIDDEN, 3.0, 0.6, 1.4, Anim::Idle), (6, HIDDEN, -1.7, -1.9, 1.4, Anim::Wave), (4, HIDDEN, 1.7, -1.9, 1.4, Anim::Idle),
     ].into_iter().enumerate() {
         let at = Transform::from_xyz(x, 0.0, z).with_scale(Vec3::splat(s)).with_rotation(Quat::from_rotation_y(-x * 0.09));
-        kids.push(doll(kit, &cast(who), shirt, at, anim, 0.3 + i as f32 * 0.5));
+        kids.push(kit.avatar_playing(&dressed(&cast(who), shirt), at, anim, 0.3 + i as f32 * 0.5));
     }
     (Vec3::new(0.0, 3.9, 9.4), Vec3::new(0.0, 1.55, 0.0), 0.56, hex(0xa8dcff))
 }
 
 pub fn plugin(app: &mut App) {
-    // La costura vale también para la foto de la tarjeta, fuera de la partida.
-    app.init_resource::<Plaza>().add_systems(Update, sew);
+    app.init_resource::<Plaza>();
     install(app, Mode::Pairs, setup, play, (dolls, hud, phones).chain());
 }
 
@@ -1318,7 +1228,7 @@ mod tests {
         let players = spec::presets()[..2].to_vec();
         let g = Plaza::new(&players, &mut rng);
         assert_eq!((g.cast.len(), g.walks.len(), g.m.colors.len()), (CARDS, CARDS, CARDS));
-        let face = |s: &AvatarSpec| AvatarSpec { outfit: 0, height: 0, ..s.clone() }.look_key();
+        let face = |s: &AvatarSpec| AvatarSpec { outfit: 0, cut: 0, height: 0, ..s.clone() }.look_key();
         for i in 0..CARDS {
             assert!(g.cast[..i].iter().chain(&players).all(|o| o.name != g.cast[i].name && face(o) != face(&g.cast[i])));
         }
@@ -1326,6 +1236,21 @@ mod tests {
             assert_eq!(g.m.colors.iter().filter(|x| **x == c).count(), 4, "dos parejas de {}", color_name(c));
         }
         assert_eq!((g.m.left(), COLORS * 2), (12, PAIRS));
+    }
+
+    /// Tapados, solo se distinguen por la cara: la misma ropa en la tele y en el móvil.
+    #[test]
+    fn nobody_hidden_gives_the_color_away() {
+        let mut g = Plaza::new(&spec::presets()[..2], &mut rand::rng());
+        for k in 0..CARDS {
+            for s in [g.look(k), g.sketch(k)] {
+                assert_eq!((s.outfit, s.cut, s.height), (spec::TEE + HIDDEN, 0, 2));
+            }
+        }
+        g.bare.push(3);
+        let c = g.m.colors[3];
+        assert_eq!((g.look(3).outfit, g.sketch(3).outfit), (spec::TEE + c, outfit(c)));
+        assert_eq!(g.look(4).outfit, spec::TEE + HIDDEN);
     }
 
     /// El mejor orden posible, probándolos todos: 20 + 8 + 6×4 + 5×1.

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::nav::{Focusable, Spring};
 use super::widgets::*;
-use super::{UiAction, canvas};
+use super::{UiAction, canvas, swap};
 use crate::audio::Volume;
 use crate::board::Board;
 use crate::geo::*;
@@ -23,7 +23,7 @@ fn round_button(p: &mut Ui, x: f32, w: f32, color: Color, action: UiAction, body
         Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(15.0)), column_gap: px(5.0), ..centered(at(x, 14.0, w, SIDE)) },
         BackgroundColor(color),
         BorderColor::all(alpha(Color::WHITE, 0.7)),
-        soft_shadow(0.3),
+        soft_shadow(0.45),
         Spring::default(),
         Outline::new(px(4.0), px(1.0), Color::NONE),
         Focusable::mouse(action),
@@ -41,8 +41,8 @@ pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, settings: Res<Se
     if *last == Some(now) {
         return;
     }
+    let same = last.is_some_and(|l| l.0 == now.0);
     *last = Some(now);
-    old.iter().for_each(|e| commands.entity(e).despawn());
     let (screen, volume, aerial) = now;
     let e = canvas(&mut commands, 14, |p| {
         let mut x = 1264.0 - SIDE;
@@ -70,4 +70,5 @@ pub fn draw(mut commands: Commands, screen: Res<State<Screen>>, settings: Res<Se
         }
     });
     commands.entity(e).insert(Corner);
+    swap(&mut commands, old.iter(), e, same);
 }

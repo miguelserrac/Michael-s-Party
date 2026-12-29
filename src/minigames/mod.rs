@@ -60,7 +60,7 @@ mod rock_baby;
 mod rocket_pick;
 mod seismic_ring;
 mod sequence_tug;
-mod shared;
+pub mod shared;
 mod simon_says;
 mod ski_jump;
 mod soda_shake;
@@ -69,7 +69,7 @@ mod spotlight_hunter;
 mod strategy_steps;
 mod super_keeper;
 mod sync_rowing;
-mod table;
+pub mod table;
 mod train_count;
 mod trap_rain;
 mod vault_rush;
@@ -101,7 +101,7 @@ use crate::storage::Records;
 use crate::ui::nav::Spring;
 use crate::ui::scenery::{CameraRig, SceneRoot};
 use crate::ui::widgets::*;
-use crate::ui::{Activate, UiAction, canvas};
+use crate::ui::{Activate, UiAction, canvas, swap};
 
 /// Cada número de la cuenta atrás: 3, 2, 1 y ¡YA! en 2,6 s.
 const BEAT: f32 = 0.867;
@@ -582,33 +582,24 @@ fn instructions(
     if *drawn == key && !old.is_empty() {
         return;
     }
-    let again = *drawn == key || old.is_empty();
     *drawn = key;
-    old.iter().for_each(|e| commands.entity(e).despawn());
     let info = run.id.info();
     let n = session.len();
     let e = canvas(&mut commands, 10, |p| {
-        let panel = |p: &mut Ui| {
+        window(p, 190.0, 30.0, 900.0, 374.0, |p| {
             p.spawn(centered(at(0.0, 10.0, 894.0, 80.0))).with_children(|p| stroked(p, info.title, Stroke::title(56.0, INK)));
             p.spawn(centered(at(40.0, 92.0, 814.0, 124.0))).with_children(|p| {
                 p.spawn((Text::new(info.rules), font(27.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(806.0), ..default() }));
             });
             for (x, head, text, color) in [(36.0, "Con el móvil", info.how, SKY), (457.0, "En el PC", info.pc, MINT)] {
-                p.spawn((Node { border_radius: BorderRadius::all(px(20.0)), ..at(x, 226.0, 401.0, 128.0) }, BackgroundColor(alpha(color, 0.16)))).with_children(|p| {
+                p.spawn((Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(20.0)), ..at(x, 226.0, 401.0, 128.0) }, well(mix(Color::WHITE, color, 0.2)))).with_children(|p| {
                     p.spawn(centered(at(0.0, 8.0, 401.0, 34.0))).with_children(|p| label(p, head, 25.0, darken(color, 0.35)));
                     p.spawn(centered(at(16.0, 44.0, 369.0, 78.0))).with_children(|p| {
                         p.spawn((Text::new(text), font(21.0), TextColor(INK), TextLayout::new_with_justify(Justify::Center), Node { max_width: px(365.0), ..default() }));
                     });
                 });
             }
-        };
-        let frame = [190.0, 30.0, 900.0, 374.0];
-        if again {
-            window(p, frame[0], frame[1], frame[2], frame[3], panel);
-        } else {
-            // El mismo cartel, sin volver a entrar.
-            p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(24.0)), ..at(frame[0], frame[1], frame[2], frame[3]) }, vertical(alpha(Color::WHITE, 0.97), alpha(hex(0xf1f3fc), 0.96)), BorderColor::all(Color::WHITE))).with_children(panel);
-        }
+        });
         btn("¡Comenzar!", PINK, UiAction::Begin, at(480.0, 424.0, 320.0, 84.0)).size(40.0).round().spawn(p);
         if let Some(text) = run.recast_label(n) {
             btn(text, SKY, UiAction::Recast, at(830.0, 432.0, 260.0, 68.0)).size(25.0).round().spawn(p);
@@ -642,6 +633,8 @@ fn instructions(
         });
     });
     commands.entity(e).insert((RulesHud, DespawnOnExit(Screen::Minigame)));
+    // Si ya estaba a la vista, se retoca en su sitio, sin volver a entrar.
+    swap(&mut commands, old.iter(), e, true);
 }
 
 /// Qué toca gritar en la cuenta atrás: 0 a 2 son los números y 3, «¡YA!».
@@ -724,7 +717,7 @@ fn results(
         return;
     }
     if hud.is_empty() {
-        mood.cut(Look::MENU);
+        mood.cut(Look::STAGE);
         scene.iter().for_each(|e| kit.commands.entity(e).despawn());
         let root = scene_root(&mut kit);
         let order = ranking(&run.outcomes);

@@ -18,6 +18,16 @@ pub const OUTFITS: [u32; 13] = [
     0xf7f7fa, 0x8a5a3c, 0xa6e04a, 0xaec3d6,
 ];
 
+/// Camisetas con dibujo de Emparejados: sus seis colores y la negra con «?». Es ropa interna,
+/// numerada desde `TEE`: ni sale en el probador, ni se guarda, ni se cuenta a los móviles.
+pub const TEE: u8 = 200;
+pub const TEES: [u32; 7] = [0x2f9bff, 0xf5464f, 0x35c065, 0xffc928, 0x9b5cf0, 0xc3dcf2, 0x20212a];
+
+/// Color principal de una ropa, sea del probador o interna.
+pub fn dye(outfit: u8) -> u32 {
+    if outfit >= TEE { TEES[(outfit - TEE) as usize % TEES.len()] } else { OUTFITS[outfit as usize] }
+}
+
 /// Iris: marrón, azul, verde, avellana, gris, ámbar, negro y violeta.
 pub const EYE_COLORS: [u32; 8] = [0x7b4a2a, 0x2f7fd0, 0x3d9a5a, 0x8a7a3a, 0x7d8b9c, 0xd08a24, 0x2e2630, 0x7a4fd0];
 
@@ -32,8 +42,13 @@ pub const NOSE_NAMES: [&str; 4] = ["Botón", "Redonda", "Larga", "Chata"];
 pub const MOUTH_NAMES: [&str; 6] = ["Sonrisa", "Risa", "Pícara", "Serena", "Sorpresa", "Dientes"];
 pub const HAT_NAMES: [&str; 10] = ["Nada", "Chistera", "Gorra", "Corona", "Gafas", "Lazo", "Auriculares", "Gafas de sol", "Sombrero de paja", "Diadema"];
 pub const DETAIL_NAMES: [&str; 8] = ["Ninguno", "Pecas", "Colorete", "Bigote", "Barba corta", "Perilla", "Lunar", "Pecas y colorete"];
-/// Decide la silueta, las pestañas y el bono «Chicos/Chicas» de Trío de colores.
+/// Decide el cuerpo, las pestañas y el bono «Chicos/Chicas» de Trío de colores.
 pub const BODY_NAMES: [&str; 2] = ["Chico", "Chica"];
+/// Qué se lleva de cintura para abajo. «A juego» lo decide el color de ropa. Las dos últimas,
+/// solo para Chica: por eso van al final.
+pub const CUT_NAMES: [&str; 5] = ["A juego", "Pantalón largo", "Pantalón corto", "Falda", "Vestido"];
+/// Las prendas que puede llevar un Chico: las primeras de `CUT_NAMES`.
+pub const BOY_CUTS: usize = 3;
 pub const HEIGHT_NAMES: [&str; 5] = ["Muy bajito", "Bajito", "Normal", "Alto", "Altísimo"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -54,11 +69,12 @@ pub struct AvatarSpec {
     pub eye_color: u8,
     pub detail: u8,
     pub body: u8,
+    pub cut: u8,
 }
 
 impl Default for AvatarSpec {
     fn default() -> Self {
-        Self::preset("", "Jugador", [1, 1, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0])
+        Self::preset("", "Jugador", [1, 1, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0])
     }
 }
 
@@ -77,18 +93,22 @@ pub enum Field {
     Detail,
     Hat,
     Outfit,
+    Cut,
     Height,
 }
 
+/// Un número por rasgo, en el orden de `Field::ALL`.
+pub type Look = [u8; Field::ALL.len()];
+
 impl Field {
-    pub const ALL: [Field; 13] = [
+    pub const ALL: [Field; 14] = [
         Field::Body, Field::Skin, Field::Hair, Field::HairColor, Field::Eyes, Field::EyeColor, Field::Brows,
-        Field::Nose, Field::Mouth, Field::Detail, Field::Hat, Field::Outfit, Field::Height,
+        Field::Nose, Field::Mouth, Field::Detail, Field::Hat, Field::Outfit, Field::Cut, Field::Height,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Field::Body => "Estilo base",
+            Field::Body => "Sexo",
             Field::Skin => "Piel",
             Field::Hair => "Peinado",
             Field::HairColor => "Color de pelo",
@@ -100,6 +120,7 @@ impl Field {
             Field::Detail => "Detalles",
             Field::Hat => "Complemento",
             Field::Outfit => "Ropa",
+            Field::Cut => "Prenda",
             Field::Height => "Altura",
         }
     }
@@ -118,6 +139,7 @@ impl Field {
             Field::Mouth => MOUTH_NAMES.len(),
             Field::Hat => HAT_NAMES.len(),
             Field::Outfit => OUTFITS.len(),
+            Field::Cut => CUT_NAMES.len(),
             Field::Height => HEIGHT_NAMES.len(),
         }
     }
@@ -132,6 +154,7 @@ impl Field {
             Field::Nose => &NOSE_NAMES,
             Field::Mouth => &MOUTH_NAMES,
             Field::Hat => &HAT_NAMES,
+            Field::Cut => &CUT_NAMES,
             Field::Height => &HEIGHT_NAMES,
             Field::Skin | Field::HairColor | Field::EyeColor | Field::Outfit => return None,
         })
@@ -150,13 +173,13 @@ impl Field {
 
 impl AvatarSpec {
     /// `look`: piel, pelo, color de pelo, ojos, cejas, nariz, boca, complemento, ropa, altura,
-    /// color de ojos, detalles y estilo base.
-    pub fn preset(id: &str, name: &str, look: [u8; 13]) -> Self {
-        let [skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body] = look;
+    /// color de ojos, detalles, sexo y prenda.
+    pub fn preset(id: &str, name: &str, look: Look) -> Self {
+        let [skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body, cut] = look;
         Self {
             id: id.into(),
             name: name.into(),
-            skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body,
+            skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body, cut,
         }
     }
 
@@ -165,11 +188,29 @@ impl AvatarSpec {
     }
 
     pub fn random(rng: &mut impl Rng) -> Self {
-        let mut a = Self::default();
-        for f in Field::ALL {
-            *a.field_mut(f) = rng.random_range(0..f.count()) as u8;
+        let body = rng.random_range(0..BODY_NAMES.len()) as u8;
+        Self::random_as(rng, body)
+    }
+
+    /// Al azar, pero Chico o Chica según se pida y con rasgos que casen entre sí.
+    pub fn random_as(rng: &mut impl Rng, body: u8) -> Self {
+        let mut a = Self { body, ..Self::default() };
+        for f in Field::ALL.into_iter().filter(|f| *f != Field::Body) {
+            *a.field_mut(f) = rng.random_range(0..a.choices(f)) as u8;
+        }
+        // Sin barba en ellas, y la mitad de las veces sin nada en la cabeza.
+        if a.is_girl() && matches!(a.detail, 3..=5) {
+            a.detail -= 3;
+        }
+        if rng.random_bool(0.4) {
+            a.hat = 0;
         }
         a
+    }
+
+    /// Opciones de un rasgo para este avatar: las prendas dependen del sexo.
+    pub fn choices(&self, f: Field) -> usize {
+        if f == Field::Cut && !self.is_girl() { BOY_CUTS } else { f.count() }
     }
 
     pub fn field(&self, f: Field) -> u8 {
@@ -186,6 +227,7 @@ impl AvatarSpec {
             Field::Mouth => self.mouth,
             Field::Hat => self.hat,
             Field::Outfit => self.outfit,
+            Field::Cut => self.cut,
             Field::Height => self.height,
         }
     }
@@ -204,15 +246,23 @@ impl AvatarSpec {
             Field::Mouth => &mut self.mouth,
             Field::Hat => &mut self.hat,
             Field::Outfit => &mut self.outfit,
+            Field::Cut => &mut self.cut,
             Field::Height => &mut self.height,
         }
     }
 
     /// Avanza o retrocede un rasgo dando la vuelta al llegar al final.
     pub fn step(&mut self, f: Field, delta: i32) {
-        let n = f.count() as i32;
-        let v = self.field_mut(f);
-        *v = (*v as i32 + delta).rem_euclid(n) as u8;
+        let n = self.choices(f) as i32;
+        self.set(f, (self.field(f) as i32 + delta).rem_euclid(n) as u8);
+    }
+
+    /// Elige una opción concreta. Al cambiar de sexo, una prenda que no toca vuelve a «A juego».
+    pub fn set(&mut self, f: Field, v: u8) {
+        *self.field_mut(f) = v;
+        if self.cut as usize >= self.choices(Field::Cut) {
+            self.cut = 0;
+        }
     }
 
     /// Deja el avatar en un estado siempre dibujable, venga de donde venga.
@@ -222,6 +272,7 @@ impl AvatarSpec {
             let v = self.field_mut(f);
             *v = (*v).min(max);
         }
+        self.set(Field::Body, self.body);
         self.name = clean_name(&self.name);
         if self.name.is_empty() {
             self.name = "Jugador".into();
@@ -231,7 +282,7 @@ impl AvatarSpec {
     }
 
     /// Clave de aspecto: dos avatares con la misma clave se ven igual.
-    pub fn look_key(&self) -> [u8; 13] {
+    pub fn look_key(&self) -> Look {
         Field::ALL.map(|f| self.field(f))
     }
 
@@ -241,7 +292,7 @@ impl AvatarSpec {
 
     /// Michael, el anfitrión. No aparece en la biblioteca.
     pub fn michael() -> Self {
-        Self::preset("michael", "Michael", [1, 2, 1, 1, 0, 1, 1, 1, 4, 3, 0, 0, 0])
+        Self::preset("michael", "Michael", [1, 2, 1, 1, 0, 1, 1, 1, 4, 3, 0, 0, 0, 0])
     }
 
     pub fn is_michael(&self) -> bool {
@@ -267,7 +318,19 @@ pub struct AvatarLibrary {
 }
 
 /// Versión de `presets`: al subirla, las bibliotecas guardadas reciben los personajes nuevos.
-const CAST: u32 = 2;
+const CAST: u32 = 3;
+
+/// Los de fábrica del reparto 2, para saber cuáles ha retocado su dueño: esos se respetan.
+const CAST_2: [[u8; 13]; 16] = [
+    [1, 3, 1, 0, 2, 1, 1, 0, 0, 2, 2, 1, 0], [2, 7, 6, 1, 0, 1, 0, 4, 4, 0, 0, 2, 1],
+    [4, 8, 5, 2, 2, 0, 5, 0, 5, 3, 5, 0, 0], [0, 13, 7, 5, 0, 0, 1, 5, 6, 2, 7, 7, 1],
+    [3, 1, 0, 1, 4, 2, 2, 2, 1, 4, 0, 4, 0], [5, 12, 0, 2, 0, 3, 5, 9, 3, 1, 0, 0, 1],
+    [1, 9, 3, 1, 4, 1, 3, 3, 2, 1, 1, 3, 0], [2, 6, 2, 0, 1, 0, 1, 6, 7, 3, 3, 1, 1],
+    [2, 9, 1, 0, 2, 2, 2, 7, 11, 3, 3, 5, 0], [3, 11, 0, 5, 0, 0, 5, 0, 8, 3, 5, 0, 1],
+    [0, 0, 6, 4, 4, 2, 3, 4, 10, 4, 4, 3, 0], [1, 10, 2, 2, 0, 0, 0, 0, 9, 2, 2, 1, 1],
+    [4, 16, 0, 1, 1, 3, 0, 0, 2, 3, 6, 4, 0], [0, 5, 4, 0, 2, 0, 1, 8, 0, 1, 1, 0, 1],
+    [5, 15, 0, 0, 0, 1, 5, 0, 5, 2, 0, 0, 0], [2, 14, 1, 5, 2, 0, 2, 0, 1, 2, 0, 6, 1],
+];
 
 impl Default for AvatarLibrary {
     fn default() -> Self {
@@ -307,13 +370,17 @@ impl AvatarLibrary {
     /// Una biblioteca de la versión anterior: los de fábrica que nadie ha tocado estrenan
     /// aspecto y se suman los nuevos. Los avatares de cada cual no cambian.
     fn update_cast(&mut self) {
-        self.cast = CAST;
-        for new in presets() {
+        let from = std::mem::replace(&mut self.cast, CAST);
+        for (new, look) in presets().into_iter().zip(CAST_2) {
             let room = self.avatars.len() < LIBRARY_MAX;
+            // Del reparto 2 se sabe cómo era cada uno; de los de antes, solo su nombre.
+            let [skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body] = look;
+            let was = AvatarSpec::preset(&new.id, &new.name, [skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body, 0]);
             match self.avatars.iter_mut().find(|a| a.id == new.id) {
-                Some(old) if old.name == new.name => *old = new,
+                Some(old) if old.name == new.name && (from < 2 || *old == was) => *old = new,
                 Some(_) => {}
-                None if room => self.avatars.push(new),
+                // Quien borró uno del reparto 2 no lo quiere de vuelta.
+                None if room && from < 2 => self.avatars.push(new),
                 None => {}
             }
         }
@@ -332,25 +399,25 @@ impl AvatarLibrary {
     }
 }
 
-/// Reparto de fábrica: ocho chicos y ocho chicas.
+/// Reparto de fábrica: ocho chicos y ocho chicas, con todos los peinados y todas las prendas.
 pub fn presets() -> Vec<AvatarSpec> {
     [
-        ("Paquito", [1, 3, 1, 0, 2, 1, 1, 0, 0, 2, 2, 1, 0]),
-        ("Croqueta", [2, 7, 6, 1, 0, 1, 0, 4, 4, 0, 0, 2, 1]),
-        ("Turbo", [4, 8, 5, 2, 2, 0, 5, 0, 5, 3, 5, 0, 0]),
-        ("Lola Mento", [0, 13, 7, 5, 0, 0, 1, 5, 6, 2, 7, 7, 1]),
-        ("Capi Churro", [3, 1, 0, 1, 4, 2, 2, 2, 1, 4, 0, 4, 0]),
-        ("Rizos", [5, 12, 0, 2, 0, 3, 5, 9, 3, 1, 0, 0, 1]),
-        ("Rey Gazpacho", [1, 9, 3, 1, 4, 1, 3, 3, 2, 1, 1, 3, 0]),
-        ("DJ Tortilla", [2, 6, 2, 0, 1, 0, 1, 6, 7, 3, 3, 1, 1]),
-        ("Don Picante", [2, 9, 1, 0, 2, 2, 2, 7, 11, 3, 3, 5, 0]),
-        ("Vega", [3, 11, 0, 5, 0, 0, 5, 0, 8, 3, 5, 0, 1]),
-        ("Tío Fideo", [0, 0, 6, 4, 4, 2, 3, 4, 10, 4, 4, 3, 0]),
-        ("Martina", [1, 10, 2, 2, 0, 0, 0, 0, 9, 2, 2, 1, 1]),
-        ("Bruno", [4, 16, 0, 1, 1, 3, 0, 0, 2, 3, 6, 4, 0]),
-        ("Greta", [0, 5, 4, 0, 2, 0, 1, 8, 0, 1, 1, 0, 1]),
-        ("Leo Polar", [5, 15, 0, 0, 0, 1, 5, 0, 5, 2, 0, 0, 0]),
-        ("Carmina", [2, 14, 1, 5, 2, 0, 2, 0, 1, 2, 0, 6, 1]),
+        ("Paquito", [1, 3, 1, 0, 2, 1, 1, 0, 0, 2, 2, 1, 0, 0]),
+        ("Croqueta", [2, 7, 6, 1, 0, 1, 0, 4, 4, 0, 0, 2, 1, 3]),
+        ("Turbo", [4, 8, 5, 2, 2, 0, 5, 0, 5, 3, 5, 0, 0, 0]),
+        ("Lola Mento", [0, 13, 7, 5, 0, 0, 1, 5, 6, 2, 7, 7, 1, 4]),
+        ("Capi Churro", [3, 1, 0, 1, 4, 2, 2, 2, 1, 4, 0, 4, 0, 1]),
+        ("Rizos", [5, 12, 0, 2, 0, 3, 5, 9, 3, 1, 0, 0, 1, 4]),
+        ("Rey Gazpacho", [1, 9, 3, 1, 4, 1, 3, 3, 2, 1, 1, 3, 0, 0]),
+        ("DJ Tortilla", [2, 6, 2, 0, 1, 0, 1, 6, 7, 3, 3, 1, 1, 3]),
+        ("Don Picante", [2, 9, 1, 0, 2, 2, 2, 7, 11, 3, 3, 5, 0, 0]),
+        ("Vega", [3, 11, 0, 5, 0, 0, 5, 0, 8, 3, 5, 0, 1, 1]),
+        ("Tío Fideo", [0, 0, 6, 4, 4, 2, 3, 4, 10, 4, 4, 3, 0, 0]),
+        ("Martina", [1, 10, 2, 2, 0, 0, 0, 0, 9, 2, 2, 1, 1, 3]),
+        ("Bruno", [4, 16, 0, 1, 1, 3, 0, 0, 2, 3, 6, 4, 0, 1]),
+        ("Greta", [0, 5, 4, 0, 2, 0, 1, 8, 12, 1, 1, 0, 1, 4]),
+        ("Leo Polar", [5, 15, 0, 0, 0, 1, 5, 0, 5, 2, 0, 0, 0, 2]),
+        ("Carmina", [2, 14, 1, 5, 2, 0, 2, 0, 1, 2, 0, 6, 1, 4]),
     ]
     .iter()
     .enumerate()
@@ -403,7 +470,7 @@ mod tests {
         let mut a = AvatarSpec::default();
         for f in Field::ALL {
             let start = a.field(f);
-            (0..f.count()).for_each(|_| a.step(f, 1));
+            (0..a.choices(f)).for_each(|_| a.step(f, 1));
             assert_eq!(a.field(f), start);
             a.step(f, -1);
             a.step(f, 1);
@@ -434,6 +501,57 @@ mod tests {
         lib.avatars.retain(|a| a.id != "pre-9");
         lib.sanitize();
         assert_eq!(lib.avatars.len(), 16, "lo borrado después no vuelve");
+    }
+
+    /// Un `avatars.json` de la 2.0 tal cual, sin prenda, y otro de la 2.1 con ella.
+    #[test]
+    fn files_from_every_version_load() {
+        let v20 = r#"{
+  "avatars": [
+    {"id":"pre-4","name":"Lola Mento","skin":0,"hair":13,"hair_color":7,"eyes":5,"brows":0,"nose":0,"mouth":1,"hat":5,"outfit":6,"height":2,"eye_color":7,"detail":7,"body":1},
+    {"id":"pre-1","name":"Paquito","skin":4,"hair":3,"hair_color":1,"eyes":0,"brows":2,"nose":1,"mouth":1,"hat":0,"outfit":0,"height":2,"eye_color":2,"detail":1,"body":0},
+    {"id":"m-7","name":"Mi prima","skin":2,"hair":5,"hair_color":4,"eyes":2,"brows":0,"nose":0,"mouth":0,"hat":0,"outfit":7,"height":1,"eye_color":1,"detail":0,"body":1},
+    {"id":"m-8","name":"Primo","skin":2,"hair":99,"hair_color":4,"eyes":2,"brows":0,"nose":0,"mouth":0,"hat":0,"outfit":200,"height":1}
+  ],
+  "cast": 2
+}"#;
+        let mut lib: AvatarLibrary = serde_json::from_str(v20).unwrap();
+        lib.sanitize();
+        assert_eq!((lib.cast, lib.avatars.len()), (CAST, 4), "lo borrado no vuelve");
+        assert_eq!(lib.avatars[0], presets()[3], "nadie lo tocó: estrena aspecto");
+        assert_eq!((lib.avatars[1].skin, lib.avatars[1].cut), (4, 0), "un retoque de su dueño se respeta");
+        assert_eq!((lib.avatars[2].body, lib.avatars[2].outfit, lib.avatars[2].cut), (1, 7, 0));
+        assert_eq!((lib.avatars[3].hair as usize, lib.avatars[3].outfit as usize, lib.avatars[3].body), (HAIR_NAMES.len() - 1, OUTFITS.len() - 1, 0));
+
+        let v21 = r#"{"avatars":[
+    {"id":"m-1","name":"Eva","skin":2,"hair":5,"outfit":6,"body":1,"cut":3},
+    {"id":"m-2","name":"Iván","skin":2,"hair":1,"outfit":6,"body":0,"cut":4},
+    {"id":"m-3","name":"Raro","body":9,"cut":77,"futuro":true}
+  ],"cast":3}"#;
+        let mut lib: AvatarLibrary = serde_json::from_str(v21).unwrap();
+        lib.sanitize();
+        let looks: Vec<_> = lib.avatars.iter().map(|a| (a.body, a.cut)).collect();
+        assert_eq!(looks, [(1, 3), (0, 0), (1, 4)]);
+        let again: AvatarLibrary = serde_json::from_str(&serde_json::to_string(&lib).unwrap()).unwrap();
+        assert_eq!(again.avatars, lib.avatars);
+    }
+
+    #[test]
+    fn garments_follow_the_sex() {
+        let mut a = AvatarSpec { body: 1, cut: 4, ..default() };
+        a.step(Field::Body, 1);
+        assert_eq!((a.body, a.cut), (0, 0), "un Chico no hereda el vestido");
+        let seen: std::collections::HashSet<u8> = (0..9).map(|_| { a.step(Field::Cut, 1); a.cut }).collect();
+        assert_eq!(seen.len(), BOY_CUTS);
+        let mut rng = rand::rng();
+        for _ in 0..300 {
+            let r = AvatarSpec::random(&mut rng);
+            let mut s = r.clone();
+            s.sanitize();
+            assert_eq!(r.look_key(), s.look_key());
+            assert!(!(r.is_girl() && matches!(r.detail, 3..=5)));
+        }
+        assert_eq!(Field::ALL[0].label(), "Sexo");
     }
 
     #[test]

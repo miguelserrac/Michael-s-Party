@@ -86,6 +86,25 @@ impl Geo {
         self
     }
 
+    /// Dónde está cada vértice, para quien tenga que coserle algo más (los huesos).
+    pub fn points(&self) -> &[Vec3] {
+        &self.pos
+    }
+
+    /// Mueve los vértices ya puestos; las normales se quedan como estaban.
+    pub fn nudge(&mut self, f: impl Fn(Vec3) -> Vec3) -> &mut Self {
+        self.pos.iter_mut().for_each(|p| *p = f(*p));
+        self
+    }
+
+    /// Cambia las normales: varias piezas de una misma forma se funden sin que se note la junta.
+    pub fn relight(&mut self, f: impl Fn(Vec3, Vec3) -> Vec3) -> &mut Self {
+        for (p, n) in self.pos.iter().zip(&mut self.nor) {
+            *n = f(*p, *n);
+        }
+        self
+    }
+
     #[cfg(test)]
     pub fn normal(&self, i: usize) -> Vec3 {
         self.nor[i]
