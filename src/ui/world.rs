@@ -28,7 +28,7 @@ impl WorldLabel {
 /// Alto a partir del cual un rótulo es un cartel, y no un nombre que deba hacer sitio.
 const NAME_HEIGHT: f32 = 46.0;
 /// Donde empiezan, a la derecha, los botones de la esquina, y hasta dónde bajan.
-const CORNER: Vec2 = Vec2::new(1160.0, 66.0);
+const CORNER: Vec2 = Vec2::new(1160.0, 74.0);
 /// Lo más que se levanta un nombre: más arriba ya no se sabría de quién es.
 const MAX_LIFT: f32 = 84.0;
 

@@ -395,7 +395,7 @@ fn setup(mut kit: Kit, session: Res<Session>, run: Res<Run>, mut rig: ResMut<Cam
     kids.extend(audience(&mut kit, &session, pair, |k| {
         let s = if k % 2 == 0 { -1.0 } else { 1.0 };
         // Asomados al borde del cañón, donde los coge la cámara.
-        let z = -4.3 - 2.0 * (k / 2) as f32;
+        let z = -3.4 - 1.5 * (k / 2) as f32;
         put(s * (GORGE + 0.35 + (z + 6.0) * 0.287), SEA + crest(Vec2::new(5.5, z)) + 0.12, z, -s * 0.55, 1.05)
     }));
     kit.adopt(root, &kids);
