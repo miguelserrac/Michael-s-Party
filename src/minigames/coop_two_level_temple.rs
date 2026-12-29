@@ -451,7 +451,7 @@ fn verdict(s: &Temple) -> (Rank, String) {
 // ---------------------------------------------------------------- Escena
 
 /// Altura del piso de arriba y lo que se retranquea.
-const HIGH: f32 = 3.3;
+const HIGH: f32 = 2.95;
 const SET: f32 = 5.7;
 const STONE: Color = hex(0xe9cc97);
 const MOSS: Color = hex(0x9fae62);
@@ -614,7 +614,7 @@ fn masonry(kit: &mut Kit) -> Vec<Entity> {
     let mut kids = vec![];
     for f in 0..2 {
         let mut g = Geo::new();
-        let tone = [hex(0xe3c48e), hex(0xcfa678)][f];
+        let tone = [hex(0x9db4a4), hex(0x8296a6)][f];
         for k in 0..COLS * ROWS {
             let c = (k % COLS, k / COLS);
             let p = middle(c);
@@ -1032,8 +1032,8 @@ fn totem_at(f: usize) -> Vec3 {
 
 /// Encuadre: los dos pisos enteros y algo más de una sala de ancho.
 fn frame(x: f32) -> (Vec3, Vec3, f32) {
-    let look = Vec3::new(x, 1.6, -0.5);
-    (look + Vec3::new(0.0, 13.8, 16.2), look, 0.6)
+    let look = Vec3::new(x, 1.75, -0.55);
+    (look + Vec3::new(0.0, 14.1, 16.4), look, 0.6)
 }
 
 pub fn plugin(app: &mut App) {
@@ -1048,6 +1048,13 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, mut rig: ResMut
     for i in 0..session.len().min(2) {
         let e = player(&mut kit, &session, i, Transform::from_translation(spot(i, s.who[i].at, 0.0)).with_rotation(Quat::from_rotation_y(0.6)).with_scale(Vec3::splat(0.96)), Anim::Idle);
         name_over(&mut kit, e, i, &session, 2.0);
+        // Aro de su color a los pies: se le encuentra de un vistazo.
+        let mut g = Geo::new();
+        g.lathe(Vec3::Y * 0.035, &[(0.56, 0.0), (0.38, 0.0)], 30, PLAYER_COLORS[i]);
+        let glow = kit.mats.glow.clone();
+        let ring = kit.geo(g, &glow, Transform::IDENTITY);
+        kit.commands.entity(ring).insert(NotShadowCaster);
+        kit.adopt(e, &[ring]);
         kids.push(e);
     }
     kit.adopt(root, &kids);
