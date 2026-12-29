@@ -492,7 +492,7 @@ fn fly_over(t: f32) -> (Vec3, Vec3) {
         (4.3, from_sea(RIVER as f32 + 0.5, 14.5, -0.35, 6.0), spot(RIVER, 0.6)),
         (5.5, Vec3::new(41.0, 17.0, 27.0), isle(terrain::STREAM) + Vec3::Y),
         (6.5, from_sea(CLIFF as f32 + 0.5, 15.0, -0.3, 5.5), spot(CLIFF, 0.0)),
-        (7.6, from_sea(DRAGON as f32 - 1.0, 14.0, -0.5, 6.0), den + Vec3::Y * 2.2),
+        (7.6, from_sea(DRAGON as f32 - 1.0, 14.0, -0.5, 6.0), den.lerp(isle(DRAGON as f32), 0.5) + Vec3::Y * 2.2),
         (8.7, crown + Vec3::new(-9.0, 10.0, 19.0), crown + Vec3::new(1.0, 1.8, 3.0)),
         (OPENING, end.0, end.1),
     ];
@@ -549,7 +549,7 @@ fn portrait_of(t: Tile) -> Option<(Vec3, Vec3)> {
         Tile::Wall => (from_sea(WALL as f32, 11.0, -1.1, 5.2), lerp(WALL as f32 + 0.35, 1.4)),
         // Río abajo, con la cascada de fondo.
         Tile::River => (from_sea(RIVER as f32 + 0.5, 13.0, -0.25, 7.5), lerp(RIVER as f32 + 0.4, -0.2)),
-        Tile::Cliff => (from_sea(CLIFF as f32, 12.0, -0.7, 5.6), lerp(CLIFF as f32 + 0.4, 0.2)),
+        Tile::Cliff => (from_sea(CLIFF as f32 + 0.2, 12.0, -0.42, 6.6), lerp(CLIFF as f32 + 0.4, -0.3)),
         // La cabeza entera del dragón y, a sus pies, quien lo desafía.
         Tile::Dragon => {
             let (den, _) = terrain::dragon_den();

@@ -105,28 +105,41 @@ fn blade(g: &mut Geo, along: impl Fn(f32) -> Vec3, side: Vec3, wide: impl Fn(f32
     }
 }
 
-/// Palmera de tronco curvado y hojas largas en dientes que caen por las puntas.
+/// Palma: un nervio arqueado del que cuelgan foliolos a los dos lados, con sus dos caras.
+fn frond(g: &mut Geo, spine: impl Fn(f32) -> Vec3, side: Vec3, wide: f32, n: usize, c: Color) {
+    let (tip, root) = (lighten(mix(c, hex(0xc8dc50), 0.3), 0.06), darken(c, 0.32));
+    for k in 0..n * 2 {
+        let s = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let t = 0.12 + 0.86 * (k / 2) as f32 / (n - 1) as f32;
+        let (p, q) = (spine(t), spine((t + 0.075).min(1.0)));
+        let along = (q - p).normalize_or(Vec3::Y);
+        let long = wide * (t * PI * 0.86 + 0.25).sin().max(0.12);
+        let end = p + (side * s * 0.9 + along * 0.62 - Vec3::Y * 0.42) * long;
+        for up in [s, -s] {
+            g.surface(1, 1, false, |u, v| {
+                let along = if up > 0.0 { u } else { 1.0 - u };
+                let base = p.lerp(q, along);
+                base.lerp(end + (q - p) * (along - 0.5) * 0.25, v)
+            }, |x, _| if x.distance(end) < long * 0.5 { tip } else { root });
+        }
+    }
+}
+
+/// Palmera de tronco curvado y copa de palmas que caen por las puntas.
 fn palm(lean: f32, s: f32) -> Geo {
     let mut g = Geo::new();
     let pts: Vec<Vec3> = (0..=7).map(|i| { let t = i as f32 / 7.0; Vec3::new(lean * t * t, t * 1.8 - 0.1, 0.1 * (t * 3.0 + s).sin() * t) }).collect();
     stem(&mut g, &pts, |t| 0.065 + 0.05 * (1.0 - t).powi(4) + 0.008 * (t * 40.0).sin(), hex(0xbf9468));
     let top = pts[7];
-    g.tex(Tex::Leaf);
+    g.tex(Tex::Velvet);
     for i in 0..13 {
-        let a = i as f32 / 13.0 * TAU * 1.0 + s + 0.25 * (i as f32 * 2.1).sin();
+        let a = i as f32 / 13.0 * TAU + s + 0.25 * (i as f32 * 2.1).sin();
         let d = Vec3::new(a.cos(), 0.0, a.sin());
         let high = i % 3 == 0;
-        let (len, droop, rise) = (0.92 + 0.16 * (i as f32 * 1.7 + s).sin(), if high { 0.42 } else { 0.85 }, if high { 0.62 } else { 0.4 });
-        let green = mix(hex(0x3d9440), hex(0x8fcb4c), 0.5 + 0.5 * (i as f32 * 1.9 + s).sin());
-        blade(
-            &mut g,
-            |t| top + d * (len * (t - 0.18 * t * t * t)) + Vec3::Y * (rise * (t * PI * 0.8).sin() - droop * t * t),
-            Vec3::new(-a.sin(), 0.0, a.cos()),
-            |t| 0.17 * (t * PI * 0.94 + 0.12).sin().max(0.0).powf(0.7) * if (t * 16.0).round() % 2.0 == 1.0 { 0.55 } else { 1.0 },
-            0.75,
-            16,
-            |k| mix(darken(green, 0.3), lighten(green, 0.1), k),
-        );
+        let (len, droop, rise) = (0.98 + 0.16 * (i as f32 * 1.7 + s).sin(), if high { 0.42 } else { 0.85 }, if high { 0.62 } else { 0.4 });
+        let green = mix(hex(0x3d9440), hex(0x86c644), 0.5 + 0.5 * (i as f32 * 1.9 + s).sin());
+        let spine = |t: f32| top + d * (len * (t - 0.18 * t * t * t)) + Vec3::Y * (rise * (t * PI * 0.8).sin() - droop * t * t);
+        frond(&mut g, spine, Vec3::new(-a.sin(), 0.0, a.cos()), 0.34, 9, green);
     }
     for i in 0..3 {
         let a = i as f32 * 2.1 + s;
@@ -173,6 +186,7 @@ fn tree(c: Color, s: f32) -> Geo {
         let a = i as f32 / 3.0 * TAU + s * 1.7;
         lobe(&mut g, Vec3::new(a.cos() * 0.25, 1.38 + 0.07 * w(i as f32), a.sin() * 0.25), Vec3::new(0.38, 0.3, 0.38), lighten(c, 0.05), s * 2.0 + i as f32, 12, 8);
     }
+    g.finer(1.8);
     g
 }
 
@@ -198,6 +212,7 @@ fn pine(c: Color, s: f32) -> Geo {
             |p, _| mix(darken(c, 0.42), lighten(c, 0.12), ((p.xz().length() / r) * 0.8 + 0.1 * k).clamp(0.0, 1.0)),
         );
     }
+    g.finer(1.6);
     g
 }
 
@@ -208,13 +223,14 @@ fn bush(c: Color, s: f32) -> Geo {
         let r = 0.23 + 0.07 * (s + i as f32 * 2.0).sin();
         lobe(&mut g, Vec3::new(a.cos() * 0.2, r * 0.7, a.sin() * 0.2), Vec3::new(r, r * 0.88, r), mix(c, hex(0xa8d048), 0.2 * (i % 2) as f32), s + i as f32, 9, 6);
     }
+    g.finer(1.7);
     g
 }
 
 /// Roseta de hojas arqueadas: estrechas son un helecho y anchas, una planta de selva.
 fn fern(c: Color, s: f32, wide: f32, n: usize) -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Leaf);
+    g.tex(Tex::Velvet);
     for i in 0..n {
         let a = i as f32 / n as f32 * TAU + s;
         let d = Vec3::new(a.cos(), 0.0, a.sin());
@@ -246,7 +262,7 @@ fn flowers(c: Color, s: f32) -> Geo {
 
 fn tuft(c: Color, s: f32) -> Geo {
     let mut g = Geo::new();
-    g.tex(Tex::Leaf);
+    g.tex(Tex::Velvet);
     for i in 0..9 {
         let a = i as f32 * 2.4 + s;
         let d = Vec3::new(a.cos(), 0.0, a.sin());
@@ -272,7 +288,7 @@ fn block(g: &mut Geo, at: Transform, half: Vec3, c: Color, s: f32) {
         |_, n| {
             // Musgo por arriba y sombra por debajo.
             let stone = mix(c, hex(0xcdb596), 0.3 + 0.3 * (s * 5.0).sin());
-            if n.y > 0.0 { mix(stone, hex(0x86b04a), smooth(0.55, 0.9, n.y) * 0.8) } else { darken(stone, 0.35 * -n.y) }
+            if n.y > 0.0 { mix(lighten(stone, 0.12), hex(0xb4dc78), smooth(0.8, 1.0, n.y) * 0.4) } else { darken(stone, 0.35 * -n.y) }
         },
     );
     g.append(&b, at);
@@ -366,7 +382,7 @@ pub fn garden() -> Vec<Sprout> {
             let hides = trail.iter().any(|(q, o)| {
                 let d = at - *q;
                 let ahead = d.dot(*o);
-                ahead > 0.2 && ahead < 11.0 && top > q.y + 0.35 + 0.62 * ahead && (d - *o * ahead).xz().length() < 1.9
+                ahead > 0.2 && ahead < 12.0 && top > q.y + 0.2 + 0.52 * ahead && (d - *o * ahead).xz().length() < 2.1 + 0.06 * ahead
             });
             let room = match kind { Plant::Palm | Plant::Tree | Plant::Pine => 0.85 * scale, _ => 0.42 * scale };
             if hides || out.iter().any(|(t, w)| t.at.translation.xz().distance(p) < if big { room.max(*w) } else { room.min(0.7) }) {
@@ -387,7 +403,9 @@ pub fn garden() -> Vec<Sprout> {
             if size > 0.55 { (Plant::Palm, 1.3 + size) } else { (Plant::Broad, 1.2 + size) }
         } else if (-0.7..0.1).contains(&y) && shore < 150 && clearance(p) > 2.3 && off_stream(p) > 0.6 && ash(p) < 0.4 {
             shore += 1;
-            if size > 0.5 { (Plant::Rock, 0.8 + 2.4 * (size - 0.5)) } else { (Plant::Coral, 1.0 + size) }
+            // Las rocas, pegadas a la orilla; mar adentro, coral.
+            let near = (0..8).any(|k| height(p + Vec2::from_angle(k as f32 * TAU / 8.0) * 1.8) > 0.3);
+            if size > 0.5 && near { (Plant::Rock, 0.8 + 2.4 * (size - 0.5)) } else { (Plant::Coral, 1.0 + size) }
         } else {
             continue;
         };

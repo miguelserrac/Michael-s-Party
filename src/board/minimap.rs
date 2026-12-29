@@ -178,7 +178,9 @@ mod tests {
             (0..l.len()).filter(|i| cross(*i)).count() % 2 == 1
         };
         for (n, p) in m.isle.iter().enumerate() {
-            assert!(inside(&m.coast[0], *p), "{n} en el mar");
+            // Las del puente de la cala sí van sobre el agua.
+            let bridge = terrain::BRIDGES.iter().any(|(a, b)| (*a..*b).contains(&(n as f32)));
+            assert!(bridge || inside(&m.coast[0], *p), "{n} en el mar");
         }
         assert!(m.peaks.iter().any(|l| inside(l, m.isle[GOAL])));
         let size: usize = m.coast.iter().chain(&m.peaks).map(Vec::len).sum();

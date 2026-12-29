@@ -505,7 +505,9 @@ pub fn sea() -> Geo {
     g.weigh(|p, _| {
         let q = p.xz();
         let h = height(q);
-        let depth = (-h / -SEABED).clamp(0.0, 1.0);
+        // Al borde de la rejilla ya es mar abierto: el bajío se pierde antes de llegar.
+        let rim = (q - LO).min(LO + SIZE - q).min_element();
+        let depth = 1.0 - (1.0 - (-h / -SEABED).clamp(0.0, 1.0)) * smooth(0.0, 11.0, rim);
         // Cuánta tierra hay alrededor: ahí rompe la espuma, también al pie de los cortados.
         let land = |r: f32| (0..10).filter(|k| height(q + Vec2::from_angle(*k as f32 * TAU / 10.0) * r) > 0.0).count() as f32 / 10.0;
         let surf = if depth > 0.95 { 0.0 } else { (0.9 * land(0.7) + 0.7 * land(1.5) + 0.5 * land(2.6)).min(1.0) };

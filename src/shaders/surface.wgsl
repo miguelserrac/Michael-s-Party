@@ -141,7 +141,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let b = tap(WATER, p.zx * 0.117 + vec2(-t * 0.014, t * 0.011));
         let far = select(smoothstep(45.0, 120.0, length(p.xz)), 0.0, booth) * in.color.a;
         // Arena clara en la orilla, turquesa en el bajío y azul hondo mar adentro.
-        var c = mix(vec3(0.36, 0.80, 0.72), vec3(0.05, 0.56, 0.62), smoothstep(0.02, 0.34, depth));
+        var c = mix(vec3(0.24, 0.70, 0.62), vec3(0.025, 0.47, 0.54), smoothstep(0.02, 0.26, depth));
         c = mix(c, vec3(0.012, 0.27, 0.46), smoothstep(0.3, 0.95, depth));
         c = mix(c, vec3(0.010, 0.19, 0.42), far * 0.7);
         // Corales y algas que se adivinan bajo la superficie, movidos por las ondas.
@@ -153,17 +153,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         c = mix(c, weed, coral * 0.62 * smoothstep(1.0, 0.35, depth));
         // Luz que baila en el fondo.
         let web = a.r * b.r;
-        c += vec3(0.5, 0.62, 0.55) * web * mix(0.75, 0.14, smoothstep(0.1, 0.9, depth));
+        c += vec3(0.42, 0.62, 0.55) * web * mix(0.34, 0.12, smoothstep(0.1, 0.9, depth));
         // Espuma: la línea de la orilla y olas que llegan hasta ella.
         let lace = (a.a + b.a) * 0.5;
         let roll = fract(depth * 5.5 + t * 0.16 + lace * 0.5);
-        let wave = smoothstep(0.74, 0.97, roll) * smoothstep(0.34, 0.06, depth);
+        let wave = smoothstep(0.74, 0.97, roll) * smoothstep(0.22, 0.05, depth) * 0.8;
         let shore = smoothstep(0.085 + 0.02 * sin(t * 1.3 + p.x * 0.5), 0.02, depth - lace * 0.05);
         // Donde rompe contra la roca, cresta blanca que va y viene, y restos de encaje.
         let beat = 0.5 + 0.5 * sin(t * 0.9 + p.x * 0.35 + p.z * 0.27 + lace * 5.0);
         let surf = in.color.b;
         let crash = smoothstep(0.62, 0.95, surf + (lace - 0.5) * 0.9 + 0.16 * beat);
-        let trail = smoothstep(0.16, 0.6, surf) * smoothstep(0.5, 0.78, max(a.r, b.r) + 0.25 * beat) * 0.55;
+        let trail = smoothstep(0.25, 0.75, surf) * smoothstep(0.6, 0.85, max(a.r, b.r) + 0.2 * beat) * 0.45;
         let foam = clamp(max(max(shore, wave * smoothstep(0.3, 0.62, lace)), max(crash, trail)), 0.0, 1.0);
         c = mix(c, vec3(0.93, 0.98, 1.0), foam);
         albedo = vec4(c, 1.0);

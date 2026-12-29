@@ -347,7 +347,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
     // Humo, bombas de lava, ceniza y espuma.
     let mut r = Random(5);
     let ball = kit.ball();
-    let (smoke, dark, fire, white) = (kit.paint(hex(0xb9b0b4), false), kit.paint(hex(0x4a3f44), false), kit.paint(hex(0xff7a1a), true), kit.paint(hex(0xf4fbff), false));
+    let (smoke, dark, fire, white) = (kit.paint(hex(0xb9b0b4), false), kit.paint(hex(0x4a3f44), false), kit.paint(hex(0xff7a1a), true), kit.paint(hex(0xd4eaf2), true));
     let mut puffs: Vec<(Handle<StandardMaterial>, Puff)> = Vec::new();
     let base = Puff { from: Vec3::ZERO, velocity: Vec3::ZERO, gravity: 0.0, life: 1.0, t: 0.0, size: (0.1, 0.1), eruption: false, around: false, once: false };
     for i in 0..16 {
@@ -374,7 +374,7 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
         for i in 0..14 {
             let a = r.next() * TAU;
             let from = at + Vec3::new(a.cos(), 0.0, a.sin()) * wide * 0.6 * r.next();
-            puffs.push((white.clone(), Puff { from, velocity: Vec3::new(a.cos() * 0.9, 1.0, a.sin() * 0.9), gravity: -1.6, life: 1.3, t: i as f32 / 10.0, size: (0.3, 0.12), ..base.clone() }));
+            puffs.push((white.clone(), Puff { from, velocity: Vec3::new(a.cos() * 0.9, 1.0, a.sin() * 0.9), gravity: -1.6, life: 1.3, t: i as f32 / 10.0, size: (0.24, 0.08), ..base.clone() }));
         }
     }
     // El dragón resopla por la nariz.

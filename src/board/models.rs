@@ -78,12 +78,12 @@ pub fn bridge(pts: &[Vec3]) -> Geo {
 /// Extremo de un puente partido, que avanza hacia -Z y termina en tablas rotas.
 pub fn broken_end() -> Geo {
     let mut g = Geo::new();
-    for i in 0..5 {
+    for i in 0..4 {
         let f = i as f32;
-        let droop = 0.05 * f * f;
-        let q = Quat::from_rotation_x(-0.12 * f) * Quat::from_rotation_y(0.12 * (f * 2.3).sin()) * Quat::from_rotation_z(0.05 * (f * 3.1).cos());
+        let droop = 0.09 * f * f;
+        let q = Quat::from_rotation_x(-0.2 * f) * Quat::from_rotation_y(0.12 * (f * 2.3).sin()) * Quat::from_rotation_z(0.05 * (f * 3.1).cos());
         let w = 1.25 - 0.13 * f * (0.6 + 0.4 * (f * 2.0).sin());
-        g.tex(Tex::Wood).rounded_box_q(v(0.16 * (f * 1.7).sin(), -0.2 - droop, -f * 0.33), q, v(w, 0.055, 0.14), 0.03, mix(hex(0xb07c4a), hex(0xdba76c), (f * 1.3).sin().abs()));
+        g.tex(Tex::Wood).rounded_box_q(v(0.16 * (f * 1.7).sin(), -0.2 - droop, -f * 0.3), q, v(w, 0.055, 0.14), 0.03, mix(hex(0xb07c4a), hex(0xdba76c), (f * 1.3).sin().abs()));
     }
     for s in [-1.0, 1.0] {
         g.tex(Tex::Bark).capsule(v(s * 1.25, -1.0, 0.15), v(s * 1.25, 1.05, 0.15), 0.12, 0.1, hex(0x9a6c42));
