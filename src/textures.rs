@@ -91,8 +91,8 @@ impl Tex {
             Tex::Bark => f(0.90, 0.12, 0.9, 0.0, 1.2),
             Tex::Leaf => f(0.90, 0.14, 0.9, 0.0, 1.0),
             Tex::Skin => f(0.86, 0.16, 0.0, 0.0, 1.5),
-            Tex::Cloth => f(0.94, 0.08, 0.1, 0.0, 4.2),
-            Tex::Hair => f(0.72, 0.18, 0.5, 0.0, 2.4),
+            Tex::Cloth => f(0.94, 0.08, 0.0, 0.0, 0.9),
+            Tex::Hair => f(0.80, 0.14, 0.12, 0.0, 1.6),
             Tex::Basalt => f(0.95, 0.10, 0.9, 0.0, 0.3),
             Tex::Lava => f(0.85, 0.10, 0.2, 2.6, 0.22),
             Tex::Masonry => f(0.92, 0.12, 0.8, 0.0, 0.55),
@@ -267,18 +267,15 @@ fn texel(t: Tex, uv: Vec2) -> (Vec3, f32) {
             (Vec3::new(0.985 + 0.015 * n, 0.965 + 0.03 * n, 0.955 + 0.035 * n), n)
         }
         Tex::Cloth => {
-            // Punto: columnas de uves muy menudas.
-            let p = uv * 40.0;
-            let v = 0.5 + 0.5 * ((p.y + 0.5 * ((p.x.fract() - 0.5).abs() * 2.0)) * TAU).sin();
-            let rib = step(0.0, 0.25, 0.5 - (p.x.fract() - 0.5).abs());
-            let n = fbm(uv, 6, 3, 81);
-            let k = 0.9 + 0.045 * v * rib + 0.03 * rib + 0.045 * n;
-            (Vec3::splat(k), 0.6 * v * rib + 0.3 * rib)
+            // Algodón liso: color limpio, con una variación tan leve que solo quita rigidez.
+            let n = fbm(uv, 3, 2, 81);
+            (Vec3::splat(0.965 + 0.035 * n), n)
         }
         Tex::Hair => {
             let s = noise(Vec2::new(uv.x + 0.02 * (uv.y * TAU).sin(), uv.y), 54, 3, 91);
             let f = noise(uv, 130, 4, 92);
-            let v = 0.76 + 0.26 * s + 0.1 * f;
+            // Hebras suaves: el volumen lo ponen los mechones.
+            let v = 0.90 + 0.09 * s + 0.03 * f;
             (Vec3::splat(v), 0.7 * s + 0.3 * f)
         }
         Tex::Basalt => {
