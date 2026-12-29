@@ -515,7 +515,7 @@ mod tests {
         for level in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
             let wins: Vec<usize> = (2..=8)
                 .map(|n| {
-                    (0..40)
+                    (0..150)
                         .filter(|_| {
                             let mut r = Raft::new(n, 0);
                             let (mut t, mut wait) = (0.0, 0.8);
@@ -535,8 +535,8 @@ mod tests {
                         .count()
                 })
                 .collect();
-            println!("{level:?}: {wins:?} de 40");
-            assert!(wins.iter().all(|w| (1..=39).contains(w)), "{level:?}: {wins:?}");
+            println!("{level:?}: {wins:?} de 150");
+            assert!(wins.iter().all(|w| (1..=149).contains(w)), "{level:?}: {wins:?}");
         }
     }
 }
