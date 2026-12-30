@@ -6,6 +6,7 @@
 
 mod corner;
 mod morph;
+pub use morph::{Keyed, Tally};
 pub mod nav;
 mod overlays;
 pub mod scenery;
@@ -57,6 +58,8 @@ pub enum UiAction {
     PickFilter(Filter),
     /// Página siguiente o anterior de minijuegos o de marcas; da la vuelta.
     Page(i8),
+    /// Un avatar al azar para un asiento.
+    SeatRandom(usize),
     PickTime(u8),
     StudioPick(String),
     StudioStep(Field, i32),
@@ -88,6 +91,8 @@ pub enum UiAction {
     /// Vista aérea del tablero.
     ToggleIsle,
     ExitToMenu,
+    /// Saltarse la transición entre el mapa y un minijuego.
+    Skip,
 }
 
 #[derive(Message, Clone, Debug)]
@@ -139,6 +144,7 @@ impl Plugin for UiPlugin {
                     corner::draw,
                     nav::glints,
                     nav::springs,
+                    morph::glides,
                 )
                     .chain()
                     .in_set(UiFlow),
@@ -324,6 +330,21 @@ impl Flow<'_> {
         Lobby::fit(&mut self.lobby.reborrow(), &mut self.seats.reborrow());
     }
 
+    /// Se ha elegido a qué jugar: es una partida nueva y las CPU se reparten otra vez.
+    fn deal(&mut self) {
+        let last = self.lobby.players;
+        self.fit();
+        self.seats.deal(&self.library, last, &mut rand::rng());
+    }
+
+    /// Avatar elegido a mano. El de una CPU se queda para las siguientes partidas; el de quien
+    /// juega con el móvil es suyo, no del asiento.
+    fn dress(&mut self, i: usize, a: AvatarSpec) {
+        let seat = &mut self.seats.0[i];
+        seat.picked = !seat.online();
+        seat.spec = a;
+    }
+
     fn origin(&self) -> Screen {
         match self.lobby.game {
             Game::Mode(m) if Mode::HOME.contains(&m) => Screen::HomeParty,
@@ -393,6 +414,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             UiAction::AcceptGame(g) => accept(&mut f, g),
             UiAction::Quick(g) => {
                 f.lobby.game = g;
+                f.deal();
                 start(&mut f);
             }
             UiAction::SetPlayers(n) => {
@@ -403,8 +425,12 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             }
             UiAction::SeatAvatar(i, id) => {
                 if let Some(a) = f.library.avatars.iter().find(|a| a.id == id).cloned() {
-                    f.seats.0[i].spec = a;
+                    f.dress(i, a);
                 }
+                f.modal.0 = None;
+            }
+            UiAction::SeatRandom(i) => {
+                f.seats.surprise(i, &f.library, &mut rand::rng());
                 f.modal.0 = None;
             }
             UiAction::EditFor(i) => {
@@ -459,7 +485,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
                     f.seats.0.iter_mut().filter(|s| s.spec.id == a.id).for_each(|s| s.spec = a.clone());
                     f.studio.message = "¡Guardado!";
                     if let Some(i) = f.studio.seat {
-                        f.seats.0[i].spec = a;
+                        f.dress(i, a);
                         f.go(Screen::Avatars);
                     }
                 } else {
@@ -481,7 +507,7 @@ fn flow(mut events: MessageReader<Activate>, mut f: Flow) {
             }
             // Los atienden la música, el tablero, los minijuegos y la ceremonia.
             UiAction::PickMusicFolder | UiAction::TypeMusicFolder | UiAction::RescanMusic | UiAction::ForgetMusic | UiAction::MusicVolume(_) | UiAction::SfxVolume(_) => {}
-            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::Recast | UiAction::ToggleIsle | UiAction::Pad(_) => {}
+            UiAction::Again | UiAction::Continue | UiAction::Begin | UiAction::Recast | UiAction::ToggleIsle | UiAction::Pad(_) | UiAction::Skip => {}
         }
     }
 }
@@ -499,7 +525,7 @@ fn accept(f: &mut Flow, game: Game) {
         return;
     }
     f.lobby.game = game;
-    f.fit();
+    f.deal();
     f.go(if game.max_players() == 2 { Screen::Avatars } else { Screen::Players });
 }
 

@@ -84,7 +84,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<Buzz>()
         .add_message::<Emote>()
         .add_systems(PreUpdate, (receive, fit_lobby, welcome).chain().before(crate::input::keyboard))
-        .add_systems(PostUpdate, (menu_views, send_views, send_board, send_buzz, send_library).chain().in_set(SendViews));
+        .add_systems(PostUpdate, (menu_views, crate::transition::phones, send_views, send_board, send_buzz, send_library).chain().in_set(SendViews));
 }
 
 /// El móvil que manda en los menús: el del jugador 1 o, si falta, el primero conectado.
@@ -250,7 +250,7 @@ fn receive(
                 motion.tilt[i] = Vec2::new(clean(tilt_x), clean(tilt_y));
                 motion.shake[i] = if shake_intensity.is_finite() { shake_intensity.clamp(0.0, 80.0) } else { 0.0 };
                 // Una sacudida vale lo mismo que un toque, donde se pide agitar.
-                let shaking = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Shake { .. } | Pad::Flick { .. }, enabled: true, .. }, ..)));
+                let shaking = matches!(conns.0.get(&conn).and_then(|c| c.view.as_ref()), Some((PhoneView::Pad { pad: Pad::Shake { .. } | Pad::Flick { .. } | Pad::Rope { .. }, enabled: true, .. }, ..)));
                 if shake_pulse && shaking {
                     press.write(Press(i));
                 }
@@ -362,15 +362,16 @@ fn tools(screen: Screen) -> Vec<Button> {
     v
 }
 
-fn send_views(screen: Res<State<Screen>>, run: Option<Res<Run>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, time: Res<Time<Real>>, mut conns: ResMut<Conns>) {
+fn send_views(screen: Res<State<Screen>>, run: Option<Res<Run>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, time: Res<Time<Real>>, mut conns: ResMut<Conns>, transit: Option<Res<crate::transition::Transit>>) {
+    let open = transit.is_none_or(|t| t.settled());
     let clock = time.elapsed_secs();
     let host = host(&seats);
     for (i, (seat, view)) in seats.0.iter().zip(&views.0).enumerate() {
         let conn = seat.phone.as_ref().and_then(|p| p.conn).and_then(|id| conns.0.get_mut(&id));
         let (Some(c), Some(v)) = (conn, view) else { continue };
-        let tools = if host == Some(i) && modal.is_none() { tools(*screen.get()) } else { vec![] };
-        let board = *screen.get() == Screen::Board && modal.is_none() && i < session.len();
-        let cheer = modal.is_none() && i < session.len() && cheering(*screen.get(), run.as_deref(), i);
+        let tools = if host == Some(i) && modal.is_none() && open { tools(*screen.get()) } else { vec![] };
+        let board = *screen.get() == Screen::Board && open && modal.is_none() && i < session.len();
+        let cheer = modal.is_none() && open && i < session.len() && cheering(*screen.get(), run.as_deref(), i);
         let now = (v.clone(), tools, (board, cheer));
         if c.view.as_ref() == Some(&now) {
             continue;
@@ -514,7 +515,7 @@ mod tests {
         app.update();
         let lib = app.world().resource::<AvatarLibrary>();
         assert_eq!(lib.avatars.len(), 17, "no pisa los predefinidos");
-        assert_eq!(lib.avatars[0].name, "Paquito");
+        assert_eq!(lib.avatars[0].name, "Javier");
         let spec = &app.world().resource::<Seats>().0[0].spec;
         assert_eq!(spec.name, "Begoña");
         assert!((spec.hair as usize) < crate::avatar::spec::HAIR_NAMES.len());
@@ -558,7 +559,7 @@ mod tests {
         msg(&tx, 1, ClientMsg::Choose { id: "pre-7".into() });
         app.update();
         enter(&mut app, Screen::Board, 3);
-        app.world_mut().resource_mut::<PhoneViews>().0[1] = Some(PhoneView::Roll { title: "¡Tira!".into(), text: "".into() });
+        app.world_mut().resource_mut::<PhoneViews>().0[1] = Some(PhoneView::Roll { title: "¡Tira!".into(), text: "".into(), bonus: None });
         app.update();
 
         tx.send(NetEvent::Closed { conn: 1 }).unwrap();

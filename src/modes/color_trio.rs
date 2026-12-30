@@ -447,8 +447,9 @@ struct Doll {
 /// Lo que se ve de un personaje. Si cambia, se vuelve a vestir.
 type Pinta = Option<(u8, Shirt, bool)>;
 
+/// Con más de cuatro, dos filas lo más parejas posible.
 fn grid(n: usize) -> (usize, f32) {
-    if n > 4 { (4, 0.62) } else { (n, 0.8) }
+    if n > 4 { (n.div_ceil(2), 0.58) } else { (n, 0.8) }
 }
 
 /// Centro de la zona de cada jugador.
@@ -456,8 +457,9 @@ fn zone_at(i: usize, n: usize) -> Vec3 {
     let (cols, s) = grid(n);
     let (row, col) = (i / cols, i % cols);
     let count = if row == 0 { cols } else { n - cols };
-    let x = (col as f32 - (count as f32 - 1.0) / 2.0) * 5.4 * s;
-    if n > 4 { Vec3::new(x, if row == 0 { 2.1 } else { 0.55 }, if row == 0 { -6.6 } else { -2.6 }) } else { Vec3::new(x, 0.6, -3.4) }
+    let x = (col as f32 - (count as f32 - 1.0) / 2.0) * if n > 4 { 4.1 } else { 5.4 * s };
+    // Las dos filas y sus placas caben enteras entre el cartel de arriba y el panel de elegir.
+    if n > 4 { Vec3::new(x, if row == 0 { 2.7 } else { 0.85 }, if row == 0 { -7.0 } else { -3.2 }) } else { Vec3::new(x, 0.6, -3.4) }
 }
 
 fn spot_at(s: Spot, n: usize) -> Transform {
@@ -486,7 +488,8 @@ fn setup(mut s: Stage, mut g: ResMut<Trio>, mut mood: ResMut<Mood>) {
     let n = s.n();
     let kit = &mut s.kit;
     let mut kids = crate::sky::spawn(kit, hex(0xd8f0ff), hex(0x5aa8f0));
-    kids.extend(plaza(kit));
+    // Con dos filas, la guirnalda de delante cruzaría a los de atrás.
+    kids.extend(plaza(kit, if n > 4 { 2 } else { 3 }));
     let scale = grid(n).1;
     for i in 0..n {
         let c = zone_at(i, n);
@@ -500,8 +503,10 @@ fn setup(mut s: Stage, mut g: ResMut<Trio>, mut mood: ResMut<Mood>) {
             z.tex(Tex::Plain).cylinder(at, 0.42 * scale, 0.03, 0.01, lighten(color, 0.62));
         }
         kids.push(kit.toy(z, Transform::from_translation(c)));
-        let head = c + Vec3::new(0.0, (if n > 4 { 2.85 } else { 2.95 }) * scale, -0.6 * scale);
-        sign(kit, WorldLabel::point(head), &s.session.players[i].spec.name, if n > 4 { 21.0 } else { 26.0 }, Color::WHITE, darken(color, 0.35));
+        // Con dos filas, el nombre va en la placa del marcador.
+        if n <= 4 {
+            sign(kit, WorldLabel::point(c + Vec3::new(0.0, 2.95, -0.6) * scale), &s.session.players[i].spec.name, 26.0, Color::WHITE, darken(color, 0.35));
+        }
     }
     kit.adopt(root, &kids);
     let (eye, look) = view(n);
@@ -516,11 +521,11 @@ fn setup(mut s: Stage, mut g: ResMut<Trio>, mut mood: ResMut<Mood>) {
 }
 
 fn view(n: usize) -> (Vec3, Vec3) {
-    if n > 4 { (Vec3::new(0.0, 9.6, 16.4), Vec3::new(0.0, 2.35, -1.9)) } else { (Vec3::new(0.0, 7.4, 14.0), Vec3::new(0.0, 1.7, -0.8)) }
+    if n > 4 { (Vec3::new(0.0, 9.6, 16.4), Vec3::new(0.0, 2.0, -1.9)) } else { (Vec3::new(0.0, 7.4, 14.0), Vec3::new(0.0, 1.7, -0.8)) }
 }
 
 /// Plaza mayor en fiestas: adoquines, casas de colores, árboles, guirnaldas y tarima.
-fn plaza(kit: &mut Kit) -> Vec<Entity> {
+fn plaza(kit: &mut Kit, garlands: usize) -> Vec<Entity> {
     use crate::minigames::decor::*;
     let mut g = Geo::new();
     ground(&mut g, Tex::Cobble, 0.0, 17.0, hex(0xe6d6bd));
@@ -541,7 +546,7 @@ fn plaza(kit: &mut Kit) -> Vec<Entity> {
         g.append(&lamp_post(), put(x, 0.0, 1.6, 0.0, 1.0));
         g.append(&bench(), put(x * 1.18, 0.0, 3.2, -x.signum() * 1.1, 1.0));
     }
-    for k in 0..3 {
+    for k in 0..garlands {
         let z = -7.4 + k as f32 * 3.4;
         bunting(&mut g, Vec3::new(-10.5, 6.2, z), Vec3::new(0.0, 6.6, z - 0.8), 0.9);
         bunting(&mut g, Vec3::new(0.0, 6.6, z - 0.8), Vec3::new(10.5, 6.2, z), 0.9);
@@ -740,7 +745,10 @@ fn play(mut s: Stage, mut g: ResMut<Trio>) {
                     s.say(Some(who), "El que queda", format!("{} se lleva a quien nadie quiso", s.name(who)), tint(who), 1.8);
                 }
                 let (eye, look) = view(n);
-                s.rig.aim(eye.lerp(look, 0.07) + Vec3::Y * 0.4, look + Vec3::Z * 0.8, 0.6);
+                // Con dos filas la vista va justa: ni se acerca ni se mueve.
+                if n <= 4 {
+                    s.rig.aim(eye.lerp(look, 0.07) + Vec3::Y * 0.4, look + Vec3::Z * 0.8, 0.6);
+                }
             }
             let pick = if left.len() > 1 { s.answer() } else { (g.t > 1.6).then_some(left[0]) };
             if let Some(k) = pick {
@@ -930,20 +938,32 @@ fn hud(mut commands: Commands, g: Res<Trio>, session: Res<Session>, question: Re
         let n = session.len();
         for i in 0..n {
             let (c, on) = (PLAYER_COLORS[i], active == Some(i));
-            let foot = zone_at(i, n) + Vec3::new(0.0, -0.3, 1.45) * grid(n).1;
+            let crowd = n > 4;
+            let foot = zone_at(i, n) + if crowd { Vec3::new(0.0, -0.72, 1.36) } else { Vec3::new(0.0, -0.3, 1.45) } * grid(n).1;
             let rows = (0..2).filter(|r| trio(&g.zones[i], *r).is_some()).count();
+            // Con dos filas de zonas, nombre y marcador van juntos: así no hay duda de quién es cada uno.
+            let (w, h) = if crowd { (190.0, 50.0) } else { (250.0, 46.0) };
             let sub = if one_away(&g.zones[i]) { "¡A uno de cerrar!".into() } else { format!("{rows} de 2 tríos") };
+            // Mide siempre lo mismo, diga lo que diga y le toque o no: solo se mueve su dato.
             p.spawn((
+                Keyed("marcador", i),
                 WorldLabel::point(foot),
                 Visibility::Hidden,
-                Node { position_type: PositionType::Absolute, align_items: AlignItems::Center, column_gap: px(9.0), padding: UiRect::axes(px(12.0), px(4.0)), border: UiRect::all(px(if on { 4.0 } else { 2.0 })), border_radius: BorderRadius::all(px(14.0)), ..default() },
+                Node { position_type: PositionType::Absolute, width: px(w), height: px(h), align_items: AlignItems::Center, border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(14.0)), ..default() },
                 BackgroundColor(if on { Color::WHITE } else { alpha(NIGHT, 0.84) }),
                 BorderColor::all(c),
             ))
             .with_children(|p| {
-                let k = if n > 4 { 0.8 } else { 1.0 };
-                label(p, g.points[i].to_string(), 31.0 * k, if on { darken(c, 0.25) } else { hex(0xffe08a) });
-                label(p, sub, 20.0 * k, if on { INK } else { Color::WHITE });
+                p.spawn(centered(Node { width: px(if crowd { 46.0 } else { 60.0 }), flex_shrink: 0.0, ..default() }))
+                    .with_children(|p| figure(p, g.points[i].to_string(), if crowd { 28.0 } else { 31.0 }, if on { darken(c, 0.25) } else { hex(0xffe08a) }));
+                p.spawn(centered(Node { flex_grow: 1.0, flex_direction: FlexDirection::Column, ..default() })).with_children(|p| {
+                    if crowd {
+                        let name = session.name(i);
+                        let size = (225.0 / name.chars().count() as f32).clamp(13.0, 20.0);
+                        p.spawn(centered(Node { height: px(23.0), ..default() })).with_children(|p| label(p, name, size, if on { darken(c, 0.3) } else { lighten(c, 0.45) }));
+                    }
+                    p.spawn(centered(Node { height: px(20.0), ..default() })).with_children(|p| figure(p, sub, if crowd { 16.0 } else { 20.0 }, if on { INK } else { Color::WHITE }));
+                });
             });
         }
     });
@@ -966,6 +986,7 @@ fn table(p: &mut Ui, g: &Trio, session: &Session, photos: &mut Photos, shown: us
             let v = &g.gained[i];
             let face = photos.portrait(&session.players[i].spec);
             p.spawn((
+                Spring::from(0.8),
                 Node { align_items: AlignItems::Center, column_gap: px(10.0), padding: UiRect::horizontal(px(12.0)), border: UiRect::left(px(7.0)), border_radius: BorderRadius::all(px(16.0)), ..at(22.0, 90.0 + row * i as f32, 973.0, row - 7.0) },
                 BackgroundColor(alpha(PLAYER_COLORS[i], 0.14)),
                 BorderColor::all(PLAYER_COLORS[i]),
@@ -1019,6 +1040,74 @@ fn phones(g: Res<Trio>, party: Res<Party>, session: Res<Session>, seats: Res<Sea
     }
 }
 
+/// Flecha gorda y recta de rótulo luminoso, a lo largo de X: `way` es 1 a la derecha y −1 a la izquierda.
+fn arrow(way: f32, half: f32, c: Color) -> Geo {
+    let mut g = Geo::new();
+    g.tex(Tex::Lamp).block(Vec3::X * -0.24 * way, Vec3::new(half - 0.25, 0.1, 0.05), c);
+    g.prism(&[(half - 0.5, -0.22), (half, 0.0), (half - 0.5, 0.22)].map(|(x, y)| Vec2::new(x * way, y)), 0.1, Transform::IDENTITY, c);
+    g
+}
+
+/// La portada: un trío de rojo celebrándolo en lo alto y, a los lados, dos zonas a las que les
+/// sobra uno, que se cambian el sitio. Las flechas van abajo, donde no las tapa la duración.
+pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
+    use crate::booth::dressed;
+    use crate::minigames::decor::*;
+    let (blue, red, yellow) = (Shirt::Blue.color(), Shirt::Red.color(), Shirt::Yellow.color());
+    let mut g = Geo::new();
+    // Escenario de madera, telón y guirnalda.
+    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, -0.3, 1.0), Vec3::new(11.0, 0.3, 6.0), 0.05, hex(0xc98850));
+    g.append(&curtain(20.0, 9.5, hex(0x9a70ff)), xyz(0.0, -0.1, -3.6));
+    for s in [-1.0f32, 1.0] {
+        g.append(&curtain(3.0, 9.5, hex(0x6a3fd0)), Transform::from_xyz(s * 6.6, -0.1, -1.6).with_rotation(Quat::from_rotation_y(-s * 0.5)));
+        string_lights(&mut g, Vec3::new(s * 6.6, 5.6, -2.4), Vec3::new(0.0, 5.9, -2.4), 0.7);
+    }
+    // Las dos zonas de los lados, del color que les toca.
+    for (s, c) in [(-1.0f32, blue), (1.0, yellow)] {
+        g.tex(Tex::Masonry).rounded_box(Vec3::new(s * 4.4, 0.16, 0.4), Vec3::new(1.9, 0.16, 1.0), 0.06, hex(0xf2e6d2));
+        g.tex(Tex::Cloth).rounded_box(Vec3::new(s * 4.4, 0.33, 0.4), Vec3::new(1.84, 0.08, 0.94), 0.05, c);
+    }
+    // La tarima del trío, con su alfombra, sus bombillas y el rótulo del intercambio delante.
+    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.58, 1.6), Vec3::new(2.5, 0.58, 1.0), 0.1, hex(0x4a2a6a));
+    g.tex(Tex::Velvet).rounded_box(Vec3::new(0.0, 1.17, 1.6), Vec3::new(2.45, 0.06, 0.95), 0.04, red);
+    for k in 0..13 {
+        g.tex(Tex::Lamp).sphere(Vec3::new(-2.34 + k as f32 * 0.39, 1.14, 2.6), 0.075, hex(0xffe9a0));
+    }
+    g.append(&arrow(1.0, 2.1, yellow), xyz(0.0, 0.88, 2.64));
+    g.append(&arrow(-1.0, 2.1, blue), xyz(0.0, 0.43, 2.64));
+    // Confeti por el suelo y por el aire.
+    for k in 0..40usize {
+        let c = [blue, red, yellow, hex(0x35c065), Color::WHITE][k % 5];
+        let (x, air) = (dice(k) * 11.0 - 5.5, k % 3 != 0);
+        let at = Vec3::new(x, if air { 3.2 + 2.6 * dice(k + 60) } else { 0.02 }, if air { -1.6 + 1.4 * dice(k + 9) } else { 1.8 + 2.0 * dice(k + 9) });
+        g.tex(Tex::Plain).block_q(at, Quat::from_euler(EulerRot::XYZ, dice(k + 5) * if air { 3.0 } else { 0.2 }, dice(k + 7) * 6.0, 0.0), Vec3::new(0.085, 0.012, 0.06), c);
+    }
+    kids.push(kit.toy(g, Transform::IDENTITY));
+    // El trío, en el centro y en grande.
+    for (i, who) in [1usize, 12, 3].into_iter().enumerate() {
+        let x = i as f32 - 1.0;
+        let at = Transform::from_xyz(x * 1.38, 1.22, if i == 1 { 1.9 } else { 1.6 }).with_scale(Vec3::splat(1.5)).with_rotation(Quat::from_rotation_y(-x * 0.16));
+        kids.push(kit.avatar_playing(&AvatarSpec { hat: 0, ..dressed(who, Shirt::Red.outfit()) }, at, Anim::Cheer, 0.35 + i as f32 * 0.4));
+    }
+    // En cada zona, uno de su color y otro que se va de un salto. Pocos y grandes: la tarjeta es pequeña.
+    for (s, own, other, cast) in [(-1.0f32, Shirt::Blue, Shirt::Yellow, [8usize, 6]), (1.0, Shirt::Yellow, Shirt::Blue, [11, 13])] {
+        for (k, who) in cast.into_iter().enumerate() {
+            let away = k == 1;
+            let at = Transform::from_xyz(s * [4.55, 3.4][k], if away { 0.75 } else { 0.41 }, if away { 0.7 } else { 0.3 }).with_rotation(Quat::from_rotation_y(-s * if away { 0.9 } else { 0.25 }));
+            let shirt = if away { other } else { own };
+            kids.push(kit.avatar_playing(&AvatarSpec { hat: 0, ..dressed(who, shirt.outfit()) }, at.with_scale(Vec3::splat(1.35)), if away { Anim::Jump } else { Anim::Wave }, 0.3 + k as f32 * 0.5));
+        }
+    }
+    let light = light_material(kit);
+    for (x, lean) in [(-3.4f32, 0.42f32), (3.4, -0.42)] {
+        let at = Transform::from_xyz(x, 7.6, -0.4).with_rotation(Quat::from_rotation_z(lean));
+        let b = kit.geo(beam(hex(0xffd890), 8.0, 1.7), &light, at);
+        kit.commands.entity(b).insert(NotShadowCaster);
+        kids.push(b);
+    }
+    (Vec3::new(0.4, 2.9, 12.2), Vec3::new(0.4, 2.36, 0.0), 0.56, hex(0x3a1f8a))
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<Trio>();
     install(app, Mode::ColorTrio, setup, play, (dolls, hud, phones).chain());
@@ -1035,6 +1124,18 @@ impl Trio {
         self.order = (0..n).rev().collect();
         self.at = 0;
         self.go(Step::Pick);
+    }
+
+    /// La pregunta con más opciones de texto: a qué rival quitarle uno.
+    pub fn rival_now(&mut self) {
+        self.choose_now();
+        self.go(Step::Rival);
+    }
+
+    /// Al jugador 2 le cambian de golpe los puntos y los tríos, para ver cómo reacciona su letrero.
+    pub fn bump(&mut self) {
+        self.points[1] += 3;
+        self.zones[1][3..].iter_mut().for_each(|p| p.shirt = Shirt::Green);
     }
 
     pub fn score_now(&mut self) {

@@ -189,6 +189,12 @@ pub fn label(p: &mut Ui, text: impl Into<String>, size: f32, color: Color) {
     ));
 }
 
+/// Un dato que cambia durante la partida: como `label`, pero da un pequeño bote al cambiar.
+pub fn figure(p: &mut Ui, text: impl Into<String>, size: f32, color: Color) {
+    let text = text.into();
+    p.spawn((super::Tally(text.clone()), Node { flex_shrink: 0.0, ..default() })).with_children(|p| label(p, text, size, color));
+}
+
 pub fn paragraph(p: &mut Ui, text: impl Into<String>, size: f32, color: Color, width: f32) {
     p.spawn((
         Text::new(text),

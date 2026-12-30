@@ -134,6 +134,7 @@ fn state(b: &Board, session: &Session, spots: &[Place]) -> BoardState {
             .collect(),
         turn: b.playing().to_vec(),
         volcano: b.world.lit.then_some(b.world.volcano_rolls_remaining),
+        dragon: b.world.dragon_next(),
     }
 }
 
@@ -196,8 +197,10 @@ mod tests {
         let calm = state(&b, &session, &spots);
         assert_eq!((calm.volcano, calm.tiles[5], calm.tiles[31], calm.under[5]), (None, "tornado", "volcano", "escape"));
         assert_eq!((calm.players[0].at, calm.players[1].at, calm.players[1].under), (8, 6, true));
-        (b.world.lit, b.world.volcano_rolls_remaining) = (true, 2);
+        assert_eq!(calm.dragon, DRAGON_NEED);
+        (b.world.lit, b.world.volcano_rolls_remaining, b.world.dragon_visits) = (true, 2, 2);
         let hot = state(&b, &session, &spots);
+        assert_eq!(hot.dragon, 3, "el móvil dice el número de ahora mismo");
         assert_eq!((hot.volcano, hot.tiles[5], hot.tiles[31], hot.tiles[8]), (Some(2), "minus", "volcano", "minus"));
     }
 }

@@ -92,6 +92,11 @@ p:empty{display:none}
 @keyframes dado{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) scale(1.03)}}
 .pips{display:grid;grid-template-columns:repeat(3,1fr);width:46%;margin:0 auto 11%;gap:12%}
 .pips i{aspect-ratio:1;border-radius:50%}.pips i:nth-child(odd){background:currentColor;box-shadow:inset 0 2px 3px #0003}
+/* Dado de premio junto al normal; tachado, si en esa casilla no vale */
+.premio{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+.premio b{position:relative;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--p);color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px #1c255026,var(--sombra);font-size:21px;text-shadow:0 1px 2px #0006}
+.premio.fuera b{filter:grayscale(.6) opacity(.75)}
+.premio.fuera b::after{content:"";position:absolute;left:-14%;top:44%;width:128%;height:12%;border-radius:9px;background:#e22f38;transform:rotate(-45deg)}
 /* Cruceta */
 .cruz{position:relative;width:min(70vw,34vh,300px);aspect-ratio:1}
 .cruz button{--b:#fff;position:absolute;width:34%;height:34%;border-radius:24%;touch-action:none;display:grid;place-items:center;box-shadow:0 0 0 1px #1c255026,inset 0 -4px 8px -2px #d5def5,0 3px 0 1px #c3cde8,0 9px 14px -6px #1c255030}
@@ -175,6 +180,35 @@ button.cel{min-height:62px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 60%,#
 .carton .cel{min-height:0;padding:2px;border-radius:14px;aspect-ratio:1;overflow:hidden;font-size:0}.carton .cel svg{max-height:none;height:100%}
 .carton .cel.hecha{background:var(--k,#0f8259);border-color:var(--k,#0f8259)}.carton .cel.hecha::after{content:"";position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l5 5L19 7' fill='none' stroke='%230f8259' stroke-width='4.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/76% no-repeat;box-shadow:0 1px 3px #0004}
 .carton.mini .celdas{gap:4px;max-width:360px}.carton.mini .cel[style]{background:color-mix(in srgb,var(--k) 34%,#fff);border-color:color-mix(in srgb,var(--k) 55%,#fff)}
+/* El cartón de bingo: papel impreso con la cabecera del color de su dueño, caras con nombre y tampón de tinta. */
+.papel{position:relative;max-width:452px;margin:auto;gap:0;border-radius:24px;padding:9px;background:linear-gradient(color-mix(in srgb,var(--c) 82%,#fff),var(--c) 30%,color-mix(in srgb,var(--c) 78%,var(--noche)));box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 60%,var(--noche)),0 14px 26px -10px #1c255080}
+.papel::before{content:"";position:absolute;inset:3px;border-radius:21px;border:3px dotted #fff6d2;pointer-events:none}
+.papel>h2{margin:0;padding:6px 8px 8px;text-align:center;font-size:21px;line-height:1.1;color:#fff;text-shadow:0 2px 0 color-mix(in srgb,var(--c) 45%,var(--noche)),0 0 6px color-mix(in srgb,var(--c) 45%,var(--noche))}
+.papel .celdas{gap:5px;max-width:none;padding:8px;border-radius:15px;background:radial-gradient(#e9cf9a66 .8px,#fff0 1.2px) 0 0/7px 7px,#fff6e0;box-shadow:inset 0 0 0 2px #fff6e0,inset 0 0 0 3.500px #d3a868}
+.papel .cel{gap:0;padding:3px 2px 4px;border-radius:12px;border:1.500px solid #d9b988;background:#ffe6bb;box-shadow:none;aspect-ratio:1/1.08;font-size:11px;font-weight:700;letter-spacing:-.03em;color:#4a3524}
+.papel .cel:nth-child(8n+2),.papel .cel:nth-child(8n+4),.papel .cel:nth-child(8n+5),.papel .cel:nth-child(8n+7){background:#d8edf5;border-color:#a9cbd8}
+.papel .cel svg{flex:1;min-height:0;position:relative}
+.papel .cel>span{position:relative;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.papel .cel.hecha{color:#fff;border-color:#b70d5c;background:#d8edf5}
+.papel .cel.hecha::before{content:"";position:absolute;inset:2px;border-radius:13px 9px 14px 10px/10px 14px 9px 13px;background:radial-gradient(circle at 46% 40%,#ff6fb4,#f0388f 52%,#c20f62);transform:rotate(-1.500deg)}
+.papel .cel.hecha::after{right:4px;top:4px;z-index:1}
+.papel .cel.hecha>span{text-shadow:0 1px 2px #8a0a45}
+.papel .cel.raya{z-index:1}
+.papel .cel.raya:not(.hecha){border-color:#ffb400;box-shadow:0 0 0 3px #ffb400,0 0 16px 4px #ffb40099;animation:late 1s ease-in-out infinite}
+.papel .cel.hecha.raya{color:#5a3200;border-color:#e08a00;box-shadow:0 0 0 2px #ffd238,0 4px 14px #ff9d0099}.papel .cel.hecha.raya::before{background:radial-gradient(circle at 46% 40%,#fff0a0,#ffd034 52%,#f39a08)}.papel .cel.hecha.raya>span{text-shadow:none}
+.papel button.cel{min-height:0;border-color:#fff;box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 70%,#fff),0 3px 0 1px color-mix(in srgb,var(--c) 60%,var(--noche))}.papel button.cel.hecha:disabled{filter:none;opacity:.55;box-shadow:none}
+/* Los que se ofrecen para elegir: enteros, de dos en dos, y se tocan por cualquier sitio. */
+main:has(>.papel.mini){flex-flow:row wrap;gap:13px 10px}main.jug:has(>.papel.mini)>.txt{flex:0 0 100%}
+.papel.mini{--c:#6b75a0;width:min(calc(50% - 5px),240px);margin:0;padding:6px;border-radius:18px}.papel.mini::before{inset:2px;border-width:2px;border-radius:16px}
+.papel.mini>h2{font-size:13px;padding:4px 2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.papel.mini .celdas{gap:2px;padding:4px;border-radius:11px;max-width:none}
+.papel.mini .cel,.papel.mini button.cel{aspect-ratio:1;padding:1px;border-radius:7px;border:1px solid #d9b988;box-shadow:none}
+.papel.mini:has(.elegida){--c:var(--cj)}.papel.mini:has(:disabled){opacity:.5}.papel.mini .cel:disabled{filter:none}
+@media (orientation:landscape) and (max-height:560px){
+ main:has(>.papel:not(.mini)){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center}
+ main>.papel.mini{width:min(calc(33.3% - 14px),200px)}
+ main>.papel:not(.mini){grid-column:2;grid-row:1/4;width:calc((100dvh - 66px)/1.05);padding:7px}main>.papel:not(.mini)>h2{font-size:16px;padding:3px 6px 5px}main>.papel:not(.mini) .celdas{gap:3px;padding:5px}main>.papel:not(.mini) .cel{font-size:9.500px}
+}
 .lista .celdas{grid-template-columns:1fr}
 .lista .cel{flex-direction:row;justify-content:flex-start;text-align:left;gap:12px;padding:10px 14px 10px 18px;font-size:16.5px;min-height:56px}.lista .cel::before{content:"";position:absolute;left:6px;top:9px;bottom:9px;width:6px;border-radius:9px;background:var(--k,#c5cce2)}.lista .cel span{flex:1}.lista .cel small{margin-top:2px;font-size:14px}.lista .cel svg{width:44px;flex:none}.lista .cel em{flex:none;max-width:40%}
 .party #gran{--d:min(56vw,30vh,250px);margin:12px auto}.tablero .party #gran{--d:min(40vw,20vh,170px)}
@@ -229,6 +263,13 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 .secreto button.mia,#pad .cruz button.mia,.casillas button.luz{opacity:1;outline:4px solid var(--tinta);outline-offset:-1px;z-index:1}
 .secreto button.mia::after{content:"";position:absolute;right:3px;top:3px;width:27px;height:27px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l5 5L19 7' fill='none' stroke='%230f8259' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/70% no-repeat;box-shadow:0 2px 5px #0004}
 .secreto button:disabled{filter:grayscale(1);opacity:.42}
+/* Pelea: golpes arriba y defensas debajo; cada columna, del color del golpe que se para */
+.pelea{display:grid;gap:11px;width:100%;flex:1 1 0;min-height:0;grid-template:minmax(0,1.25fr) minmax(0,1fr)/repeat(2,minmax(0,1fr))}
+.pelea button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(8px,1.5cqh);min-width:0;min-height:0;border-radius:24px;padding:6px;overflow:hidden}
+.pelea button::before{border-radius:18px 18px 50% 50%/18px 18px 22px 22px;height:36%}
+.pelea b{font-size:clamp(15px,min(6.4cqw,7cqh),30px);line-height:1.05}
+.pelea svg{width:min(17cqw,15cqh);flex:0 1 auto;min-height:0;fill:currentColor}
+.pelea.agotada button{filter:grayscale(.85);opacity:.5}
 .huecos{gap:10px;grid-auto-rows:minmax(0,1fr);max-height:112cqw}
 .huecos button{border-radius:20px;border:4px solid #b97a3c;background:linear-gradient(#4a2432,#7a3a46);box-shadow:inset 0 9px 16px #0007,0 3px 0 #8a5522;font-size:min(16cqw,14cqh);line-height:1;display:grid;place-items:center;overflow:hidden;min-height:0;padding:0}
 .huecos button span{transform:translateY(130%);transition:transform .12s}
@@ -243,6 +284,13 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 #pad #extra{--k:var(--rosa);--t:#fff}
 #extra.no{--k:#c9cfe2!important;--t:#4e5674!important;text-shadow:none}
 .duo .zona{max-height:380px}
+/* Dos botones grandes junto a la palanca */
+#pad .par2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:none;width:100%;max-width:400px;height:clamp(76px,26cqh,136px)}
+.par2 button{--l:7;border-radius:26px;font-size:clamp(15px,min(calc((50cqw - 34px)/(var(--l)*.66)),9cqh),30px);line-height:1.05;padding:6px}
+/* Lo que le falta por cargar, oscuro; a tope, borde de oro. */
+.par2 .carga{overflow:hidden}.par2 .carga::after{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:calc(100% - var(--q));background:#1c2550a8;transition:height .16s linear}.par2 .carga.no::after{height:0}
+#pad .par2 .tope{border-color:#ffd84d;animation:tic .3s ease-out}
+#pad .par2 button.no{--k:#c9cfe2!important;--t:#4e5674!important;text-shadow:none}
 #arena{position:relative;flex:none;--n:min(94cqw,calc(100cqh - 44px),440px);width:var(--n);height:var(--n);border-radius:28px;border:4px solid #fff;overflow:hidden;box-shadow:0 0 0 1px #1c255030,0 12px 24px -8px #1c255055;background:linear-gradient(#ffffff40 1px,#fff0 1px) 0 0/100% 20%,linear-gradient(90deg,#ffffff40 1px,#fff0 1px) 0 0/20% 100%,linear-gradient(#93b4f5,#5a72d8)}
 #arena.redonda{border-radius:50%}
 #arena.ancha{width:min(100cqw - 6px,calc((100cqh - var(--resto,130px))*1.6),560px);height:auto;aspect-ratio:16/10}
@@ -257,6 +305,31 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
 .quieto .mano{display:none}
 .alto-ya{background:radial-gradient(90% 60% at 50% 50%,#ff5f63,#d41f2c 60%,#a80f1d)}.alto-ya main h1,.alto-ya main p{color:#fff}
 .palma{display:none;width:min(34cqw,30cqh);fill:#fff;animation:late .5s ease-in-out infinite}.quieto .palma{display:block}
+/* Botones con recarga: la sombra baja según se llenan */
+.poderes{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:12px;width:100%;flex:1 1 0;min-height:0;max-height:125cqw}
+.poderes button{--k:#d9541f;--t:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:0;border-radius:26px;overflow:hidden;font-size:clamp(17px,6cqw,27px);line-height:1.05;touch-action:none}
+.poderes button:nth-child(1){--k:#1f7fc4}.poderes button:nth-child(2){--k:#c9421d}.poderes button:nth-child(3){--k:#7a4fd0}.poderes button:nth-child(4){--k:#1a8658}
+.poderes svg{width:min(23cqw,17cqh);fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 3px #0005)}
+.poderes i{position:absolute;z-index:-1;left:0;right:0;top:0;height:0;background:#1c2550a8;transition:height .12s linear}
+.poderes button:disabled{opacity:1;cursor:default}.poderes button:disabled svg,.poderes button:disabled b{opacity:.6}
+.poderes button.lista{animation:tic .3s ease-out}
+/* Cuerdas de la carpa: el aro se cierra justo en el golpe de tambor */
+.cuerdas{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:11px;width:100%;flex:1 1 0;min-height:0}
+#pad .cuerda{--k:#14803f;--t:#fff;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:0;overflow:hidden;border-radius:26px;padding:10px 6px}
+.cuerda::before{border-radius:18px 18px 50% 50%/18px 18px 22px 22px;height:30%}
+.cuerda .soga{position:absolute;z-index:-1;left:50%;top:-40px;bottom:-40px;width:38px;margin-left:-19px;border-radius:19px;border:3px solid #7a5024;background:repeating-linear-gradient(128deg,#e9bf7c 0 11px,#a8753a 11px 15px);box-shadow:0 4px 12px #0005;transition:transform .16s cubic-bezier(.2,1.8,.4,1)}
+.cuerda.on .soga{transform:translateY(22px)}
+.cuerda .aro{position:relative;flex:none;--d:min(44cqw,34cqh,190px);width:var(--d);height:var(--d);border-radius:50%;border:6px solid #fff;background:#fff3;display:grid;place-items:center}
+.cuerdas.dos .aro{--d:min(33cqw,34cqh,170px)}
+.cuerda .aro::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:5px solid #ffe27a;transform:scale(1.75);opacity:0}
+.cuerda .aro.tic::after{animation:cierra var(--vuelta,.75s) linear}
+@keyframes cierra{0%{transform:scale(1.75);opacity:.15}80%{opacity:1}100%{transform:scale(1);opacity:1}}
+.cuerda .mano,.cuerda .palma{display:block;width:52%;fill:#fff;animation:none;filter:drop-shadow(0 2px 3px #0005)}
+.cuerda .palma,.cuerda.agarra .mano{display:none}.cuerda.agarra .palma{display:block;animation:late .5s ease-in-out infinite}
+.cuerda b{--w:86cqw;font-size:clamp(17px,min(calc(var(--w)*1.55/var(--l,7)),11cqh),44px);line-height:1;padding:7px 14px;border-radius:14px;background:#0b2a1a66;white-space:nowrap}
+.cuerdas.dos b{--w:31cqw;padding:7px 9px}
+#pad .cuerda.espera{--k:#6b7390}#pad .cuerda.viene{--k:#b85c00}#pad .cuerda.agarra{--k:#d3202e}
+.cuerda.espera .aro::after{border-color:#cfd6ea}#pad .cuerda.agarra .aro::after{animation:none}
 /* Cuadrícula y puja */
 .casillas{flex:none;width:min(100cqw - 6px,calc((100cqh - var(--resto,8px))*var(--n)/var(--m)*var(--estira,1)));height:min(calc(100cqh - var(--resto,8px)),calc((100cqw - 6px)*var(--m)/var(--n)));grid-template:repeat(var(--m),minmax(0,1fr))/repeat(var(--n),minmax(0,1fr));gap:min(9px,2cqw)}
 .casillas button{min-width:0;min-height:0;padding:2px;border-radius:min(20px,5cqw);display:grid;place-items:center;font-size:clamp(14px,min(calc((100cqw/var(--n) - 16px)/(var(--l,2)*.64)),calc(25cqh/var(--m))),40px);line-height:1.02;overflow:hidden}
@@ -327,6 +400,8 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
  #editor:not(.lib) .sexo{grid-column:2;grid-row:1}#editor:not(.lib) .tabs{grid-column:2;grid-row:2}#editor:not(.lib) .ops{grid-column:2;grid-row:3}#editor:not(.lib) .fila{grid-column:2;grid-row:4}#editor .sexo,#editor .fila{margin-left:14px}
 }
 @container (min-aspect-ratio:1.25){
+ .poderes{grid-template:minmax(0,1fr)/repeat(4,minmax(0,1fr));max-height:none}.poderes svg{width:min(14cqw,34cqh)}.poderes button{font-size:clamp(15px,3.6cqw,24px)}
+ .pelea button{flex-direction:row;gap:10px}.pelea svg{width:min(9cqw,16cqh)}
  .colores{grid-template:minmax(0,1fr)/repeat(4,minmax(0,1fr));max-height:none}.colores svg{width:min(14cqw,34cqh)}.huecos{max-height:none}
  #masa{--d:min(44cqw,calc(100cqh - 24px))}
  .caja.par{flex-direction:row!important;justify-content:space-evenly!important}#pad .caja.par .nota{max-width:34cqw;flex:0 1 auto}.caja.par .nivel.plano{flex:1 1 0;width:auto;min-width:0}
@@ -334,6 +409,7 @@ main.mando .txt{flex:none;gap:3px}main.mando h1{font-size:clamp(19px,5.6vw,26px)
  .duo{flex-direction:row;gap:16px}.duo .nivel{--n:min(46cqw,calc(100cqh - var(--alto,14px)))}.duo .nivel.plano{flex:1 1 0;width:auto;height:min(150px,56cqh)}#pad .duo>.nota{max-width:38cqw;flex:0 1 auto}
  #extra{flex:0 1 auto;width:38cqw;height:min(150px,60cqh);font-size:clamp(14px,min(calc((38cqw - 34px)/(var(--l)*.68)),13cqh),36px)}
  #arena{--n:min(56cqw,calc(100cqh - 14px))}#arena.ancha{width:min(58cqw,calc((100cqh - var(--alto,64px))*1.6));flex:0 1 auto}
+ #pad .par2{flex:0 1 auto;width:44cqw;max-width:none;height:min(180px,72cqh)}.par2 button{font-size:clamp(14px,min(calc((22cqw - 24px)/(var(--l)*.66)),12cqh),30px)}
  .duo .zona{align-self:stretch;max-height:none}.zona b{font-size:clamp(20px,min(calc(70cqw/var(--l,7)),20cqh),46px)}
  .secreto{grid-template-columns:repeat(var(--ca,4),minmax(0,1fr))}.secreto button{--ancho:calc(100cqw/var(--ca,4) - 40px)}.secreto button.solo{grid-column:auto}
  .casillas{--estira:3!important}
@@ -493,6 +569,8 @@ const pon=(e,c)=>{if(e.dataset.c===c)return;e.dataset.c=c;const[k,t]=tono(c);e.s
 /* ---------- Pantallas ---------- */
 const flecha=(d,c="")=>`<svg viewBox="0 0 24 24" class="${c}"><path transform="rotate(${{u:0,r:90,d:180,l:270}[d]} 12 12)" d="M10.3 4.8a2 2 0 0 1 3.4 0l7.6 12.4a1.9 1.9 0 0 1-1.7 2.9H4.4a1.9 1.9 0 0 1-1.7-2.9z"/></svg>`;
 const cruz=()=>`<div class="cruz"><button class="vidrio u" data-nav="up" aria-label="Arriba">${flecha("u")}</button><button class="vidrio d" data-nav="down" aria-label="Abajo">${flecha("d")}</button><button class="vidrio l" data-nav="left" aria-label="Izquierda">${flecha("l")}</button><button class="vidrio r" data-nav="right" aria-label="Derecha">${flecha("r")}</button><button class="vidrio o" data-nav="ok">OK</button></div>`;
+// Golpe alto, golpe bajo, escudo y salto.
+const GESTOS=[flecha("u"),flecha("d"),`<svg viewBox="0 0 24 24"><path d="M12 2l8.5 3v6.2c0 5-3.5 8.9-8.5 10.8-5-1.9-8.5-5.8-8.5-10.8V5z"/></svg>`,`<svg viewBox="0 0 24 24"><path d="M3 20.5a1.6 1.6 0 0 1-1.5-2C3 11.5 7 7.5 12.5 7.3V4.2c0-1 1.2-1.6 2-.9l7 6a1.2 1.2 0 0 1 0 1.9l-7 6c-.8.7-2 .1-2-.9v-3.1C8.5 13.3 6 15.5 4.5 19.5c-.2.6-.8 1-1.5 1z"/></svg>`];
 const VALE=`<svg class="vale" viewBox="0 0 24 24"><path d="M5 13l5 5L19 7"/></svg>`;
 let previo="",titulo="";
 /* Cada botón es el gemelo de uno de la tele: se pide por su identificador. */
@@ -539,7 +617,7 @@ function pinta(){
   else if(v.screen==="wait")main.innerHTML=v.edit?`${yo}<div class="pila lado">${t(v.title)}${mio}</div>`:t(v.title);
   else if(v.screen==="lobby")main.innerHTML=`${yo}<div class="pila lado">${t(v.title)}<button class="btn grande ${v.ready?"verde":""}" data-act="listo">${v.ready?"¡Estoy listo!":"¡Listo!"}</button>${mio}</div>`;
   else if(v.screen==="instructions")main.innerHTML=`<div class="txt"><h1>${esc(v.title)}</h1></div><div class="reglas"><p>${esc(v.text)}</p><div class="como"><b>Con el móvil</b><p>${esc(v.how)}</p></div></div>`+(v.buttons.length?botones(v.buttons):`<p class="espera">${esc(v.wait)}</p>`);
-  else if(v.screen==="roll")main.innerHTML=t(v.title)+`<button id="gran" class="vidrio dado" style="--l:7"><span class="pips">${"<i></i>".repeat(9)}</span>¡Tirar!</button>`;
+  else if(v.screen==="roll")main.innerHTML=t(v.title)+`<button id="gran" class="vidrio dado" style="--l:7"><span class="pips">${"<i></i>".repeat(9)}</span>¡Tirar!</button>`+(v.bonus?`<div class="premio${v.bonus.lost?" fuera":""}" style="--p:${v.bonus.color}"><b>${v.bonus.faces}</b>${v.bonus.lost?"Aquí no vale":"También lo tiras"}</div>`:"");
   else if(v.screen==="play"){main.innerHTML=t(v.title)+`<button id="gran" class="vidrio"></button>`;textos(v)}
   else if(v.screen==="result")main.innerHTML=(v.place?`<div class="puesto p${+v.place}">${+v.place}º</div>`:"")+(v.place&&v.title.startsWith("Puesto")?`<p>${esc(v.text)}</p>`:t(v.title))+botones(v.buttons);
   else if(v.screen==="party")main.innerHTML=fiesta(v);
@@ -626,7 +704,7 @@ function mira(e){
   const i=$("#info");if(mejor<0){i.className="";return}
   const under=mejor>=n,at=under?mejor-n+1:mejor,k=mapa.kinds[under?estado.under[mejor-n]:estado.tiles[mejor]];
   const gente=estado.players.filter(q=>q.under===under&&q.at===at).map(q=>q.name);
-  i.innerHTML=`<b>${under?"Inframundo ":"Casilla "}${at}</b> ${k.icon&&!/[0-9]/.test(k.icon)?k.icon:""}<br>${esc(k.text)}${gente.length?`<br>Aquí: ${esc(gente.join(", "))}`:""}`;
+  i.innerHTML=`<b>${under?"Inframundo ":"Casilla "}${at}</b> ${k.icon&&!/[0-9]/.test(k.icon)?k.icon:""}<br>${esc(k.text.replace("{n}",estado.dragon))}${gente.length?`<br>Aquí: ${esc(gente.join(", "))}`:""}`;
   i.className="ver";clearTimeout(mira.t);mira.t=setTimeout(()=>i.className="",4500);
 }
 
@@ -644,9 +722,11 @@ const MANO="M8 11V5a1.600 1.600 0 0 1 3.200 0v5l5.600 1.100c1.300.3 2.200 1.400 
 const PALMA="M6.500 12V6.200a1.200 1.200 0 0 1 2.400 0V11h.5V4.200a1.200 1.200 0 0 1 2.400 0V11h.5V4.600a1.200 1.200 0 0 1 2.400 0V11.500h.5V6.800a1.200 1.200 0 0 1 2.400 0V16c0 3.500-2.200 5.800-5.600 5.800-2.600 0-4-1-5.200-3.200L4 14.400c-.8-1.500 1-2.700 2-1.500z";
 const DIBUJOS=[CORAZON,"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z","M10.600 4a1.700 1.700 0 0 1 2.900 0l8 14a1.700 1.700 0 0 1-1.500 2.500H4a1.700 1.700 0 0 1-1.500-2.500z","M12 2.500l2.900 6.100 6.700.9-4.900 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.400 9.500l6.700-.9z"];
 const icono=(d,c="")=>`<svg viewBox="0 0 24 24" class="${c}"><path d="${d}"/></svg>`;
+/* Sacudidas del gigante: dibujos de trazo grueso. */
+const SACUDE={soplo:"M3 8.500h9.500a2.700 2.700 0 1 0-2.600-3.500M3 12.500h15a2.700 2.700 0 1 1-2.600 3.500M3 16.500h7a2.300 2.300 0 1 1-2.200 3",mano:"M7 13V7.500a1.300 1.300 0 0 1 2.600 0V11 5a1.300 1.300 0 0 1 2.600 0v6-5.500a1.300 1.300 0 0 1 2.600 0V11.500 7.500a1.300 1.300 0 0 1 2.600 0V15c0 3.600-2.200 6-5.600 6-2.600 0-4-1.200-5.200-3.300L4.300 14.300c-.7-1.500 1.200-2.600 2.200-1.300z",barriga:"M3 20.500C3 13.500 7 9 12 9s9 4.500 9 11.500M12 15.500v1.200M12 6V2.500M9.800 4.500L12 2.300l2.200 2.200M5.500 8L3.500 5.500M18.500 8l2-2.500",pie:"M8 21c-2.200 0-3.200-1.500-2.900-3.700L6.500 9C7 6.500 9 5.500 11 6.200c2.500.9 3 3.300 2.200 5.500-.7 2.100-.4 3.300.2 5C14.200 19.200 12.500 21 8 21zM9 2.800v.1M12.300 2.900v.1M15.200 4.300v.1M17.400 6.600v.1"};
 const FIGURAS=["","🤠","👸","💥"];
 /* Lo que obliga a montar el mando otra vez. */
-const forma=p=>[p.kind,p.flat,p.balance,p.action!=null,p.hold===true,p.gauge!=null,p.cols,p.round,p.rhythm!=null,(p.marks||[]).length,(p.cells||[]).length].join();
+const forma=p=>[p.kind,p.flat,p.balance,p.action!=null,p.hold===true,p.gauge!=null,p.cols,p.round,p.rhythm!=null,(p.marks||[]).length,(p.cells||[]).length,(p.list||[]).length,p.both].join();
 const nivel=c=>`<div class="nivel ${c}" id="nivel">${["u","d","l","r"].map(d=>flecha(d,"rumbo "+d)).join("")}<div class="burbuja" id="burb"></div></div>`;
 const EXTRA=`<button id="extra" class="vidrio"></button>`,CENTRA=`<button class="btn sm opcion" id="centra" hidden>Centrar</button>`,NOTA=`<p class="nota"></p>`;
 function monta(v){
@@ -662,6 +742,7 @@ function monta(v){
     secret:()=>`<div class="secreto"></div>`,
     targets:()=>`<div class="huecos" style="grid-template-columns:repeat(${+p.cols},minmax(0,1fr))">${p.holes.map((_,i)=>`<button data-tecla="${i}" aria-label="Hueco ${i+1}"><span></span></button>`).join("")}</div>`,
     joystick:()=>`<div class="duo">${nivel("palo")}${p.action?EXTRA:`<p class="nota">Arrastra la palanca hacia donde quieras ir</p>`}</div>`,
+    twin:()=>`<div class="duo" style="--resto:186px">${nivel("palo")}<div class="par2">${["#ff4f93","#8a5cf6"].map((c,i)=>`<button class="vidrio" style="--k:${c};--t:#fff" data-tecla="${i}"></button>`).join("")}</div></div>${NOTA}`,
     steer:()=>`${p.gauge!=null?`<div class="tanque">Depósito<div class="medidor"><i></i></div><output></output></div>`:""}<div class="duo" style="${p.gauge!=null?"--resto:230px;--alto:104px":"--resto:200px;--alto:64px"}">${nivel(p.flat?"plano":"")}${p.action?EXTRA:""}</div><p class="nota"></p>`,
     aim:()=>`<div class="duo" style="--resto:${p.action?190:70}px"><div id="arena" class="ancha"><b id="mira"></b></div>${p.action?EXTRA:""}</div>${NOTA}${CENTRA}`,
     arena:()=>`<div id="arena" class="${p.round?"redonda":""}">${p.marks.map(m=>`<i style="left:${50+m[0]*50}%;top:${50-m[1]*50}%"></i>`).join("")}<b id="mira"></b></div>${NOTA}`,
@@ -669,8 +750,11 @@ function monta(v){
     hold:()=>`<button id="manten" class="zona vidrio"><b></b><span class="nota sobre">Mantén pulsado para correr. ¡Suelta para equilibrar!</span></button>`,
     flick:()=>`<div class="duo">${p.balance?nivel("plano"):""}<div class="zona vidrio" id="lanza">${flecha("u","mano")}<b></b><span class="nota sobre"></span></div></div>`,
     grid:()=>`<div class="casillas" style="--n:${+p.cols};--m:${Math.max(1,Math.ceil(p.cells.length/p.cols))};--estira:1.500;--resto:34px">${p.cells.map((_,i)=>`<button class="vidrio" data-tecla="${i}" aria-label="Casilla ${i+1}"></button>`).join("")}</div>${NOTA}`,
+    powers:()=>`<div class="poderes">${p.list.map((o,i)=>`<button class="vidrio" data-tecla="${i}"><i></i><svg viewBox="0 0 24 24"><path d="${SACUDE[o.icon]||""}"/></svg><b></b></button>`).join("")}</div>`,
     bid:()=>`<div class="puja"><div class="cabeza"><div class="cifra">0</div><div class="saldo"></div></div><div id="carril"><b></b></div><div class="pasitos">${[-5,-1,1,5].map(d=>`<button class="btn opcion" data-paso="${d}">${d<0?"−":"+"}${Math.abs(d)}</button>`).join("")}</div><button id="puja" class="btn grande verde"></button></div>`,
     dash:()=>`<div class="zona vidrio" id="corre">${icono(MANO,"mano")}${icono(PALMA,"palma")}<b></b><span class="nota sobre"></span></div><div class="medidor"><i id="agit"></i></div>`,
+    rope:()=>`<div class="cuerdas ${p.both?"dos":""}" style="--vuelta:${60/p.rhythm.bpm}s">${(p.both?[0,1]:[0]).map(i=>`<button class="vidrio cuerda" data-cuerda="${i}" aria-label="${p.both?["Cuerda izquierda","Cuerda derecha"][i]:"Cuerda"}"><i class="soga"></i><span class="aro">${icono(MANO,"mano")}${icono(PALMA,"palma")}</span><b></b></button>`).join("")}</div>${NOTA}`,
+    brawl:()=>`<div class="tanque aliento">Aliento<div class="medidor"><i></i></div><output></output></div><div class="pelea">${p.keys.map((_,i)=>`<button class="vidrio" data-tecla="${i}">${GESTOS[i%4]}<b></b></button>`).join("")}</div>${NOTA}`,
   }[p.kind];
   punto={x:0,y:0};apuntado="";
   main.innerHTML=`<div class="txt"><h1 id="tit"></h1><p id="tex"></p></div><div id="pad"><div class="caja ${["tilt","upright","arena"].includes(p.kind)?"par":""}">${dentro?dentro():""}</div></div>`;$("#cuerpo").scrollTop=0;difumina();
@@ -701,6 +785,8 @@ function ajusta(v){
   else if(p.kind==="grid"){
     [...uno.children].forEach((b,i)=>{const c=p.cells[i];rotula(b,c.label||"");pon(b,c.color||"#7fc4ff");b.disabled=!!c.off;b.classList.toggle("luz",!!c.lit)});
     cambia($("#pad .nota"),p.hint);
+  }else if(p.kind==="powers"){
+    p.list.forEach((o,i)=>{const b=uno.children[i],ya=o.charge>=100;rotula(b.lastChild,o.label);b.firstChild.style.height=100-o.charge+"%";if(v.enabled&&ya&&b.disabled)vibra(20);b.disabled=!ya;b.classList.toggle("lista",ya)});
   }else if(p.kind==="bid"){
     // Ronda nueva: se empieza otra vez desde cero.
     if(p.picked==null&&echada!=null)puja=0;echada=p.picked;if(echada!=null)puja=echada;pintaPuja();
@@ -708,8 +794,24 @@ function ajusta(v){
     const z=$("#corre");if(p.stop&&!z.classList.contains("quieto")&&v.enabled)vibra([90,40,120]);
     z.classList.toggle("quieto",p.stop);document.body.classList.toggle("alto-ya",p.stop);rotula($("#corre b"),p.stop?"¡QUIETO!":p.label);
   }
+  else if(p.kind==="brawl")p.keys.forEach((o,i)=>{const b=$(".pelea").children[i];rotula(b.querySelector("b"),o.label);pon(b,o.color);b.disabled=!!o.off});
+  else if(p.kind==="rope"){
+    const w=p.wind,tic=v.enabled&&latido>=0&&p.rhythm.beat!==latido;
+    if(w===2&&soplo!==2&&v.enabled)vibra([60,40,140]);soplo=w;
+    [...uno.children].forEach((b,i)=>{
+      const alto=p.high[i];
+      b.classList.toggle("agarra",w===2);b.classList.toggle("viene",w===1&&!alto);b.classList.toggle("espera",w<2&&alto);
+      rotula(b.lastElementChild,w===2?"¡AGUANTA!":alto?"ESPERA":w?"¡APURA!":"¡TIRA!");
+      if(tic){const a=b.querySelector(".aro");a.classList.remove("tic");void a.getBoundingClientRect();a.classList.add("tic")}
+    });
+    // El aro empieza ahora y el golpe llega cuando se cierra.
+    if(tic&&w<2){clearTimeout(golpeo);golpeo=setTimeout(()=>{if(activo("rope"))vibra(14)},6e4/p.rhythm.bpm)}latido=p.rhythm.beat;
+  }
+  if(p.kind==="twin")[...$(".par2").children].forEach((b,i)=>{rotula(b,p.actions[i]);b.classList.toggle("no",!p.ready[i]);
+    if(i||p.charge==null)return;
+    const lleno=p.ready[0]&&p.charge>=100;b.classList.add("carga");b.style.setProperty("--q",p.charge+"%");if(lleno&&v.enabled&&!b.classList.contains("tope"))vibra(35);b.classList.toggle("tope",lleno)});
   const x=$("#extra");if(x&&p.action!=null){rotula(x,p.action);x.classList.toggle("no",p.ready===false)}
-  const g=$(".tanque");if(g){const q=Math.max(0,Math.min(100,p.gauge||0));g.className="tanque"+(q<1?" nada":q<26?" poco":"");$(".tanque i").style.width=q+"%";cambia($(".tanque output"),q+" %")}
+  const g=$(".tanque");if(g){const q=Math.max(0,Math.min(100,(p.kind==="brawl"?p.breath:p.gauge)||0));if(p.kind==="brawl")$(".pelea").classList.toggle("agotada",p.tired);g.className="tanque"+(p.kind==="brawl"?" aliento":"")+(q<1?" nada":q<26?" poco":"");$(".tanque i").style.width=q+"%";cambia($(".tanque output"),q+" %")}
   // Quien ya tenía el dedo puesto antes de empezar no tiene que levantarlo; y al apagarse el
   // mando nadie se queda corriendo ni inclinado.
   if(v.enabled!==encendido){encendido=v.enabled;if(!encendido)quietecito();else{dicho="";apuntado="";if(sujeta)send({t:"hold",on:true})}}
@@ -731,11 +833,14 @@ function notas(){
   if(k==="steer")cambia(n,(con?"Inclina el móvil":p.flat?"Arrastra la burbuja a los lados":"Arrastra la burbuja")+(p.action?p.hold?" y mantén el botón":" y toca el botón":""));
   if(k==="aim")cambia(n,(con?"Mueve el móvil para apuntar, o desliza el dedo":"Desliza el dedo para apuntar")+(p.action&&!con?". Un toque también dispara":""));
   if(k==="flick")cambia(n,(con?"Levanta el móvil de golpe, o toca aquí":"Toca aquí")+(p.balance?" cuando sea el momento":""));
+  if(k==="twin")cambia(n,con?"Agitar el móvil también bota":"Un pulgar en la palanca y el otro en los botones");
+  if(k==="brawl")cambia(n,p.tired?"¡Sin aliento! Espera un momento…":con?"Latigazo con el móvil de pie: alto. Con el móvil tumbado: bajo":"El color te dice qué defensa para cada golpe");
   if(k==="dash")cambia(n,p.stop?"No muevas ni un pelo":con?"Agita el móvil para correr, o mantén el dedo aquí":"Mantén el dedo aquí para correr. ¡Suelta en rojo!");
+  if(k==="rope")cambia(n,p.wind===2?"¡No sueltes hasta que amaine!":p.wind?"Un tirón más y agárrate: mantén el dedo puesto":con?"Da un tirón con el móvil, o toca, en cada golpe. Mantén el dedo para aguantar":"Toca cuando el aro se cierre. Mantén el dedo para aguantar");
   const c=$("#centra");if(c)c.hidden=!con;
 }
 /* Mandos con burbuja que se arrastra. */
-const BURBUJA=["tilt","joystick","steer","upright"],conPalanca=()=>{const p=view&&view.screen==="pad"&&view.pad;return!!p&&(BURBUJA.includes(p.kind)||p.kind==="flick"&&p.balance)};
+const BURBUJA=["tilt","joystick","twin","steer","upright"],conPalanca=()=>{const p=view&&view.screen==="pad"&&view.pad;return!!p&&(BURBUJA.includes(p.kind)||p.kind==="flick"&&p.balance)};
 const activo=k=>view&&view.screen==="pad"&&view.enabled&&view.pad.kind===k;
 const golpe=()=>{vibra(12);send({t:"press"});fuerza=Math.min(1,fuerza+.3)};
 /* Agitar con el dedo: cuenta el toque y, después, cada cambio de sentido. */
@@ -791,7 +896,7 @@ setInterval(()=>{
   if(!palanca&&k!=="shake"&&k!=="dash")return;
   let x=0,y=0;
   if(palanca){
-    if(dedo||sensor!=="si"||k==="joystick"){
+    if(dedo||sensor!=="si"||k==="joystick"||k==="twin"){
       if(!dedo){suelto.x*=.62;suelto.y*=.62;if(Math.hypot(suelto.x,suelto.y)<.02)suelto={x:0,y:0}}
       ({x,y}=suelto);
     }else ({x,y}=inclina);
@@ -818,7 +923,8 @@ function mantiene(e,b){pulsa(e,b);sujeta=e.pointerId||1;vibra(12);if(view.enable
 function afloja(){if(sujeta){sujeta=0;send({t:"hold",on:false})}}
 function levanta(e){
   if(dedo&&dedo.id===e.pointerId){if(activo("aim"))recentra(punto);dedo=null}
-  if(sujeta===(e.pointerId||1))afloja();
+  // Con dos cuerdas, mientras quede un dedo se sigue aguantando.
+  if(sujeta===(e.pointerId||1)){const otra=[...dedos].find(([d,b])=>d!==e.pointerId&&b.dataset.cuerda);if(otra)sujeta=otra[0];else afloja()}
   const b=dedos.get(e.pointerId);if(b){dedos.delete(e.pointerId);if(![...dedos.values()].includes(b))b.classList.remove("on")}
 }
 addEventListener("blur",()=>{dedo=null;afloja();dedos.forEach(b=>b.classList.remove("on"));dedos.clear()});
@@ -831,6 +937,10 @@ document.addEventListener("pointerdown",e=>{
     if(conPalanca()&&toca("#nivel")){if(!dedo){dedo={id:e.pointerId};muevePalanca(e)}return}
     if(p.kind==="hold"&&toca("#manten"))return mantiene(e,b);
     if(p.kind==="dash"&&toca("#corre"))return mantiene(e,toca("#corre"));
+    if(p.kind==="rope"){
+      if(!b||!b.dataset.cuerda)return;
+      mantiene(e,b);if(view.enabled&&Date.now()>=quieto)send(p.both?{t:"pick",key:+b.dataset.cuerda}:{t:"press"});return;
+    }
     const x=toca("#extra");
     if(x&&p.hold){const listo=view.enabled&&p.ready!==false;mantiene(e,x);if(listo)send({t:"press"});return}
     if(!view.enabled||Date.now()<quieto)return;
@@ -1017,12 +1127,12 @@ const queLleva=(a,r)=>look.cuts[a.cut]||(a.body===1?r.girl:r.bottom);
    Los navegadores solo los dan en páginas HTTPS, y el iPhone pide permiso aparte. Mientras
    no lleguen datos de verdad, todo se maneja con el dedo.
    `sensor`: "" sin probar, "espera" pedidos, "si" funcionando y "no" descartados. */
-let movido=0,sensor="",inclina={x:0,y:0},neutro=null,rumbo=null,norte=null,agita=0,grave=null,ultima=null,cuando=0,tirado=0;
+let soplo=0,golpeo=0,movido=0,sensor="",inclina={x:0,y:0},neutro=null,rumbo=null,norte=null,agita=0,grave=null,ultima=null,cuando=0,tirado=0;
 const pidePermiso=()=>[window.DeviceMotionEvent,window.DeviceOrientationEvent].filter(D=>D&&D.requestPermission);
 function brindis(t){const b=$("#brindis");b.textContent=t;b.className="ver";clearTimeout(brindis.t);brindis.t=setTimeout(()=>b.className="",3200)}
 /* El botón está a mano fuera de las partidas, y en los mandos de movimiento también. */
 function avisaSensores(){
-  const v=view,sitio=v&&(["lobby","instructions","wait"].includes(v.screen)||(v.screen==="menu"&&!document.body.classList.contains("tablero"))||(v.screen==="pad"&&["tilt","shake","flick","steer","upright","aim","dash"].includes(v.pad.kind)&&!v.enabled));
+  const v=view,sitio=v&&(["lobby","instructions","wait"].includes(v.screen)||(v.screen==="menu"&&!document.body.classList.contains("tablero"))||(v.screen==="pad"&&["tilt","shake","flick","steer","upright","aim","dash","rope","brawl"].includes(v.pad.kind)&&!v.enabled));
   $("#sens").classList.toggle("ver",!!sitio&&(sensor===""||sensor==="espera")&&(window.isSecureContext||seguro>0));
 }
 function llegan(){if(sensor==="si")return;sensor="si";brindis("✅ Sensores activados");avisaSensores();notas()}
@@ -1086,6 +1196,18 @@ function mueve(e){
     // Levantarlo es un tirón en la dirección de la gravedad, hacia un lado o hacia el otro.
     const g=Math.hypot(...grave)||1,tira=Math.abs(l[0]*grave[0]+l[1]*grave[1]+l[2]*grave[2])/g;
     if(tira>9&&t-cuando>350){cuando=t;golpe()}
+    return;
+  }
+  // Con dos botones, una buena sacudida es el segundo.
+  if(activo("twin")){if(f>13&&t-cuando>600&&view.pad.ready[1]){cuando=t;vibra(20);send({t:"pick",key:1})}return}
+  if(activo("rope")){
+    // Un tirón de verdad, y uno por golpe. Con el dedo puesto se está aguantando.
+    if(f>9&&t-cuando>420&&!sujeta){cuando=t;golpe()}
+    return;
+  }
+  if(activo("brawl")){
+    // Un latigazo pega: alto con el móvil de pie y bajo con el móvil tumbado.
+    if(f>15&&t-cuando>520){cuando=t;const g=Math.hypot(...grave)||1;vibra(18);send({t:"pick",key:Math.abs(grave[1])/g>.6?0:1})}
     return;
   }
   if(!activo("shake"))return;

@@ -5,8 +5,10 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
-use super::build::HIP;
+use super::build::{HIP, THIGH};
+use super::drama::{self, Act};
 use super::face::Blink;
+use super::ik::{self, Grasp, Reach};
 use super::rig::*;
 use crate::surface::Surface;
 
@@ -69,6 +71,42 @@ pub enum Anim {
     Point(u8),
     /// Gira la cabeza en esas mismas direcciones.
     Glance(u8),
+    /// Gestos de teatro: tirones, tensión y reacciones (`drama`).
+    Act(Act),
+    /// En guardia, como en el sumo: piernas abiertas y brazos por delante.
+    Sumo,
+    /// Anda balanceándose, con los brazos abiertos.
+    Waddle,
+    /// Embiste con las palmas por delante.
+    Ram,
+    /// Pierde el equilibrio y hace molinillos con los brazos.
+    Teeter,
+    /// Plato con pie en alto, a dos manos; con `true`, corriendo a pasitos.
+    Tray(bool),
+    /// Lanza algo por encima del hombro.
+    Toss,
+    /// Aplaude a la altura del pecho.
+    Applaud,
+    /// «¡Mecachis, por qué poco!»: dice que no con la cabeza y abre las manos.
+    Drat,
+    /// Con el alma en vilo: las manos juntas ante la boca, sin parar quieto.
+    Nervous,
+    /// «¡Toma!»: puño cerrado y tirón del codo.
+    Fist,
+    /// Huye despavorido, con los brazos en alto y mirando atrás.
+    Panic,
+    /// Sin aliento, con las manos en las rodillas.
+    Pant,
+    /// Tirón de cuerda: se estira, clava los talones y se echa atrás. Cada tirón, con `again`.
+    Heave,
+    /// Aguanta la cuerda con todo el peso, temblando.
+    Brace,
+    /// Agarrado a la cuerda, ondea al viento como un trapo.
+    Kite,
+    /// Tira hacia delante, con las cuerdas por encima de los hombros.
+    Tow,
+    /// Lo mismo, aguantando de rodillas casi.
+    Dig,
 }
 
 #[derive(Component)]
@@ -86,6 +124,10 @@ pub struct Face {
     pub skull: Entity,
     pub blink: Blink,
     pub open: bool,
+    /// Cara de susto: solo la llevan quienes tienen de qué asustarse. Se pone sola en `Fright`
+    /// y en `Panic`.
+    pub scared: Option<Handle<Surface>>,
+    pub fear: bool,
 }
 
 #[derive(Component)]
@@ -97,11 +139,13 @@ pub struct AvatarAnim {
     pose: Option<Pose>,
     /// Ojos abiertos o cerrados a la fuerza; sin nada, parpadea solo.
     pub eyes: Option<bool>,
+    /// Postura a medida: mientras la haya, manda sobre el gesto.
+    pub custom: Option<Pose>,
 }
 
 impl Default for AvatarAnim {
     fn default() -> Self {
-        Self { anim: Anim::Idle, t: 0.0, speed: 1.0, clock: 0.0, pose: None, eyes: None }
+        Self { anim: Anim::Idle, t: 0.0, speed: 1.0, clock: 0.0, pose: None, eyes: None, custom: None }
     }
 }
 
@@ -117,18 +161,39 @@ impl AvatarAnim {
             self.t = 0.0;
         }
     }
+
+    /// El gesto de ahora.
+    pub fn now(&self) -> Anim {
+        self.anim
+    }
+
+    /// Pone un gesto justo en su instante `t`: para lo que va a la par de algo de la escena.
+    pub fn play_at(&mut self, anim: Anim, t: f32) {
+        (self.anim, self.t) = (anim, t);
+    }
+
+    /// Lo mismo, desde el principio aunque ya lo estuviera haciendo.
+    pub fn again(&mut self, anim: Anim) {
+        self.anim = anim;
+        self.t = 0.0;
+    }
 }
 
+/// Colocación del cuerpo entero.
 #[derive(Clone, Copy, Debug)]
-struct Pose {
-    offset: Vec3,
-    body: Vec3,
-    torso: Vec3,
-    head: Vec3,
+pub struct Pose {
+    pub offset: Vec3,
+    pub body: Vec3,
+    pub torso: Vec3,
+    pub head: Vec3,
     /// (balanceo hacia delante, elevación lateral, flexión de codo o rodilla).
-    arms: [Vec3; 2],
-    legs: [Vec3; 2],
-    squash: f32,
+    pub arms: [Vec3; 2],
+    pub legs: [Vec3; 2],
+    pub squash: f32,
+    /// Lo que baja la cadera, en medidas del cuerpo; lo calcula `ground`.
+    pub drop: f32,
+    /// Manos llevadas a un punto del espacio del torso, por encima de `arms`.
+    pub hands: [Grasp; 2],
 }
 
 impl Default for Pose {
@@ -141,12 +206,46 @@ impl Default for Pose {
             arms: [Vec3::new(0.02, 0.13, 0.2); 2],
             legs: [Vec3::new(0.0, 0.03, 0.0); 2],
             squash: 1.0,
+            drop: 0.0,
+            hands: [Grasp::default(); 2],
         }
     }
 }
 
+fn euler(v: Vec3) -> Quat {
+    Quat::from_euler(EulerRot::YXZ, v.y, v.x, v.z)
+}
+
+/// Giro de un brazo o una pierna en su articulación; `side` es 1 en el de `+X` y −1 en el otro.
+pub(super) fn limb(v: Vec3, side: f32) -> Quat {
+    Quat::from_rotation_z(side * v.y) * Quat::from_rotation_x(-v.x)
+}
+
 impl Pose {
-    fn lerp(&self, o: &Pose, k: f32) -> Pose {
+    pub fn torso_turn(&self) -> Quat {
+        euler(self.torso)
+    }
+
+    /// Baja o sube la cadera hasta que lo más bajo (suelas o rodillas) toca justo el suelo.
+    pub fn ground(&mut self) {
+        let low = [(0, 1.0), (1, -1.0)].into_iter().map(|(i, side)| {
+            let l = self.legs[i];
+            let (thigh, shin) = (limb(l, side), Quat::from_rotation_x(l.z));
+            let foot = |z: f32| (thigh * (Vec3::NEG_Y * THIGH + shin * Vec3::new(0.0, THIGH - HIP, z))).y;
+            foot(-0.05).min(foot(0.12)).min((thigh * Vec3::NEG_Y * THIGH).y - 0.055)
+        });
+        self.drop = HIP + low.fold(0.0, f32::min);
+    }
+
+    /// Colocación del cuerpo: conserva el volumen al estirar o aplastar y gira sobre la cadera.
+    pub fn stand(&self, scale: f32) -> Transform {
+        let wide = 1.0 / self.squash.max(0.15).sqrt();
+        let q = euler(self.body);
+        let pivot = Vec3::Y * HIP * scale * self.squash;
+        Transform { translation: self.offset - Vec3::Y * self.drop * scale + pivot - q * pivot, rotation: q, scale: Vec3::new(wide, self.squash, wide) * scale }
+    }
+
+    pub fn lerp(&self, o: &Pose, k: f32) -> Pose {
         Pose {
             offset: self.offset.lerp(o.offset, k),
             body: self.body.lerp(o.body, k),
@@ -155,15 +254,18 @@ impl Pose {
             arms: [0, 1].map(|i| self.arms[i].lerp(o.arms[i], k)),
             legs: [0, 1].map(|i| self.legs[i].lerp(o.legs[i], k)),
             squash: self.squash + (o.squash - self.squash) * k,
+            drop: self.drop + (o.drop - self.drop) * k,
+            hands: [0, 1].map(|i| self.hands[i].lerp(&o.hands[i], k)),
         }
     }
 }
 
-fn pose(anim: Anim, t: f32) -> Pose {
+pub(super) fn pose(anim: Anim, t: f32) -> Pose {
     let mut p = Pose::default();
     let s = |f: f32| (t * f * TAU).sin();
     let v = Vec3::new;
     match anim {
+        Anim::Act(a) => return drama::act(a, t),
         Anim::Idle => {
             // Respira y cambia el peso de una pierna a otra.
             p.squash = 1.0 + 0.007 * s(0.45);
@@ -327,6 +429,26 @@ fn pose(anim: Anim, t: f32) -> Pose {
             p.head = v(-0.12, 0.1 * s(5.0), 0.0);
             p.squash = 0.94;
         }
+        Anim::Panic => {
+            // Zancadas largas, manos al cielo agitándose y la cabeza, que se vuelve a mirar.
+            let (w, c) = (s(2.9), (t * 2.9 * TAU).cos());
+            p.offset.y = 0.13 * c.abs();
+            p.torso = v(0.1 + 0.05 * c, 0.2 * w, 0.06 * c);
+            p.head = v(-0.1, 0.75 * (s(0.55) * 1.6).clamp(-1.0, 1.0), 0.08 * w);
+            let knee = |c: f32| 0.15 + 1.7 * c.max(0.0);
+            p.legs = [v(w * 1.0, 0.04, knee(c)), v(-w * 1.0, 0.04, knee(-c))];
+            p.arms = [v(0.25 + 0.35 * s(3.7), 2.45 + 0.22 * s(4.3), 0.55), v(0.25 - 0.35 * s(3.7), 2.45 + 0.22 * s(4.1), 0.55)];
+        }
+        Anim::Pant => {
+            // El pecho sube y baja a toda prisa.
+            let k = s(1.7);
+            p.torso = v(0.72 - 0.07 * k, 0.0, 0.0);
+            p.head = v(-0.38 + 0.09 * k, 0.08 * s(0.4), 0.0);
+            p.arms = [v(1.0, 0.16, 0.35 + 0.06 * k); 2];
+            p.legs = [v(0.42, 0.14, 0.72); 2];
+            p.offset = v(0.0, 0.0, -0.05);
+            p.squash = 0.97 + 0.02 * k;
+        }
         Anim::Shiver => {
             let (k, q) = (s(4.6), s(4.6 + 0.25));
             p.torso = v(0.2, 0.5 * k, 0.0);
@@ -364,9 +486,114 @@ fn pose(anim: Anim, t: f32) -> Pose {
             }
             p.torso.z = [0.0, 0.0, 0.12, -0.12][k.min(3) as usize];
         }
+        Anim::Heave | Anim::Tow => {
+            // Coge cuerda, tirón seco y vuelta despacio a la guardia.
+            let reach = (1.0 - t / 0.1).clamp(0.0, 1.0);
+            let k = if t < 0.1 { 0.0 } else if t < 0.2 { (t - 0.1) / 0.1 } else { (1.0 - (t - 0.3) / 0.35).clamp(0.0, 1.0) };
+            let k = k * k * (3.0 - 2.0 * k);
+            let sway = 0.03 * s(0.7);
+            if anim == Anim::Heave {
+                p.body.x = -0.16 - 0.36 * k + 0.12 * reach + sway;
+                p.torso = v(0.1 - 0.16 * k, 0.12 * k, 0.0);
+                p.head = v(0.05 + 0.12 * k, 0.0, 0.06 * k);
+                p.arms = [v(1.75 - 0.45 * k, -0.16, 0.35 + 1.0 * k), v(1.45 - 0.3 * k, -0.2, 0.6 + 0.9 * k)];
+                p.legs = [v(0.26 - 0.08 * k, 0.1, 0.1), v(-0.2 + 0.4 * k, 0.12, 0.25 + 0.95 * k)];
+            } else {
+                p.body.x = 0.16 + 0.34 * k - 0.1 * reach + sway;
+                p.torso.x = 0.1 + 0.2 * k;
+                p.head = v(-0.2 - 0.3 * k, 0.0, 0.0);
+                p.arms = [v(0.95 + 0.2 * k, 0.12, 2.1 - 0.5 * k); 2];
+                p.legs = [v(0.5 + 0.5 * k, 0.08, 0.5 + 0.35 * k), v(-0.35 - 0.05 * k, 0.08, 0.15)];
+            }
+            p.squash = 1.0 - 0.03 * k;
+            plant(&mut p);
+        }
+        Anim::Brace | Anim::Dig => {
+            let b = 0.02 * s(8.5);
+            if anim == Anim::Brace {
+                p.body.x = -0.58 + b;
+                p.torso = v(0.12, 0.0, 0.03 * s(1.1));
+                p.head = v(0.32 + b, 0.12 * s(0.8), 0.0);
+                p.arms = [v(1.72 + b, -0.16, 0.12), v(1.6 - b, -0.2, 0.25)];
+                p.legs = [v(0.12, 0.14, 0.05), v(0.2, 0.16, 1.25)];
+            } else {
+                p.body.x = 0.5 + b;
+                p.torso = v(0.25, 0.0, 0.03 * s(1.1));
+                p.head = v(-0.5, 0.1 * s(0.8), 0.0);
+                p.arms = [v(0.9 + b, 0.12, 2.15), v(0.9 - b, 0.12, 2.15)];
+                p.legs = [v(1.12, 0.12, 1.05), v(-0.4, 0.1, 0.12)];
+            }
+            p.squash = 0.96;
+            plant(&mut p);
+        }
+        Anim::Kite => {
+            p.body = v(1.15 + 0.14 * s(1.9), 0.12 * s(1.3), 0.12 * s(2.3));
+            p.arms = [v(2.75, 0.02, 0.15), v(2.65, 0.02, 0.3)];
+            p.legs = [v(-0.25 + 0.55 * s(3.4), 0.16, 0.55 + 0.4 * s(3.4)), v(-0.25 - 0.55 * s(3.4), 0.16, 0.55 - 0.4 * s(3.4))];
+            p.head = v(-0.55, 0.3 * s(2.6), 0.0);
+        }
         Anim::Glance(k) => {
             p.arms = [v(0.1, 0.28, 0.35); 2];
             p.head = [v(-0.62, 0.0, 0.0), v(0.62, 0.0, 0.0), v(0.0, -1.05, 0.0), v(0.0, 1.05, 0.0)][k.min(3) as usize];
+        }
+        Anim::Tray(running) => {
+            // Las dos manos juntas en el pie del plato, por delante de la frente.
+            p.arms = [v(2.15, -0.2, 0.35); 2];
+            p.head = v(-0.22, 0.08 * s(0.5), 0.0);
+            if running {
+                // Pasos cortos y rápidos, con el tronco tieso: arriba no se puede botar.
+                let (w, c) = (s(2.7), (t * 2.7 * TAU).cos());
+                p.offset.y = 0.045 * c.abs();
+                p.torso = v(0.1, 0.07 * w, 0.0);
+                let knee = |c: f32| 0.15 + 1.35 * c.max(0.0);
+                p.legs = [v(w * 0.72, 0.03, knee(c)), v(-w * 0.72, 0.03, knee(-c))];
+            } else {
+                p.legs = [v(0.16, 0.14, 0.24), v(-0.04, 0.14, 0.18)];
+                p.squash = 0.985 + 0.008 * s(1.4);
+            }
+        }
+        Anim::Toss => {
+            // Coge impulso atrás y suelta el brazo hacia delante.
+            let k = ((t - 0.07) / 0.15).clamp(0.0, 1.0);
+            p.arms = [v(3.3 - 2.3 * k, 0.15, 1.5 - 1.35 * k), v(0.9 - 1.2 * k, 0.35, 0.6)];
+            p.torso = v(-0.16 + 0.42 * k, -0.35 + 0.65 * k, 0.0);
+            p.legs = [v(-0.25 * k, 0.1, 0.2), v(0.45 * k, 0.1, 0.3 * k)];
+        }
+        Anim::Applaud => {
+            // Las palmas se juntan delante del pecho y se separan.
+            let open = 0.5 + 0.5 * s(2.7);
+            p.arms = [v(0.86, 0.04 + 0.3 * open, 1.12), v(0.86, 0.04 + 0.3 * open, 1.12)];
+            p.offset.y = 0.03 * (1.0 - open);
+            p.head = v(-0.1, 0.1 * s(0.4), 0.08 * s(0.9));
+            p.torso = v(-0.03, 0.06 * s(0.45), 0.03 * s(0.9));
+            p.legs = [v(0.04, 0.05, 0.1), v(0.02, 0.05, 0.08)];
+        }
+        Anim::Drat => {
+            // La cara, siempre alta: se le tiene que ver el fastidio por encima de un atril.
+            let k = (t * 1.6 * PI).sin().abs();
+            p.arms = [v(0.55 + 0.12 * k, 0.42 + 0.1 * k, 1.75); 2];
+            p.torso = v(-0.05, 0.06 * s(0.8), 0.05 * s(0.4));
+            p.head = v(-0.07, 0.36 * s(1.25), 0.16);
+            p.offset.y = 0.03 * k;
+            p.legs = [v(0.05, 0.05, 0.1), v(0.02, 0.05, 0.06)];
+        }
+        Anim::Nervous => {
+            let k = s(5.2);
+            p.arms = [v(0.98 + 0.03 * k, -0.17, 2.02), v(0.98 - 0.03 * k, -0.17, 2.02)];
+            p.torso = v(0.13, 0.05 * s(0.6), 0.035 * s(1.3));
+            p.head = v(-0.12, 0.16 * s(0.5), 0.05 * s(1.3));
+            // Baila el peso de un pie al otro.
+            p.legs = [v(0.12 + 0.1 * s(1.3).max(0.0), 0.05, 0.26 + 0.24 * s(1.3).max(0.0)), v(0.12 + 0.1 * (-s(1.3)).max(0.0), 0.05, 0.26 + 0.24 * (-s(1.3)).max(0.0))];
+            p.squash = 0.97 + 0.012 * s(2.6);
+        }
+        Anim::Fist => {
+            // Tres tirones y se queda botando de gusto.
+            let k = (t * 1.9 * PI).sin().abs();
+            p.arms = [v(0.62 + 0.5 * k, 0.1, 2.05 - 0.15 * k), v(0.5 + 0.35 * k, 0.12, 1.75)];
+            p.offset.y = 0.07 * k;
+            p.torso = v(0.1 - 0.14 * k, 0.12, 0.05 * s(0.95));
+            p.head = v(-0.16 * k, 0.05, 0.08 * s(0.95));
+            p.legs = [v(0.25 * (1.0 - k), 0.08, 0.5 * (1.0 - k)), v(0.2 * (1.0 - k), 0.08, 0.45 * (1.0 - k))];
         }
         Anim::Strike(k) => {
             let b = 0.05 * s(1.6);
@@ -393,6 +620,39 @@ fn pose(anim: Anim, t: f32) -> Pose {
                 }
             }
         }
+        Anim::Sumo => {
+            // Muy abierto de piernas, con el peso de un pie a otro.
+            let w = s(0.9);
+            p.squash = 0.985 + 0.015 * s(1.8);
+            p.torso = v(0.0, 0.1 * w, 0.04 * w);
+            p.head = v(0.06, -0.1 * w, -0.03 * w);
+            p.legs = [v(0.42, 0.38, 0.62 + 0.1 * w), v(0.42, 0.38, 0.62 - 0.1 * w)];
+            p.arms = [v(0.75 + 0.1 * w, 1.05, 0.75), v(0.75 - 0.1 * w, 1.05, 0.75)];
+        }
+        Anim::Waddle => {
+            let (w, c) = (s(1.9), (t * 1.9 * TAU).cos());
+            p.offset.y = 0.06 * c.abs();
+            p.torso = v(0.05, 0.16 * w, 0.0);
+            p.body.z = 0.09 * c;
+            p.head = v(-0.02, -0.12 * w, -0.05 * c);
+            p.legs = [v(0.62 * w + 0.1, 0.24, 0.2 + 0.9 * c.max(0.0)), v(-0.62 * w + 0.1, 0.24, 0.2 + 0.9 * (-c).max(0.0))];
+            p.arms = [v(0.35 - 0.45 * w, 1.15, 0.7), v(0.35 + 0.45 * w, 1.15, 0.7)];
+        }
+        Anim::Ram => {
+            let w = s(4.0);
+            p.body.x = 0.34;
+            p.head = v(-0.3, 0.0, 0.0);
+            p.legs = [v(0.9 * w, 0.2, 0.35 + 0.8 * w.max(0.0)), v(-0.9 * w, 0.2, 0.35 + 0.8 * (-w).max(0.0))];
+            p.arms = [v(1.5, 0.5, 0.12); 2];
+        }
+        Anim::Teeter => {
+            // Un pie en el aire y los brazos girando como aspas, cada uno a su aire.
+            let a = t * 11.0;
+            p.body = v(0.13 * s(0.8), 0.0, 0.2 * s(1.1));
+            p.head = v(-0.1, 0.12 * s(0.9), -0.12 * s(1.1));
+            p.arms = [v(0.9 * a.sin(), 1.45 + 0.6 * a.cos(), 0.25), v(-0.9 * a.sin(), 1.45 - 0.6 * a.cos(), 0.25)];
+            p.legs = [v(0.35 + 0.3 * s(1.1), 0.3 + 0.12 * s(1.1), 0.5), v(0.1 - 0.25 * s(1.1), 0.24 - 0.1 * s(1.1), 0.35)];
+        }
     }
     p
 }
@@ -412,11 +672,10 @@ fn swing(leg: f32) -> [f32; 2] {
 }
 
 /// Giro de cada hueso en una postura.
-fn turns(p: &Pose, skirt: bool) -> Vec<(usize, Quat)> {
-    let euler = |v: Vec3| Quat::from_euler(EulerRot::YXZ, v.y, v.x, v.z);
+fn turns(p: &Pose, skirt: bool, shoulders: [Vec3; 2]) -> Vec<(usize, Quat)> {
     let mut out = vec![(TORSO, euler(p.torso)), (NECK_BONE, euler(p.head))];
     for (i, side) in [(0, 1.0f32), (1, -1.0)] {
-        let limb = |v: Vec3| Quat::from_rotation_z(side * v.y) * Quat::from_rotation_x(-v.x);
+        let limb = |v: Vec3| limb(v, side);
         // El hueso del medio se queda a medio camino entre el patrón y la postura.
         let half = |q: Quat, rest: f32| {
             let rest = Quat::from_rotation_z(side * rest);
@@ -428,12 +687,18 @@ fn turns(p: &Pose, skirt: bool) -> Vec<(usize, Quat)> {
             let low = (1.0 - arm.x.abs() / 0.6).clamp(0.0, 1.0);
             arm.y = arm.y.max(0.30 * low);
         }
-        let (arm_q, leg_q) = (limb(arm), limb(p.legs[i]));
+        let (mut arm_q, leg_q) = (limb(arm), limb(p.legs[i]));
+        let (mut elbow, mut twist, w) = (arm.z, 0.0, p.hands[i].weight());
+        if w > 0.001 {
+            let (q, bend, turn) = ik::solve(shoulders[i], &p.hands[i], side);
+            arm_q = arm_q.slerp(q, w);
+            (elbow, twist) = (elbow + (bend - elbow) * w, turn * w);
+        }
         out.extend([
             (ARM + i, arm_q),
             (HALF_ARM + i, half(arm_q, ARM_REST)),
-            (ELBOW + i, Quat::from_rotation_x(-arm.z)),
-            (HALF_ELBOW + i, Quat::from_rotation_x(-arm.z * 0.5)),
+            (ELBOW + i, Quat::from_rotation_x(-elbow) * Quat::from_rotation_y(twist)),
+            (HALF_ELBOW + i, Quat::from_rotation_x(-elbow * 0.5) * Quat::from_rotation_y(twist * 0.5)),
             (LEG + i, leg_q),
             (HALF_LEG + i, half(leg_q, LEG_REST)),
             (KNEE + i, Quat::from_rotation_x(p.legs[i].z)),
@@ -450,50 +715,63 @@ fn turns(p: &Pose, skirt: bool) -> Vec<(usize, Quat)> {
     out
 }
 
+/// Baja la cadera hasta que pise el pie que más llega: con el cuerpo echado, no flota.
+fn plant(p: &mut Pose) {
+    let reach = p.legs.map(|l| {
+        let thigh = l.x - p.body.x;
+        THIGH * thigh.cos() + (HIP - THIGH) * (thigh - l.z).cos()
+    });
+    p.offset.y = reach[0].max(reach[1]) - HIP;
+}
+
 pub fn animate_avatars(
     time: Res<Time>,
-    mut avatars: Query<(Entity, &mut AvatarParts, &mut AvatarAnim)>,
+    mut avatars: Query<(Entity, &mut AvatarParts, &mut AvatarAnim, Option<&Reach>)>,
     mut parts: Query<&mut Transform, Without<AvatarAnim>>,
     mut faces: Query<&mut MeshMaterial3d<Surface>>,
 ) {
     let dt = time.delta_secs();
-    for (e, mut ids, mut a) in &mut avatars {
+    for (e, mut ids, mut a, reach) in &mut avatars {
         a.t += dt * a.speed;
         a.clock += dt;
-        let target = pose(a.anim, a.t);
+        let target = a.custom.unwrap_or_else(|| pose(a.anim, a.t));
         let rate = match a.anim {
+            // Ya viene con su propio suavizado.
+            _ if a.custom.is_some() => 60.0,
             Anim::Squashed | Anim::Tumble | Anim::Shock => 40.0,
-            Anim::Chop | Anim::Pump | Anim::Strike(_) | Anim::Point(_) | Anim::Glance(_) => 24.0,
-            Anim::Slam | Anim::Jump => 26.0,
+            Anim::Chop | Anim::Pump | Anim::Strike(_) | Anim::Point(_) | Anim::Glance(_) | Anim::Heave | Anim::Tow => 24.0,
+            Anim::Slam | Anim::Jump | Anim::Toss | Anim::Ram | Anim::Act(Act::Tug(_)) => 26.0,
             _ => 13.0,
         };
-        let now = match &a.pose {
-            Some(p) => p.lerp(&target, 1.0 - (-rate * dt).exp()),
+        let mut now = match a.pose {
+            Some(mut p) => {
+                // Tras una pirueta no se desenrosca: las vueltas enteras no cuentan.
+                p.body.y = target.body.y + (p.body.y - target.body.y + PI).rem_euclid(TAU) - PI;
+                p.lerp(&target, 1.0 - (-rate * dt).exp())
+            }
             None => target,
         };
         a.pose = Some(now);
-        // Cada avatar parpadea a su ritmo.
-        let open = a.eyes.unwrap_or_else(|| eyes_open(a.clock + (e.index_u32() % 17) as f32 * 0.41));
-        let euler = |v: Vec3| Quat::from_euler(EulerRot::YXZ, v.y, v.x, v.z);
-
-        if let Ok(mut t) = parts.get_mut(ids.joints[BODY]) {
-            // Conserva el volumen al estirar o aplastar, y gira alrededor de la cadera.
-            let wide = 1.0 / now.squash.max(0.15).sqrt();
-            let q = euler(now.body);
-            let pivot = Vec3::Y * HIP * ids.scale;
-            t.scale = Vec3::new(wide, now.squash, wide) * ids.scale;
-            t.rotation = q;
-            t.translation = now.offset + pivot * now.squash - q * (pivot * now.squash);
+        let shoulders = [0, 1].map(|i| parts.get(ids.joints[ARM + i]).map_or(Vec3::ZERO, |t| t.translation));
+        if let Some(r) = reach {
+            ik::settle(&mut now, r, shoulders, ids.scale);
         }
-        for (bone, q) in turns(&now, ids.skirt) {
+        // Cada avatar parpadea a su ritmo.
+        let open = a.eyes.or(match a.anim { Anim::Act(x) => x.eyes(a.t), _ => None }).unwrap_or_else(|| eyes_open(a.clock + (e.index_u32() % 17) as f32 * 0.41));
+        if let Ok(mut t) = parts.get_mut(ids.joints[BODY]) {
+            *t = now.stand(ids.scale);
+        }
+        for (bone, q) in turns(&now, ids.skirt, shoulders) {
             if let Ok(mut t) = parts.get_mut(ids.joints[bone]) {
                 t.rotation = q;
             }
         }
-        if ids.face.open != open {
-            ids.face.open = open;
+        // Con el susto no se parpadea.
+        let fear = ids.face.scared.is_some() && matches!(a.anim, Anim::Fright | Anim::Panic);
+        if (ids.face.open, ids.face.fear) != (open, fear) {
+            (ids.face.open, ids.face.fear) = (open, fear);
             if let Ok(mut m) = faces.get_mut(ids.face.skull) {
-                m.0 = ids.face.blink[usize::from(!open)].clone();
+                m.0 = ids.face.scared.clone().filter(|_| fear).unwrap_or_else(|| ids.face.blink[usize::from(!open)].clone());
             }
         }
     }
@@ -504,13 +782,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_near_miss_keeps_the_face_up() {
+        for i in 0..200 {
+            let p = pose(Anim::Drat, i as f32 * 0.07);
+            assert!(p.torso.x + p.head.x <= 0.0 && p.head.is_finite() && p.arms.iter().all(|a| a.is_finite()));
+        }
+    }
+
+    #[test]
     fn poses_stay_finite() {
         use Anim::*;
-        for a in [Idle, Run, Jump, Slam, Wave, Cheer, Party, Sad, Tumble, Squashed, LookUp, Think, HoldHands, Present, Chop, Rock, Carry, Climb, Slip, Pump, Sit, Shock, Hang, Aim, Distracted, Strike(0), Strike(1), Strike(2), Strike(3), Point(0), Point(1), Point(2), Point(3), Glance(0), Glance(1), Glance(2), Glance(3)] {
+        for a in [Idle, Run, Jump, Slam, Wave, Cheer, Party, Sad, Tumble, Squashed, LookUp, Think, HoldHands, Present, Chop, Rock, Carry, Climb, Slip, Pump, Sit, Shock, Hang, Aim, Distracted, Tray(true), Tray(false), Toss, Strike(0), Strike(1), Strike(2), Strike(3), Point(0), Point(1), Point(2), Point(3), Glance(0), Glance(1), Glance(2), Glance(3), Sumo, Waddle, Ram, Teeter, Applaud, Nervous, Fist, Panic, Pant, Heave, Brace, Kite, Tow, Dig] {
             for i in 0..200 {
                 let p = pose(a, i as f32 * 0.07);
                 assert!(p.squash > 0.1 && p.squash < 1.3, "{a:?}");
-                assert!(p.offset.is_finite() && p.offset.y >= 0.0);
+                // Las de tirar bajan la cadera a propósito, para plantar los pies.
+                let low = if matches!(a, Heave | Brace | Tow | Dig) { -0.35 } else { 0.0 };
+                assert!(p.offset.is_finite() && p.offset.y >= low, "{a:?}: {}", p.offset.y);
             }
         }
         // La falda siempre va por delante del muslo.

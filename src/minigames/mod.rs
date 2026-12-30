@@ -77,11 +77,11 @@ mod vine_climb;
 mod vote;
 mod wild_west_duel;
 mod zombie_tag;
-mod sleeping_giant;
+pub mod sleeping_giant;
 mod raise_tent;
-mod cake_relay;
-mod pillow_duel;
-mod jelly_sumo;
+pub(crate) mod cake_relay;
+pub(crate) mod pillow_duel;
+pub mod jelly_sumo;
 
 pub use info::MinigameId;
 
@@ -591,7 +591,7 @@ fn instructions(
     }
     let how: Vec<String> = (0..session.len())
         .map(|i| {
-            if run.bot(&session, &seats, i) { "CPU".into() } else if seats.0[i].online() { "Móvil".into() } else { format!("Tecla {}", KEYS[i].1) }
+            if run.bot(&session, &seats, i) { "CPU".into() } else if seats.0[i].online() { "Móvil".into() } else { run.id.role_keys(i, run.solo() == i).map_or_else(|| format!("Tecla {}", KEYS[i].1), String::from) }
         })
         .collect();
     let key = format!("{:?}{:?}{}{how:?}", run.id, run.roles, session.players.iter().map(|p| p.spec.name.as_str()).collect::<String>());
@@ -746,6 +746,7 @@ fn results(
                 *records.minigame_wins.entry(session.name(i).to_string()).or_default() += 1;
             }
         }
+        let prizes = crate::board::playoff::prizes(&run.outcomes);
         let rows = order
             .iter()
             .map(|&i| podium::Row {
@@ -753,7 +754,7 @@ fn results(
                 place: run.outcomes[i].place,
                 rank: run.coop.map(|c| c.rank),
                 detail: run.outcomes[i].detail.clone(),
-                extra: if run.from_board && !run.challenge && lobby.on_island() { Medal::for_place(run.outcomes[i].place).label().into() } else { String::new() },
+                extra: if run.from_board && !run.challenge && lobby.on_island() { prizes[i].map_or("A desempatar", Medal::label).into() } else { String::new() },
             })
             .collect::<Vec<_>>();
         let title = match run.coop {
@@ -828,6 +829,7 @@ fn phones(run: Res<Run>, session: Res<Session>, seats: Res<Seats>, mut views: Re
             },
             // El mando que va a usar, apagado, para que coloque los dedos.
             Phase::Countdown if run.spectator(i) => watching(run.id),
+            Phase::Countdown if run.id == MinigameId::RaiseTent => raise_tent::resting(&run, i, session.len()),
             Phase::Countdown => run.id.resting_view_as(run.roles.is_some_and(|r| r.0 == i) || run.id == MinigameId::CoopTiltMaze && i == 1),
             // Durante el juego la escribe cada minijuego.
             Phase::Play if run.spectator(i) => watching(run.id),

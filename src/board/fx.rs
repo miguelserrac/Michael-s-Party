@@ -1,5 +1,5 @@
 //! Fichas y efectos del tablero: cómo se desplaza cada jugador y los personajes que lo
-//! mueven (tornado, platillos, dinosaurios, cascotes).
+//! mueven (tornado, platillos, dinosaurios, cascotes). La bola del dragón va en `chase`.
 
 use std::f32::consts::{PI, TAU};
 
@@ -7,14 +7,14 @@ use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
-use super::models;
-use super::rules::{DRAGON, Move, Place, RIVER, Report, SLOPE, Style, Tile, WALL};
-use super::scene::{Flap, GATE, Gate, Puff, Raft};
-use super::terrain::{river_level, dragon_den, isle, outward, point, raft};
+use super::rules::{CLIFF, Move, Place, RIVER, Report, Style, Tile, WALL};
+use super::{chase, models};
+use super::scene::{Flap, Gate, Puff, Raft};
+use super::terrain::{river_level, isle, outward, point, raft};
 use crate::avatar::Anim;
 use crate::geo::*;
 use crate::kit::Kit;
-use crate::ui::scenery::{CameraRig, SceneRoot};
+use crate::ui::scenery::SceneRoot;
 
 /// Segundos por casilla andando: da tiempo a contar uno, dos, tres…
 pub const STEP: f32 = 0.42;
@@ -25,9 +25,6 @@ pub const FLIGHT: f32 = 1.8;
 const HOP: f32 = 0.27;
 const PLUNGE: f32 = 2.0 * HOP + 0.25;
 const SWIM: f32 = 1.5;
-/// La bola del dragón: cuándo sale de la boca y lo que tarda en rodar una casilla.
-const SPIT: f32 = 0.6;
-const ROLL: f32 = 0.13;
 
 /// Cómo está una ficha en un instante de su movimiento.
 #[derive(Clone, Copy, Debug)]
@@ -55,21 +52,51 @@ fn jump(a: Place, b: Place) -> bool {
     matches!((a, b), (Place::Under(_), Place::Isle(_)))
 }
 
+/// Un tramo entre dos casillas, andando o como toque.
+#[derive(Clone, Copy, PartialEq)]
+enum Stride {
+    Step,
+    /// Brinco por encima del hueco del puente roto.
+    Leap,
+    /// A saltos por una de las pasarelas del río.
+    Hops(usize),
+    /// Del Inframundo a la isla.
+    Climb,
+}
+
+fn stride(style: Style, from: Place, to: Place, k: usize) -> Stride {
+    const GAP: (Place, Place) = (Place::Isle(CLIFF), Place::Isle(CLIFF + 1));
+    const FORD: (Place, Place) = (Place::Isle(RIVER), Place::Isle(RIVER + 1));
+    match style {
+        _ if jump(from, to) => Stride::Climb,
+        Style::Cross(w) if k == 0 => Stride::Hops(w as usize),
+        // Con el río o el puente ya superados se pasa sin parar, pero no andando por el aire.
+        _ if (from, to) == FORD => Stride::Hops(0),
+        _ if (from, to) == GAP => Stride::Leap,
+        _ => Stride::Step,
+    }
+}
+
 fn walk_step(style: Style, from: Place, to: Place, k: usize) -> f32 {
-    if jump(from, to) {
-        1.2
-    } else if matches!(style, Style::Cross(_)) && k == 0 {
-        5.0 * HOP
-    } else if style == Style::Leap && k == 0 {
-        0.95
-    } else {
-        STEP
+    match stride(style, from, to, k) {
+        Stride::Climb => 1.2,
+        Stride::Hops(_) => 5.0 * HOP,
+        Stride::Leap => 0.95,
+        Stride::Step => STEP,
     }
 }
 
 /// ¿Va de casilla en casilla por su propio pie?
 pub fn hops(m: &Move) -> bool {
-    matches!(m.style, Style::Walk | Style::Leap | Style::Cross(_))
+    matches!(m.style, Style::Walk | Style::Leap | Style::Cross(_) | Style::Bolt(_))
+}
+
+/// Número de la casilla de la que se huye.
+fn tile_of(p: Place) -> usize {
+    match p {
+        Place::Isle(k) => k,
+        Place::Under(_) => 0,
+    }
 }
 
 /// Saltos por una pasarela, de orilla a orilla: `x` va de 0 a 5, uno por salto.
@@ -80,23 +107,16 @@ fn crossing(which: usize, x: f32) -> Vec3 {
     stops[i].lerp(stops[i + 1], t) + Vec3::Y * 4.0 * t * (1.0 - t) * 0.75
 }
 
-/// En qué segundo alcanza la bola del dragón a quien está en esa casilla.
-pub fn struck(from: Place) -> f32 {
-    let Place::Isle(k) = from else { return 0.0 };
-    SPIT + 0.35 + DRAGON.saturating_sub(k) as f32 * ROLL
-}
-
 /// Momento de un movimiento en el que pasa algo que se oye y salpica.
-pub fn beat(from: Place, m: &Move) -> Option<f32> {
-    match m.style {
-        Style::Splash(_) => Some(PLUNGE),
-        Style::Bowl => Some(struck(from)),
-        _ => None,
-    }
+pub fn beat(m: &Move) -> Option<f32> {
+    matches!(m.style, Style::Splash(_)).then_some(PLUNGE)
 }
 
 /// Casillas del camino ya pisadas a los `t` segundos.
 pub fn reached(from: Place, m: &Move, t: f32) -> usize {
+    if let Style::Bolt(f) = m.style {
+        return chase::passed(tile_of(from), f, t).min(m.path.len());
+    }
     if !hops(m) {
         return if t >= duration(from, m) { m.path.len() } else { 0 };
     }
@@ -120,11 +140,14 @@ pub fn duration(from: Place, m: &Move) -> f32 {
         Style::Whirl => 0.8 + 0.14 * n,
         Style::Fall | Style::Beam | Style::Rise => FLIGHT,
         Style::Splash(_) => PLUNGE + SWIM + 0.4,
-        Style::Bowl => struck(from) + 0.7 + 0.075 * n,
+        Style::Bolt(_) => chase::end(),
     }
 }
 
 pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
+    if let Style::Bolt(f) = m.style {
+        return chase::runner(tile_of(from), f, t);
+    }
     let total = duration(from, m).max(1e-3);
     let k = (t / total).clamp(0.0, 1.0);
     let end = m.path.last().copied().unwrap_or(from);
@@ -144,18 +167,17 @@ pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
                 if left < d {
                     let x = left / d;
                     let last = k + 1 == m.path.len();
-                    if let (Style::Cross(w), 0) = (m.style, k) {
+                    let stride = stride(m.style, prev, *p, k);
+                    if let Stride::Hops(w) = stride {
                         // De barril en barril, o de caja en caja.
-                        let w = w as usize;
                         s.at = crossing(w, x * 5.0);
                         s.dir = crossing(w, x * 5.0 + 0.3) - crossing(w, x * 5.0 - 0.3);
                         s.anim = Anim::Jump;
                         s.stretch = 1.0 + 0.1 * (x * 5.0 * TAU).sin();
                         return s;
                     }
-                    let big = jump(prev, *p);
-                    if big || (m.style == Style::Leap && k == 0) {
-                        let high = if big { 7.0 } else { 2.6 };
+                    if stride != Stride::Step {
+                        let high = if stride == Stride::Climb { 7.0 } else { 2.6 };
                         s.at = between(prev, *p, x) + Vec3::Y * 4.0 * x * (1.0 - x) * high;
                         s.anim = Anim::Jump;
                         s.stretch = 1.0 + 0.16 * (x * TAU).sin();
@@ -209,21 +231,6 @@ pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
                 s.stretch = 1.0 + 0.12 * (x * TAU).sin();
             }
         }
-        Style::Bowl => {
-            // Se queda helado hasta que la bola lo pilla, y entonces sale despedido.
-            let hit = struck(from);
-            if t < hit {
-                s.at = point(from);
-                s.anim = Anim::Fright;
-                s.dir = point(from.step(true)) - point(from);
-            } else {
-                let x = ((t - hit) / (total - hit)).clamp(0.0, 1.0);
-                let y = 1.0 - (1.0 - x).powf(1.6);
-                s.at = along(y) + Vec3::Y * (2.6 * (x * PI).sin() + 0.5 * (x * PI * 3.0).sin().max(0.0));
-                s.spin = x * TAU * 2.0;
-                s.anim = Anim::Tumble;
-            }
-        }
         Style::Launch => {
             // Arranca fuerte y frena al llegar, como lanzado por un muelle.
             let x = 1.0 - (1.0 - k).powf(1.5);
@@ -266,6 +273,7 @@ pub fn sample(from: Place, m: &Move, t: f32) -> Sample {
             }
             s.spin = k * TAU * 2.0;
         }
+        Style::Bolt(_) => {}
         Style::Beam | Style::Rise => {
             let near = if k < 0.5 { from } else { end };
             // 0 en el suelo y 1 dentro del platillo.
@@ -384,64 +392,8 @@ pub fn riding(time: Res<Time>, mut commands: Commands, mut q: Query<(Entity, &mu
     }
 }
 
-/// Bola de la Boca del Dragón, desde que sale hasta que se despeña al final de la cuesta.
-#[derive(Component)]
-pub struct Boulder(f32);
-
-/// Dónde va la bola a los `t` segundos: asoma por la boca, cae al camino y rueda por él.
-fn rolling(t: f32) -> Vec3 {
-    let (den, aim) = dragon_den();
-    let mouth = den + (aim * 2.2 + Vec3::Y * 2.3) * GATE;
-    let start = isle(DRAGON as f32 + 0.3) + Vec3::Y * 1.05;
-    let k = (t - SPIT) / 0.32;
-    if k < 0.0 {
-        return den + (aim * (0.4 + 1.8 * (t / SPIT).max(0.0)) + Vec3::Y * 2.2) * GATE;
-    }
-    if k < 1.0 {
-        return mouth.lerp(start, k) + Vec3::Y * 4.0 * k * (1.0 - k) * 0.5;
-    }
-    let done = (t - SPIT - 0.32) / ROLL;
-    let at = isle((DRAGON as f32 + 0.3 - done).max(0.0));
-    at + Vec3::Y * (1.05 + 0.35 * (done * PI * 0.8).sin().abs())
-}
-
-fn spit(kit: &mut Kit) {
-    let e = kit.toy(models::boulder(), Transform::from_translation(rolling(0.0)).with_scale(Vec3::splat(0.05)));
-    kit.commands.entity(e).insert((Boulder(0.0), SceneRoot, DespawnOnExit(crate::state::Screen::Board)));
-}
-
-pub fn boulders(mut kit: Kit, time: Res<Time>, mut rig: ResMut<CameraRig>, mut q: Query<(Entity, &mut Boulder, &mut Transform)>) {
-    let dt = time.delta_secs();
-    for (e, mut b, mut t) in &mut q {
-        let was = b.0;
-        b.0 += dt;
-        let (a, z) = (rolling(was), rolling(b.0));
-        let end = SPIT + 0.32 + (SLOPE as f32 + 1.4) * ROLL;
-        if b.0 > end {
-            kit.commands.entity(e).despawn();
-            let stone = kit.cached("cascote", models::chunk);
-            burst(&mut kit, z, stone, Color::WHITE, 16, 1.1, 4.0);
-            dust(&mut kit, z - Vec3::Y, true);
-            continue;
-        }
-        t.translation = z;
-        t.scale = Vec3::splat((b.0 / SPIT).clamp(0.05, 1.0) * 1.12);
-        let d = (z - a).with_y(0.0);
-        if d.length() > 1e-4 {
-            t.rotate(Quat::from_axis_angle(Vec3::Y.cross(d.normalize()), d.length() / 1.1));
-        }
-        rig.shake = rig.shake.max(0.16);
-        // Va dejando chispas y polvo.
-        if (was * 14.0) as i32 != (b.0 * 14.0) as i32 && b.0 > SPIT {
-            let ball = kit.ball();
-            burst(&mut kit, z - Vec3::Y * 0.6, ball.clone(), hex(0xff8a1f), 3, 0.09, 2.2);
-            burst(&mut kit, z - Vec3::Y * 0.8, ball, hex(0xe8d8bc), 2, 0.26, 1.0);
-        }
-    }
-}
-
 /// Explosión de bolas o cascotes desde un punto.
-fn burst(kit: &mut Kit, at: Vec3, mesh: Handle<Mesh>, c: Color, n: usize, size: f32, power: f32) {
+pub fn burst(kit: &mut Kit, at: Vec3, mesh: Handle<Mesh>, c: Color, n: usize, size: f32, power: f32) {
     let m = kit.paint(c, false);
     let r = || rand::random::<f32>() * 2.0 - 1.0;
     for _ in 0..n {
@@ -544,7 +496,7 @@ pub fn play(kit: &mut Kit, r: &Report, spot: &dyn Fn(usize) -> (Entity, Place), 
         Tile::Dragon if r.success => sparks(kit, here, 18),
         Tile::Dragon => {
             stage.gates.iter_mut().for_each(|mut g| g.fire = 1.7);
-            spit(kit);
+            chase::spit(kit);
         }
         Tile::Cliff if r.success => sparks(kit, here, 18),
         Tile::Versus | Tile::Duel if !r.moves.is_empty() => {
@@ -595,8 +547,9 @@ mod tests {
             (Isle(35), go(Style::Cross(0), vec![Isle(36), Isle(37)])),
             (Isle(35), go(Style::Cross(1), vec![Isle(36)])),
             (Isle(35), go(Style::Splash(1), vec![Isle(36)])),
-            (Isle(62), go(Style::Bowl, (52..62).rev().map(Isle).collect())),
-            (Isle(52), go(Style::Bowl, (42..52).rev().map(Isle).collect())),
+            (Isle(47), go(Style::Launch, (48..=52).map(Isle).collect())),
+            (Isle(48), go(Style::Walk, (49..=51).map(Isle).collect())),
+            (Isle(34), go(Style::Walk, (35..=37).map(Isle).collect())),
             (Under(9), go(Style::Walk, vec![Under(10), Isle(40), Isle(41)])),
         ] {
             let end = duration(from, &m);
@@ -611,12 +564,21 @@ mod tests {
         }
     }
 
-    /// La bola pasa por cada casilla justo cuando sale despedido quien estaba en ella.
+    /// Nadie anda por el aire: el hueco del puente se salta y se sobrevuela, y el río se cruza
+    /// de tronco en tronco, aunque ya estén superados.
     #[test]
-    fn boulder_hits_each_victim_on_time() {
-        for k in DRAGON - SLOPE..=DRAGON {
-            let d = rolling(struck(Isle(k))).distance(isle(k as f32));
-            assert!(d < 2.4, "{k}: a {d}");
+    fn gaps_are_jumped_and_not_walked() {
+        let over = isle(CLIFF as f32 + 0.5);
+        for (from, m, high) in [
+            (Isle(48), go(Style::Walk, (49..=52).map(Isle).collect()), 2.0),
+            (Isle(47), go(Style::Launch, (48..=52).map(Isle).collect()), 2.0),
+            (Isle(44), go(Style::Launch, (45..=49).map(Isle).collect()), -1.0),
+        ] {
+            let end = duration(from, &m);
+            let peak = (0..=200).map(|i| sample(from, &m, end * i as f32 / 200.0)).filter(|s| s.at.xz().distance(over.xz()) < 0.4).map(|s| s.at.y - over.y).fold(-1.0, f32::max);
+            assert!(peak >= high, "{:?} pasa a {peak} del hueco", m.style);
         }
+        let m = go(Style::Walk, (35..=37).map(Isle).collect());
+        assert!((duration(Isle(34), &m) - 2.0 * STEP - 5.0 * HOP).abs() < 1e-3);
     }
 }

@@ -7,28 +7,28 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 ## Qué trae
 
 - **Cinco modos de fiesta**:
-  - **Isla Aventura** (45 min): 76 casillas de la playa a la cima, con un muro que derribar, un río que cruzar sobre barriles o cajas, un puente roto, un dragón de piedra que escupe bolas cuesta abajo, un volcán y un Guardián al final. Si caes en el Inframundo, toca salir andando.
+  - **Isla Aventura** (45 min): 76 casillas de la playa a la cima, con un muro que derribar, un río que cruzar sobre barriles o cajas, un puente roto, un dragón de piedra que suelta una bola y os hace correr a todos cuesta abajo, un volcán y un Guardián al final. Si caes en el Inframundo, toca salir andando.
   - **Gira mundial** (60 min): recorre el mapamundi en tren, globo, avión o barco y hazte fotos en los destinos antes que nadie.
   - **Trío de colores** (40 min): completa tus dos filas de personajes del mismo color.
   - **La rueda de la suerte** (40 min): gira un tambor de 22 sectores y pelea por el bote.
-  - **El bingo** (15 min): caras en vez de números, y el cartón en tu móvil.
+  - **El bingo** (15 min): caras en vez de números, un bombo de verdad en su propio teatro y el cartón en tu móvil.
 - **Tres modos en pareja**, para dos (o para ti y la CPU, menos el test):
   - **Test de la amistad**: preguntas en secreto, un minijuego a dúo y una nota de 0 a 100.
   - **Barco balancín**: subid a la tripulación al palo sin que el barco vuelque, con mar en calma, al atardecer, en plena tormenta o a contrarreloj.
   - **Emparejados**: memoria en una plaza llena de paseantes con camiseta negra. ¿Quién va con quién?
-- En la isla, los minijuegos dan dados de oro, plata y bronce, y hay casillas que te enfrentan a todos los demás o te llevan a un duelo.
-- **62 minijuegos** completos, que también se pueden jugar sueltos:
+- En la isla, los minijuegos dan dados de oro, plata y bronce (si empatáis, os los jugáis a una tirada), y hay casillas que te enfrentan a todos los demás o te llevan a un duelo.
+- **67 minijuegos** completos, que también se pueden jugar sueltos:
   - **Todos contra todos (33)**: *Barriles*, *Bolas chocadoras*, *Pilla-pilla zombi*, *Aterrizaje Lunar*, *¡Luz Verde, Luz Roja!*, *Caza de Perlas*, *Lluvia de Meteoritos*, *Pinta el Suelo*…
-  - **1 contra todos (8)**: *¡Escondite explosivo!*, *El foco cazador*, *Lluvia de trampas*, *Tira y afloja colosal*, *Maestro de poses*, *Portero imbatible*, *Bolera Humana* y *Puente de Trampillas*.
-  - **Por equipos (6)**: *Soga-tira de secuencia*, *Remo sincronizado*, *Torre de pizzas*, *Salto a la comba*, *Vagoneta a toda pastilla* y *Patata caliente en equipo*.
-  - **Duelos (7)**: *Duelo en el Oeste*, *¡No mires!*, *Pelea en el tronco*, *Reparto peligroso*, *Cerradura relámpago*, *Ping-Pong Relámpago* y *Batalla Naval Exprés*. Los demás animan desde el móvil.
+  - **1 contra todos (9)**: *¡Escondite explosivo!*, *El foco cazador*, *Lluvia de trampas*, *Tira y afloja colosal*, *Maestro de poses*, *Portero imbatible*, *Bolera Humana*, *Puente de Trampillas* y *El gigante dormilón*.
+  - **Por equipos (8)**: *Soga-tira de secuencia*, *Remo sincronizado*, *Torre de pizzas*, *Salto a la comba*, *Vagoneta a toda pastilla*, *Patata caliente en equipo*, *Sube la carpa* y *Relevos con tarta*.
+  - **Duelos (9)**: *Duelo en el Oeste*, *¡No mires!*, *Pelea en el tronco*, *Reparto peligroso*, *Cerradura relámpago*, *Ping-Pong Relámpago*, *Batalla Naval Exprés*, *Duelo de almohadas* y *Sumo de gelatina*. Los demás animan desde el móvil.
   - **Cooperativos (8)**, para dos: *Barca Remadora*, *Triples en Pareja*, *Montaña Rusa de Globos*, *Templo en Dos Niveles*, *Fábrica de Colores*, *Linternas contra Fantasmas*, *Laberinto Inclinado* y *Pulso Sincronizado*. Se superan juntos, con nota de la A a la D.
 - **Estudio de avatares**: crea el tuyo en el ordenador o desde el propio móvil.
-- **CPU** con tres niveles de rival. Eliges cuántos vais a ser en total y solo rellena los sitios que faltan: con 2 móviles y 3 jugadores, juegan 2 personas y 1 CPU.
+- **CPU** con tres niveles de rival. Eliges cuántos vais a ser en total y solo rellena los sitios que faltan: con 2 móviles y 3 jugadores, juegan 2 personas y 1 CPU. En cada partida salen personajes distintos.
 - **Tu móvil, tu mando**: los botones de la tele en el móvil del anfitrión, un mando distinto para cada minijuego, minimapa de la isla, tu mano de cartas o tu cartón, reacciones (😂 😱 👏 🔥) y vibración.
 - **Récords** y sugerencias de Michael, el anfitrión.
 
-El resto de modos y minijuegos aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Trae efectos de sonido, pero ninguna canción: la música la ponéis vosotros.
+Los modos que faltan aparecen en los menús como **«Próximamente»**. La hoja de ruta está en [`CLAUDE.md`](CLAUDE.md). Trae efectos de sonido, pero ninguna canción: la música la ponéis vosotros.
 
 ## Descargar y jugar (Windows)
 

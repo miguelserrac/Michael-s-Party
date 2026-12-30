@@ -3,11 +3,11 @@
 use bevy::prelude::*;
 
 use super::rules::*;
-use super::{Board, Pawn, Phase, art, medal_die};
+use super::{Board, Pawn, Phase, art, chase, playoff::medal_chip};
 use crate::booth::Photos;
 use crate::geo::*;
 use crate::state::*;
-use crate::ui::canvas;
+use crate::ui::{Keyed, Tally, canvas, swap};
 use crate::ui::nav::Spring;
 use crate::ui::widgets::*;
 
@@ -39,6 +39,7 @@ pub fn hud(
     art: Res<art::TileArt>,
     mut photos: Photos,
     pawns: Query<&Pawn>,
+    boulder: Query<&chase::Boulder>,
     old: Query<Entity, With<Hud>>,
     mut last: Local<String>,
 ) {
@@ -47,29 +48,33 @@ pub fn hud(
     let waiting = group.iter().any(|i| !b.thrown(*i) && !session.automatic(&seats, *i));
     let mut spots: Vec<Place> = b.world.runners.iter().map(|r| r.place).collect();
     pawns.iter().for_each(|p| spots[p.i] = p.now);
-    let intro = b.phase == Phase::Intro;
+    // Ni en la presentación ni en plena estampida: ahí manda la escena.
+    let intro = b.phase == Phase::Intro || boulder.iter().any(chase::Boulder::running);
     let names: Vec<&str> = (0..session.len()).map(|i| session.name(i)).collect();
-    let key = format!("{waiting}{spots:?}{:?}{:?}{:?}{:?}{:?}", b.medals, b.focus, (b.world.lit, b.world.volcano_rolls_remaining, b.world.winner), (b.round, intro), names);
+    let key = format!("{waiting}{spots:?}{:?}{:?}{:?}{:?}{:?}", (&b.medals, &b.lost), b.focus, (b.world.lit, b.world.volcano_rolls_remaining, b.world.winner), (b.round, intro), names);
     if *last == key && !old.is_empty() {
         return;
     }
     *last = key;
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    if intro {
-        // Raíz vacía: así se sabe que ya está dibujado.
-        commands.spawn((Node::default(), Hud, DespawnOnExit(Screen::Board)));
-        return;
-    }
     let n = session.len();
     let rank = live(&spots, &b.order, b.world.winner);
     let e = canvas(&mut commands, 8, |p| {
+        // Durante la presentación, vacío: así se sabe que ya está dibujado.
+        if intro {
+            return;
+        }
+        let round = b.round.max(1).to_string();
         p.spawn((
+            Keyed("ronda", 0),
+            Tally(round),
             Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(20.0, 16.0, 150.0, 48.0)) },
             dark_glass(0.74),
         ))
         .with_children(|p| label(p, format!("Ronda {}", b.round.max(1)), 25.0, Color::WHITE));
         if b.world.lit {
             p.spawn((
+                Keyed("volcán", 0),
+                Tally(b.world.volcano_rolls_remaining.to_string()),
                 Node { border_radius: BorderRadius::MAX, align_items: AlignItems::Center, column_gap: px(10.0), padding: UiRect::left(px(7.0)), ..at(20.0, 176.0, 392.0, 54.0) },
                 BackgroundColor(hex(0xd9431f)),
                 soft_shadow(0.35),
@@ -81,6 +86,7 @@ pub fn hud(
         }
         if waiting {
             p.spawn((
+                Keyed("aviso", 0),
                 Node { border_radius: BorderRadius::MAX, ..centered(at(400.0, 646.0, 480.0, 50.0)) },
                 dark_glass(0.8),
                 Spring::pop(0.0),
@@ -90,6 +96,8 @@ pub fn hud(
         ranking(p, &b, &rank, &spots, &session, &art, &mut photos, n);
     });
     commands.entity(e).insert((Hud, DespawnOnExit(Screen::Board)));
+    // Se retoca lo que ya hay: el panel no parpadea con cada paso de una ficha.
+    swap(&mut commands, old.iter(), e, true);
 }
 
 /// Panel lateral con todos ordenados por posición.
@@ -97,6 +105,7 @@ pub fn hud(
 fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Session, art: &art::TileArt, photos: &mut Photos, n: usize) {
     const ROW: f32 = 48.0;
     p.spawn((
+        Keyed("clasificación", 0),
         Node { border_radius: BorderRadius::all(px(20.0)), ..at(1002.0, 74.0, 264.0, ROW * n as f32 + 12.0) },
         dark_glass(0.6),
     ))
@@ -106,6 +115,8 @@ fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Ses
             let c = PLAYER_COLORS[i];
             let face = photos.portrait(&session.players[i].spec);
             p.spawn((
+                // La fila es de su jugador: si adelanta a otro, se desliza hasta su nuevo puesto.
+                Keyed("fila", i),
                 Node { border: UiRect::left(px(6.0)), border_radius: BorderRadius::all(px(14.0)), align_items: AlignItems::Center, column_gap: px(6.0), padding: UiRect::horizontal(px(6.0)), ..at(6.0, 6.0 + ROW * k as f32 + 2.0, 252.0, ROW - 4.0) },
                 BackgroundColor(if active { alpha(Color::WHITE, 0.97) } else { alpha(Color::WHITE, 0.1) }),
                 BorderColor::all(c),
@@ -118,11 +129,12 @@ fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Ses
                     let size = (150.0 / name.chars().count().max(7) as f32).clamp(12.0, 20.0);
                     p.spawn((Text::new(name), bold(size), TextColor(if active { darken(c, 0.2) } else { Color::WHITE }), TextLayout::new_with_no_wrap()));
                 });
-                if b.medals[i] != Medal::None {
-                    // Dado de premio, con su color y la cara más alta que puede salir.
-                    let (body, ink) = medal_die(b.medals[i]);
-                    p.spawn((Node { border: UiRect::all(px(2.0)), border_radius: BorderRadius::all(px(7.0)), ..centered(Node { width: px(27.0), height: px(27.0), ..default() }) }, BackgroundColor(body), BorderColor::all(Color::WHITE), soft_shadow(0.3)))
-                        .with_children(|p| label(p, b.medals[i].faces().to_string(), 17.0, ink));
+                // Dado de premio, con su color y la cara más alta que puede salir; tachado, si se
+                // pierde ante un obstáculo.
+                if b.lost[i] != Medal::None {
+                    medal_chip(p, b.lost[i], 27.0, true);
+                } else if b.medals[i] != Medal::None {
+                    medal_chip(p, b.medals[i], 27.0, false);
                 }
                 let (under, text) = match spots[i] {
                     Place::Isle(s) => (false, format!("{s}/{GOAL}")),

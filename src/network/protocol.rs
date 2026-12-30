@@ -276,13 +276,23 @@ pub struct BoardState {
     /// Tiradas que le quedan al volcán, si está en erupción.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volcano: Option<u8>,
+    /// Lo que pide el dragón al próximo que llegue; va en el `{n}` del texto de su casilla.
+    pub dragon: i32,
 }
 
 impl BoardState {
     /// ¿Solo se han movido las fichas?
     pub fn only_moved(&self, old: &BoardState) -> bool {
-        (self.round, &self.tiles, &self.under, &self.turn, self.volcano) == (old.round, &old.tiles, &old.under, &old.turn, old.volcano)
+        (self.round, &self.tiles, &self.under, &self.turn, self.volcano, self.dragon) == (old.round, &old.tiles, &old.under, &old.turn, old.volcano, old.dragon)
     }
+}
+
+/// Dado de premio en la vista `roll`: su color, su cara más alta y si aquí no vale.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BonusDie {
+    pub color: String,
+    pub faces: u8,
+    pub lost: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -382,6 +392,35 @@ pub enum Pad {
     Bid { max: u8, money: u8, picked: Option<u8> },
     /// `DashPad`: agitar para correr, o mantener el botón. Con `stop` se pone en rojo: ¡quieto!
     Dash { label: String, stop: bool },
+    /// `TwinPad`: palanca y dos botones grandes, que mandan las teclas 0 y 1. El segundo también
+    /// sale al agitar el móvil. `ready` apaga el que se está recargando y `charge`, de 0 a 100,
+    /// llena el primero, que vibra al llegar arriba.
+    Twin {
+        actions: [String; 2],
+        ready: [bool; 2],
+        #[serde(skip_serializing_if = "Option::is_none")]
+        charge: Option<u8>,
+    },
+    /// `PowerPad`: botones grandes que se recargan después de usarse.
+    Powers { list: Vec<Power> },
+    /// `RopePad`: cada cuerda es una zona que se toca (o se tira con un gesto) al compás y se
+    /// mantiene para aguantar. Con `both` lleva las dos. `wind`: 0 calma, 1 se acerca una racha
+    /// y 2 sopla. `high`: qué lado va alto y tiene que esperar.
+    Rope { both: bool, rhythm: Rhythm, wind: u8, high: [bool; 2] },
+    /// `BrawlPad`: dos golpes arriba y dos defensas abajo, cada cual con su texto y su color, y el
+    /// aliento que queda, de 0 a 100. Con sensores, un latigazo con el móvil de pie es la tecla 0 y
+    /// con el móvil tumbado, la 1. `tired`: sin aliento, no responde.
+    Brawl { keys: Vec<Choice>, breath: u8, tired: bool },
+}
+
+/// Botón de `Pad::Powers`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Power {
+    pub label: &'static str,
+    /// Dibujo de la web: `soplo`, `mano`, `barriga` o `pie`.
+    pub icon: &'static str,
+    /// Recarga, de 0 a 100: solo se puede pulsar llena.
+    pub charge: u8,
 }
 
 /// Casilla de `Pad::Grid`.
@@ -447,19 +486,20 @@ impl Pad {
     pub fn accepts(&self, key: u8) -> bool {
         match self {
             Pad::Colors { .. } | Pad::Dirs { .. } => key < 4,
-            Pad::Sides => key < 2,
-            Pad::Secret { options, .. } => options.get(key as usize).is_some_and(|o| !o.off),
+            Pad::Sides | Pad::Twin { .. } | Pad::Rope { both: true, .. } => key < 2,
+            Pad::Secret { options, .. } | Pad::Brawl { keys: options, .. } => options.get(key as usize).is_some_and(|o| !o.off),
             Pad::Targets { holes, .. } => (key as usize) < holes.len(),
             Pad::Grid { cells, .. } => cells.get(key as usize).is_some_and(|c| !c.off),
+            Pad::Powers { list } => list.get(key as usize).is_some_and(|p| p.charge >= 100),
             Pad::Bid { max, money, picked } => picked.is_none() && key <= *max.min(money),
             Pad::Mash { .. } | Pad::Shake { .. } | Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Arena { .. } | Pad::Hold { .. } | Pad::Flick { .. } => false,
-            Pad::Steer { .. } | Pad::Upright | Pad::Aim { .. } | Pad::Dash { .. } => false,
+            Pad::Steer { .. } | Pad::Upright | Pad::Aim { .. } | Pad::Dash { .. } | Pad::Rope { .. } => false,
         }
     }
 
     /// ¿Lleva un botón de los que se mantienen?
     pub fn holds(&self) -> bool {
-        matches!(self, Pad::Hold { .. } | Pad::Steer { hold: true, .. } | Pad::Dash { .. })
+        matches!(self, Pad::Hold { .. } | Pad::Steer { hold: true, .. } | Pad::Dash { .. } | Pad::Rope { .. })
     }
 
     /// ¿Señala un punto?
@@ -471,6 +511,7 @@ impl Pad {
     fn still(&self) -> Pad {
         match self {
             Pad::Steer { action, ready, hold, flat, gauge: Some(g) } => Pad::Steer { action: action.clone(), ready: *ready, hold: *hold, flat: *flat, gauge: Some(u8::from(*g > 0)) },
+            Pad::Brawl { keys, tired, .. } => Pad::Brawl { keys: keys.clone(), breath: 0, tired: *tired },
             p => p.clone(),
         }
     }
@@ -547,7 +588,8 @@ impl Cell {
     }
 }
 
-/// Celdas bajo un mismo título. `look`: "cartas", "caras", "carton", "lista" o "".
+/// Celdas bajo un mismo título. `look`: "cartas", "caras", "carton" (con "papel", el de
+/// bingo, y "mini"), "lista" o "".
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Section {
     pub title: String,
@@ -575,7 +617,13 @@ pub enum PhoneView {
     /// Reglas antes de un minijuego. Solo el anfitrión lleva el botón de empezar.
     Instructions { title: String, text: String, how: String, wait: String, buttons: Vec<Button> },
     /// Botón gigante de dado.
-    Roll { title: String, text: String },
+    Roll {
+        title: String,
+        text: String,
+        /// Dado de premio que se dibuja junto al normal.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bonus: Option<BonusDie>,
+    },
     /// Mando de minijuego: un botón de acción a medida.
     Play {
         title: String,
@@ -694,8 +742,8 @@ mod tests {
         };
         let json = v(menu, vec![]);
         assert!(json.contains(r#""groups":[{"title":"Jugadores","buttons":[{"id":"n:2","label":"2","style":"","on":true}]}]"#), "{json}");
-        let state = BoardState { volcano: Some(2), turn: vec![1], tiles: vec!["start"], ..Default::default() };
-        assert_eq!(ServerMsg::BoardState(state).json(), r#"{"t":"board_state","round":0,"tiles":["start"],"under":[],"players":[],"turn":[1],"volcano":2}"#);
+        let state = BoardState { volcano: Some(2), dragon: 4, turn: vec![1], tiles: vec!["start"], ..Default::default() };
+        assert_eq!(ServerMsg::BoardState(state).json(), r#"{"t":"board_state","round":0,"tiles":["start"],"under":[],"players":[],"turn":[1],"volcano":2,"dragon":4}"#);
         assert_eq!(ServerMsg::Buzz { pattern: Haptic::Turn.pattern() }.json(), r#"{"t":"buzz","pattern":[45,60,45]}"#);
         assert_eq!(ServerMsg::Full.json(), r#"{"t":"full"}"#);
     }
@@ -711,6 +759,9 @@ mod tests {
         assert!(Pad::Sides.accepts(1) && !Pad::Sides.accepts(2) && !Pad::Colors { lit: None }.accepts(4));
         assert!(Pad::Targets { cols: 3, holes: vec![0; 9] }.accepts(8));
         assert!(!Pad::Mash { label: "".into() }.accepts(0));
+        let brawl = |breath, tired| Pad::Brawl { keys: vec![Choice::new("Alto", "#ff5d8f"); 4], breath, tired };
+        assert!(brawl(50, false).accepts(3) && !brawl(50, false).accepts(4));
+        assert!(brawl(50, false).still() == brawl(85, false).still() && brawl(0, true).still() != brawl(0, false).still());
         assert!(Pad::Dirs { picked: None }.accepts(3) && !Pad::Dirs { picked: None }.accepts(4));
         assert!(v(Pad::Joystick { action: Some("¡EMPUJA!".into()), ready: true }).contains(r#""pad":{"kind":"joystick","action":"¡EMPUJA!","ready":true}"#));
         assert!(v(Pad::Arena { round: true, hint: "".into(), marks: vec![[0.5, -1.0]] }).contains(r#""kind":"arena","round":true,"hint":"","marks":[[0.5,-1.0]]"#));
@@ -720,12 +771,21 @@ mod tests {
         assert!(v(steer(80)).contains(r#""kind":"steer","action":"¡SALTA!","ready":true,"hold":true,"flat":false,"gauge":80"#));
         assert!(steer(1).holds() && steer(80).still() == steer(20).still() && steer(80).still() != steer(0).still());
         assert!(v(Pad::Upright).contains(r#""kind":"upright""#));
+        let rope = |both| Pad::Rope { both, rhythm: Rhythm { beat: 3, bpm: 80 }, wind: 1, high: [true, false] };
+        assert!(v(rope(true)).contains(r#""pad":{"kind":"rope","both":true,"rhythm":{"beat":3,"bpm":80},"wind":1,"high":[true,false]}"#));
+        assert!(rope(true).accepts(1) && !rope(true).accepts(2) && !rope(false).accepts(0) && rope(false).holds());
         let grid = Pad::Grid { cols: 2, cells: vec![Square::new("A", "#fff").lit(true), Square::default().off(true)], hint: "".into() };
         assert_eq!([0, 1, 2].map(|k| grid.accepts(k)), [true, false, false]);
         assert!(v(grid).contains(r##""cells":[{"label":"A","color":"#fff","lit":true},{"off":true}]"##));
+        let powers = Pad::Powers { list: vec![Power { label: "Patada", icon: "pie", charge: 100 }, Power { label: "Ronquido", icon: "soplo", charge: 40 }] };
+        assert_eq!([0, 1, 2].map(|k| powers.accepts(k)), [true, false, false]);
+        assert!(v(powers).contains(r#""kind":"powers","list":[{"label":"Patada","icon":"pie","charge":100}"#));
         let bid = |money, picked| Pad::Bid { max: 50, money, picked };
         assert!(bid(100, None).accepts(50) && !bid(100, None).accepts(51) && !bid(30, None).accepts(31) && !bid(100, Some(3)).accepts(3));
         assert!(Pad::Aim { action: None }.aims() && Pad::Dash { label: "".into(), stop: true }.holds());
+        let twin = Pad::Twin { actions: ["¡A!".into(), "¡B!".into()], ready: [true, false], charge: None };
+        assert!(twin.accepts(1) && !twin.accepts(2) && v(twin).contains(r#""pad":{"kind":"twin","actions":["¡A!","¡B!"],"ready":[true,false]}"#));
+        assert!(v(Pad::Twin { actions: ["A".into(), "B".into()], ready: [true; 2], charge: Some(40) }).contains(r#""charge":40"#));
     }
 
     #[test]

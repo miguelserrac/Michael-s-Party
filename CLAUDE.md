@@ -41,16 +41,17 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `sky.rs` | Sol, sombras, bruma, cúpula y nubes. `Mood` elige el ambiente: `Look::MENU`, `DAY`, `ISLE` (la isla, con sombras más lejanas: `reach`), `ERUPTION`, `INDOOR`, `NIGHT`, `STAGE`, `ARCTIC`, `SUNSET`, `JUNGLE` o `SPACE` |
 | `props.rs` | Objetos hechos con `Geo`: árboles, palmeras, nubes, barriles, dados… |
 | `kit.rs` | `Kit`: atajo de sistema para crear objetos y avatares, con mallas y materiales guardados por nombre; fuentes incrustadas |
-| `booth.rs` | `Photos`: retratos de avatares y miniaturas de las tarjetas, renderizados a textura |
+| `booth.rs` | `Photos`: retratos de avatares (`mug`, solo la cara) y miniaturas de las tarjetas, renderizados a textura |
+| `transition/` | El telón de la mesa al minijuego y vuelta: `mod` (retiene el cambio de pantalla, baja, presenta y se abre), `themes` (uno por modo) y `cast` (dónde va cada cual y qué se cuenta) |
 | `podium.rs` | Podio, confeti y tabla de resultados, comunes a minijuegos y tablero |
-| `avatar/` | `spec` (rasgos y validación), `rig` (los 23 huesos y el cosido de la malla), `body` (cuerpo, ropa y calzado en una sola malla), `hair` (peinados), `build` (cabeza, sombreros y montaje; 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código) |
+| `avatar/` | `spec` (rasgos y validación), `rig` (los 23 huesos y el cosido de la malla), `body` (cuerpo, ropa y calzado en una sola malla), `hair` (peinados), `build` (cabeza, sombreros y montaje; 1,8 de alto), `face` (cara pintada), `anim` (animaciones por código), `drama` (gestos de teatro: tirar, aguantar, reaccionar) e `ik` (manos que agarran de verdad: `Reach`) |
 | `network/` | `server` (axum + tokio en su propio hilo, por HTTP y HTTPS), `tls` (certificado autofirmado en memoria), `protocol` (mensajes), `outbox` (buzón de salida de cada móvil), `menu` (botones de cada pantalla para el móvil 1), `sync` (asientos, vistas, acciones, reacciones y vibración), `web/index.html` (mando) |
 | `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `morph` (redibujo en su sitio, sin parpadeos), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D; `stack` evita que los nombres se pisen) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `shared` (papeles, equipos, duelos, movimiento con palanca, partículas y piezas de decorado), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
-| `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial: partida y grafo de casillas), `globe_atlas` (costas, climas y mar), `globe_sights` (los 12 monumentos), `globe_life` (transportes y vida del mapa), `color_trio`, `spin_off` y `spin_stage` (La rueda de la suerte: partida y plató con el tambor horizontal), `bingo`, `friend_connection` (Test de la amistad), `balance_boat/` (Barco balancín: `rules`, `ship`, `sea` y `hud`) y `match_up` (Emparejados) |
-| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, costa, río y camino en espiral), `flora` (vegetación, peñascos y horizonte, con mallas compartidas), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
+| `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial: partida y grafo de casillas), `globe_atlas` (costas, climas y mar), `globe_sights` (los 12 monumentos), `globe_life` (transportes y vida del mapa), `color_trio`, `spin_off`, `spin_stage` y `spin_cast` (La rueda de la suerte: partida, plató con el tambor horizontal y reparto), `bingo/` (partida, `drum`, `stage` y `cards`: bombo, teatro y cartones), `friend_connection` (Test de la amistad), `balance_boat/` (Barco balancín: `rules`, `ship`, `sea` y `hud`) y `match_up` (Emparejados) |
+| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, costa, río y camino en espiral), `flora` (vegetación, peñascos y horizonte, con mallas compartidas), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `chase` (la bola del dragón), `playoff` (desempate de los dados de premio), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
 | `playtest.rs` | Partidas completas sin ventana: recorre todas las pantallas y juega de principio a fin |
-| `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software) |
+| `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software). `PLAYERS=8`, cuántos son; `AT=0.7,1.6`, en qué segundos; `SIZE=640`, ancho menor y más rápido; `FRAMES=a-b` y `FILM=n`, tramos y saltos de una secuencia; `INTRO`, la entrada; `HUMAN=1`, con una persona; `TIE=1`, con empate; `FITS` y `STAGE`, momentos del gigante y de la tarta |
 
 Flujo: `Title → MainMenu → (HomeParty / MinigameSelect) → Players → Avatars → Config → (Board o Party) ⇄ Minigame → Ceremony`.
 
@@ -68,6 +69,11 @@ Detalles que conviene saber:
 - `Kit` tiene `ResMut<Assets<Image>>`: no pidas ese recurso en el mismo sistema.
 - **Un panel abierto no se borra y se rehace: se retoca.** `ui/morph.rs` compara el árbol nuevo con el que hay y cambia solo lo distinto, así que los botones conservan foco y muelle. Un sistema que toque un recurso en cada fotograma sin haber cambiado nada (`ResMut` sin comparar) hace redibujar toda la interfaz: compara antes de escribir. Lo vigila `windows_are_updated_in_place`.
 - Con una ventana abierta en partida, `Time<Virtual>` se para: así funciona la pausa. La interfaz y el sonido usan `Time<Real>`.
+- **Rótulos sin parpadeo**: lo que cambia cada poco (un contador, un cartel) se cambia en su sitio con `Keyed`, `Tally` o `swap`, nunca borrando y creando.
+- **Los ocho nombres**: con más de seis jugadores en un modo de fiesta, nombre y puntos van en una placa junta; ningún cartel puede tapar caras ni nombres.
+- **El telón** (`Transit`) tapa todo mientras cambia la pantalla: dura unos 2,8 s, se salta con «Saltar», Espacio, Intro o clic, y la mesa espera a que se abra (`transition::settled`). «Otra vez» y volver al menú van sin telón. Las pruebas lo apagan (`Transit::on`).
+- **CPU al azar**: `Seats::deal` reparte avatares distintos a las CPU en cada partida nueva; los que se eligen a mano se respetan (`Seat::picked`).
+- Una malla que se deforma en vivo necesita `RenderAssetUsages::default()` y `NoFrustumCulling`, y se le cambian los atributos, no la malla.
 - `Focusable::mouse(…)` crea un botón solo para el ratón, fuera del foco de flechas e Intro.
 - `Geo::build` comprueba en las pruebas que no haya vértices `NaN`: uno solo hace desaparecer la malla entera. Ojo con `powf` de un seno.
 - En `Geo::surface`, la cara visible la da du × dv; si algo no se ve desde fuera, es que está del revés.
@@ -105,6 +111,8 @@ Todos funcionan hasta 8 jugadores (los cooperativos, con 2), se manejan con el m
 
 - **1 contra todos** (`run.solo()`, `versus`): el resto suma lo mismo sean 1 o 7; la fuerza y los objetivos se escalan con su número.
 - **Por equipos** (`Teams`): Rojo y Azul. Si son impares, `Teams::share` compensa al equipo con uno menos.
+- **Ayuda callada** (`AID`, en Sube la carpa y Relevos con tarta): a las personas, y solo a ellas, se les perdona algo según el nivel de la CPU: toda en fácil, menos en medio y nada en difícil. No se dice en pantalla y no debe premiar a quien no juega.
+- **El nivel por defecto es el medio**: ahí un adulto normal tiene que ganar más o menos la mitad de las veces. Las pruebas lo miden con manos torpes simuladas, y también que no haya una forma tonta de ganar (aporrear, esperar, no hacer nada).
 - **Duelos** (`run.duelists()`, `duel`): los demás miran desde la grada (`audience`) y animan con sus reacciones.
 - **Cooperativos**: siempre 2, contra el juego y no entre sí; el segundo puede ser la CPU. Acaban con `table.finish_coop(rank, detalle)` y un rango de la A a la D (`Rank::above` y `Rank::below` lo sacan de tres listones). La marca es de la pareja: `table.record_pair`. Salen en el Test de la amistad y en cada ronda del Barco balancín; en los modos de fiesta, no.
 
@@ -161,14 +169,14 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 | `avatars` | `mine` `library` | Avatar actual y biblioteca; se reenvía a todos en cuanto cambia |
 | `view` | `view` `tools` `board` `cheer` | Qué pantalla mostrar, atajos del anfitrión en partida (ver isla, pausa), si se está en la isla y si se está animando un duelo |
 | `board_map` | `isle` `coast` `peaks` `volcano` `under` `exit` `kinds` | Minimapa: camino, contornos de costa y montaña, cráter, Inframundo y qué es cada tipo de casilla |
-| `board_state` | `round` `tiles` `under` `players` `turn` `volcano` | Situación de la partida, con las casillas como estén ahora mismo |
+| `board_state` | `round` `tiles` `under` `players` `turn` `volcano` `dragon` | Situación de la partida, con las casillas como estén ahora mismo. `dragon` es lo que pide el dragón al próximo que llegue, y va en el `{n}` del texto de su casilla |
 | `buzz` | `pattern` (ms) | Vibración |
 | — | `type`: `"pong"`, `t` | Respuesta al latido, con su misma `t` |
 | `full` | — | Ya hay 8 móviles |
 
-`view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`), `party` (modos de fiesta y preguntas: `stats`, `sections` y `action`, un botón enorme que también se pulsa agitando) o `result` (`place`, `buttons`).
+`view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado; con `bonus`, el de premio: `color`, `faces` y `lost` si ahí no vale), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`), `party` (modos de fiesta y preguntas: `stats`, `sections` y `action`, un botón enorme que también se pulsa agitando) o `result` (`place`, `buttons`).
 
-En `party`, cada sección lleva `title`, `look` (`cartas`, `caras`, `carton`, `carton mini` o `lista`), `cols` y `cells`. Una celda puede llevar `icon`, `label`, `sub`, `color`, `face` (un avatar), `back` (boca abajo), `marked`, `hot`, `picked` y `off`; si lleva `key`, se toca y contesta con `pick`. Cada botón lleva `id`, `label`, `style`, `on`, `off` (ahora no se puede) y `soon` («Próximamente»). La vista se deduce del estado del juego y solo se envía cuando cambia. Todo lo que llega de un móvil se valida: nombres limpios, rasgos dentro de rango y mensajes de tamaño limitado.
+En `party`, cada sección lleva `title`, `look` (`cartas`, `caras`, `carton`, `carton mini`, `carton papel`, `carton papel mini` o `lista`), `cols` y `cells`. Una celda puede llevar `icon`, `label`, `sub`, `color`, `face` (un avatar), `back` (boca abajo), `marked`, `hot`, `picked` y `off`; si lleva `key`, se toca y contesta con `pick`. Cada botón lleva `id`, `label`, `style`, `on`, `off` (ahora no se puede) y `soon` («Próximamente»). La vista se deduce del estado del juego y solo se envía cuando cambia. Todo lo que llega de un móvil se valida: nombres limpios, rasgos dentro de rango y mensajes de tamaño limitado.
 
 ### Mandos de los minijuegos
 
@@ -181,15 +189,19 @@ En `party`, cada sección lleva `title`, `look` (`cartas`, `caras`, `carton`, `c
 | `colors` | FourColorPad | `lit` (0 rojo, 1 azul, 2 verde, 3 amarillo) | Simón dice, Teclas relámpago, Soga-tira, Cerradura relámpago |
 | `sides` | LeftRightPad | — | Liana trepadora, Remo sincronizado |
 | `shake` | ShakePad | `rhythm` (`beat` y `bpm`: el corazón late cuando cambia `beat`) | Cortar verduras, Dormir al bebé, Agitar el refresco, Tira y afloja colosal |
+| `rope` | RopePad | `both` (lleva las dos cuerdas) `rhythm` `wind` (0 calma, 1 se acerca, 2 sopla) `high` (qué lado va alto y espera) | Sube la carpa |
 | `tilt` | TiltPad | `flat` (solo izquierda y derecha) | Torre de regalos, Bola en equilibrio, Bolas chocadoras |
 | `secret` | SecretChoice | `options` (`label`, `color`, `off`) y `picked` | Escaleras traicioneras, Elegir cohetes, 50/50, Número prohibido, Detonador, Escondite explosivo, Portero imbatible, Pelea en el tronco |
 | `targets` | TargetTap | `cols` y `holes` (0 vacío, 1 vaquero, 2 princesa, 3 tumbado) | Feria de vaqueros |
-| `joystick` | JoystickPad | `action` (botón opcional) y `ready` | Libro aplastante, Lucha de focos, Pilla-pilla zombi, Avalancha de pingüinos, Torre de pizzas y quienes huyen en Foco cazador y Lluvia de trampas |
+| `joystick` | JoystickPad | `action` (botón opcional) y `ready` | Libro aplastante, Lucha de focos, Pilla-pilla zombi, Avalancha de pingüinos, Torre de pizzas y el grupo en Foco cazador, Lluvia de trampas y El gigante dormilón |
 | `arena` | TouchArenaPad | `round`, `hint` y `marks` (obstáculos, de −1 a 1) | Quien va solo en Foco cazador y Lluvia de trampas |
+| `powers` | PowerPad | `list` (`label`, `icon`: `soplo`, `mano`, `barriga` o `pie`, y `charge`, de 0 a 100) | Quien es el gigante en El gigante dormilón |
+| `twin` | TwinPad | `actions` y `ready`, dos de cada, y `charge` (0 a 100, opcional), que llena el primer botón; el segundo también sale al agitar | Sumo de gelatina |
+| `brawl` | BrawlPad | `keys` (dos golpes y dos defensas) `breath` (aliento, de 0 a 100) `tired`; un latigazo del móvil también pega | Duelo de almohadas |
 | `dirs` | DirectionPad4 | `picked` | Maestro de poses, ¡No mires! |
 | `hold` | HoldBalance | `label` | Reparto peligroso |
 | `flick` | GyroFlickUp | `label` y `balance` (además, inclinar a los lados) | Salto de esquí, Duelo en el Oeste, quien lanza en Bolera Humana y Triples en Pareja |
-| `steer` | SteerPad | `action` `ready` `hold` (se mantiene) `flat` (solo a los lados) `gauge` (depósito, de 0 a 100) | Aterrizaje Lunar, Caza de Perlas, Lluvia de Meteoritos, Pinta el Suelo |
+| `steer` | SteerPad | `action` `ready` `hold` (se mantiene) `flat` (solo a los lados) `gauge` (depósito, de 0 a 100) | Aterrizaje Lunar, Caza de Perlas, Lluvia de Meteoritos, Pinta el Suelo, quien corre en Relevos con tarta (quien espera, `secret`) |
 | `upright` | TiltPad de un eje | — | Arriba y abajo en Laberinto Inclinado |
 | `aim` | PointerPad | `action` (botón opcional) | Montaña Rusa de Globos, Linternas contra Fantasmas |
 | `grid` | GridPad | `cols` `cells` `hint` | Batalla Naval Exprés, quien lleva las trampillas en Puente de Trampillas |
@@ -238,10 +250,14 @@ Paradas obligatorias, en orden. Todas guardan los pasos que quedaban:
 - **Primer Muro** (19): 4 o más. Hay uno solo para todos: quien lo rompe lo quita para el resto de la partida, y sigue con sus pasos y lo que le sobre del dado.
 - **Río** (35): ¿barriles o cajas? Uno de los dos puentes, al azar en cada intento, aguanta: se cruza y se sigue. El otro se hunde: se llega a la otra orilla, a remojo y sin pasos.
 - **Puente roto** (49): 3 o más, o se cae al Inframundo.
-- **Boca del Dragón** (62): 5 o más. Si no, escupe una bola que rueda 10 casillas cuesta abajo y se lleva otras 10 a todos los que pille.
+- **Boca del Dragón** (62): 5 o más al primero que llega; cada llegada, de quien sea, baja uno el número para toda la partida, hasta 1. Si no, suelta una bola que barre la cuesta: todos los que estén de la 50 a la 62 corren hasta la 50, que no se activa, y la bola se despeña por el puente roto.
 - **Guardián** (76): 6 o más, con el dado extra sumado; cada intento fallido baja uno el requisito.
 
-Cada ronda: minijuego → dados → casillas. El minijuego sale al azar entre los 33 de todos contra todos que no estén entre los 13 últimos; con 4, 6 u 8 jugadores, uno de cada cinco es por equipos (`Board::next_minigame`). Dado extra: oro (1–6) al 1.º, plata (1–3) al 2.º y bronce (1–2) al 3.º. **Dobles** entre el dado normal y el extra: se repite tirada.
+**Un solo dado** en el Muro, el Río, el Puente y el Dragón: ahí el dado de premio no vale y se pierde ese turno; en la tele y en el móvil sale tachado. En el Guardián sí se usan los dos.
+
+**Los premios saltan el puente roto**: un `+4/+5/+6`, un tótem, el pterodáctilo o ganar un reto vuelan por encima, suman todas sus casillas y lo dan por superado. Andando con el dado, el puente para como siempre.
+
+Cada ronda: minijuego → dados → casillas. El minijuego sale al azar entre los 33 de todos contra todos que no estén entre los 13 últimos (`Board::next_minigame`); los de equipos nunca salen en la isla, y los duelos y los de 1 contra todos, solo en sus casillas. Dado extra: oro (1–6) al 1.º, plata (1–3) al 2.º y bronce (1–2) al 3.º. **Desempate** (`board/playoff.rs`): quienes empatan con algún dado en juego se lo juegan a una tirada, todos a la vez, antes de tirar para avanzar; si repiten número, siguen solo los igualados. También decide el orden de turno. A quien no tira se le para el dado solo. **Dobles** entre el dado normal y el extra: se repite tirada.
 
 **Clásico por turnos** (recomendado hasta 4) o **en paralelo** (recomendado desde 5). La CPU espera de 1,1 a 1,4 s para tirar y 1 s en los retos; una persona tiene 8 s antes de que el dado se pare solo.
 
@@ -286,7 +302,7 @@ De 1 o 2 jugadores; a solas, con la CPU, salvo el Test de la amistad, que exige 
 
 Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *Banderas Locas* están **eliminados** y no se harán.
 
-### Jugables: 62
+### Jugables: 67
 
 **Todos contra todos (33)**
 
@@ -326,7 +342,7 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 49 | Lluvia de Meteoritos | Último en pie en un asteroide que se rompe |
 | 50 | Pinta el Suelo | Cada cual con su color: más baldosas en 30 s |
 
-**1 contra todos (8)**
+**1 contra todos (9)**
 
 | N.º | Minijuego | Cómo se gana |
 | --- | --- | --- |
@@ -338,8 +354,9 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 33 | Portero imbatible | 3 tandas a 5 zonas: goles contra paradas |
 | 51 | Bolera Humana | 4 tiros con efecto; el grupo gana si queda alguien en pie |
 | 52 | Puente de Trampillas | Con 0,7 s de aviso; el grupo gana si alguien cruza en 30 s |
+| 63 | El gigante dormilón | El grupo llena el saco de oro antes de 50 s; el gigante los sacude con cuatro sustos que se recargan, más despacio si los encadena |
 
-**Por equipos (6)**
+**Por equipos (8)**
 
 | N.º | Minijuego | Cómo se gana |
 | --- | --- | --- |
@@ -349,8 +366,10 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 37 | Salto a la comba | 3 corazones por equipo, 30 s |
 | 38 | Vagoneta a toda pastilla | Bombea solo quien tiene el turno |
 | 39 | Patata caliente en equipo | Devolver la bomba en la zona verde; al mejor de 3 |
+| 64 | Sube la carpa | Tirar al compás del tambor, menos en los golpes callados, y aguantar el viento; gana quien iza antes su bandera |
+| 65 | Relevos con tarta | 5 tramos con una tarta de 5 pisos: un punto por piso y otro por llegar antes. Correr sin soltar la bambolea cada vez más; quien espera ayuda o fastidia con la manga, y a tiempo pega más |
 
-**Duelos 1v1 (7)**
+**Duelos 1v1 (9)**
 
 | N.º | Minijuego | Cómo se gana |
 | --- | --- | --- |
@@ -361,6 +380,8 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 | 44 | Cerradura relámpago | 3 cofres de 5 símbolos |
 | 53 | Ping-Pong Relámpago | A 5 puntos o 45 s; con empate, punto de oro |
 | 54 | Batalla Naval Exprés | 3 barcos (2, 2 y 1) en 4×4; dar repite turno |
+| 66 | Duelo de almohadas | El golpe alto se bloquea y el bajo se esquiva; tres golpes limpios tiran de la cama; aporrear deja sin aliento y no pelear hace recular hasta perder pie |
+| 67 | Sumo de gelatina | Embestir o botar para echar al rival de la tarta, al mejor de 3; la embestida se carga sola (recién lista empuja poco y a tope, en 1,5 s, de verdad) y, si chocan dos, gana la más cargada; quien se planta se hunde y vuela más lejos, y la cuchara se come el borde y a veces va al centro |
 
 **Cooperativos (8)**, siempre de 2 y con rango de la A a la D
 
@@ -380,8 +401,4 @@ Es el definitivo: manda sobre cualquier lista anterior. *Hexágonos de Lava* y *
 - Si nadie se esconde en el visible, se descarta gratis.
 - Si alguien se sacrifica y se esconde ahí, quien busca está obligado a gastar un intento en pillarle. Así le quedan menos para los opacos.
 
-### Más adelante
-
-El gigante dormilón (1 contra todos); Sube la carpa y Relevos con tarta (por equipos); Duelo de almohadas y Sumo de gelatina (1 contra 1).
-
-La fuente es `MinigameId::ALL` para los jugables y `SOON` en `catalog.rs` para el resto; si cambian allí, cambia esta lista.
+La fuente es `MinigameId::ALL`; si cambia, cambia esta lista. No queda ninguno anunciado: `SOON`, en `catalog.rs`, está vacío y es donde se apuntarían los próximos.

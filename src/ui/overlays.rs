@@ -206,6 +206,7 @@ fn pick_avatar(p: &mut Ui, seat: usize, d: &mut Data) {
                     avatar_tile(p, a, w, *a.id == current, UiAction::SeatAvatar(seat, a.id.clone()), d);
                 }
             });
+        btn("Al azar", MINT, UiAction::SeatRandom(seat), at(354.0, 536.0, 190.0, 60.0)).size(23.0).round().spawn(p);
         btn("Crear uno nuevo", VIOLET, UiAction::EditFor(seat), at(560.0, 536.0, 230.0, 60.0)).size(23.0).round().spawn(p);
         btn("Hecho", SKY, UiAction::CloseOverlay, at(806.0, 536.0, 200.0, 60.0)).size(26.0).round().spawn(p);
     });

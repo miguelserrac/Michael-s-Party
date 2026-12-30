@@ -127,7 +127,7 @@ impl Menu<'_> {
                     })
                     .collect();
                 let faces = self.library.avatars.iter().map(|a| Button::new(format!("face:{}", a.id), a.name.clone(), UiAction::SeatAvatar(seat, a.id.clone())).on(a.id == *current)).collect();
-                ("Elige avatar".into(), String::new(), vec![group("Para quién", tabs), group("Avatares", faces), group("", vec![close("Hecho")])])
+                ("Elige avatar".into(), String::new(), vec![group("Para quién", tabs), group("Avatares", faces), group("", vec![Button::new("random", "Al azar", UiAction::SeatRandom(seat)).style("verde"), close("Hecho")])])
             }
             Overlay::Pause => (
                 "Pausa".into(),

@@ -430,8 +430,8 @@ pub fn gate_glow() -> Geo {
 /// Bola de roca con vetas al rojo que rueda cuesta abajo.
 pub fn boulder() -> Geo {
     let mut g = Geo::new();
-    g.append(&crate::props::rock(hex(0x6d5a55), 4.0), Transform::from_xyz(0.0, -0.62, 0.0).with_scale(Vec3::new(1.55, 1.7, 1.55)));
-    g.tex(Tex::Basalt).sphere(Vec3::ZERO, 0.94, hex(0x6d5a55));
+    g.append(&crate::props::rock(hex(0x9a8078), 4.0), Transform::from_xyz(0.0, -0.62, 0.0).with_scale(Vec3::new(1.55, 1.7, 1.55)));
+    g.tex(Tex::Basalt).sphere(Vec3::ZERO, 0.94, hex(0x9a8078));
     g.tex(Tex::Lamp);
     for k in 0..5 {
         let q = Quat::from_euler(EulerRot::XYZ, k as f32 * 1.3, k as f32 * 2.1, k as f32 * 0.7);

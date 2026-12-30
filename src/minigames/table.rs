@@ -404,9 +404,19 @@ fn pc_pad(
         }
     };
     // Los latidos y los huecos de la caseta cambian sin parar, pero aquí no se dibujan.
-    let now = now.filter(|(p, _)| matches!(p, Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. } | Pad::Secret { .. } | Pad::Dirs { .. } | Pad::Flick { balance: true, .. } | Pad::Upright | Pad::Steer { .. } | Pad::Grid { .. } | Pad::Bid { .. }))
+    let now = now.filter(|(p, _)| matches!(p, Pad::Colors { .. } | Pad::Sides | Pad::Tilt { .. } | Pad::Twin { .. } | Pad::Secret { .. } | Pad::Dirs { .. } | Pad::Flick { balance: true, .. } | Pad::Upright | Pad::Steer { .. } | Pad::Grid { .. } | Pad::Bid { .. } | Pad::Powers { .. } | Pad::Brawl { .. }))
         // El depósito tampoco: cada juego lo enseña a su manera.
-        .map(|(p, on)| (if let Pad::Steer { hold, flat, .. } = p { Pad::Steer { action: None, ready: true, hold, flat, gauge: None } } else { p }, on));
+        .map(|(p, on)| (match p {
+            Pad::Steer { hold, flat, .. } => Pad::Steer { action: None, ready: true, hold, flat, gauge: None },
+            Pad::Twin { actions, .. } => Pad::Twin { actions, ready: [true; 2], charge: None },
+            Pad::Powers { mut list } => {
+                // De la recarga solo importa si ya está lista.
+                list.iter_mut().for_each(|p| p.charge = p.charge / 100 * 100);
+                Pad::Powers { list }
+            }
+            Pad::Brawl { keys, .. } => Pad::Brawl { keys, breath: 0, tired: false },
+            p => p,
+        }, on));
     if *drawn == now && (now.is_none() || !old.is_empty()) {
         return;
     }
@@ -415,10 +425,12 @@ fn pc_pad(
     let Some((pad, enabled)) = now else { return };
     // Con más gente mirando la tele, lo elegido no se enseña.
     let alone = (1..session.len()).all(|i| run.bot(&session, &seats, i));
+    // En una pelea, abajo: arriba taparía el aviso del golpe que viene.
+    let top = if matches!(pad, Pad::Brawl { .. }) { 552.0 } else { 78.0 };
     let e = canvas(&mut commands, 9, |p| {
         let frame = |p: &mut Ui, w: f32, h: f32, body: &mut dyn FnMut(&mut Ui)| {
             p.spawn((
-                Node { column_gap: px(8.0), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(22.0)), ..centered(at(1264.0 - w, 78.0, w, h)) },
+                Node { column_gap: px(8.0), border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(22.0)), ..centered(at(1264.0 - w, top, w, h)) },
                 BackgroundColor(alpha(Color::WHITE, 0.82)),
                 BorderColor::all(PLAYER_COLORS[0]),
                 soft_shadow(0.3),
@@ -450,6 +462,12 @@ fn pc_pad(
                     key(p, k, 142.0, t, MINT, false, enabled);
                 }
             }),
+            // Qué tecla es cada botón; con el ratón también se pueden tocar.
+            Pad::Twin { actions, .. } => frame(p, 372.0, 84.0, &mut |p| {
+                for (k, name) in ["Espacio", "E"].into_iter().enumerate() {
+                    key(p, k, [202.0, 128.0][k], &format!("{name}: {}", actions[k].trim_matches(['¡', '!']).to_lowercase()), [PINK, VIOLET][k], false, enabled);
+                }
+            }),
             Pad::Secret { options, picked } => {
                 let long = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(1);
                 let w = if long > 3 { (1206.0 / options.len() as f32 - 8.0).min(118.0) } else { 52.0 };
@@ -464,6 +482,17 @@ fn pc_pad(
             Pad::Dirs { picked } => frame(p, 456.0, 84.0, &mut |p| {
                 for (k, t) in ["Arriba", "Abajo", "Izda.", "Dcha."].into_iter().enumerate() {
                     key(p, k, 102.0, t, VIOLET, alone && *picked == Some(k as u8), enabled);
+                }
+            }),
+            Pad::Powers { list } => frame(p, list.len() as f32 * 132.0 + 18.0, 84.0, &mut |p| {
+                for (k, w) in list.iter().enumerate() {
+                    key(p, k, 124.0, &format!("{} {}", k + 1, w.label), hex(0xff7a4a), false, enabled && w.charge >= 100);
+                }
+            }),
+            Pad::Brawl { keys, .. } => frame(p, 548.0, 84.0, &mut |p| {
+                for (k, o) in keys.iter().enumerate() {
+                    let arrow = ["arriba", "abajo", "izda.", "dcha."][k % 4];
+                    key(p, k, 125.0, &format!("{}\n{arrow}", o.label), Srgba::hex(o.color).map_or(PINK, Color::Srgba), false, enabled);
                 }
             }),
             Pad::Bid { max, money, picked } => frame(p, 636.0, 84.0, &mut |p| {

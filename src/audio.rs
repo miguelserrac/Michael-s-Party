@@ -74,22 +74,35 @@ pub enum Sfx {
     Wind,
     /// Frenazo sobre el hielo.
     Skid,
+    /// Ronquido de gigante: coge aire a trompicones y lo suelta silbando.
+    Snore,
+    /// Moneda que cae en la mano.
+    Coin,
+    /// Gelatina que bota y tiembla.
+    Boing,
+    /// Algo gordo cae en la nata.
+    Splat,
+    /// Bombo de circo.
+    Drum,
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 32] = [
+    pub const ALL: [Sfx; 37] = [
         Sfx::Pop, Sfx::Dice, Sfx::Land, Sfx::Hop, Sfx::Good, Sfx::Bad, Sfx::Volcano, Sfx::Ufo, Sfx::Tick, Sfx::Go, Sfx::Bonk, Sfx::Quake,
         Sfx::Whoosh, Sfx::Crumble, Sfx::Splash, Sfx::Fanfare, Sfx::Chop, Sfx::Heart, Sfx::Shutter, Sfx::Puff, Sfx::Burst, Sfx::Shot,
         Sfx::Note(0), Sfx::Note(1), Sfx::Note(2), Sfx::Note(3), Sfx::Train, Sfx::Rocket, Sfx::Zap, Sfx::Bell, Sfx::Wind, Sfx::Skid,
+        Sfx::Snore, Sfx::Coin,
+        Sfx::Boing, Sfx::Splat, Sfx::Drum,
     ];
 
     /// Volumen propio: lo que se repite mucho suena más flojo.
     fn level(self) -> f32 {
         match self {
-            Sfx::Hop | Sfx::Puff => 0.32,
+            Sfx::Hop | Sfx::Puff | Sfx::Coin => 0.32,
+            Sfx::Snore => 0.36,
             Sfx::Chop | Sfx::Heart | Sfx::Wind | Sfx::Bell => 0.42,
             Sfx::Pop | Sfx::Dice | Sfx::Land => 0.45,
-            Sfx::Quake | Sfx::Tick | Sfx::Whoosh | Sfx::Bad => 0.55,
+            Sfx::Boing | Sfx::Quake | Sfx::Tick | Sfx::Whoosh | Sfx::Bad => 0.55,
             _ => 0.7,
         }
     }
@@ -248,7 +261,38 @@ impl Sfx {
                 w
             }
             Sfx::Wind => noise(1.9, |t| 500.0 + 900.0 * (t / 1.9 * PI).sin().max(0.0) + 160.0 * (t * 9.0).sin(), |t| swell(t, 1.9), 131),
+            Sfx::Snore => {
+                let rasp = |t: f32| 0.35 + 0.65 * (t * 27.0 * PI).sin().max(0.0);
+                let mut w = noise(1.9, |t| if t < 1.05 { 520.0 + 260.0 * t } else { 900.0 }, |t| if t < 1.05 { swell(t, 1.05) * rasp(t) } else { 0.2 * swell(t - 1.05, 0.85) }, 151);
+                w.level(1.0);
+                w.add(0.0, &tone(1.05, |t| 58.0 + 22.0 * t, |t| swell(t, 1.05) * rasp(t), saw).low_pass(|_| 520.0), 0.9);
+                w.add(1.1, &tone(0.75, |t| 760.0 - 330.0 * t + 14.0 * (t * 38.0).sin(), |t| swell(t, 0.75), sine), 0.16);
+                w
+            }
+            Sfx::Coin => {
+                let mut w = Wave::silence(0.42);
+                w.add(0.0, &bell(0.2, 1_975.5), 0.5);
+                w.add(0.06, &bell(0.36, 2_637.0), 0.6);
+                w
+            }
+            Sfx::Boing => {
+                // Muelle blando: el tono baja y se queda tiritando.
+                let mut w = tone(0.62, |t| 118.0 + 150.0 * decay(t, 0.07) + 34.0 * decay(t, 0.22) * (t * 62.0).sin(), |t| (t * 120.0).min(1.0) * decay(t, 0.17) * (0.72 + 0.28 * (t * 62.0).cos()), triangle);
+                w.add(0.0, &noise(0.06, |_| 700.0, |t| decay(t, 0.02), 151), 0.35);
+                w
+            }
+            Sfx::Splat => {
+                let mut w = noise(0.42, |t| 1_500.0 - 2_900.0 * t, |t| (t * 160.0).min(1.0) * decay(t, 0.09), 161);
+                w.add(0.0, &tone(0.24, |t| 150.0 - 320.0 * t, |t| decay(t, 0.07), sine), 0.9);
+                w.add(0.16, &noise(0.2, |_| 900.0, |t| swell(t, 0.2), 163), 0.3);
+                w
+            }
             Sfx::Skid => noise(1.1, |t| 3_800.0 - 2_600.0 * t, |t| (t * 20.0).min(1.0) * ((1.1 - t) * 1.4).clamp(0.0, 1.0), 141),
+            Sfx::Drum => {
+                let mut w = tone(0.42, |t| 72.0 + 95.0 * (-24.0 * t).exp(), |t| decay(t, 0.09), sine);
+                w.add(0.0, &noise(0.05, |_| 1_500.0, |t| decay(t, 0.012), 151), 0.45);
+                w
+            }
         }
     }
 

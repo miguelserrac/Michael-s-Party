@@ -2,17 +2,19 @@
 //!
 //! `Board` guarda la partida entera y sobrevive a los minijuegos. Las reglas están en
 //! `rules` (sin nada de 3D); aquí se marca el ritmo. Cada ronda es: anuncio → minijuego →
-//! tirada → carrera → casillas especiales, una a una. En "Paralelo rápido" el grupo que
+//! desempate, si hace falta → tirada → carrera → casillas especiales, una a una. En "Paralelo rápido" el grupo que
 //! tira son todos a la vez; en "Clásico por turnos" es uno detrás de otro.
 
 pub mod art;
 mod ceremony;
+mod chase;
 mod emotes;
 mod flora;
 mod fx;
 mod hud;
 mod minimap;
 mod models;
+pub mod playoff;
 pub mod rules;
 pub mod scene;
 pub mod terrain;
@@ -31,7 +33,7 @@ use crate::input::Press;
 use crate::kit::Kit;
 use crate::minigames::{MinigameId, Outcome, Run, Ttl, accent, shout};
 use crate::music::Cue;
-use crate::network::{Buzz, Cell, Haptic, PhoneView, PhoneViews, host};
+use crate::network::{BonusDie, Buzz, Cell, Haptic, PhoneView, PhoneViews, host};
 use crate::podium;
 use crate::props;
 use crate::sky::{self, Look, Mood};
@@ -40,7 +42,8 @@ use crate::ui::nav::Spring;
 use crate::ui::scenery::{CameraRig, MainCamera, SceneRoot};
 use crate::ui::widgets::*;
 use crate::ui::world::{WorldLabel, tag};
-use crate::ui::{Activate, UiAction, canvas};
+use crate::ui::{Activate, UiAction, canvas, swap};
+use playoff::Playoff;
 use rules::*;
 use terrain::{isle, outward, point, visible};
 
@@ -74,6 +77,8 @@ pub enum Phase {
     #[default]
     Intro,
     Announce,
+    /// Quienes han empatado en el minijuego se juegan los dados de premio a una tirada.
+    Playoff,
     Roll,
     /// Los dados ya están quietos: se ve cuánto ha sacado cada uno.
     Show,
@@ -101,6 +106,8 @@ struct Banner {
     swept: Vec<(usize, String)>,
     /// Ha salido bien para quien ha caído.
     happy: bool,
+    /// Dados con los que se decide, en los obstáculos: el normal y, si lo hay, el de premio.
+    dice: Option<Medal>,
 }
 
 #[derive(Resource, Default)]
@@ -114,6 +121,10 @@ pub struct Board {
     /// Orden de juego, que decide el minijuego.
     pub order: Vec<usize>,
     medals: Vec<Medal>,
+    /// Dados de premio que se pierden en esta tirada, por estar ante un obstáculo.
+    lost: Vec<Medal>,
+    /// Desempate del último minijuego, que reparte los dados de premio.
+    playoff: Playoff,
     phase: Phase,
     t: f32,
     /// Quiénes tiran ahora.
@@ -155,8 +166,6 @@ pub struct Board {
 const MEMORY: usize = 13;
 /// Retos distintos que pasan antes de repetir uno.
 const RETOS: usize = 3;
-/// Cada cuánto toca uno por equipos, si se puede.
-const TEAMS: f32 = 0.2;
 /// Lo que se lee el cartel de un reto antes de ir a jugarlo.
 const DARE: f32 = 3.2;
 
@@ -185,6 +194,7 @@ impl Board {
             world: Island::new(n),
             order: (0..n).collect(),
             medals: vec![Medal::None; n],
+            lost: vec![Medal::None; n],
             rolls: vec![None; n],
             due: vec![None; n],
             air: vec![0.0; n],
@@ -214,13 +224,30 @@ impl Board {
         self.t = 0.0;
     }
 
-    /// Reparte premios y orden según el minijuego y pasa a tirar los dados.
+    /// Reparte premios y orden según el minijuego y pasa a tirar los dados. Si hay empates con
+    /// algún dado de premio en juego, antes se deshacen.
     pub fn minigame_done(&mut self, outcomes: &[Outcome], movement: Movement) {
-        self.order = turn_order(outcomes, &self.order);
-        self.medals = outcomes.iter().map(|o| Medal::for_place(o.place)).collect();
+        self.playoff = Playoff::new(&outcomes.iter().map(|o| o.place).collect::<Vec<_>>());
         self.classic = movement == Movement::Classic;
         self.turn = 0;
-        self.start_turn();
+        self.banner = None;
+        self.share_prizes();
+        if self.playoff.needed() {
+            self.enter(Phase::Playoff);
+        } else {
+            self.start_turn();
+        }
+    }
+
+    /// Dados de premio ya decididos y orden de turno, según cómo vaya el desempate.
+    fn share_prizes(&mut self) {
+        self.order = self.playoff.contest.order(&self.order);
+        self.medals = self.prizes().into_iter().map(Option::unwrap_or_default).collect();
+    }
+
+    /// Premio de cada uno en el último minijuego de ronda; `None` si aún se lo está jugando.
+    pub fn prizes(&self) -> Vec<Option<Medal>> {
+        self.playoff.contest.prizes()
     }
 
     fn start_turn(&mut self) {
@@ -231,22 +258,31 @@ impl Board {
     fn start_roll(&mut self, group: Vec<usize>) {
         for &i in &group {
             (self.rolls[i], self.due[i], self.air[i]) = (None, None, 0.0);
+            // Ante un obstáculo del mapa se tira un solo dado: el de premio se pierde.
+            self.lost[i] = if self.world.one_die(i) { std::mem::take(&mut self.medals[i]) } else { Medal::None };
         }
+        // Si tira uno solo, el cartel de su obstáculo explica qué necesita y con qué dados.
+        self.banner = match group[..] {
+            [i] => self.trial(i),
+            _ => None,
+        };
         self.focus = group.clone();
         self.group = group;
-        self.banner = None;
         self.enter(Phase::Roll);
     }
 
-    /// Uno al azar entre los que hace más que no salen. Casi siempre, todos contra todos; de
-    /// vez en cuando, por equipos, si se pueden hacer dos iguales y el anterior no lo era.
+    /// Cartel de quien empieza la tirada plantado ante un obstáculo.
+    fn trial(&self, i: usize) -> Option<Banner> {
+        let t = tile(self.place(i));
+        // Se pierde o se usa, pero es el dado que traía.
+        let medal = if self.lost[i] == Medal::None { self.medals[i] } else { self.lost[i] };
+        self.world.blocked(i).then(|| Banner { who: i, tile: t, title: title(t), text: trial(t, self.world.need(i, t), medal), victim: None, swept: vec![], happy: false, dice: Some(medal) })
+    }
+
+    /// Uno al azar entre los que hace más que no salen, siempre de todos contra todos. Los de
+    /// uno contra uno y uno contra todos salen solo en sus casillas, y los de equipos, nunca.
     fn next_minigame(&mut self) -> MinigameId {
-        let n = self.world.runners.len();
-        let again = self.recent.back().is_some_and(|m| m.family() == Filter::Teams);
-        let teams = n >= 4 && n.is_multiple_of(2) && !again && rand::random::<f32>() < TEAMS
-            // Hay menos que huecos en la memoria: si ya han salido todos, toca otra cosa.
-            && Filter::Teams.games().any(|m| !self.recent.contains(&m));
-        draw(&mut self.recent, if teams { Filter::Teams } else { Filter::Everyone }, MEMORY)
+        draw(&mut self.recent, Filter::Everyone, MEMORY)
     }
 
     pub fn standings(&self) -> Vec<usize> {
@@ -257,7 +293,7 @@ impl Board {
     fn play_rolls(&mut self) {
         for i in self.group.clone() {
             let Some(r) = self.rolls[i].take() else { continue };
-            self.medals[i] = Medal::None;
+            (self.medals[i], self.lost[i]) = (Medal::None, Medal::None);
             if r.doubles() {
                 self.encore.push(i);
             }
@@ -372,7 +408,8 @@ pub struct Pawn {
     offset: Vec3,
 }
 
-/// Dado sobre la cabeza; `slot` 0 es el normal y 1, el de premio.
+/// Dado sobre la cabeza; `slot` 0 es el normal, 1, el de premio, y `LOST_DIE`, el de premio que
+/// aquí no vale y se cae.
 #[derive(Component, Clone, Copy, PartialEq)]
 struct Die {
     i: usize,
@@ -380,8 +417,15 @@ struct Die {
     event: bool,
 }
 
+const LOST_DIE: usize = 2;
+/// Lo que aguanta a la vista antes de caerse, y cuándo ya no está.
+const DROP: (f32, f32) = (0.7, 1.35);
+
 #[derive(Component)]
 struct BannerHud;
+/// Lista de quienes tiran a la vez ante un obstáculo.
+#[derive(Component)]
+struct TrialsHud;
 #[derive(Component)]
 struct Panel;
 
@@ -393,7 +437,7 @@ impl Plugin for BoardPlugin {
             .add_systems(OnEnter(Screen::Board), enter)
             .add_systems(
                 Update,
-                ((step, pawns, fx::riding, fx::boulders, dice, view, names).chain(), (hud::hud, banner, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
+                ((step.run_if(crate::transition::settled), pawns, fx::riding, chase::boulders, dice, playoff::stage, view, names).chain(), (hud::hud, banner, trials, playoff::sign, phones, minimap::feed).chain()).chain().run_if(in_state(Screen::Board)),
             );
         app.add_systems(Update, emotes::show.run_if(in_state(Screen::Board).or(in_state(Screen::Minigame))));
         scene::plugin(app);
@@ -418,6 +462,9 @@ fn enter(mut kit: Kit, mut board: ResMut<Board>, session: Res<Session>, lobby: R
         let offset = slot(i, &board.world.runners);
         let e = kit.avatar_playing(&p.spec, Transform::from_translation(point(at) + offset).with_scale(Vec3::splat(PAWN_SCALE)), Anim::Idle, i as f32);
         kit.commands.entity(e).insert(Pawn { i, at, now: at, legs: VecDeque::new(), t: 0.0, offset });
+        // Cara de susto, para cuando venga la bola o reviente el volcán.
+        let scared = crate::avatar::scared(&mut kit, &p.spec);
+        kit.commands.entity(e).entry::<crate::avatar::AvatarParts>().and_modify(move |mut p| p.face.scared = Some(scared));
         kids.push(e);
         let t = tag(&mut kit.commands, WorldLabel::over(e, 1.95), &p.spec.name, 20.0, accent(i), Color::WHITE);
         kit.commands.entity(t).insert((NameTag(i), DespawnOnExit(Screen::Board)));
@@ -425,7 +472,7 @@ fn enter(mut kit: Kit, mut board: ResMut<Board>, session: Res<Session>, lobby: R
     kit.adopt(root, &kids);
     rig.speed = 3.2;
     let (eye, look) = if board.phase == Phase::Intro {
-        fly_over(0.0)
+        premiere(0.0)
     } else {
         frame(&board.focus.iter().map(|i| point(board.place(*i))).collect::<Vec<_>>())
     };
@@ -436,12 +483,21 @@ fn enter(mut kit: Kit, mut board: ResMut<Board>, session: Res<Session>, lobby: R
 struct NameTag(usize);
 
 /// Los nombres se apilan cuando varios comparten casilla y no estorban en la presentación.
-fn names(board: Res<Board>, mut q: Query<(&NameTag, &mut WorldLabel, &mut Node)>) {
+fn names(board: Res<Board>, boulder: Query<&chase::Boulder>, mut q: Query<(&NameTag, &mut WorldLabel, &mut Node)>) {
     let r = &board.world.runners;
     for (n, mut label, mut node) in &mut q {
-        let below = (0..n.0).filter(|j| r[*j].place == r[n.0].place).count();
-        label.at.y += (1.95 + 0.34 * below as f32 - label.at.y) * 0.2;
-        let d = if board.phase == Phase::Intro { Display::None } else { Display::Flex };
+        // Huyendo de la bola cada uno va por su lado, aunque ya cuenten en la misma casilla.
+        let below = if boulder.is_empty() { (0..n.0).filter(|j| r[*j].place == r[n.0].place).count() } else { 0 };
+        let up = 1.95 + 0.34 * below as f32;
+        // En el plano final de la estampida, por encima o a los pies, sin tapar caras.
+        let same: Vec<usize> = (0..r.len()).filter(|j| r[*j].place == r[n.0].place).collect();
+        let posed = boulder.iter().any(chase::Boulder::over) && r[n.0].place == Place::Isle(rules::REFUGE);
+        if posed {
+            label.at.y = chase::caption(same.iter().position(|j| *j == n.0).unwrap_or(0), same.len());
+        } else {
+            label.at.y += (up - label.at.y) * 0.2;
+        }
+        let d = if matches!(board.phase, Phase::Intro | Phase::Playoff) { Display::None } else { Display::Flex };
         if node.display != d {
             node.display = d;
         }
@@ -451,12 +507,16 @@ fn names(board: Res<Board>, mut q: Query<(&NameTag, &mut WorldLabel, &mut Node)>
 /// Sitio de cada ficha dentro de su casilla para no solaparse.
 fn slot(i: usize, runners: &[Runner]) -> Vec3 {
     let same: Vec<usize> = (0..runners.len()).filter(|j| runners[*j].place == runners[i].place).collect();
-    if same.len() == 1 {
+    ring(same.iter().position(|j| *j == i).unwrap_or(0), same.len())
+}
+
+/// Sitio `k` de los `n` que comparten una casilla.
+fn ring(k: usize, n: usize) -> Vec3 {
+    if n < 2 {
         return Vec3::ZERO;
     }
-    let k = same.iter().position(|j| *j == i).unwrap_or(0);
-    let a = k as f32 / same.len() as f32 * std::f32::consts::TAU + 0.5;
-    let r = 0.36 + 0.06 * same.len() as f32;
+    let a = k as f32 / n as f32 * std::f32::consts::TAU + 0.5;
+    let r = 0.36 + 0.076 * n as f32;
     Vec3::new(a.cos() * r, 0.0, a.sin() * r)
 }
 
@@ -477,39 +537,81 @@ fn from_sea(at: f32, away: f32, along: f32, up: f32) -> Vec3 {
     p + (outward(p) + terrain::heading(at) * along).normalize_or(Vec3::Z) * away + Vec3::Y * up
 }
 
-/// Vuelo de presentación: entra por la playa, rodea la isla siguiendo la espiral con sus cinco
-/// obstáculos y corona el templo antes de volver con los jugadores. Cada parada lleva su
-/// segundo.
-fn fly_over(t: f32) -> (Vec3, Vec3) {
-    let spot = |n: usize, up: f32| isle(n as f32 + 0.5) + Vec3::Y * up;
-    let den = terrain::dragon_den().0;
-    let crown = Vec3::new(terrain::HUB.x, terrain::SUMMIT, terrain::HUB.y);
-    let end = frame(&[isle(0.0)]);
-    let stops: [(f32, Vec3, Vec3); 9] = [
-        (0.0, Vec3::new(2.0, 7.0, 72.0), Vec3::new(-4.0, 9.0, 10.0)),
-        (1.5, Vec3::new(-19.0, 9.0, 41.0), spot(9, 1.0)),
-        (2.9, from_sea(WALL as f32 + 0.5, 15.0, -0.7, 5.5), spot(WALL, 1.2)),
-        (4.3, from_sea(RIVER as f32 + 0.5, 14.5, -0.35, 6.0), spot(RIVER, 0.6)),
-        (5.5, Vec3::new(41.0, 17.0, 27.0), isle(terrain::STREAM) + Vec3::Y),
-        (6.5, from_sea(CLIFF as f32 + 0.5, 15.0, -0.3, 5.5), spot(CLIFF, 0.0)),
-        (7.6, from_sea(DRAGON as f32 - 1.0, 14.0, -0.5, 6.0), den.lerp(isle(DRAGON as f32), 0.5) + Vec3::Y * 2.2),
-        (8.7, crown + Vec3::new(-9.0, 10.0, 19.0), crown + Vec3::new(1.0, 1.8, 3.0)),
-        (OPENING, end.0, end.1),
-    ];
-    let t = t.clamp(0.0, OPENING);
-    let i = stops.iter().rposition(|s| s.0 <= t).unwrap_or(0).min(stops.len() - 2);
-    let (a, b) = (stops[i], stops[i + 1]);
-    let k = (t - a.0) / (b.0 - a.0);
-    let curve = |f: fn(&(f32, Vec3, Vec3)) -> Vec3| {
-        // Hermite con las pendientes de las paradas vecinas: la cámara no se detiene en ellas.
-        let slope = |j: usize| if j == 0 || j + 1 == stops.len() { Vec3::ZERO } else { (f(&stops[j + 1]) - f(&stops[j - 1])) / (stops[j + 1].0 - stops[j - 1].0) };
-        let (p, q, m, n, d) = (f(&a), f(&b), slope(i), slope(i + 1), b.0 - a.0);
-        let (k2, k3) = (k * k, k * k * k);
-        p * (2.0 * k3 - 3.0 * k2 + 1.0) + m * d * (k3 - 2.0 * k2 + k) + q * (3.0 * k2 - 2.0 * k3) + n * d * (k3 - k2)
-    };
-    let (mut eye, look) = (curve(|s| s.1), curve(|s| s.2));
-    // Nunca atraviesa una ladera.
-    eye.y = eye.y.max(terrain::height(eye.xz()) + 2.2);
+/// Planos de la presentación, con el segundo en el que empieza cada uno y su rótulo.
+const SHOTS: [(f32, &str); 5] = [(0.0, ""), (2.3, "El volcán"), (4.2, "El templo del Guardián"), (6.2, "La Boca del Dragón"), (8.1, "La salida")];
+
+/// Plano de la presentación que se ve a los `t` segundos, y por dónde va, de 0 a 1.
+fn reel(t: f32) -> (usize, f32) {
+    let i = SHOTS.iter().rposition(|s| s.0 <= t).unwrap_or(0);
+    let end = SHOTS.get(i + 1).map_or(OPENING, |s| s.0);
+    (i, ((t - SHOTS[i].0) / (end - SHOTS[i].0)).clamp(0.0, 1.0))
+}
+
+/// Presentación a base de planos de película, con corte entre uno y otro: la isla entera, el
+/// volcán, la meta, el dragón y la salida, con los jugadores. Dentro de cada uno la cámara
+/// apenas se desliza, y el último se posa ante los jugadores.
+fn premiere(t: f32) -> (Vec3, Vec3) {
+    let (shot, k) = reel(t);
+    // Gira `yaw` alrededor de lo que se mira, a tanta distancia y altura.
+    let orbit = |look: Vec3, face: Vec3, yaw: f32, away: f32, up: f32| (look + Quat::from_rotation_y(yaw) * face * away + Vec3::Y * up, look);
+    let mid = |a: f32, b: f32| a + (b - a) * k;
+    match shot {
+        0 => (Vec3::new(17.0, 40.0, 84.0).lerp(Vec3::new(9.0, 37.0, 78.0), k), Vec3::new(8.0, 4.5, 2.0)),
+        1 => (terrain::CRATER + Vec3::new(-17.0, 8.5, 38.0).lerp(Vec3::new(-11.0, 7.5, 35.0), k), terrain::CRATER + Vec3::new(-1.0, -2.0, 0.0)),
+        2 => {
+            let (g, o) = scene::guardian();
+            orbit(g - o * 0.8 + Vec3::Y * 2.0, o, mid(0.62, 0.34), mid(19.0, 17.2), mid(6.6, 5.6))
+        }
+        3 => {
+            let (den, aim) = terrain::dragon_den();
+            orbit(den.lerp(isle(DRAGON as f32), 0.45) + Vec3::Y * 2.1, (aim + outward(den) * 0.45).normalize(), mid(-0.2, 0.06), mid(18.0, 16.4), mid(6.0, 5.2))
+        }
+        _ => {
+            // De frente a los jugadores, por el único lado sin palmeras delante, con la playa
+            // detrás. Frena poco a poco hasta quedarse quieta.
+            let look = isle(0.0) + Vec3::Y * 0.9;
+            let rest = (1.0 - k) * (1.0 - k);
+            let (yaw, tilt) = (std::f32::consts::PI + 0.26 * rest, 0.34 + 0.12 * rest);
+            (look + Vec3::new(yaw.sin() * tilt.cos(), tilt.sin(), yaw.cos() * tilt.cos()) * (8.6 + 2.6 * rest), look)
+        }
+    }
+}
+
+/// Puntos por los que pasa quien hace ese movimiento, de los pies a la cabeza.
+fn flight(from: Place, m: &Move) -> Vec<Vec3> {
+    let long = fx::duration(from, m);
+    (0..=16).map(|k| fx::sample(from, m, long * k as f32 / 16.0).at).flat_map(|p| [p, p + Vec3::Y * 1.9]).collect()
+}
+
+/// Lo que dejan libre el cartel y la clasificación, de −1 a 1.
+const CLEAR: (Vec2, Vec2) = (Vec2::new(-0.9, -0.88), Vec2::new(0.52, 0.5));
+
+/// Dónde se ve un punto con la cámara ahí, de −1 a 1 en cada eje.
+fn onscreen(eye: Vec3, look: Vec3, p: Vec3) -> Vec2 {
+    let view = Transform::from_translation(eye).looking_at(look, Vec3::Y).to_matrix().inverse();
+    (Mat4::perspective_rh(0.7, 16.0 / 9.0, 0.1, 480.0) * view).project_point3(p).truncate()
+}
+
+/// Plano fijo, desde el mar, de un vuelo entero, en el hueco que dejan los paneles.
+fn flyby(points: &[Vec3]) -> (Vec3, Vec3) {
+    let c = points.iter().sum::<Vec3>() / points.len().max(1) as f32;
+    let out = (outward(c) + Vec3::Y * 0.42).normalize();
+    let (mut eye, mut look) = (c + out * 11.0, c);
+    for k in 0..28 {
+        look = c;
+        // Mueve el plano hasta centrar el vuelo en el hueco libre.
+        for _ in 0..4 {
+            eye = look + out * (11.0 + k as f32);
+            let seen: Vec<Vec2> = points.iter().map(|p| onscreen(eye, look, *p)).collect();
+            let (lo, hi) = seen.iter().fold((Vec2::MAX, Vec2::MIN), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+            if lo.cmpge(CLEAR.0).all() && hi.cmple(CLEAR.1).all() {
+                return (eye, look);
+            }
+            let off = ((lo + hi) - (CLEAR.0 + CLEAR.1)) / 2.0 * eye.distance(look) * 0.35f32.tan();
+            let at = Transform::from_translation(eye).looking_at(look, Vec3::Y);
+            look += at.right() * (off.x * 16.0 / 9.0) + at.up() * off.y;
+        }
+    }
     (eye, look)
 }
 
@@ -560,9 +662,14 @@ fn portrait_of(t: Tile) -> Option<(Vec3, Vec3)> {
     })
 }
 
-fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Transform, With<fx::Boulder>>, question: Res<Question>, mut rig: ResMut<CameraRig>) {
+fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&chase::Boulder>, question: Res<Question>, mut rig: ResMut<CameraRig>) {
     if board.phase == Phase::Intro {
-        let (eye, look) = fly_over(board.t);
+        let (eye, look) = premiere(board.t);
+        rig.cut_to(eye, look, 0.7);
+        return;
+    }
+    if board.phase == Phase::Playoff && !board.aerial {
+        let (eye, look) = playoff::shot(&board.playoff, board.t);
         rig.cut_to(eye, look, 0.7);
         return;
     }
@@ -577,13 +684,17 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
         go(&mut rig, terrain::CRATER + Vec3::new(-7.0, 7.0, 34.0), terrain::CRATER + Vec3::new(-2.0, 0.0, 0.0));
         return;
     }
-    // Hasta que la bola echa a rodar, se sigue de frente a las fauces.
-    let den = terrain::dragon_den().0;
-    if let Some(at) = boulder.iter().next().filter(|b| b.translation.distance(den) > 7.0) {
-        // La bola del dragón se sigue cuesta abajo, con quien va llevándose por delante.
-        let look = at.translation;
-        let out = outward(look);
-        go(&mut rig, look + out * 13.5 + Vec3::Y * 9.0, look);
+    if let Some(b) = boulder.iter().next() {
+        // La estampida tiene sus propios planos.
+        let (eye, look) = chase::shot(b.0);
+        rig.cut_to(eye, look, 0.7);
+        return;
+    }
+    // Un premio que vuela por encima del puente roto se ve entero, bajo el cartel.
+    let over = |m: &&Move| m.style == Style::Launch && m.path.contains(&Place::Isle(CLIFF));
+    if let Some((p, m)) = pawns.iter().find_map(|(p, _)| p.legs.front().filter(over).map(|m| (p, m))) {
+        let (eye, look) = flyby(&flight(p.at, m));
+        rig.cut_to(eye, look, 0.7);
         return;
     }
     if question.open() {
@@ -593,6 +704,12 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
         return;
     }
     let all = board.phase == Phase::Announce;
+    if all && board.world.runners.iter().all(|r| r.place == Place::Isle(0)) {
+        // Recién llegados: sigue el último plano de la presentación.
+        let (eye, look) = premiere(OPENING);
+        go(&mut rig, eye, look);
+        return;
+    }
     let points: Vec<Vec3> = pawns
         .iter()
         .filter(|p| all || board.focus.contains(&p.0.i))
@@ -616,13 +733,13 @@ fn view(board: Res<Board>, pawns: Query<(&Pawn, &Transform)>, boulder: Query<&Tr
     // Ante un obstáculo, su propio plano, mientras quien lo reta siga delante.
     let trial = match (&board.event, &board.banner) {
         (Some(e), _) if board.phase == Phase::Event => Some(e.tile),
-        (_, Some(b)) if board.phase == Phase::Outcome => Some(b.tile),
+        (_, Some(b)) if matches!(board.phase, Phase::Roll | Phase::Show | Phase::Outcome) => Some(b.tile),
         _ => None,
     };
     if let Some((e, l)) = trial.filter(|t| board.focus.len() == 1 || *t == Tile::Dragon).and_then(portrait_of) && points.iter().any(|p| p.distance(l) < 5.5) {
         (eye, look) = (e, l);
     }
-    if board.focus.len() == 1 && matches!(board.phase, Phase::Roll | Phase::Show) {
+    if board.focus.len() == 1 && board.banner.is_none() && matches!(board.phase, Phase::Roll | Phase::Show) {
         // Un poco más cerca mientras rueda el dado.
         eye = look + (eye - look) * 0.84;
     }
@@ -651,17 +768,16 @@ fn go(rig: &mut CameraRig, eye: Vec3, look: Vec3) {
     let facing = |e: Vec3, l: Vec3| (l - e).with_y(0.0).normalize_or_zero();
     let turns = facing(rig.eye, rig.look).dot(facing(eye, look)) < 0.0;
     let buried = |t: f32| { let p = rig.eye.lerp(eye, t); p.y < terrain::height(p.xz()) + 1.0 };
-    if turns || rig.eye.distance(eye) > 3.0 && (1..12).any(|k| buried(k as f32 / 12.0)) {
+    if turns || playoff::at_deck(rig.look) || rig.eye.distance(eye) > 3.0 && (1..12).any(|k| buried(k as f32 / 12.0)) {
         rig.cut_to(eye, look, 0.7);
     } else {
         rig.aim(eye, look, 0.7);
     }
 }
 
-
-fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, boulder: Query<(), With<fx::Boulder>>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
+fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<CameraRig>, boulder: Query<&chase::Boulder>, mut q: Query<(&mut Pawn, &mut Transform, &mut AvatarAnim)>) {
     let dt = time.delta_secs();
-    let ball = !boulder.is_empty();
+    let ball = boulder.iter().any(chase::Boulder::loose);
     let moves = std::mem::take(&mut board.bypass_change_detection().moves);
     for (mut p, mut t, mut anim) in &mut q {
         let p = &mut *p;
@@ -673,24 +789,27 @@ fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<Camer
             let done = p.t >= fx::duration(p.at, m);
             let end = m.path[m.path.len() - 1];
             let before = fx::reached(p.at, m, p.t);
-            let beat = fx::beat(p.at, m).is_some_and(|b| p.t < b && p.t + dt >= b);
+            let beat = fx::beat(m).is_some_and(|b| p.t < b && p.t + dt >= b);
             p.t += dt;
             let after = fx::reached(p.at, m, p.t);
             if beat {
-                // El chapuzón o el golpe de la bola, justo cuando pasa.
-                let water = matches!(m.style, Style::Splash(_));
-                if water { fx::wet(&mut kit, s.at.with_y(terrain::river_level()), true) } else { fx::dust(&mut kit, s.at, true) }
-                sfx(&mut kit.commands, if water { Sfx::Splash } else { Sfx::Bonk });
+                // El chapuzón, justo cuando pasa.
+                fx::wet(&mut kit, s.at.with_y(terrain::river_level()), true);
+                sfx(&mut kit.commands, Sfx::Splash);
                 kit.commands.write_message(Buzz(i, Haptic::Bad));
             }
             if after > before {
                 // Ha pisado una casilla, o ha aterrizado al final de un vuelo.
                 p.now = m.path[after - 1];
                 let hop = fx::hops(m);
-                fx::dust(&mut kit, point(p.now) + p.offset, !hop);
+                fx::dust(&mut kit, if hop { s.at + p.offset } else { point(p.now) + p.offset }, !hop);
                 sfx(&mut kit.commands, if hop { Sfx::Hop } else { Sfx::Land });
             }
-            p.offset *= (-9.0 * dt).exp();
+            // Quien espera quieto a que llegue la bola no se junta con los de su casilla.
+            let still = matches!((m.style, p.at), (Style::Bolt(f), Place::Isle(k)) if chase::planted(k, f, p.t));
+            if !still {
+                p.offset *= (-9.0 * dt).exp();
+            }
             t.translation = s.at + p.offset;
             let thin = PAWN_SCALE * s.scale / s.stretch.sqrt();
             t.scale = Vec3::new(thin, PAWN_SCALE * s.scale * s.stretch, thin);
@@ -700,6 +819,10 @@ fn pawns(mut kit: Kit, time: Res<Time>, mut board: ResMut<Board>, rig: Res<Camer
             }
             dir = s.dir.with_y(0.0).normalize_or_zero();
             if done {
+                if let Style::Bolt(f) = m.style {
+                    // Ya ha acabado en su hueco de la casilla.
+                    p.offset = chase::lineup(f.seat as usize, f.of as usize);
+                }
                 (p.at, p.now, p.t) = (end, end, 0.0);
                 p.legs.pop_front();
                 t.scale = Vec3::splat(PAWN_SCALE);
@@ -767,7 +890,10 @@ fn dice(
 ) {
     let (group, event) = board.rolling();
     let slots = |i: usize| if event || board.medals[i] == Medal::None { 1 } else { 2 };
-    let wanted: Vec<Die> = group.iter().flat_map(|&i| (0..slots(i)).map(move |slot| Die { i, slot, event })).collect();
+    let mut wanted: Vec<Die> = group.iter().flat_map(|&i| (0..slots(i)).map(move |slot| Die { i, slot, event })).collect();
+    if board.phase == Phase::Roll && board.t < DROP.1 {
+        wanted.extend(group.iter().filter(|i| board.lost[**i] != Medal::None).map(|&i| Die { i, slot: LOST_DIE, event }));
+    }
     let dt = time.delta_secs();
     let now = time.elapsed_secs();
     let ease = |rate: f32| 1.0 - (-rate * dt).exp();
@@ -779,6 +905,15 @@ fn dice(
         }
         have.push(*d);
         let Some((_, at)) = pawns.iter().find(|p| p.0.i == d.i) else { continue };
+        if d.slot == LOST_DIE {
+            // El de premio asoma junto al normal, se apaga y se cae: aquí no vale.
+            let fall = (board.t - DROP.0).max(0.0);
+            let shiver = if fall > 0.0 { 0.0 } else { 0.05 * (now * 34.0).sin() * (board.t / DROP.0).clamp(0.0, 1.0) };
+            t.translation = at.translation + Vec3::Y * (2.55 - 7.0 * fall * fall) + camera.rotation * Vec3::X * (0.95 + shiver + 1.1 * fall);
+            t.scale = Vec3::splat(0.62 * (board.t * 6.0).min(1.0) * (1.0 - fall / (DROP.1 - DROP.0)).clamp(0.02, 1.0));
+            t.rotation = camera.rotation * Quat::from_rotation_z(-7.0 * fall) * props::die_face(board.lost[d.i].faces());
+            continue;
+        }
         let side = (d.slot as f32 - (slots(d.i) as f32 - 1.0) / 2.0) * 0.86;
         let value = if event { board.event_die } else { board.rolls[d.i].map(|r| if d.slot == 0 { r.die } else { r.bonus }) };
         let air = board.airborne(d.i);
@@ -800,6 +935,7 @@ fn dice(
         let (body, pips) = match (&board.event, d) {
             (Some(e), Die { event: true, .. }) => (art::color(e.tile), Color::WHITE),
             (_, Die { slot: 1, .. }) => medal_die(board.medals[d.i]),
+            (_, Die { slot: LOST_DIE, .. }) => { let (body, pips) = medal_die(board.lost[d.i]); (mix(body, hex(0x8d8a94), 0.45), pips) }
             _ => (Color::WHITE, hex(0x3a3550)),
         };
         let m = kit.mats.satin.clone();
@@ -817,7 +953,6 @@ fn step(
     mut run: ResMut<Run>,
     mut mood: ResMut<Mood>,
     mut rig: ResMut<CameraRig>,
-    mut photos: Photos,
     mut next: ResMut<NextState<Screen>>,
     mut presses: MessageReader<Press>,
     mut actions: MessageReader<Activate>,
@@ -848,16 +983,28 @@ fn step(
     match b.phase {
         Phase::Intro => {
             if first {
+                // El título, solo sobre la isla entera: los demás planos llevan su rótulo.
                 let e = canvas(&mut kit.commands, 9, |p| {
                     p.spawn((centered(at(0.0, 40.0, 1280.0, 110.0)), Spring::from(0.5)))
                         .with_children(|p| stroked(p, "Isla Aventura", Stroke::hero(92.0, AMBER)));
-                    p.spawn((centered(at(0.0, 156.0, 1280.0, 50.0)), Spring::pop(0.3))).with_children(|p| {
+                    p.spawn((centered(at(0.0, 612.0, 1280.0, 60.0)), Spring::pop(0.2))).with_children(|p| {
                         stroked(p, "¡Sube a la cima y vence al Guardián!", Stroke { size: 34.0, fill: Color::WHITE, outline: hex(0x1d6fa8), width: 4.0, shadow: None })
                     });
+                });
+                kit.commands.entity(e).insert((Panel, Ttl(SHOTS[1].0 - 0.1), DespawnOnExit(Screen::Board)));
+                let e = canvas(&mut kit.commands, 9, |p| {
                     p.spawn((Node { border_radius: BorderRadius::MAX, ..centered(at(1010.0, 652.0, 240.0, 44.0)) }, dark_glass(0.6), Spring::pop(0.9)))
                         .with_children(|p| label(p, "Espacio para saltar", 20.0, Color::WHITE));
                 });
                 kit.commands.entity(e).insert((Panel, DespawnOnExit(Screen::Board)));
+            }
+            let (shot, _) = reel(b.t);
+            if !first && shot != reel(b.t - dt).0 {
+                let e = canvas(&mut kit.commands, 9, |p| {
+                    p.spawn((centered(at(0.0, 612.0, 1280.0, 80.0)), Spring::pop(0.0))).with_children(|p| stroked(p, SHOTS[shot].1, Stroke::hero(56.0, AMBER)));
+                });
+                let life = SHOTS.get(shot + 1).map_or(OPENING, |s| s.0) - SHOTS[shot].0;
+                kit.commands.entity(e).insert((Panel, Ttl(life - 0.1), DespawnOnExit(Screen::Board)));
             }
             // Se salta desde el móvil 1, con Espacio o con un clic.
             let first_player = host(&seats).unwrap_or(0);
@@ -872,29 +1019,31 @@ fn step(
                 b.round += 1;
                 let id = b.next_minigame();
                 *run = Run::new(id, true);
-                let picture = photos.minigame(id);
+                // A qué se juega lo cuenta el telón que viene después (`transition`).
                 let round = b.round;
                 let e = canvas(&mut kit.commands, 12, |p| {
-                    window(p, 390.0, 90.0, 500.0, 440.0, |p| {
-                        p.spawn(centered(at(0.0, 12.0, 494.0, 66.0)))
-                            .with_children(|p| stroked(p, &format!("Ronda {round}"), Stroke::title(46.0, AMBER)));
-                        p.spawn((
-                            Node { border_radius: BorderRadius::all(px(20.0)), overflow: Overflow::clip(), ..at(47.0, 90.0, 400.0, 250.0) },
-                            ImageNode::new(picture),
-                        ));
-                        p.spawn(centered(at(0.0, 350.0, 494.0, 74.0))).with_children(|p| stroked(p, id.info().title, Stroke::title(40.0, INK)));
-                    });
+                    p.spawn((centered(at(0.0, 250.0, 1280.0, 140.0)), Spring::from(0.4))).with_children(|p| stroked(p, &format!("Ronda {round}"), Stroke::hero(104.0, AMBER)));
                 });
                 kit.commands.entity(e).insert((Panel, DespawnOnExit(Screen::Board)));
             }
-            if b.t > 2.6 || (skip && b.t > 0.8) {
+            if b.t > 1.1 || (skip && b.t > 0.4) {
                 next.set(Screen::Minigame);
                 b.t = f32::MIN; // evita repetir la transición
             }
         }
+        Phase::Playoff => {
+            let done = b.playoff.advance(&mut kit, &session, &mut seats, &pressed, skip, dt);
+            // Los dados de premio se ven en la clasificación según se van ganando.
+            b.share_prizes();
+            if done {
+                b.start_turn();
+            }
+        }
         Phase::Roll => {
             if first {
-                if let [i] = b.group[..] {
+                // Ante un obstáculo, el nombre ya va en su cartel.
+                if let ([i], None) = (&b.group[..], &b.banner) {
+                    let i = *i;
                     let e = canvas(&mut kit.commands, 9, |p| {
                         p.spawn((centered(at(0.0, 84.0, 1280.0, 84.0)), Spring::from(0.4)))
                             .with_children(|p| stroked(p, &format!("Turno de {}", session.name(i)), Stroke::hero(58.0, accent(i))));
@@ -904,6 +1053,9 @@ fn step(
                 for &i in b.group.iter().filter(|i| !session.automatic(&seats, **i)) {
                     kit.commands.write_message(Buzz(i, Haptic::Turn));
                 }
+            }
+            if b.t >= DROP.0 && b.t - dt < DROP.0 && b.group.iter().any(|i| b.lost[*i] != Medal::None) {
+                sfx(&mut kit.commands, Sfx::Bad);
             }
             for i in b.group.clone() {
                 if b.rolls[i].is_some() {
@@ -984,12 +1136,13 @@ fn step(
                     title: title(e.tile),
                     text: match (b.reto, e.rolled) {
                         (Some(id), _) => format!("«{}». {text}", id.info().title),
-                        (_, Some(v)) => format!("{text}. ¡Llevas un {v}!"),
+                        (_, Some(v)) => format!("{} ¡Llevas un {v}!", sentence(&text)),
                         _ => text,
                     },
                     swept: vec![],
                     victim: e.other.filter(|_| b.reto.is_some()).map(|j| (j, format!("¡{} te reta! Quien gane avanza {DUEL} casillas", name(e.who)))),
                     happy: false,
+                    dice: matches!(e.tile, Tile::Wall | Tile::River | Tile::Cliff | Tile::Dragon | Tile::Goal).then_some(Medal::None),
                 });
                 return;
             }
@@ -1067,7 +1220,6 @@ fn step(
                     }
                 }
                 Tile::Wall | Tile::Goal if r.success => rig.shake = 0.35,
-                Tile::Dragon if !r.success => rig.shake = 0.3,
                 _ => {}
             }
             let (sound, happy) = verdict(&r);
@@ -1081,7 +1233,7 @@ fn step(
                 let lucky = r.tile == Tile::Duel && !r.success && r.steps > 0;
                 kit.commands.write_message(Buzz(j, if lucky { Haptic::Good } else { Haptic::Bad }));
             }
-            b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))), swept, happy });
+            b.banner = Some(Banner { who: r.who, tile: r.tile, title: title(r.tile), text: outcome(&r, &name), victim: r.other.map(|j| (j, victim(&r, &name))), swept, happy, dice: None });
             // La cámara sigue a quien se mueve; en un tornado, a la víctima.
             b.focus = match r.moves.as_slice() {
                 [] => vec![r.who],
@@ -1098,6 +1250,10 @@ fn step(
                 Some(Tile::Minus) if b.world.lit => 0.5,
                 _ => READ,
             };
+            // Leído el cartel, la estampida se ve a pantalla completa.
+            if tile == Some(Tile::Dragon) && b.t > READ && b.banner.as_ref().is_some_and(|x| !x.happy) {
+                b.banner = None;
+            }
             let rest = if tile == Some(Tile::Minus) && b.world.lit { 0.1 } else { 0.45 };
             if b.still > rest && (b.t > read || (skip && b.t > 1.2)) {
                 b.enter(Phase::Event);
@@ -1141,7 +1297,7 @@ fn verdict(r: &Report) -> (Sfx, bool) {
         Tile::Volcano => (Sfx::Volcano, false),
         Tile::Versus | Tile::Duel => (if r.success { Sfx::Fanfare } else { Sfx::Bad }, r.success),
         Tile::Wall if r.success => (Sfx::Crumble, true),
-        Tile::Dragon if !r.success => (Sfx::Quake, false),
+        Tile::Dragon if !r.success => (Sfx::Bad, false),
         Tile::Cliff | Tile::River | Tile::Dragon | Tile::Goal if r.success => (Sfx::Good, true),
         _ => (Sfx::Bad, false),
     }
@@ -1155,23 +1311,23 @@ fn banner(mut commands: Commands, b: Res<Board>, question: Res<Question>, sessio
         return;
     }
     // Si solo cambia el texto, el cartel no vuelve a entrar rebotando.
-    let same = matches!((&*last, &now), (Some(x), Some(y)) if (x.who, x.tile) == (y.who, y.tile)) && !old.is_empty();
+    let same = matches!((&*last, &now), (Some(x), Some(y)) if (x.who, x.tile) == (y.who, y.tile));
     *last = now.clone();
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    let Some(x) = &now else { return };
+    let Some(x) = &now else {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    };
     let c = art::color(x.tile);
     let face = photos.portrait(&session.players[x.who].spec);
     let e = canvas(&mut commands, 13, |p| {
-        let mut frame = p.spawn((
+        p.spawn((
             Node { border: UiRect::left(px(8.0)), border_radius: BorderRadius::all(px(24.0)), ..at(212.0, 14.0, 780.0, 150.0) },
             BackgroundColor(alpha(Color::WHITE, 0.96)),
             BorderColor::all(c),
             soft_shadow(0.45),
-        ));
-        if !same {
-            frame.insert(Spring::from(0.5));
-        }
-        frame.with_children(|p| {
+            Spring::from(0.5),
+        ))
+        .with_children(|p| {
             p.spawn((Node { border_radius: BorderRadius::all(px(20.0)), overflow: Overflow::clip(), ..at(13.0, 13.0, 114.0, 114.0) }, ImageNode::new(art.image(x.tile))));
             p.spawn(Node { align_items: AlignItems::Center, column_gap: px(14.0), ..at(142.0, 6.0, 616.0, 66.0) }).with_children(|p| {
                 stroked(p, &x.title, Stroke::title(if x.title.chars().count() > 16 { 36.0 } else { 44.0 }, darken(c, 0.12)));
@@ -1185,12 +1341,77 @@ fn banner(mut commands: Commands, b: Res<Board>, question: Res<Question>, sessio
                 });
             });
             p.spawn(Node { align_items: AlignItems::Center, ..at(144.0, 72.0, 616.0, 62.0) }).with_children(|p| {
-                let size = if x.text.chars().count() > 52 { 22.0 } else { 27.0 };
-                p.spawn((Text::new(x.text.clone()), font(size), TextColor(INK), Node { max_width: px(612.0), ..default() }));
+                let size = if x.text.chars().count() > if x.dice.is_some() { 42 } else { 52 } { 22.0 } else { 27.0 };
+                p.spawn((Text::new(x.text.clone()), font(size), TextColor(INK), Node { max_width: px(if x.dice.is_some() { 500.0 } else { 612.0 }), ..default() }));
             });
+            if let Some(m) = x.dice {
+                p.spawn(Node { column_gap: px(10.0), justify_content: JustifyContent::FlexEnd, align_items: AlignItems::Center, ..at(650.0, 78.0, 106.0, 50.0) }).with_children(|p| dice_used(p, m, x.tile == Tile::Goal, 44.0));
+            }
         });
     });
     commands.entity(e).insert((BannerHud, DespawnOnExit(Screen::Board)));
+    swap(&mut commands, old.iter(), e, same);
+}
+
+/// Dados con los que se tira: el normal y, a su lado, el de premio, tachado si aquí no vale.
+fn dice_used(p: &mut Ui, medal: Medal, counts: bool, size: f32) {
+    p.spawn((
+        Node { border: UiRect::all(px(2.0)), border_radius: BorderRadius::all(px(size * 0.26)), ..centered(Node { width: px(size), height: px(size), ..default() }) },
+        BackgroundColor(Color::WHITE),
+        BorderColor::all(hex(0xc3c7d8)),
+        soft_shadow(0.3),
+    ))
+    .with_children(|p| {
+        // Un cinco pintado, como en el dado de verdad.
+        let r = size * 0.17;
+        for (x, y) in [(0.24, 0.24), (0.76, 0.24), (0.5, 0.5), (0.24, 0.76), (0.76, 0.76)] {
+            p.spawn((Node { position_type: PositionType::Absolute, left: px((size - 4.0) * x - r / 2.0), top: px((size - 4.0) * y - r / 2.0), width: px(r), height: px(r), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(hex(0x3a3550))));
+        }
+    });
+    if medal != Medal::None {
+        playoff::medal_chip(p, medal, size, !counts);
+    }
+}
+
+/// Si tiran varios a la vez, una fila por cada uno que esté ante un obstáculo.
+fn trials(mut commands: Commands, b: Res<Board>, session: Res<Session>, mut photos: Photos, old: Query<Entity, With<TrialsHud>>, mut last: Local<Vec<(usize, Banner)>>) {
+    let live = matches!(b.phase, Phase::Roll | Phase::Show) && b.group.len() > 1;
+    let now: Vec<(usize, Banner)> = if live { b.group.iter().filter_map(|i| b.trial(*i).map(|t| (*i, t))).collect() } else { vec![] };
+    if *last == now && old.is_empty() == now.is_empty() {
+        return;
+    }
+    old.iter().for_each(|e| commands.entity(e).despawn());
+    *last = now;
+    if last.is_empty() {
+        return;
+    }
+    let e = canvas(&mut commands, 12, |p| {
+        for (k, (i, x)) in last.iter().enumerate() {
+            let c = PLAYER_COLORS[*i];
+            let need = b.world.need(*i, x.tile);
+            let goal = match x.tile {
+                Tile::Wall => format!("Muro: {need} o más"),
+                Tile::River => "Río: ¿barriles o cajas?".into(),
+                Tile::Cliff => format!("Puente: {need} o más"),
+                Tile::Dragon => format!("Dragón: {need} o más"),
+                _ => format!("Guardián: {need} o más"),
+            };
+            let face = photos.portrait(&session.players[*i].spec);
+            p.spawn((
+                Node { border: UiRect::left(px(7.0)), border_radius: BorderRadius::all(px(18.0)), align_items: AlignItems::Center, column_gap: px(9.0), padding: UiRect::horizontal(px(8.0)), ..at(20.0, 240.0 + 54.0 * k as f32, 380.0, 50.0) },
+                BackgroundColor(alpha(Color::WHITE, 0.95)),
+                BorderColor::all(c),
+                soft_shadow(0.35),
+                Spring::pop(0.05 * k as f32),
+            ))
+            .with_children(|p| {
+                portrait(p, 36.0, c, face);
+                p.spawn(Node { flex_grow: 1.0, ..default() }).with_children(|p| label(p, goal, 21.0, INK));
+                dice_used(p, x.dice.unwrap_or_default(), x.tile == Tile::Goal, 34.0);
+            });
+        }
+    });
+    commands.entity(e).insert((TrialsHud, DespawnOnExit(Screen::Board)));
 }
 
 fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
@@ -1211,7 +1432,7 @@ fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: Re
         // El número no se chiva antes de que se pare el dado.
         let shown = |i: usize| b.rolls[i].filter(|_| b.air[i] <= 0.0);
         views.0[i] = Some(match (b.phase, &b.banner) {
-            (Phase::Event, Some(x)) if event && mine && b.event_die.is_none() => PhoneView::Roll { title: x.title.clone(), text: x.text.clone() },
+            (Phase::Event, Some(x)) if event && mine && b.event_die.is_none() => PhoneView::Roll { title: x.title.clone(), text: x.text.clone(), bonus: None },
             // La casilla, explicada a quien ha caído y al rival al que afecta.
             (Phase::Event | Phase::Outcome, Some(x)) => match &x.victim {
                 _ if x.who == i => say(x.title.clone(), x.text.clone()),
@@ -1227,12 +1448,16 @@ fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: Re
                 action: Some("Saltar".into()),
             },
             (Phase::Intro, _) => say("Isla Aventura".into(), "¡Sube a la cima y vence al Guardián!".into()),
-            (Phase::Roll, _) if mine && b.rolls[i].is_none() => PhoneView::Roll {
-                title: "¡Tira el dado!".into(),
-                text: match b.world.blocked(i) {
-                    true => format!("Necesitas un {} o más", b.world.runners[i].need(tile(b.place(i)))),
-                    false if b.medals[i] == Medal::None => "Toca o agita el móvil".into(),
-                    false => format!("Premio: {}", b.medals[i].label().to_lowercase()),
+            (Phase::Playoff, _) => b.playoff.phone(i, &|j| session.name(j).to_string()),
+            (Phase::Roll, _) if mine && b.rolls[i].is_none() => match b.trial(i) {
+                Some(x) => PhoneView::Roll { title: x.title, text: x.text, bonus: bonus(x.dice.unwrap_or_default(), x.tile != Tile::Goal) },
+                None => PhoneView::Roll {
+                    title: "¡Tira el dado!".into(),
+                    text: match b.medals[i] {
+                        Medal::None => "Toca o agita el móvil".into(),
+                        m => format!("Premio: {}", m.label().to_lowercase()),
+                    },
+                    bonus: bonus(b.medals[i], false),
                 },
             },
             (Phase::Roll | Phase::Show, _) => match shown(i) {
@@ -1250,6 +1475,11 @@ fn phones(b: Res<Board>, session: Res<Session>, seats: Res<Seats>, mut views: Re
     }
 }
 
+/// Dado de premio que se dibuja en el móvil junto al normal, tachado si no vale.
+fn bonus(m: Medal, lost: bool) -> Option<BonusDie> {
+    (m != Medal::None).then(|| BonusDie { color: crate::avatar::build::css(medal_die(m).0), faces: m.faces(), lost })
+}
+
 #[cfg(test)]
 impl Board {
     /// Coloca a un jugador, para las pruebas y las capturas.
@@ -1262,6 +1492,19 @@ impl Board {
 
     pub fn phase(&self) -> Phase {
         self.phase
+    }
+
+    /// Empieza el turno de esos jugadores con esos dados de premio.
+    pub fn turn_of(&mut self, group: Vec<usize>, medals: &[Medal]) {
+        self.round = 3;
+        self.medals = medals.to_vec();
+        self.classic = group.len() == 1;
+        self.start_roll(group);
+    }
+
+    /// Truca los dados del desempate, vuelta a vuelta.
+    pub fn load(&mut self, dice: Vec<Vec<u8>>) {
+        self.playoff.loaded = dice;
     }
 
     /// Salta a la tirada con el resultado ya decidido.
@@ -1289,6 +1532,48 @@ mod tests {
         assert_eq!(b.order, [2, 0, 1, 3]);
         assert_eq!(b.medals, [Medal::Silver, Medal::Bronze, Medal::Gold, Medal::None]);
         assert_eq!((b.phase, b.group.len()), (Phase::Roll, 4));
+    }
+
+    /// Con empates, primero el desempate; los dados que nadie discute se reparten ya.
+    #[test]
+    fn ties_with_a_prize_at_stake_go_to_the_playoff() {
+        let mut b = Board::new(4);
+        b.minigame_done(&outcomes(&[2, 1, 2, 4]), Movement::Classic);
+        assert_eq!(b.phase, Phase::Playoff);
+        assert_eq!(b.prizes(), [None, Some(Medal::Gold), None, Some(Medal::None)]);
+        assert_eq!(b.medals, [Medal::None, Medal::Gold, Medal::None, Medal::None]);
+        b.playoff.contest.throw(&[(0, 2), (2, 5)]);
+        b.share_prizes();
+        assert_eq!((b.order.as_slice(), b.medals[2], b.medals[0]), (&[1, 2, 0, 3][..], Medal::Silver, Medal::Bronze));
+        // Sin nada en juego se tira directamente, y manda el orden de antes.
+        b.order = vec![4, 3, 2, 1, 0];
+        b.world = Island::new(5);
+        (b.rolls, b.due, b.air, b.lost) = (vec![None; 5], vec![None; 5], vec![0.0; 5], vec![Medal::None; 5]);
+        b.minigame_done(&outcomes(&[4, 1, 2, 3, 4]), Movement::Parallel);
+        assert_eq!((b.phase, b.order.as_slice()), (Phase::Roll, &[1, 2, 3, 4, 0][..]));
+    }
+
+    /// Ante un obstáculo del mapa se tira un solo dado y el de premio se pierde; ante el
+    /// Guardián, los dos.
+    #[test]
+    fn obstacles_take_the_prize_die_away() {
+        for movement in [Movement::Classic, Movement::Parallel] {
+            for (at, single) in [(WALL, true), (RIVER, true), (CLIFF, true), (DRAGON, true), (GOAL, false), (18, false)] {
+                let mut b = Board::new(3);
+                b.put(0, Place::Isle(at));
+                b.minigame_done(&outcomes(&[1, 2, 3]), movement);
+                assert_eq!((b.medals[0], b.lost[0]), if single { (Medal::None, Medal::Gold) } else { (Medal::Gold, Medal::None) }, "en la {at}");
+                assert_eq!(b.medals[1], Medal::Silver);
+                // El cartel lo cuenta, con el dado que se pierde.
+                let sign = b.trial(0);
+                assert_eq!(sign.as_ref().and_then(|s| s.dice), (at != 18).then_some(Medal::Gold));
+                assert_eq!(sign.is_some_and(|s| s.text.contains("un solo dado")), single);
+                assert_eq!(b.banner.is_some(), movement == Movement::Classic && at != 18);
+                b.rolls[0] = Some(Roll { die: 2, bonus: 0 });
+                b.play_rolls();
+                assert_eq!((b.medals[0], b.lost[0]), (Medal::None, Medal::None), "no se guarda para luego");
+            }
+        }
     }
 
     #[test]
@@ -1344,12 +1629,8 @@ mod tests {
             let v: Vec<_> = (0..500).map(|_| b.next_minigame()).collect();
             assert!(v.windows(MEMORY + 1).all(|w| !w[..MEMORY].contains(&w[MEMORY])));
             assert!(Filter::Everyone.games().all(|m| v.contains(&m)));
-            // Por equipos, solo si salen dos iguales y nunca dos veces seguidas. Los retos,
-            // solo en sus casillas.
-            let teams = v.iter().filter(|m| m.family() == Filter::Teams).count();
-            assert!(if [4, 6, 8].contains(&n) { (30..200).contains(&teams) } else { teams == 0 }, "{n}: {teams}");
-            assert!(v.windows(2).all(|w| w.iter().any(|m| m.family() == Filter::Everyone)));
-            assert!(v.iter().all(|m| matches!(m.family(), Filter::Everyone | Filter::Teams)));
+            // Siempre todos contra todos: ni equipos ni los retos, que van en sus casillas.
+            assert!(v.iter().all(|m| m.family() == Filter::Everyone));
         }
     }
 
@@ -1396,18 +1677,43 @@ mod tests {
         }
     }
 
-    /// La presentación pasa por todo, acaba con los jugadores y no se mete en el monte.
+    /// El vuelo sobre el puente roto cabe entero, sin que lo tapen el cartel ni la clasificación.
     #[test]
-    fn opening_flight_visits_the_whole_island() {
-        let path: Vec<_> = (0..=400).map(|i| fly_over(i as f32 / 400.0 * OPENING)).collect();
-        assert!(path.iter().all(|(e, _)| e.y > terrain::height(e.xz()) + 2.0));
-        assert!(path.windows(2).all(|w| w[0].0.distance(w[1].0) < 1.6), "sin saltos");
-        for n in [WALL, RIVER, CLIFF, DRAGON, GOAL] {
-            let p = isle(n as f32);
-            assert!(path.iter().any(|(e, l)| l.distance(p) < 5.5 && visible(*e, p + Vec3::Y * 1.5)), "no se ve la {n}");
+    fn flights_over_the_bridge_are_seen_whole() {
+        for (from, to) in [(47, 52), (44, 49), (45, 51), (43, 49), (48, 53), (40, 50), (47, 57)] {
+            let m = Move { who: 0, path: (from + 1..=to).map(Place::Isle).collect(), style: Style::Launch };
+            let points = flight(Place::Isle(from), &m);
+            let (eye, look) = flyby(&points);
+            assert!(eye.y > terrain::height(eye.xz()) + 1.0, "{from}: cámara enterrada");
+            for p in points {
+                let s = onscreen(eye, look, p);
+                assert!(s.cmpge(CLEAR.0).all() && s.cmple(CLEAR.1).all(), "{from} a {to}: {p} en {s}");
+                assert!(visible(eye, p + Vec3::Y * 0.3), "{from} a {to}: el monte tapa {p}");
+            }
         }
-        let end = frame(&[isle(0.0)]);
-        assert!(path[400].0.distance(end.0) < 0.1 && path[400].1.distance(end.1) < 0.1);
+    }
+
+    /// La presentación son planos fijos en su sitio, lentos, sin meterse en el monte, y acaba
+    /// con los jugadores en la salida.
+    #[test]
+    fn opening_is_a_calm_sequence_of_shots() {
+        const N: usize = 600;
+        let at = |i: usize| i as f32 / N as f32 * OPENING;
+        for i in 0..N {
+            let ((eye, look), (next, onto)) = (premiere(at(i)), premiere(at(i + 1)));
+            assert!(eye.y > terrain::height(eye.xz()) + 2.0, "{}: cámara enterrada", at(i));
+            let speed = eye.distance(next).max(look.distance(onto)) * N as f32 / OPENING;
+            if reel(at(i)).0 == reel(at(i + 1)).0 {
+                assert!(speed < 9.0, "{}: demasiado deprisa, {speed}", at(i));
+            } else {
+                assert!(eye.distance(next) > 12.0, "el corte cambia de sitio de verdad");
+            }
+        }
+        assert!(SHOTS.windows(2).all(|w| w[1].0 - w[0].0 >= 1.8) && OPENING - SHOTS[4].0 >= 1.8);
+        let (g, _) = scene::guardian();
+        for (t, p) in [(3.0, terrain::CRATER + Vec3::Y * 0.6), (5.0, g + Vec3::Y * 2.0), (7.0, isle(DRAGON as f32) + Vec3::Y), (7.0, terrain::dragon_den().0 + Vec3::Y * 4.0), (9.9, isle(0.0) + Vec3::Y)] {
+            assert!(visible(premiere(t).0, p), "en el segundo {t} no se ve {p}");
+        }
         let mut b = Board::new(3);
         assert!(b.opening());
         b.enter(Phase::Announce);

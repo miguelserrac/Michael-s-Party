@@ -217,6 +217,20 @@ pub fn keyboard(
                 }
                 None
             }
+            // Tu tecla tira y, si la dejas pulsada, aguanta. Con las dos cuerdas, cada flecha la suya.
+            Pad::Rope { both, .. } => {
+                if !seats.0[i].online() {
+                    let arrow = *both && dirs[..2].iter().flatten().any(|c| keys.pressed(*c));
+                    motion.hold[i] = arrow || keys.pressed(KEYS[i].0) || (i == 0 && !busy && mouse.pressed(MouseButton::Left));
+                }
+                if *both && *enabled {
+                    for k in (0..2usize).filter(|k| hit(*k)) {
+                        claims.push(i);
+                        pick.write(Pick(i, k as u8));
+                    }
+                }
+                None
+            }
             // El ratón señala el mismo punto de la pantalla; las flechas, poco a poco.
             Pad::Aim { .. } => {
                 let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
@@ -229,11 +243,11 @@ pub fn keyboard(
                 }
                 None
             }
-            Pad::Grid { .. } => digit,
+            Pad::Grid { .. } | Pad::Powers { .. } => digit,
             // De 5 en 5: la tecla 1 puja 5 y la 9, 45. Con tu tecla te plantas en 0.
             Pad::Bid { .. } => digit.map(|d| (d + 1) * 5).or(action.then_some(0)),
-            Pad::Dirs { .. } => [2, 3, 0, 1].iter().position(|k| hit(*k)).map(|k| k as u8).or(digit),
-            Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Flick { .. } | Pad::Steer { .. } | Pad::Upright => {
+            Pad::Dirs { .. } | Pad::Brawl { .. } => [2, 3, 0, 1].iter().position(|k| hit(*k)).map(|k| k as u8).or(digit),
+            Pad::Tilt { .. } | Pad::Joystick { .. } | Pad::Twin { .. } | Pad::Flick { .. } | Pad::Steer { .. } | Pad::Upright => {
                 let flat = matches!(pad, Pad::Tilt { flat: true } | Pad::Flick { .. } | Pad::Steer { flat: true, .. });
                 let held = |k: usize| dirs[k].iter().any(|c| keys.pressed(*c)) as u8 as f32;
                 let mut want = Vec2::new(held(1) - held(0), held(2) - held(3));
@@ -258,7 +272,14 @@ pub fn keyboard(
                     let k = 1.0 - (-9.0 * time.delta_secs()).exp();
                     motion.tilt[i] = motion.tilt[i].lerp(want.clamp_length_max(1.0), k);
                 }
-                None
+                // Dos botones: la L del jugador 2 ya es su derecha, así que usa las de al lado.
+                match pad {
+                    Pad::Twin { .. } => {
+                        let twin = if i == 0 { [KeyCode::Space, KeyCode::KeyE] } else { [KeyCode::KeyU, KeyCode::KeyO] };
+                        twin.iter().position(|c| i < 2 && keys.just_pressed(*c)).or((i == 0 && keys.just_pressed(KeyCode::ControlRight)).then_some(1)).map(|k| k as u8)
+                    }
+                    _ => None,
+                }
             }
             Pad::Sides => match (hit(0), hit(1)) {
                 (true, _) => Some(0),
@@ -274,7 +295,9 @@ pub fn keyboard(
             pick.write(Pick(i, k));
         }
         // Con la palanca, el ratón sirve para moverse, no para empujar.
-        let click = click && !matches!(pad, Pad::Joystick { .. } | Pad::Steer { .. });
+        let click = click && !matches!(pad, Pad::Joystick { .. } | Pad::Twin { .. } | Pad::Steer { .. });
+        // La L del jugador 2 ya es su cuerda derecha.
+        let action = action && !(i == 1 && matches!(pad, Pad::Rope { both: true, .. }));
         if action || (i == 0 && click) {
             claims.push(i);
             press.write(Press(i));

@@ -291,7 +291,7 @@ pub fn spawn(kit: &mut Kit, spec: &AvatarSpec, at: Transform, mirrored: bool) ->
     c.spawn((
         at,
         Visibility::default(),
-        AvatarParts { joints, skirt: flared(spec), face: Face { skull, blink, open: true }, scale: spec.scale() },
+        AvatarParts { joints, skirt: flared(spec), face: Face { skull, blink, open: true, scared: None, fear: false }, scale: spec.scale() },
         AvatarAnim::default(),
     ))
     .add_children(&[joints[BODY], skin])

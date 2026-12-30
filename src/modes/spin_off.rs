@@ -1,12 +1,15 @@
 //! La rueda de la suerte: 22 sectores, un banco común y mucha cara dura. Cada cual gira una
-//! vez por ronda; gana quien acabe con más medallas. El plató se monta en `spin_stage`.
+//! vez por ronda; gana quien acabe con más medallas. El plató se monta en `spin_stage` y
+//! los jugadores actúan en `spin_cast`.
 
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::spin_stage::{self, CLOSE, DECK, FACADE, GALA, LUCKY, LUCKY_SECTORS, Plate, Show, WIDE};
+use super::spin_cast::{self, Fate, Heap, Pad, Pull, SIZE, Turn, alive, spot};
+use super::spin_stage::{self, FACADE, GALA, LUCKY, LUCKY_SECTORS, Plate, Show, WIDE};
 use super::*;
+use crate::avatar::ik::Reach;
 use crate::network::{PhoneView, PhoneViews, Section};
 use crate::sky::Mood;
 use crate::ui::world::WorldLabel;
@@ -254,11 +257,16 @@ pub enum Luck {
 /// El tambor dorado: seis sectores, dos de cada, que se repiten hasta dar la vuelta.
 const LUCK: [Luck; 6] = [Luck::All, Luck::Nothing, Luck::Half, Luck::All, Luck::Nothing, Luck::Half];
 
-/// Giro de una rueda: ya se sabe dónde va a parar, y frena como una de verdad.
+/// Giro de una rueda: ya se sabe dónde va a parar. Primero la mueven unas manos (`Pull`) y, en
+/// cuanto la sueltan, sigue a esa misma velocidad y va frenando.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Spin {
-    from: f32,
+pub struct Spin {
+    pub from: f32,
+    pull: Pull,
+    /// Lo que gira y lo que tarda desde que la sueltan.
     turn: f32,
+    pub free: f32,
+    /// Hasta que se para del todo.
     dur: f32,
     /// Sectores de la rueda.
     n: usize,
@@ -266,16 +274,23 @@ struct Spin {
 
 impl Spin {
     /// Que acabe con el sector `k` de `n` bajo la flecha; `edge` (0 a 1) es en qué parte.
-    fn to(now: f32, k: usize, n: usize, edge: f32, laps: f32, dur: f32) -> Self {
+    fn to(now: f32, k: usize, n: usize, edge: f32, pull: Pull) -> Self {
         let goal = (k as f32 + 0.06 + 0.88 * edge) / n as f32 * TAU;
         let from = now.rem_euclid(TAU);
-        Self { from, turn: laps * TAU + (goal - from).rem_euclid(TAU), dur, n }
+        // Entre una vuelta y dos, según lo lejos que quede el sector.
+        let more = (goal - from - pull.arc + pull.back).rem_euclid(TAU);
+        let free = 5.2 + 1.7 * more / TAU;
+        Self { from, pull, turn: TAU + more, free, dur: pull.release() + free, n }
     }
 
-    fn at(&self, t: f32) -> f32 {
-        let x = (t / self.dur).clamp(0.0, 1.0);
-        // Sale lanzada y se pasa mucho rato frenando.
-        let a = self.from + self.turn * (1.0 - (1.0 - x).powf(3.4));
+    pub fn at(&self, t: f32) -> f32 {
+        let held = self.from + self.pull.held(t.min(self.pull.release()));
+        let x = ((t - self.pull.release()) / self.free.max(0.1)).clamp(0.0, 1.0);
+        if x <= 0.0 {
+            return held;
+        }
+        // La curva de frenado sale justo a la velocidad que llevaban las manos.
+        let a = held + self.turn * (1.0 - (1.0 - x).powf(self.pull.speed * self.free / self.turn));
         // Al final le cuesta pasar cada clavija: remolonea delante y, al saltarla, corre.
         let slice = TAU / self.n.max(1) as f32;
         let grip = ((x - 0.45) / 0.3).clamp(0.0, 1.0) * 0.8;
@@ -289,7 +304,7 @@ fn under(angle: f32, n: usize) -> usize {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
-enum Step {
+pub enum Step {
     #[default]
     Intro,
     Change,
@@ -312,16 +327,23 @@ enum Step {
 pub struct Wheel {
     pub money: Money,
     pub round: usize,
-    turn: usize,
+    pub turn: usize,
     sectors: Vec<Sector>,
-    angle: f32,
-    small: f32,
-    spin: Spin,
+    pub angle: f32,
+    pub small: f32,
+    pub spin: Spin,
+    /// Cómo tira quien tiene el turno.
+    pub cast: Turn,
+    /// Giros que van, para que no se repitan los gestos.
+    pub spins: usize,
+    /// Lo que ha tocado, y quién ha ganado el último minijuego.
+    pub fate: Option<Fate>,
+    pub winners: Vec<usize>,
     landed: usize,
     /// Sector del tambor dorado.
     luck: usize,
-    step: Step,
-    t: f32,
+    pub step: Step,
+    pub t: f32,
     offer: Vec<MinigameId>,
     game: Option<MinigameId>,
     rival: usize,
@@ -382,29 +404,6 @@ pub fn thousands(v: i64) -> String {
 
 // ---------------------------------------------------------------- Escena
 
-/// Los avatares, algo más grandes: el tambor es enorme.
-const SIZE: f32 = 1.4;
-
-/// Peana de luz de un jugador, que va con él.
-#[derive(Component)]
-struct Pad(usize);
-/// Pila de medallas de un jugador, sobre su peana.
-#[derive(Component)]
-struct Heap(usize);
-
-/// Sitio de cada cual sobre la tarima: delante y en el centro, quien gira; los demás, detrás en
-/// dos alas que dejan libre el hueco del medio.
-fn spot(i: usize, turn: usize, n: usize) -> Vec3 {
-    if i == turn {
-        return Vec3::new(0.0, DECK, 2.5);
-    }
-    // Puesto entre los que esperan, siempre en el mismo orden.
-    let k = (i + n - turn - 1) % n;
-    let (side, wing) = if k.is_multiple_of(2) { (-1.0, n / 2) } else { (1.0, (n - 1) / 2) };
-    let a = side * (1.25 + 1.5 * ((k / 2) as f32 + 0.5) / wing as f32);
-    Vec3::new(a.sin() * 3.5, DECK, a.cos() * 3.4)
-}
-
 fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: ResMut<Mood>, mut painted: Local<usize>) {
     if std::mem::take(&mut s.party.fresh) {
         *g = Wheel::new(s.n());
@@ -440,7 +439,10 @@ fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: R
     }
     kit.adopt(root, &kids);
     for i in 0..n {
-        s.player(root, i, Transform::from_translation(spot(i, g.turn, n)).with_scale(Vec3::splat(SIZE)), Anim::Idle);
+        let e = s.player(root, i, Transform::from_translation(spot(i, g.turn, n)).with_scale(Vec3::splat(SIZE)), Anim::Idle);
+        s.kit.commands.entity(e).insert(Reach::default());
+        let spec = s.session.players[i].spec.clone();
+        spin_cast::fingers(&mut s.kit, e, i, &spec);
     }
     let (eye, look) = if g.step == Step::Intro { spin_stage::flight(0.0) } else { (WIDE.0, WIDE.1) };
     s.rig.cut_to(eye, look, WIDE.2);
@@ -467,7 +469,7 @@ const VAULT: Vec3 = Vec3::new(0.0, 8.2, 1.2);
 
 /// Pecho de un jugador.
 fn chest(i: usize, g: &Wheel) -> Vec3 {
-    spot(i, g.turn, g.money.medals.len()) + Vec3::Y * 1.4
+    spot(i, g.turn, g.money.medals.len()) + Vec3::new(if i == g.turn { g.cast.gap } else { 0.0 }, 1.4, 0.0)
 }
 
 // ---------------------------------------------------------------- Partida
@@ -528,34 +530,27 @@ fn play(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut ticks: L
         Step::Turn => {
             if first {
                 s.party.tune = tune;
-                s.rig.speed = 1.6;
-                s.rig.aim(WIDE.0, WIDE.1, WIDE.2);
+                g.cast = Turn::new(g.cast.style, false, g.angle, tall(&s, who));
+                g.fate = None;
+                s.rig.speed = 1.5;
+                s.rig.aim(APPROACH.0, APPROACH.1, APPROACH.2);
                 s.buzz(who, Haptic::Turn);
-s.hush();
+                s.hush();
             }
             let auto = s.bot(who);
-            if g.t > 0.4 && (pressed.contains(&who) || (auto && g.t > 1.3) || g.t > WAIT) {
+            g.cast.eager |= g.t > 0.4 && (pressed.contains(&who) || (auto && g.t > 1.7) || g.t > WAIT);
+            // Si pulsa antes de llegar, corre hasta el pomo; nunca se espera de más.
+            if g.cast.eager && (g.cast.ready || g.t > WAIT + 2.0) {
                 // Primero se decide el sector, a partes iguales; luego se gira hasta él.
                 g.landed = rand::random_range(0..SECTORS);
-                g.spin = Spin::to(g.angle, g.landed, SECTORS, rand::random(), rand::random_range(4..7) as f32, rand::random_range(5.6..7.0));
-                s.hush();
-                s.sound(Sfx::Whoosh);
-                g.go(Step::Spinning);
+                g.spin = Spin::to(g.angle, g.landed, SECTORS, rand::random(), g.cast.pull());
+                start(&mut s, &mut g, Step::Spinning);
             }
         }
         Step::Spinning => {
             g.angle = g.spin.at(g.t);
             tick(&mut s, &mut ticks, under(g.angle, SECTORS));
-            let k = g.t / g.spin.dur;
-            if k < 0.42 {
-                // Lanzada: la cámara barre el tambor desde un lado.
-                s.rig.speed = 1.3;
-                s.rig.aim(Vec3::new(3.6 - 6.0 * k, 7.8, 21.6), Vec3::new(0.0, 5.0, 1.0), 0.7);
-            } else {
-                // Y luego se va pegando al puntero, para ver si salta la última clavija.
-                s.rig.speed = 1.0;
-                s.rig.aim(CLOSE.0 - Vec3::new(0.0, 0.7, 2.4) * k.min(1.1), CLOSE.1, CLOSE.2);
-            }
+            follow(&mut s, &g, dt);
             if g.t > g.spin.dur + 0.5 {
                 g.angle = g.spin.at(g.spin.dur);
                 g.go(Step::Result);
@@ -605,29 +600,35 @@ s.hush();
                 s.say(Some(who), "¡Golpe de suerte!", "Todo el bote, la mitad… o nada. ¡Gira el tambor dorado!", hex(0xd89a00), 9.0);
                 s.sound(Sfx::Fanfare);
                 s.buzz(who, Haptic::Turn);
+                g.cast = Turn::new(g.cast.style, true, g.small, tall(&s, who));
+                g.spins += 1;
+                g.fate = Some(Fate::Lucky);
                 s.rig.speed = 1.6;
-                s.rig.aim(WIDE.0, WIDE.1, WIDE.2);
+                s.rig.aim(APPROACH.0 + Vec3::new(-0.6, 0.0, 0.8), APPROACH.1 - Vec3::X * 0.4, APPROACH.2);
             }
-            if g.t > 0.9 && (pressed.contains(&who) || (s.bot(who) && g.t > 2.0) || g.t > WAIT) {
+            g.cast.eager |= g.t > 0.9 && (pressed.contains(&who) || (s.bot(who) && g.t > 2.0) || g.t > WAIT);
+            if g.cast.eager && (g.cast.ready || g.t > WAIT + 2.0) {
                 g.luck = rand::random_range(0..LUCKY_SECTORS);
-                g.spin = Spin::to(g.small, g.luck, LUCKY_SECTORS, rand::random(), 4.0, 5.2);
-                s.hush();
-                s.sound(Sfx::Whoosh);
-                g.go(Step::Luck);
+                g.spin = Spin::to(g.small, g.luck, LUCKY_SECTORS, rand::random(), g.cast.pull());
+                start(&mut s, &mut g, Step::Luck);
             }
         }
         Step::Luck => {
             g.small = g.spin.at(g.t);
             tick(&mut s, &mut ticks, under(g.small, LUCKY_SECTORS));
-            if g.t < g.spin.dur {
-                s.rig.speed = 1.0;
-                s.rig.aim(CLOSE.0 - Vec3::new(0.0, 0.7, 2.4) * (g.t / g.spin.dur), CLOSE.1, CLOSE.2);
+            if g.t < g.spin.dur + 0.4 {
+                follow(&mut s, &g, dt);
             }
             let end = g.spin.dur + 0.4;
             if g.t >= end && g.t - dt < end {
                 let l = LUCK[g.luck % LUCK.len()];
-                portrait_shot(&mut s, who);
+                portrait_shot(&mut s, &g.cast);
                 let prize = g.money.lucky(who, l);
+                g.fate = Some(match l {
+                    Luck::All => Fate::Jackpot,
+                    Luck::Half => Fate::Prize,
+                    Luck::Nothing => Fate::Blank,
+                });
                 let text = match l {
                     Luck::All => format!("{} se lleva el bote entero: {} medallas", s.name(who), thousands(prize)),
                     Luck::Half => format!("{} se lleva medio bote: {} medallas", s.name(who), thousands(prize)),
@@ -666,6 +667,8 @@ s.hush();
         }
     }
     let lucky = matches!(g.step, Step::Lucky | Step::Luck);
+    show.lever = (if g.step == Step::Luck { g.cast.lever(g.t) } else { spin_stage::LEVER_REST }, if g.cast.len > 0.0 { g.cast.len } else { SIZE });
+    show.pullable = g.step == Step::Lucky || g.step == Step::Luck && !g.cast.done(g.t);
     show.drum = if lucky { LUCKY } else { stage(g.round) };
     (show.angle, show.small, show.pot) = (g.angle, g.small, g.money.bank);
     let stopped = g.t > g.spin.dur + 0.1;
@@ -680,6 +683,56 @@ s.hush();
     show.party = matches!(g.step, Step::After | Step::Over) || g.step == Step::Result && g.sector() == Lucky;
 }
 
+/// Quien tiene el turno, de camino al pomo, con la rueda delante.
+const APPROACH: (Vec3, Vec3, f32) = (Vec3::new(1.2, 7.6, 17.6), Vec3::new(0.9, 4.75, 2.6), 0.60);
+
+/// Talla de un jugador en la escena.
+fn tall(s: &Stage, i: usize) -> f32 {
+    SIZE * s.session.players[i].spec.scale()
+}
+
+/// Ha pulsado y ya está agarrado: empieza el tirón.
+fn start(s: &mut Stage, g: &mut Wheel, step: Step) {
+    if step == Step::Spinning {
+        g.spins += 1;
+    }
+    g.cast.settle(g.spin.at(g.spin.dur));
+    s.hush();
+    s.sound(Sfx::Land);
+    g.go(step);
+}
+
+/// La cámara durante un giro: pegada al tirón, a media distancia mientras frena y, al final,
+/// abierta hasta el puntero, con quien ha tirado justo detrás.
+fn follow(s: &mut Stage, g: &Wheel, dt: f32) {
+    let p = g.cast.pull();
+    let (t, rel) = (g.t, p.release());
+    if t < rel + 0.30 {
+        s.rig.speed = 2.2;
+        let x = g.cast.stand(g.spin.from, t, SIZE).0.x * 0.35;
+        s.rig.aim(Vec3::new(1.5 + x, 6.35, 12.3), Vec3::new(0.35 + x, 5.05, 3.3), 0.56);
+    } else {
+        let k = (t - rel) / g.spin.free.max(0.1);
+        let x = Vec3::X * g.cast.gap;
+        if k < 0.44 {
+            // Con quien ha tirado: aquí se le ven los nervios.
+            s.rig.speed = 1.3;
+            s.rig.aim(Vec3::new(-0.7 + 2.0 * k, 6.9, 14.3) + x * 0.6, Vec3::new(0.0, 4.65, 3.6) + x * 0.6, 0.58);
+        } else {
+            let (eye, look, fov) = spin_cast::finish(g.cast.gap);
+            s.rig.speed = 2.4;
+            s.rig.aim(eye, look, fov);
+        }
+    }
+    if t > p.wind && t - dt <= p.wind {
+        s.sound(Sfx::Whoosh);
+        s.buzz(g.turn, Haptic::Hit);
+    }
+    if t > rel && t - dt <= rel {
+        s.rig.shake = s.rig.shake.max(0.05);
+    }
+}
+
 /// Las clavijas contra la lengüeta: un traqueteo al principio y, al frenar, clacs sueltos.
 fn tick(s: &mut Stage, last: &mut (usize, f32), now: usize) {
     let t = s.time.elapsed_secs();
@@ -690,10 +743,10 @@ fn tick(s: &mut Stage, last: &mut (usize, f32), now: usize) {
 }
 
 /// Contraplano de quien ha girado.
-fn portrait_shot(s: &mut Stage, who: usize) {
-    let side = if who.is_multiple_of(2) { 1.0 } else { -1.0 };
-    s.rig.speed = 2.0;
-    s.rig.aim(Vec3::new(side * 2.3, 6.1, 11.4), Vec3::new(-side * 0.15, 5.65, 2.3), 0.52);
+fn portrait_shot(s: &mut Stage, c: &Turn) {
+    let (eye, look, fov) = spin_cast::portrait(c.gap, s.n());
+    s.rig.speed = 2.6;
+    s.rig.aim(eye, look, fov);
 }
 
 /// Tamaño del premio, para su fanfarria.
@@ -711,13 +764,15 @@ fn result(s: &mut Stage, g: &mut Wheel, first: bool) {
     let sector = g.sector();
     if first {
         let (mine, bank) = g.money.apply(who, sector);
+        g.fate = Some(Fate::of(sector, mine));
         if matches!(sector, Bank(_) | Times(_)) {
             // De abajo arriba: quien gira y, detrás, el bote que sube.
             s.rig.speed = 1.8;
-            s.rig.aim(Vec3::new(-2.4, 4.9, 14.4), Vec3::new(0.3, 6.9, -4.0), 0.62);
+            let x = g.cast.gap;
+            s.rig.aim(Vec3::new(3.0 * x, 4.9, 14.4), Vec3::new(-0.3 * x, 6.9, -4.0), 0.62);
             coins(s, chest(who, g) + Vec3::Y * 1.2, VAULT, (bank / 60).clamp(8, 36) as usize);
         } else {
-            portrait_shot(s, who);
+            portrait_shot(s, &g.cast);
         }
         if mine != 0 {
             let (a, b, k) = (VAULT, chest(who, g), (mine.abs() / 14).clamp(6, 30) as usize);
@@ -808,6 +863,7 @@ fn after(s: &mut Stage, g: &mut Wheel, places: &[usize]) {
     if prize > 0 {
         s.party.tune = Tune::Prize(tier(prize));
     }
+    g.winners = winners.clone();
     for i in winners {
         s.buzz(i, Haptic::Good);
         let to = chest(i, g);
@@ -833,70 +889,23 @@ fn next(s: &mut Stage, g: &mut Wheel) {
     }
 }
 
-/// Los jugadores: van a su sitio andando y ponen la cara que toca.
-fn alive(
-    time: Res<Time>,
-    g: Res<Wheel>,
-    mut actors: Query<(&crate::minigames::Actor, &mut Transform, &mut AvatarAnim), (Without<Pad>, Without<Heap>)>,
-    mut pads: Query<(&Pad, &mut Transform), Without<Heap>>,
-    mut heaps: Query<(&Heap, &mut Transform)>,
-) {
-    let (dt, n) = (time.delta_secs(), g.money.medals.len());
-    if n == 0 {
-        return;
-    }
-    for (h, mut t) in &mut heaps {
-        let k = g.money.medals.get(h.0).map_or(0.0, |m| (*m as f32 / 2600.0).powf(0.6)).clamp(0.02, 2.2);
-        t.scale.y += (k - t.scale.y) * (dt * 5.0).min(1.0);
-    }
-    let best = places_by(&g.money.medals);
-    for (a, mut at, mut anim) in &mut actors {
-        let i = a.0;
-        let way = spot(i, g.turn, n) - at.translation;
-        let far = way.length();
-        if far > 0.04 {
-            at.translation += way * ((3.4 + far) * dt / far).min(1.0);
-        }
-        let face = if far > 0.25 { way.x.atan2(way.z) } else { -at.translation.x * 0.06 };
-        at.rotation = at.rotation.slerp(Quat::from_rotation_y(face), (dt * 9.0).min(1.0));
-        if let Some((_, mut p)) = pads.iter_mut().find(|p| p.0.0 == i) {
-            p.translation = at.translation;
-        }
-        let mine = i == g.turn;
-        anim.play(match g.step {
-            _ if far > 0.25 => Anim::Run,
-            Step::Turn | Step::Lucky if mine => Anim::Wave,
-            Step::Spinning | Step::Luck => {
-                let k = g.t / g.spin.dur.max(0.1);
-                if mine && k < 0.12 { Anim::Slam } else if mine && k > 0.45 { Anim::Fright } else if mine { Anim::LookUp } else { Anim::Think }
-            }
-            Step::Result if mine => match g.sector() {
-                Lose | Half => Anim::Sad,
-                _ => Anim::Cheer,
-            },
-            Step::Round | Step::Intro => if i % 2 == 0 { Anim::Wave } else { Anim::Cheer },
-            Step::Over => if best[i] == 1 { Anim::Party } else { Anim::Idle },
-            _ => Anim::Idle,
-        });
-    }
-}
-
 #[derive(Component)]
 struct NameTag;
 
-/// Los nombres sobre las cabezas, menos en los planos cortos y de presentación. Si son muchos,
-/// solo el de quien gira: los demás se reconocen por el color de su peana.
+/// Los nombres sobre las cabezas, menos en los planos cortos, los de presentación y los giros.
+/// Si son muchos, solo el de quien gira: los demás se reconocen por el color de su peana.
 fn names(mut kit: Kit, g: Res<Wheel>, session: Res<Session>, actors: Query<(Entity, &crate::minigames::Actor)>, tags: Query<Entity, With<NameTag>>, mut last: Local<usize>) {
-    let show = matches!(g.step, Step::Turn | Step::Spinning | Step::Lucky | Step::Rival | Step::After | Step::Over);
-    if show != tags.is_empty() && (!show || *last == g.turn) {
+    let show = matches!(g.step, Step::Turn | Step::Lucky | Step::Rival | Step::After | Step::Over);
+    let crowded = session.len() > 4;
+    // Con pocos están siempre todos: el cambio de turno no los toca.
+    if show != tags.is_empty() && (!show || !crowded || *last == g.turn) {
         return;
     }
     *last = g.turn;
     tags.iter().for_each(|e| kit.commands.entity(e).despawn());
-    let crowded = session.len() > 4;
     for (e, a) in actors.iter().filter(|(_, a)| show && (!crowded || a.0 == g.turn)) {
         let spec = &session.players[a.0].spec;
-        let at = WorldLabel::over(e, 2.1 * SIZE * spec.scale() + 0.12 + 0.42 * (a.0 / 2 % 2) as f32);
+        let at = WorldLabel::over(e, 2.05 * SIZE * spec.scale() + 0.08);
         let tag = sign(&mut kit, at, &spec.name, 21.0, Color::WHITE, darken(PLAYER_COLORS[a.0], 0.35));
         kit.commands.entity(tag).insert(NameTag);
     }
@@ -923,7 +932,7 @@ fn rounds(p: &mut Ui, round: usize, s: f32) {
 fn hud(mut commands: Commands, g: Res<Wheel>, session: Res<Session>, seats: Res<Seats>, question: Res<Question>, mut photos: Photos, old: Query<Entity, With<PartyHud>>, mut last: Local<String>) {
     let waiting = matches!(g.step, Step::Turn | Step::Lucky) && !session.automatic(&seats, g.turn);
     let (hidden, opening) = (g.step == Step::Intro, g.step == Step::Round);
-    let key = format!("{:?}{}{}{waiting}{hidden}{opening}{}{}", g.money, g.round, g.turn, question.open(), g.step == Step::Turn);
+    let key = format!("{:?}{}{}{waiting}{hidden}{opening}{}{}", g.money, g.round, g.turn, question.open(), g.step == Step::Turn && !g.cast.eager);
     redraw(&mut commands, &mut last, key, &old, |p| {
         if hidden {
             return;
@@ -947,7 +956,7 @@ fn hud(mut commands: Commands, g: Res<Wheel>, session: Res<Session>, seats: Res<
             label(p, thousands(g.money.bank), 40.0, Color::WHITE);
         });
         // A quién le toca, debajo y no arriba en medio: ahí están la corona y el marcador.
-        if g.step == Step::Turn && !question.open() {
+        if g.step == Step::Turn && !g.cast.eager && !question.open() {
             let c = PLAYER_COLORS[g.turn];
             let face = photos.portrait(&session.players[g.turn].spec);
             let name = session.name(g.turn);
@@ -972,7 +981,7 @@ fn phones(g: Res<Wheel>, party: Res<Party>, session: Res<Session>, seats: Res<Se
     }
     let n = session.len();
     for i in (0..n).filter(|i| seats.0[*i].online()) {
-        let mine = i == g.turn && matches!(g.step, Step::Turn | Step::Lucky);
+        let mine = i == g.turn && matches!(g.step, Step::Turn | Step::Lucky) && !g.cast.eager;
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by_key(|k| (-g.money.medals[*k], *k));
         let place = order.iter().position(|k| *k == i).map_or(0, |k| k + 1);
@@ -1012,8 +1021,35 @@ impl Wheel {
     pub fn show_spin(&mut self, round: usize, s: Sector) {
         self.show(round, false);
         self.landed = self.sectors.iter().position(|x| *x == s).unwrap_or(0);
-        self.spin = Spin::to(0.0, self.landed, SECTORS, 0.7, 5.0, 6.0);
+        self.pull(0);
+    }
+
+    /// El tirón `style`, desde el principio.
+    pub fn pull(&mut self, style: usize) {
+        (self.spins, self.turn) = (style + 1, (style + 1) % self.money.medals.len());
+        self.cast = Turn::with(style, false, self.angle, SIZE);
+        self.spin = Spin::to(self.angle, self.landed, SECTORS, 0.7, self.cast.pull());
+        self.cast.settle(self.spin.at(99.0));
         self.go(Step::Spinning);
+    }
+
+    /// Lo mismo en el tambor dorado, hasta que sale `luck`.
+    pub fn pull_lever(&mut self, style: usize, luck: usize) {
+        self.show(8, true);
+        self.turn = (style + 2) % self.money.medals.len();
+        (self.spins, self.luck, self.fate) = (style, luck, Some(Fate::Lucky));
+        self.cast = Turn::with(style, true, self.small, SIZE);
+        self.spin = Spin::to(self.small, luck, LUCKY_SECTORS, 0.7, self.cast.pull());
+        self.cast.settle(self.spin.at(99.0));
+        self.go(Step::Luck);
+    }
+
+    /// El momento de saber qué ha salido, con la fase de gestos `spins`.
+    pub fn show_result(&mut self, round: usize, s: Sector, spins: usize) {
+        self.show_spin(round, s);
+        self.turn = spins % self.money.medals.len();
+        (self.spins, self.angle) = (spins, self.spin.at(99.0));
+        self.go(Step::Result);
     }
 }
 
@@ -1100,17 +1136,25 @@ mod tests {
         assert!(!g.sectors.contains(&Duel) && g.sectors.iter().filter(|s| **s == Battle).count() == 4);
     }
 
-    /// El giro acaba justo en el sector decidido y nunca va hacia atrás.
+    /// El giro acaba justo en el sector decidido, no da tirones y solo cede hacia atrás al coger
+    /// impulso, con las manos puestas.
     #[test]
     fn spins_land_where_they_should() {
-        for k in 0..SECTORS {
-            for edge in [0.0, 0.5, 1.0] {
-                let s = Spin::to(37.2, k, SECTORS, edge, 5.0, 6.0);
-                assert_eq!(under(s.at(6.0), SECTORS), k);
-                let path: Vec<f32> = (0..=120).map(|i| s.at(i as f32 * 0.05)).collect();
-                assert!(path.windows(2).all(|w| w[1] >= w[0] - 1e-4));
-                // Frena: el último segundo avanza mucho menos que el primero.
-                assert!(path[120] - path[100] < (path[20] - path[0]) * 0.1);
+        for pull in spin_cast::PULLS {
+            for k in 0..SECTORS {
+                for edge in [0.0, 0.5, 1.0] {
+                    let s = Spin::to(37.2, k, SECTORS, edge, pull);
+                    assert_eq!(under(s.at(s.dur), SECTORS), k);
+                    assert!((5.0..7.2).contains(&s.free));
+                    let path: Vec<f32> = (0..=400).map(|i| s.at(pull.wind + i as f32 * 0.02)).collect();
+                    assert!(path.windows(2).all(|w| w[1] >= w[0] - 1e-4));
+                    // Al soltarla no cambia de velocidad.
+                    let speed = |t: f32| (s.at(t + 0.004) - s.at(t)) / 0.004;
+                    let rel = pull.release();
+                    assert!((speed(rel - 0.006) - speed(rel + 0.002)).abs() < 0.25, "{} y {}", speed(rel - 0.006), speed(rel + 0.002));
+                    // Frena: el último segundo avanza mucho menos que el primero.
+                    assert!(s.at(s.dur) - s.at(s.dur - 1.0) < (s.at(rel + 1.0) - s.at(rel)) * 0.2);
+                }
             }
         }
     }

@@ -32,6 +32,7 @@ mod state;
 mod storage;
 mod surface;
 mod textures;
+mod transition;
 mod ui;
 
 use std::fs::File;
@@ -105,6 +106,7 @@ fn build(app: &mut App, data: Option<PathBuf>) {
             audio::plugin,
             music::MusicPlugin(data),
         ))
+        .add_plugins(transition::plugin)
         .add_systems(Update, fullscreen);
 }
 

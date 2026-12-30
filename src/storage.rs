@@ -100,6 +100,26 @@ impl Records {
         }
     }
 
+    /// Las marcas y victorias de un personaje de fábrica le siguen cuando cambia de nombre, sueltas
+    /// o en pareja. Si alguien más de la biblioteca se llama como él antes, no se sabe de quién
+    /// son y se dejan como están.
+    pub fn rename(&mut self, renamed: &[(String, String)], library: &AvatarLibrary) {
+        let sure: Vec<_> = renamed.iter().filter(|(old, _)| library.avatars.iter().all(|a| a.name != *old)).collect();
+        if sure.is_empty() {
+            return;
+        }
+        let new = |name: &str| sure.iter().find(|r| r.0 == name).map_or(name, |r| r.1.as_str()).to_string();
+        for wins in [&mut self.island_wins, &mut self.minigame_wins] {
+            for (name, n) in std::mem::take(wins) {
+                *wins.entry(new(&name)).or_default() += n;
+            }
+        }
+        let own = [&mut self.island_rounds, &mut self.barrels_cm, &mut self.mental_error, &mut self.ring_seconds, &mut self.friendship, &mut self.boat_time, &mut self.pairs];
+        for b in own.into_iter().flatten().chain(self.marks.values_mut()) {
+            b.name = b.name.split(" y ").map(new).collect::<Vec<_>>().join(" y ");
+        }
+    }
+
     /// Apunta una marca si mejora la que había.
     pub fn mark(&mut self, id: MinigameId, name: &str, value: f32) -> bool {
         let lower = id.mark().lower;
@@ -149,9 +169,11 @@ impl Plugin for StoragePlugin {
             return;
         };
         let mut library: AvatarLibrary = load(&dir.join("avatars.json"));
-        library.sanitize();
+        let renamed = library.sanitize();
+        let mut records: Records = load(&dir.join("records.json"));
+        records.rename(&renamed, &library);
         app.insert_resource(library)
-            .insert_resource(load::<Records>(&dir.join("records.json")))
+            .insert_resource(records)
             .insert_resource(load_with(&dir.join("settings.json"), Settings::parse))
             .insert_resource(DataDir(dir.clone()))
             .add_systems(Last, persist);
@@ -201,6 +223,37 @@ mod tests {
         let lib: AvatarLibrary = load(&p);
         assert_eq!(lib.avatars.len(), 16);
         assert!(p.with_extension("json.bak").exists());
+    }
+
+    /// Un `avatars.json` de la 2.1 con su `records.json`: al arrancar cambian los nombres de
+    /// fábrica, también en las marcas, y queda guardado. La segunda vez ya no se toca nada.
+    #[test]
+    fn an_update_renames_the_factory_cast_on_disk() {
+        let dir = temp("update");
+        let mut lib = AvatarLibrary { cast: 3, ..default() };
+        for (id, name) in [("pre-1", "Paquito"), ("pre-2", "Croqueta"), ("pre-9", "Don Picante")] {
+            lib.avatars.iter_mut().find(|a| a.id == id).unwrap().name = name.into();
+        }
+        lib.avatars.push(crate::avatar::AvatarSpec { id: "m-1".into(), name: "Croqueta".into(), ..default() });
+        save(&dir.join("avatars.json"), &lib);
+        let r = Records {
+            island_wins: BTreeMap::from([("Paquito".into(), 2), ("Javier".into(), 1), ("Croqueta".into(), 5), ("Ana".into(), 4)]),
+            friendship: Some(Best { name: "Ana y Don Picante".into(), value: 80.0 }),
+            marks: BTreeMap::from([("simon".into(), Best { name: "Don Picante".into(), value: 9.0 })]),
+            ..default()
+        };
+        save(&dir.join("records.json"), &r);
+        for _ in 0..2 {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StoragePlugin(Some(dir.clone()))));
+            app.update();
+            let (lib, r): (AvatarLibrary, Records) = (load(&dir.join("avatars.json")), load(&dir.join("records.json")));
+            let name = |id: &str| lib.avatars.iter().find(|a| a.id == id).unwrap().name.clone();
+            assert_eq!([name("pre-1"), name("pre-2"), name("pre-9"), name("m-1")], ["Javier", "Mercedes", "Álvaro", "Croqueta"]);
+            // Las de «Croqueta» podrían ser del avatar de la casa: no se tocan.
+            assert_eq!(r.island_wins, BTreeMap::from([("Javier".into(), 3), ("Croqueta".into(), 5), ("Ana".into(), 4)]));
+            assert_eq!((r.friendship.unwrap().name.as_str(), r.marks["simon"].name.as_str()), ("Ana y Álvaro", "Álvaro"));
+        }
     }
 
     #[test]

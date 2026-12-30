@@ -12,6 +12,32 @@ use bevy::text::LineHeight;
 use super::nav::{Focusable, Glint, ModalRoot, Spring};
 use super::world::WorldLabel;
 
+/// Quién es una pieza entre sus hermanas: la fila de un jugador es siempre la misma, aunque
+/// cambie de puesto, y una pregunta nueva no aprovecha la caja de la anterior.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keyed(pub &'static str, pub usize);
+
+/// Dato que da un pequeño bote cuando cambia, y solo entonces.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[require(Spring)]
+pub struct Tally(pub String);
+
+/// Pieza que ha cambiado de sitio y va hacia él: lo que le falta por recorrer.
+#[derive(Component)]
+pub struct Glide(Vec2);
+
+pub fn glides(mut commands: Commands, time: Res<Time<Real>>, mut q: Query<(Entity, &mut Glide, &mut UiTransform)>) {
+    let k = (-11.0 * time.delta_secs().min(1.0 / 30.0)).exp();
+    for (e, mut g, mut t) in &mut q {
+        g.0 *= k;
+        if g.0.length() < 0.6 {
+            g.0 = Vec2::ZERO;
+            commands.entity(e).remove::<Glide>();
+        }
+        t.translation = Val2::px(g.0.x, g.0.y);
+    }
+}
+
 /// Sustituye el árbol `old` por `new`, recién creado, tocando lo menos posible. `new` desaparece.
 pub fn morph(commands: &mut Commands, old: Entity, new: Entity) {
     commands.queue(move |world: &mut World| {
@@ -45,23 +71,56 @@ fn kind(world: &World, e: Entity) -> [bool; 5] {
     [e.contains::<Text>(), e.contains::<ImageNode>(), e.contains::<Glint>(), e.contains::<WorldLabel>(), e.contains::<Spring>()]
 }
 
-fn merge(world: &mut World, old: Entity, new: Entity) {
-    retouch(world, old, new);
-    let (before, after) = (children(world, old), children(world, new));
-    for (i, &b) in after.iter().enumerate() {
-        match before.get(i) {
-            Some(&a) if kind(world, a) == kind(world, b) => merge(world, a, b),
-            Some(&a) => {
-                world.despawn(a);
-                world.entity_mut(old).insert_children(i, &[b]);
-            }
-            None => {
-                world.entity_mut(old).add_child(b);
+/// Su caja, si se coloca a mano: dos piezas en el mismo rectángulo son la misma.
+fn frame(world: &World, e: Entity) -> Option<[Val; 4]> {
+    let n = world.get::<Node>(e)?;
+    let placed = n.position_type == PositionType::Absolute && [n.left, n.top].iter().all(|v| *v != Val::Auto);
+    (placed && world.get::<WorldLabel>(e).is_none()).then_some([n.left, n.top, n.width, n.height])
+}
+
+/// Empareja cada pieza nueva con la que ya había: por su nombre; si no lo tiene, por su
+/// rectángulo y, si no, por orden entre las de su clase.
+fn pair(world: &World, before: &[Entity], after: &[Entity]) -> Vec<Option<Entity>> {
+    let mut free = before.to_vec();
+    let mut out = vec![None; after.len()];
+    let key = |e: Entity| world.get::<Keyed>(e).copied();
+    let rules: [&dyn Fn(Entity, Entity) -> bool; 3] = [
+        &|_, b| key(b).is_some(),
+        &|a, b| frame(world, b).is_some() && frame(world, a) == frame(world, b),
+        &|_, _| true,
+    ];
+    for same in rules {
+        for (slot, &b) in out.iter_mut().zip(after).filter(|(s, _)| s.is_none()) {
+            if let Some(k) = free.iter().position(|&a| key(a) == key(b) && kind(world, a) == kind(world, b) && same(a, b)) {
+                *slot = Some(free.remove(k));
             }
         }
     }
-    for &a in before.iter().skip(after.len()) {
+    out
+}
+
+fn merge(world: &mut World, old: Entity, new: Entity) {
+    retouch(world, old, new);
+    let (before, after) = (children(world, old), children(world, new));
+    if before.is_empty() && after.is_empty() {
+        return;
+    }
+    let pairs = pair(world, &before, &after);
+    for &a in before.iter().filter(|a| !pairs.contains(&Some(**a))) {
         world.despawn(a);
+    }
+    let mut now = Vec::with_capacity(after.len());
+    for (&b, a) in after.iter().zip(pairs) {
+        if let Some(a) = a {
+            merge(world, a, b);
+        } else {
+            // Hay que soltarla antes de su árbol, o desaparecería con él.
+            world.entity_mut(b).remove::<ChildOf>();
+        }
+        now.push(a.unwrap_or(b));
+    }
+    if children(world, old) != now {
+        world.entity_mut(old).replace_children(&now);
     }
 }
 
@@ -95,6 +154,26 @@ fn retouch(world: &mut World, old: Entity, new: Entity) {
             (n.left, n.top) = (left, top);
         }
     }
+    // Quien cambia de puesto no aparece de golpe en el otro: se desliza.
+    if world.get::<Keyed>(new).is_some()
+        && let (Some(a), Some(b)) = (frame(world, old), frame(world, new))
+        && let ([Val::Px(ax), Val::Px(ay), ..], [Val::Px(bx), Val::Px(by), ..]) = (a, b)
+        && (ax, ay) != (bx, by)
+    {
+        let rest = world.get::<Glide>(old).map_or(Vec2::ZERO, |g| g.0) + Vec2::new(ax - bx, ay - by);
+        world.entity_mut(old).insert(Glide(rest));
+        if let Some(mut t) = world.get_mut::<UiTransform>(old) {
+            t.translation = Val2::px(rest.x, rest.y);
+        }
+    }
+    if let (Some(a), Some(b)) = (world.get::<Tally>(old), world.get::<Tally>(new).cloned())
+        && *a != b
+    {
+        world.entity_mut(old).insert(b);
+        if let Some(mut s) = world.get_mut::<Spring>(old) {
+            s.nudge();
+        }
+    }
     equal!(Node, BackgroundColor, BorderColor, BorderGradient, BoxShadow, TextColor, TextFont, TextShadow, LineHeight, ZIndex, WorldLabel);
     copy::<TextLayout>(world, old, new, |a, b| a.justify == b.justify && a.linebreak == b.linebreak);
     copy::<Text>(world, old, new, |a, b| a.0 == b.0);
@@ -115,7 +194,8 @@ fn retouch(world: &mut World, old: Entity, new: Entity) {
         _ => {}
     }
     // De la postura, la escala es cosa del muelle.
-    if let Some(n) = world.get::<UiTransform>(new).copied()
+    if world.get::<Glide>(old).is_none()
+        && let Some(n) = world.get::<UiTransform>(new).copied()
         && let Some(mut o) = world.get_mut::<UiTransform>(old)
         && (o.rotation, o.translation) != (n.rotation, n.translation)
     {
@@ -158,10 +238,65 @@ mod tests {
         q.apply(&mut world);
         let now = all(&world, old);
         assert_eq!(now[..before.len()], before[..], "las piezas siguen siendo las mismas");
+        assert!(now.iter().all(|e| world.get_entity(*e).is_ok()), "lo que llega se queda");
         assert_eq!(now.len(), before.len() + 1);
         assert!(world.get_entity(new).is_err());
         let texts: Vec<&str> = now.iter().filter_map(|e| world.get::<Text>(*e)).map(|t| t.0.as_str()).collect();
         assert_eq!(texts, ["Dos", "0", "1", "2"]);
         assert!(world.get::<Focusable>(now[0]).is_none() && world.get::<Interaction>(now[0]).is_none());
+    }
+
+    fn redo(world: &mut World, old: Entity, body: impl Fn(&mut Ui)) {
+        let new = tree(world, body);
+        let mut q = bevy::ecs::world::CommandQueue::default();
+        morph(&mut Commands::new(&mut q, world), old, new);
+        q.apply(world);
+    }
+
+    /// Un aviso que aparece en medio no cambia a los demás, y quien cambia de puesto se lleva
+    /// su fila puesta.
+    #[test]
+    fn pieces_are_recognised_wherever_they_are() {
+        let mut world = World::new();
+        let make = |notice: bool, order: [usize; 3]| {
+            move |p: &mut Ui| {
+                p.spawn(at(0.0, 0.0, 90.0, 30.0));
+                if notice {
+                    p.spawn(at(0.0, 300.0, 90.0, 30.0));
+                }
+                p.spawn(at(200.0, 0.0, 90.0, 200.0)).with_children(|p| {
+                    for (k, i) in order.into_iter().enumerate() {
+                        p.spawn((Keyed("fila", i), at(0.0, 40.0 * k as f32, 90.0, 40.0)));
+                    }
+                });
+            }
+        };
+        let old = tree(&mut world, make(false, [0, 1, 2]));
+        let before = all(&world, old);
+        redo(&mut world, old, make(true, [2, 0, 1]));
+        let now = all(&world, old);
+        assert_eq!((now.len(), now[0], now[2]), (6, before[0], before[1]));
+        assert_eq!(now[3..], [before[4], before[2], before[3]]);
+        assert_eq!(world.get::<Node>(before[4]).unwrap().top, px(0.0));
+        assert_eq!(world.get::<Glide>(before[4]).unwrap().0, Vec2::new(0.0, 80.0));
+        redo(&mut world, old, make(false, [2, 0, 1]));
+        assert_eq!(all(&world, old), [before[0], before[1], before[4], before[2], before[3]]);
+    }
+
+    /// Los puntos dan un bote solo si cambian, y siguen siendo la misma pieza.
+    #[test]
+    fn only_a_new_figure_bounces() {
+        let mut world = World::new();
+        let make = |a: u32, b: u32| move |p: &mut Ui| {
+            for v in [a, b] {
+                p.spawn((Tally(v.to_string()), Node::default())).with_children(|p| label(p, v.to_string(), 20.0, INK));
+            }
+        };
+        let old = tree(&mut world, make(3, 5));
+        let before = all(&world, old);
+        redo(&mut world, old, make(3, 6));
+        assert_eq!(all(&world, old), before);
+        let moving = [0, 2].map(|k| world.get::<Spring>(before[k]).unwrap().moving());
+        assert_eq!(moving, [false, true]);
     }
 }

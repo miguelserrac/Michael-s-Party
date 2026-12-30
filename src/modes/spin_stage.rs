@@ -54,8 +54,6 @@ pub const GALA: Look = Look {
 pub const WIDE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 8.8, 23.4), Vec3::new(0.0, 5.75, 0.0), 0.745);
 /// Desde abajo y de frente: la corona, los arcos y el tambor.
 pub const FACADE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 3.4, 26.0), Vec3::new(0.0, 6.6, 0.0), 0.62);
-/// Pegado al puntero.
-pub const CLOSE: (Vec3, Vec3, f32) = (Vec3::new(0.0, 6.9, 17.6), Vec3::new(0.0, 2.95, 5.0), 0.58);
 
 /// Descenso de la presentación, de los rascacielos a la puerta del plató.
 const FLIGHT: [(Vec3, Vec3); 5] = [
@@ -117,6 +115,11 @@ pub struct Show {
     pub party: bool,
     /// El bote, también en la pantalla del fondo: cuando la marquesina queda fuera de plano.
     pub big: bool,
+    /// Inclinación y largo de la palanca, y cuánto ha salido del suelo.
+    pub lever: (f32, f32),
+    /// Si hace falta la palanca.
+    pub pullable: bool,
+    lever_up: f32,
     /// Lengüeta del puntero: ángulo y velocidad.
     tongue: (f32, f32),
     /// Lo que ha corrido el dibujo de la pantalla del fondo.
@@ -131,7 +134,7 @@ impl Default for Show {
 
 impl Show {
     pub fn new(drum: usize, pot: i64) -> Self {
-        Self { drum, shown: drum, squash: 1.0, angle: 0.0, small: 0.0, spinning: false, flash: None, pot, counted: pot as f32, party: false, big: false, tongue: (0.0, 0.0), scroll: 0.0 }
+        Self { drum, shown: drum, squash: 1.0, angle: 0.0, small: 0.0, spinning: false, flash: None, pot, counted: pot as f32, party: false, big: false, lever: (LEVER_REST, LEVER.1), pullable: false, lever_up: 0.0, tongue: (0.0, 0.0), scroll: 0.0 }
     }
 
     fn now(&self) -> f32 {
@@ -144,8 +147,10 @@ impl Show {
 pub enum Piece {
     /// Tambor: paneles o armazón de oro, del derecho o en el reflejo del suelo.
     Drum { gold: bool, mirror: bool },
-    /// Postes de la tarima, que giran con él.
+    /// Asideros de la tarima, que giran con él.
     Posts,
+    /// La palanca del tambor dorado: 0 su zócalo, 1 el brazo y 2 la bola.
+    Lever(u8),
     Pointer,
     /// Bombillas que se encienden por turnos.
     Chase(usize, usize),
@@ -187,31 +192,31 @@ pub struct Plate {
     pub rainbow: bool,
 }
 
-fn rgb(c: Color) -> Vec3 {
+pub(super) fn rgb(c: Color) -> Vec3 {
     let c = c.to_srgba();
     Vec3::new(c.red, c.green, c.blue)
 }
 
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
+pub(super) fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 /// Un texto convertido en mapa de distancias, para rellenarlo, contornearlo y darle sombra sin
 /// volver a recorrer las letras. La mayúscula mide 1 de alto.
-struct Word {
+pub(super) struct Word {
     half: Vec2,
     n: (usize, usize),
     d: Vec<f32>,
     /// Medio ancho de las letras.
-    wide: f32,
+    pub(super) wide: f32,
 }
 
 impl Word {
     const STEP: f32 = 1.0 / 44.0;
     const EDGE: f32 = 0.3;
 
-    fn new(text: &str) -> Self {
+    pub(super) fn new(text: &str) -> Self {
         let glyphs: Vec<_> = lettering(text, 1.0).into_iter().map(|g| {
             let (lo, hi) = g.iter().flatten().fold((Vec2::splat(99.0), Vec2::splat(-99.0)), |(a, b), p| (a.min(*p), b.max(*p)));
             (g, lo - Self::EDGE, hi + Self::EDGE)
@@ -226,7 +231,7 @@ impl Word {
     }
 
     /// Distancia al borde de las letras, negativa por dentro.
-    fn at(&self, p: Vec2) -> f32 {
+    pub(super) fn at(&self, p: Vec2) -> f32 {
         let q = (p + self.half) / Self::STEP;
         if q.min_element() < 0.0 || q.x >= (self.n.0 - 1) as f32 || q.y >= (self.n.1 - 1) as f32 {
             return Self::EDGE;
@@ -325,7 +330,7 @@ fn sheet(kit: &mut Kit, n: usize, repaint: bool) {
 }
 
 /// Luz propia por encima de 1: con el revelado de cine, el blanco corriente se queda gris.
-fn vivid(r: f32, g: f32, b: f32) -> StandardMaterial {
+pub(super) fn vivid(r: f32, g: f32, b: f32) -> StandardMaterial {
     StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(r, g, b)), unlit: true, fog_enabled: false, ..default() }
 }
 
@@ -477,12 +482,12 @@ fn gilt(p: Vec3, n: Vec3) -> Color {
     if sheen < 0.5 { mix(dark, mid, smooth(0.02, 0.5, sheen)) } else { mix(mid, light, smooth(0.6, 1.0, sheen)) }
 }
 
-fn gold(kit: &mut Kit, mirror: bool) -> Handle<StandardMaterial> {
+pub(super) fn gold(kit: &mut Kit, mirror: bool) -> Handle<StandardMaterial> {
     let make = |side: Face| move |c: Color| StandardMaterial { base_color: c, metallic: 0.25, perceptual_roughness: 0.38, reflectance: 0.55, emissive: LinearRgba::rgb(0.09, 0.05, 0.01), cull_mode: Some(side), ..default() };
     if mirror { kit.material("oro reflejado", Color::WHITE, make(Face::Front)) } else { kit.material("oro de plató", Color::WHITE, make(Face::Back)) }
 }
 
-fn gilded(mut g: Geo) -> Geo {
+pub(super) fn gilded(mut g: Geo) -> Geo {
     g.paint(gilt);
     g
 }
@@ -531,15 +536,71 @@ fn frame(n: usize) -> Geo {
     gilded(g)
 }
 
-/// Postes con bola alrededor de la tarima, uno cada dos sectores.
+/// Asideros del tambor: postes que giran con él y se curvan hacia la tarima, con un pomo a la
+/// altura de las manos. De ahí se tira.
+pub const POSTS: usize = 11;
+/// Distancia al centro y altura del pomo, y su radio.
+const KNOB: (f32, f32) = (4.40, DECK + 1.17);
+pub const KNOB_R: f32 = 0.155;
+
+/// Dónde está el pomo `k` con la rueda girada `angle`, y su dirección contada desde el frente.
+pub fn knob(k: usize, angle: f32) -> (Vec3, f32) {
+    let a = k as f32 / POSTS as f32 * TAU - angle;
+    (around(a, KNOB.0, KNOB.1), (a + PI).rem_euclid(TAU) - PI)
+}
+
 fn posts() -> Geo {
     let mut g = Geo::new();
-    for k in 0..11 {
-        let at = around(k as f32 / 11.0 * TAU, 4.76, 3.88);
-        g.lathe(at, &[(0.17, 0.0), (0.17, 0.04), (0.09, 0.09), (0.055, 0.16), (0.055, 0.98), (0.09, 1.02), (0.05, 1.07)], 12, Color::WHITE);
-        g.ball(at + Vec3::Y * 1.17, 0.135, Color::WHITE);
+    for k in 0..POSTS {
+        let a = k as f32 / POSTS as f32 * TAU;
+        g.lathe(around(a, 4.76, 3.88), &[(0.18, 0.0), (0.18, 0.05), (0.10, 0.10), (0.075, 0.18), (0.0, 0.18)], 14, Color::WHITE);
+        let shaft: Vec<Vec3> = [(4.76, 4.0), (4.79, 4.3), (4.76, 4.58), (4.64, 4.82), (4.49, 4.95), (4.42, 5.0)].map(|(r, y)| around(a, r, y)).to_vec();
+        g.tube(&shaft, 0.062, Color::WHITE);
+        g.torus_oriented(around(a, 4.47, 4.965), Quat::from_rotation_y(a) * Quat::from_rotation_x(-0.75), 0.085, 0.03, Color::WHITE);
     }
     gilded(g)
+}
+
+/// Los pomos, de goma y a dos colores: que se vea cuál se agarra y cómo gira.
+fn knobs() -> Geo {
+    let mut g = Geo::new();
+    for k in 0..POSTS {
+        let c = if k % 2 == 0 { hex(0xff3f8e) } else { hex(0xfff4e2) };
+        g.tex(Tex::Plain).sphere(around(k as f32 / POSTS as f32 * TAU, KNOB.0, KNOB.1), KNOB_R, c);
+    }
+    g
+}
+
+/// La palanca del tambor dorado: dónde tiene el eje, lo que mide el brazo de su malla y entre qué
+/// ángulos va. Sale más o menos larga, a la medida de quien la usa.
+const LEVER: (Vec3, f32) = (Vec3::new(0.0, DECK + 0.16, 3.78), 1.50);
+pub const LEVER_REST: f32 = 0.62;
+pub const LEVER_END: f32 = -0.78;
+pub const LEVER_R: f32 = 0.20;
+
+/// La bola de una palanca de largo `len`, inclinada `tilt` hacia la derecha.
+pub fn lever_ball(tilt: f32, len: f32) -> Vec3 {
+    LEVER.0 + Vec3::new(tilt.sin(), tilt.cos(), 0.0) * len
+}
+
+/// Zócalo de la palanca, con su ranura, y el brazo: los dos con el eje en el origen.
+fn lever_base() -> Geo {
+    let mut g = Geo::new();
+    // Dos carrillos en media luna, uno a cada lado del brazo.
+    for z in [-0.17f32, 0.17] {
+        let rim: Vec<Vec2> = (0..=18).map(|k| Vec2::from_angle(k as f32 / 18.0 * PI) * 0.46).chain([Vec2::new(-0.46, -0.14), Vec2::new(0.46, -0.14)]).collect();
+        g.prism(&rim, 0.10, Transform::from_xyz(0.0, 0.0, z), Color::WHITE);
+        g.sphere(Vec3::Z * z * 1.35, 0.13, Color::WHITE);
+    }
+    g.lathe(Vec3::NEG_Y * 0.16, &[(0.72, 0.0), (0.70, 0.05), (0.58, 0.09), (0.50, 0.12), (0.0, 0.12)], 32, Color::WHITE);
+    gilded(g)
+}
+
+fn lever_arm() -> Geo {
+    let l = LEVER.1;
+    let mut rod = Geo::new();
+    rod.lathe(Vec3::ZERO, &[(0.0, -0.1), (0.09, -0.08), (0.10, 0.10), (0.075, 0.30), (0.065, l - 0.30), (0.11, l - 0.24), (0.11, l - 0.17), (0.0, l - 0.16)], 18, Color::WHITE);
+    gilded(rod)
 }
 
 /// La peana, con su escalón luminoso.
@@ -956,10 +1017,25 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
             }
         }
         if !mirror {
-            let m = kit.cached("plató: postes", posts);
+            let m = kit.cached("plató: asideros", posts);
             tag!(put!(m, rich, at), Piece::Posts);
+            let m = kit.cached("plató: pomos", knobs);
+            tag!(put!(m, toy, at), Piece::Posts);
         }
     }
+
+    // La palanca espera bajo la tarima hasta que sale el tambor dorado.
+    let hidden = Transform::from_xyz(0.0, -40.0, 0.0);
+    let m = kit.cached("palanca: zócalo", lever_base);
+    tag!(put!(m, rich, hidden), Piece::Lever(0));
+    let m = kit.cached("palanca: brazo", lever_arm);
+    tag!(put!(m, rich, hidden), Piece::Lever(1));
+    let m = kit.cached("palanca: bola", || {
+        let mut g = Geo::new();
+        g.tex(Tex::Plain).sphere(Vec3::ZERO, LEVER_R, hex(0xf0283c));
+        g
+    });
+    tag!(put!(m, toy, hidden), Piece::Lever(2));
 
     // Arcos, tubos de cristal y corona. No dan sombra: si no, los jugadores quedarían a oscuras.
     let core = kit.cached("plató: arco", arch_gold);
@@ -1028,7 +1104,7 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
         g.lathe(Vec3::ZERO, &[(0.8, 0.0), (0.76, 0.1), (0.45, 0.18), (0.36, 0.3), (0.0, 0.32)], 24, Color::WHITE);
         gilded(g)
     });
-    put!(m, rich, Transform::from_xyz(0.0, 0.42, POINTER.translation.z));
+    put!(m, rich, Transform::from_xyz(0.0, 0.42, POINTER.translation.z).with_scale(FOOT));
     // Marco de luz del sector premiado.
     let m = kit.cached("sector premiado", || {
         let half = TAU / 24.0 / 2.0;
@@ -1105,8 +1181,26 @@ pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> 
     kids
 }
 
-/// El puntero, al pie del tambor y algo echado hacia él.
-const POINTER: Transform = Transform { translation: Vec3::new(0.0, 0.78, 8.2), rotation: Quat::IDENTITY, scale: Vec3::ONE };
+/// El puntero, al pie del tambor y algo echado hacia él: la punta se queda bajo las letras.
+const POINTER: Transform = Transform { translation: Vec3::new(0.0, 0.48, 8.2), rotation: Quat::IDENTITY, scale: Vec3::splat(0.72) };
+/// Su pie, bajo para no taparlo.
+const FOOT: Vec3 = Vec3::new(0.85, 0.5, 0.85);
+/// Lo que se echa hacia el tambor.
+const LEAN: f32 = -0.3;
+
+/// La punta del puntero y el borde de su pie, que es lo más bajo que se ve de él.
+#[cfg(test)]
+pub fn pointer_ends() -> (Vec3, Vec3) {
+    (POINTER.translation + Quat::from_rotation_x(LEAN) * Vec3::Y * 1.66 * POINTER.scale.y, Vec3::new(0.0, 0.42, POINTER.translation.z + 0.8 * FOOT.z))
+}
+
+/// Lo más bajo que llegan las letras del sector de delante.
+#[cfg(test)]
+pub fn text_foot() -> Vec3 {
+    let k = 0.17;
+    around(0.0, FRONT[0].0 + (FRONT[1].0 - FRONT[0].0) * k, FRONT[0].1 + (FRONT[1].1 - FRONT[0].1) * k)
+}
+
 const LABEL_CELLS: f32 = LABEL / DIGIT.x + 0.2;
 
 fn label_turn(v: i64, hub: bool) -> Quat {
@@ -1139,6 +1233,7 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
     if g.squash <= 0.0 {
         g.shown = g.drum;
     }
+    g.lever_up = (g.lever_up + if g.drum == LUCKY && g.pullable { dt } else { -dt } * 2.2).clamp(0.0, 1.0);
     // El bote cuenta hasta su cifra.
     let gap = g.pot as f32 - g.counted;
     g.counted += gap.signum() * gap.abs().min((gap.abs() * 3.0).max(180.0) * dt);
@@ -1177,8 +1272,24 @@ pub fn animate(time: Res<Time>, mut show: ResMut<Show>, mut kit: Kit, mut q: Que
                     }
                 }
             }
-            Piece::Posts => at.rotation = turn,
-            Piece::Pointer => at.rotation = Quat::from_rotation_x(-0.3) * Quat::from_rotation_z(g.tongue.0),
+            Piece::Posts => {
+                // Al cambiar de tambor se esconden con él: el que sale puede venir girado.
+                at.rotation = turn;
+                at.translation.y = (fold - 1.0) * 1.5;
+            }
+            Piece::Lever(part) => {
+                let up = smooth(0.0, 1.0, g.lever_up);
+                let (tilt, len) = g.lever;
+                let spin = Quat::from_rotation_z(-tilt);
+                *at = match part {
+                    0 => Transform::from_translation(LEVER.0),
+                    1 => Transform::from_translation(LEVER.0).with_rotation(spin).with_scale(Vec3::new(1.0, len / LEVER.1, 1.0)),
+                    _ => Transform::from_translation(lever_ball(tilt, len)).with_rotation(spin),
+                };
+                at.translation.y -= (1.0 - up) * 2.3;
+                seen.set_if_neq(if up > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
+            }
+            Piece::Pointer => at.rotation = Quat::from_rotation_x(LEAN) * Quat::from_rotation_z(g.tongue.0),
             Piece::Chase(k, of) => {
                 let pace = if g.spinning || g.party { 11.0 } else { 3.0 };
                 let on = (t * pace) as usize % of == k;

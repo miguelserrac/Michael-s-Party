@@ -424,6 +424,8 @@ pub fn garden() -> Vec<Sprout> {
             out.push(Sprout { kind: Plant::Ember, variant: i % Plant::KINDS, at: Transform::from_xyz(p.x, y - 0.15, p.y).with_rotation(Quat::from_rotation_y(r.next() * TAU)).with_scale(Vec3::splat(r.range(0.8, 2.6))) });
         }
     }
+    // La boca del barranco, despejada: ahí se estrella la bola del dragón.
+    out.retain(|t| !super::chase::in_the_way(t.at.translation.xz(), 0.5 * t.at.scale.x, t.at.translation.y + t.kind.tall() * t.at.scale.x));
     out
 }
 
@@ -455,6 +457,9 @@ pub fn crags() -> Geo {
             let free = clearance(p);
             let wide = (0.62 + 0.42 * a).min(free - 1.45);
             if wide < 0.42 || off_stream(p) < wide * 0.7 + 0.1 {
+                continue;
+            }
+            if super::chase::in_the_way(p, wide, top) {
                 continue;
             }
             let turn = Quat::from_rotation_y((-dir.x).atan2(-dir.y) + (b - 0.5) * 0.7);

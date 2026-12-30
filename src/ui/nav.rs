@@ -75,6 +75,16 @@ impl Spring {
         Self { scale, ..default() }
     }
 
+    /// Un pequeño bote en el sitio, para llamar la atención sobre un dato que cambia.
+    pub fn nudge(&mut self) {
+        self.velocity = 4.6;
+    }
+
+    #[cfg(test)]
+    pub fn moving(&self) -> bool {
+        self.velocity != 0.0
+    }
+
     /// Se hunde un instante al pulsarlo y vuelve de un salto.
     fn press(&mut self) {
         self.velocity -= 2.2;
@@ -152,7 +162,13 @@ pub fn navigate(
     hovers: Query<(Entity, &Interaction), Changed<Interaction>>,
     mut moves: MessageReader<CursorMoved>,
     mut out: MessageWriter<Activate>,
+    transit: Option<Res<crate::transition::Transit>>,
 ) {
+    // Con el telón echado no se toca nada de lo que hay detrás.
+    if transit.is_some_and(|t| !t.idle()) {
+        nav.clear();
+        return;
+    }
     let top = buttons.iter().map(|b| b.1.layer).max().unwrap_or(0);
     let mut chosen = focus.entity.filter(|e| buttons.get(*e).is_ok_and(|b| b.1.layer == top));
     if chosen.is_none() {

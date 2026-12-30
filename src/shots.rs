@@ -21,6 +21,7 @@ use crate::geo::Geo;
 use crate::kit::Kit;
 use crate::state::*;
 use crate::textures::Tex;
+use crate::transition::Transit;
 use crate::ui::scenery::MainCamera;
 use crate::ui::{Activate, UiAction};
 
@@ -33,6 +34,8 @@ pub struct Studio {
     target: Handle<Image>,
     folder: PathBuf,
     only: Option<String>,
+    /// El tiempo no corre mientras se hace la foto: para secuencias de instantes muy seguidos.
+    still: bool,
 }
 
 impl Studio {
@@ -46,9 +49,15 @@ impl Studio {
         )
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)));
         crate::build(&mut app, None);
+        // Cada captura va a lo suyo, sin telones: los suyos los enciende `transitions`.
+        app.world_mut().resource_mut::<Transit>().on = false;
         app.finish();
         app.cleanup();
-        let image = Image::new_target_texture(1280, 720, TextureFormat::Rgba8UnormSrgb, None);
+        // `SIZE=640` saca las capturas más pequeñas y mucho más deprisa: para secuencias largas.
+        let wide: u32 = std::env::var("SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(1280);
+        let mut windows = app.world_mut().query::<&mut Window>();
+        windows.iter_mut(app.world_mut()).for_each(|mut w| w.resolution.set(wide as f32, wide as f32 * 9.0 / 16.0));
+        let image = Image::new_target_texture(wide, wide * 9 / 16, TextureFormat::Rgba8UnormSrgb, None);
         let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
         app.update();
         let world = app.world_mut();
@@ -62,7 +71,7 @@ impl Studio {
         if only.as_ref().is_some_and(|o| !o.split(',').any(|o| cards.iter().any(|c| o.contains(c) || c.contains(o)))) {
             crate::booth::skip_cards(app.world_mut());
         }
-        Self { app, target, folder, only }
+        Self { app, target, folder, only, still: false }
     }
 
     pub fn wants(&self, name: &str) -> bool {
@@ -82,6 +91,11 @@ impl Studio {
         }
     }
 
+    /// Lo que avanza el reloj en cada fotograma.
+    fn pace(&mut self, dt: f32) {
+        self.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(dt)));
+    }
+
     pub fn act(&mut self, a: UiAction) {
         self.app.world_mut().write_message(Activate(a));
         self.run(0.2);
@@ -90,11 +104,16 @@ impl Studio {
     pub fn snap(&mut self, name: &str) {
         let path = self.folder.join(format!("{name}.png"));
         std::fs::remove_file(&path).ok();
-        self.frames(3, true);
+        if self.still {
+            self.pace(0.0);
+        }
+        // En pequeño, para secuencias, basta con un fotograma.
+        self.frames(if std::env::var("SIZE").is_ok() { 1 } else { 3 }, true);
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(save_to_disk(path.clone()));
         for _ in 0..200 {
             self.app.update();
             if path.exists() {
+                self.pace(1.0 / 20.0);
                 return;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -137,7 +156,8 @@ impl Studio {
                 [root, cam]
             })
             .unwrap();
-        self.run(1.0);
+        // La portada del bingo lleva caras que se retratan aparte: hay que dejarlas acabar.
+        self.run(if name == "mini-Bingo" { 4.0 } else { 1.0 });
         self.snap(name);
         let world = self.app.world_mut();
         ids.into_iter().for_each(|e| { world.despawn(e); });
@@ -221,8 +241,12 @@ fn shots() {
     }
     lobby(&mut s);
     minigames(&mut s);
+    pillows(&mut s);
+    jellies(&mut s);
     board(&mut s);
+    island(&mut s);
     parties(&mut s);
+    transitions(&mut s);
 }
 
 /// Las fotos de las tarjetas, en grande: `mini-<slug>` y `mini-<modo>`.
@@ -305,9 +329,20 @@ fn minigames(s: &mut Studio) {
         s.act(UiAction::AcceptGame(Game::Minigame(id)));
         s.act(UiAction::SetPlayers(people));
         s.act(UiAction::Start);
-        let mut seats = s.app.world_mut().resource_mut::<Seats>();
-        seats.join(1, "a");
-        seats.leave(1);
+        // Con `HUMAN`, el jugador 1 es una persona con teclado y, si hay papeles, va solo.
+        if std::env::var("HUMAN").is_ok() {
+            for _ in 0..people {
+                s.run(0.2);
+                if s.app.world().resource::<Run>().roles.is_none() || s.app.world().resource::<Run>().solo() == 0 {
+                    break;
+                }
+                s.act(UiAction::Recast);
+            }
+        } else {
+            let mut seats = s.app.world_mut().resource_mut::<Seats>();
+            seats.join(1, "a");
+            seats.leave(1);
+        }
         s.run(1.2);
         if var("AT", "0").starts_with('0') {
             s.snap(&format!("{name}-0"));
@@ -327,6 +362,27 @@ fn minigames(s: &mut Studio) {
             now = *t;
             s.snap(&format!("{name}-{}", k + 1));
         }
+        // Con `FITS`, cada sacudida del gigante en varios instantes («0:0.6,2:1.1»), y los dos finales
+        // (4, saco lleno; 5, se despierta).
+        if id == MinigameId::SleepingGiant && let Ok(list) = std::env::var("FITS") {
+            for (k, wait) in list.split(',').filter_map(|p| p.split_once(':')).filter_map(|(k, t)| Some((k.parse().ok()?, t.parse().ok()?))) {
+                crate::minigames::sleeping_giant::rehearse(s.app.world_mut(), k);
+                s.run(wait);
+                s.snap(&format!("{name}-fit{k}-{wait}"));
+                s.run(if k < 4 { 1.8 } else { 0.0 });
+            }
+        }
+        // Con `STAGE`, la tarta que se cae entera y la recta final, con quienes ya han corrido mirando.
+        if id == MinigameId::CakeRelay && std::env::var("STAGE").is_ok() {
+            use crate::minigames::cake_relay::{Bakery, stage};
+            for (part, times) in [("fall", [0.15, 0.25, 0.3, 0.4, 0.9]), ("final", [0.3, 0.4, 0.4, 0.4, 3.0])] {
+                stage(&mut s.app.world_mut().resource_mut::<Bakery>(), part == "fall");
+                for (k, t) in times.into_iter().enumerate() {
+                    s.run(t);
+                    s.snap(&format!("{name}-{part}{k}"));
+                }
+            }
+        }
         if id == MinigameId::CoopTiltMaze {
             s.app.world_mut().resource_mut::<Run>().finish_coop(crate::minigames::Rank::A, 2, "Meta en 21,4 s y 5 monedas".into());
             s.run(4.5);
@@ -343,6 +399,140 @@ fn minigames(s: &mut Studio) {
             s.run(1.0);
             s.snap(&format!("{name}-pause"));
         }
+        s.act(UiAction::ExitToMenu);
+    }
+}
+
+/// Ráfagas del duelo de almohadas, con los golpes ensayados: `pd-alto`, `pd-bajo`, `pd-bloqueo`,
+/// `pd-salto`, `pd-choque`, `pd-aliento`, `pd-caida`, `pd-frito`, `pd-teclas` y `pd-borde`.
+fn pillows(s: &mut Studio) {
+    use crate::minigames::{MinigameId, pillow_duel::rehearse};
+    if !s.only.as_ref().is_some_and(|o| o.contains("pd-")) {
+        return;
+    }
+    let people: usize = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
+    type Cue = (f32, [Option<usize>; 2]);
+    let takes: [(&str, [u32; 2], &[Cue], &[f32]); 10] = [
+        ("pd-alto", [0, 0], &[(0.0, [Some(0), None])], &[0.25, 0.5, 0.66, 0.74, 0.8, 0.95, 1.15, 1.4]),
+        ("pd-bajo", [1, 0], &[(0.0, [Some(1), None])], &[0.2, 0.42, 0.58, 0.66, 0.72, 0.9, 1.15, 1.4]),
+        ("pd-bloqueo", [0, 2], &[(0.0, [Some(0), None]), (0.5, [None, Some(2)]), (1.08, [None, Some(0)])], &[0.45, 0.62, 0.7, 0.75, 0.78, 0.82, 0.86, 0.9, 0.96, 1.04, 1.15, 1.3]),
+        ("pd-salto", [0, 0], &[(0.0, [None, Some(1)]), (0.36, [Some(3), None])], &[0.4, 0.5, 0.6, 0.7, 0.8, 1.0]),
+        ("pd-choque", [0, 0], &[(0.0, [Some(0), Some(0)])], &[0.4, 0.65, 0.72, 0.77, 0.8, 0.84, 0.88, 0.94, 1.02, 1.12, 1.25, 1.5]),
+        ("pd-aliento", [0, 0], &[(0.0, [Some(2), None]), (0.8, [Some(2), None]), (1.6, [Some(2), None])], &[0.3, 2.6, 3.0]),
+        ("pd-caida", [0, 2], &[(0.0, [Some(0), None])], &[0.7, 0.95, 1.25, 1.55, 1.8, 2.05, 2.3, 2.6, 2.9, 3.4, 4.2, 5.2]),
+        ("pd-frito", [0, 1], &[], &[0.6, 1.4, 2.6]),
+        // Con alguien al teclado, para ver sus teclas en la tele.
+        ("pd-teclas", [1, 0], &[(0.0, [None, Some(0)])], &[0.3]),
+        // Quien solo espera: recula, pierde pie y le pillan.
+        ("pd-borde", [0, 0], &[], &[0.4, 1.4, 2.8, 3.4, 3.9, 4.4]),
+    ];
+    let pace = |s: &mut Studio, d: f32| s.app.world_mut().insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(d)));
+    for (name, taken, cues, at) in takes {
+        if !s.wants(name) {
+            continue;
+        }
+        s.act(UiAction::AcceptGame(Game::Minigame(MinigameId::PillowDuel)));
+        s.act(UiAction::SetPlayers(people));
+        s.act(UiAction::Start);
+        let mut seats = s.app.world_mut().resource_mut::<Seats>();
+        let person = name == "pd-teclas" || name == "pd-borde";
+        if !person {
+            seats.join(1, "a");
+            seats.leave(1);
+        }
+        seats.0[0].keyboard = person;
+        s.run(1.2);
+        s.act(UiAction::Begin);
+        s.run(2.5);
+        rehearse(s.app.world_mut(), Some(taken), [None; 2]);
+        s.run(1.2);
+        if name == "pd-aliento" || name == "pd-frito" {
+            crate::minigames::pillow_duel::skip(s.app.world_mut(), if name == "pd-frito" { 41.9 } else { 5.0 }, 25.0);
+        }
+        if name == "pd-borde" {
+            crate::minigames::pillow_duel::dawdle(s.app.world_mut());
+        }
+        // De fotograma en fotograma, y con el tiempo parado mientras se hace la foto.
+        pace(s, 1.0 / 60.0);
+        let mut events: Vec<(f32, Option<[Option<usize>; 2]>)> = cues.iter().map(|c| (c.0, Some(c.1))).chain(at.iter().map(|t| (*t, None))).collect();
+        events.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut now, mut k) = (0.0f32, 0);
+        for (t, cue) in events {
+            s.frames(((t - now) * 60.0).round() as usize, false);
+            now = t;
+            if let Some(acts) = cue {
+                rehearse(s.app.world_mut(), None, acts);
+            } else {
+                pace(s, 0.0);
+                s.snap(&format!("{name}-{k:02}"));
+                pace(s, 1.0 / 60.0);
+                k += 1;
+            }
+        }
+        pace(s, 1.0 / 20.0);
+        s.act(UiAction::ExitToMenu);
+    }
+}
+
+/// Momentos ensayados del sumo de gelatina: `js-hunde`, `js-choque`, `js-patina` y `js-cuchara`.
+fn jellies(s: &mut Studio) {
+    use crate::minigames::{MinigameId, jelly_sumo::rehearse};
+    if !s.only.as_ref().is_some_and(|o| o.contains("js-")) {
+        return;
+    }
+    let people: usize = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(2);
+    let (o, v) = (Vec2::ZERO, Vec2::new);
+    type Act = (f32, [(Vec2, char); 2]);
+    // Dónde empiezan, qué hace cada uno y cuándo, y los instantes de las fotos.
+    let takes: [(&str, [Vec2; 2], &[Act], &[f32]); 5] = [
+        // Se carga hasta arriba, sin pararse, y embiste a quien aún no se ha recargado.
+        ("js-carga", [v(-1.9, 0.6), v(0.9, -0.6)], &[(0.0, [(v(0.0, -1.0), '-'), (v(0.0, 1.0), '-')]), (0.45, [(v(0.0, 1.0), '-'), (v(0.0, -1.0), '-')]), (0.9, [(v(0.0, -1.0), '-'), (v(0.0, 1.0), '-')]), (1.35, [(v(0.0, 1.0), '-'), (v(0.0, -1.0), '-')]), (1.8, [(v(0.0, -1.0), '-'), (v(0.0, 1.0), '-')]), (2.1, [(v(1.0, 0.0), 'r'), (o, '-')])], &[0.1, 0.75, 1.3, 1.6, 1.9, 2.08, 2.3, 2.5, 2.65, 2.9]),
+        ("js-hunde", [v(-1.6, -0.8), v(0.9, 0.0)], &[(0.0, [(v(0.0, 1.0), '-'), (o, '-')]), (0.5, [(v(0.0, -1.0), '-'), (o, '-')]), (1.0, [(v(0.0, 1.0), '-'), (o, '-')]), (1.5, [(v(0.0, -1.0), '-'), (o, '-')]), (1.85, [(v(1.0, 0.0), 'r'), (o, '-')])], &[0.6, 1.2, 1.8, 2.1, 2.3, 2.4, 2.6, 2.9, 3.4]),
+        ("js-choque", [v(-1.7, 0.5), v(0.7, 0.0)], &[(0.0, [(v(1.0, -0.2), 'r'), (o, '-')])], &[0.25, 0.4, 0.5, 0.58, 0.7, 0.9, 1.1, 1.5]),
+        ("js-patina", [v(-0.4, -1.4), v(-1.6, 1.9)], &[(0.0, [(v(1.0, 0.25), 'r'), (o, '-')])], &[0.3, 0.5, 0.62, 0.74, 0.86, 1.0, 1.15, 1.35]),
+        ("js-cuchara", [v(-3.0, 0.8), v(0.6, 0.3)], &[(0.0, [(o, 'c'), (o, '-')])], &[0.7, 1.2, 1.45, 1.6, 1.75, 1.95, 2.3, 3.2]),
+    ];
+    let pace = |s: &mut Studio, d: f32| s.app.world_mut().insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(d)));
+    for (name, place, acts, at) in takes {
+        if !s.wants(name) {
+            continue;
+        }
+        s.act(UiAction::AcceptGame(Game::Minigame(MinigameId::JellySumo)));
+        s.act(UiAction::SetPlayers(people));
+        s.act(UiAction::Start);
+        let mut seats = s.app.world_mut().resource_mut::<Seats>();
+        seats.join(1, "a");
+        seats.leave(1);
+        s.run(1.2);
+        // Con cuatro o más, le toca al amarillo, que es el color más difícil de leer.
+        for _ in 0..12 {
+            if people > 3 && !s.app.world().resource::<crate::minigames::Run>().duelists().contains(&3) {
+                s.act(UiAction::Recast);
+                s.run(0.6);
+            }
+        }
+        let turned = s.app.world().resource::<crate::minigames::Run>().duelists()[1] == 3;
+        let side = |a: [(Vec2, char); 2]| if turned { [a[1], a[0]] } else { a };
+        s.act(UiAction::Begin);
+        s.run(2.7);
+        pace(s, 1.0 / 60.0);
+        rehearse(s.app.world_mut(), Some(if turned { [place[1], place[0]] } else { place }), if name == "js-carga" { [(o, 'f'), (o, 'x')] } else { [(o, '-'); 2] });
+        let mut events: Vec<(f32, Option<[(Vec2, char); 2]>)> = acts.iter().map(|a| (a.0, Some(a.1))).chain(at.iter().map(|t| (*t, None))).collect();
+        events.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut now, mut k) = (0.0f32, 0);
+        for (t, act) in events {
+            s.frames(((t - now) * 60.0).round() as usize, false);
+            now = t;
+            if let Some(acts) = act {
+                rehearse(s.app.world_mut(), None, side(acts));
+            } else {
+                pace(s, 0.0);
+                s.snap(&format!("{name}-{k:02}"));
+                pace(s, 1.0 / 60.0);
+                k += 1;
+            }
+        }
+        pace(s, 1.0 / 20.0);
         s.act(UiAction::ExitToMenu);
     }
 }
@@ -418,10 +608,114 @@ fn board(s: &mut Studio) {
     }
 }
 
+/// Los momentos de la isla que se entienden viéndolos seguidos: presentación, estampida,
+/// premio por encima del puente, dado de premio que no vale y desempates. Con `PLAYERS`.
+fn island(s: &mut Studio) {
+    use crate::board::{Board, rules::{Medal, Place, Place::*}};
+    use crate::minigames::Outcome;
+    let people: usize = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
+    // Nombre, cuántas capturas, cada cuánto y desde qué segundo.
+    let reels: [(&str, usize, f32, f32); 9] = [
+        ("isla-intro", 20, 0.5, 0.1),
+        ("isla-bola", 35, 0.3, 1.8),
+        ("isla-puente", 10, 0.3, 1.0),
+        ("isla-salto", 8, 0.3, 1.0),
+        ("isla-muro", 6, 0.35, 0.3),
+        ("isla-guardian", 2, 0.8, 0.8),
+        ("isla-varios", 4, 0.4, 0.3),
+        ("isla-empate", 14, 0.45, 0.2),
+        ("isla-reempate", 20, 0.5, 0.2),
+    ];
+    if !reels.iter().any(|r| s.wants(r.0)) {
+        return;
+    }
+    s.act(UiAction::AcceptGame(Game::Mode(crate::catalog::Mode::Island)));
+    s.act(UiAction::SetPlayers(people));
+    s.act(UiAction::Start);
+    for (name, count, every, from) in reels {
+        if !s.wants(name) {
+            continue;
+        }
+        let mut b = Board::new(people);
+        let spread = |b: &mut Board, at: &[Place]| (0..people).for_each(|i| b.put(i, at[i % at.len()]));
+        b.classic = true;
+        match name {
+            "isla-bola" => {
+                spread(&mut b, &[Isle(62), Isle(60), Isle(57), Isle(53), Isle(59), Isle(55), Isle(52), Isle(51)]);
+                b.force(0, 1);
+            }
+            "isla-puente" => {
+                spread(&mut b, &[Isle(46), Isle(52), Isle(30), Isle(12)]);
+                b.force(0, 1);
+            }
+            "isla-salto" => {
+                spread(&mut b, &[Isle(48), Isle(52), Isle(30), Isle(12)]);
+                b.world.runners[0].cliff = true;
+                b.force(0, 4);
+            }
+            "isla-muro" | "isla-guardian" => {
+                spread(&mut b, &[Isle(if name == "isla-muro" { 19 } else { 76 }), Isle(18), Isle(30), Isle(12)]);
+                b.world.wall_broken = false;
+                b.turn_of(vec![0], &vec![Medal::Gold; people]);
+            }
+            "isla-varios" => {
+                spread(&mut b, &[Isle(19), Isle(35), Isle(49), Isle(62), Isle(76), Isle(5), Isle(19), Isle(40)]);
+                b.world.wall_broken = false;
+                b.turn_of((0..people).collect(), &(0..people).map(|i| [Medal::Gold, Medal::Silver, Medal::Bronze, Medal::None][i % 4]).collect::<Vec<_>>());
+            }
+            "isla-empate" | "isla-reempate" => {
+                spread(&mut b, &[Isle(12), Isle(15), Isle(9), Isle(14)]);
+                // Con cuatro, dos empates de dos; con ocho, todos a la vez.
+                let places: Vec<usize> = if people == 8 { vec![1; 8] } else if people == 4 { vec![2, 1, 2, 4] } else { vec![1; people] };
+                b.minigame_done(&places.iter().map(|p| Outcome { place: *p, detail: String::new() }).collect::<Vec<_>>(), Movement::Classic);
+                let calm = vec![3, 1, 5, 2, 6, 4, 2, 1];
+                b.load(if name == "isla-reempate" { vec![vec![4, 6, 4, 1, 1, 4, 2, 2], calm] } else { vec![calm] });
+            }
+            _ => {}
+        }
+        *s.app.world_mut().resource_mut::<Board>() = b;
+        // Sin móvil, el asiento 1 también lo lleva la CPU; con `HUMAN`, se espera a que tire.
+        if std::env::var("HUMAN").is_err() {
+            let mut seats = s.app.world_mut().resource_mut::<Seats>();
+            seats.join(1, "a");
+            seats.leave(1);
+        }
+        s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Title);
+        s.run(0.2);
+        s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Board);
+        s.run(from);
+        for k in 0..count {
+            // `FRAMES=10-19`: solo esas, para repartir las secuencias largas.
+            let wanted = std::env::var("FRAMES").ok().and_then(|f| f.split_once('-').map(|(a, b)| (a.parse().unwrap_or(0)..=b.parse().unwrap_or(99)).contains(&k))).unwrap_or(true);
+            if !wanted {
+                s.run(every);
+                continue;
+            }
+            // El reloj se para mientras se hace la foto: cada una sale en su instante.
+            s.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+            s.snap(&format!("{name}-{k:02}"));
+            s.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)));
+            s.run(every);
+        }
+    }
+}
+
 /// Barco balancín a medias, en la travesía que se quiera ver.
 fn boat(w: &mut World, v: Voyage, aboard: usize, end: &str) {
     w.resource_mut::<Lobby>().voyage = v;
     w.resource_mut::<crate::modes::balance_boat::Sailing>().show(v, aboard, end);
+}
+
+/// Instantes de un tirón de La rueda de la suerte, y después su tensión y su final.
+const TUG: [f32; 24] = [0.1, 0.25, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.65, 1.8, 2.0, 2.4, 3.0, 4.2, 4.8, 5.8, 6.6, 7.4, 9.2];
+const LEVER: [f32; 16] = [0.7, 1.0, 1.15, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0, 2.4, 3.4, 5.0, 6.8, 9.0, 9.8];
+const REACT: [f32; 6] = [0.3, 0.6, 1.0, 1.5, 2.1, 2.8];
+
+fn lucky_tug(w: &mut World, style: usize) {
+    use crate::modes::spin_off::{Sector, Wheel};
+    let mut g = w.resource_mut::<Wheel>();
+    g.show_spin(6, [Sector::Win, Sector::Half, Sector::Bank(500), Sector::Battle][style]);
+    g.pull(style);
 }
 
 /// Los demás modos de fiesta: su presentación y los momentos que mejor los explican.
@@ -441,6 +735,44 @@ fn parties(s: &mut Studio) {
         }
     }
     let people = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
+    if s.wants("ct-signs") {
+        // Fotogramas seguidos, a cámara lenta, alrededor de un cambio: ningún letrero desaparece.
+        s.act(UiAction::AcceptGame(Game::Mode(Mode::ColorTrio)));
+        s.act(UiAction::SetPlayers(people));
+        s.act(UiAction::Start);
+        s.app.world_mut().resource_mut::<Trio>().choose_now();
+        s.run(1.0);
+        s.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(8)));
+        for k in 0..8 {
+            if k == 1 {
+                s.app.world_mut().resource_mut::<Trio>().bump();
+            }
+            s.snap(&format!("ct-signs-{k}"));
+        }
+        s.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)));
+        s.act(UiAction::ExitToMenu);
+    }
+    if s.wants("wt-bar") {
+        // Gira mundial, justo cuando se abre una pregunta y la barra se aparta del panel.
+        s.act(UiAction::AcceptGame(Game::Mode(Mode::WorldTour)));
+        s.act(UiAction::SetPlayers(people));
+        s.act(UiAction::Start);
+        s.app.world_mut().resource_mut::<globe_trot::Game>().show(3);
+        s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Title);
+        s.run(0.2);
+        s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Party);
+        s.run(0.2);
+        for _ in 0..200 {
+            if s.app.world().resource::<crate::ask::Question>().open() {
+                break;
+            }
+            s.run(0.05);
+        }
+        s.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(8)));
+        (0..6).for_each(|k| s.snap(&format!("wt-bar-{k}")));
+        s.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)));
+        s.act(UiAction::ExitToMenu);
+    }
     let views: &[(&str, Mode, fn(&mut World), &[f32])] = &[
         ("wt-intro", Mode::WorldTour, |_| (), &[1.2, 3.4, 5.6, 9.6]),
         ("wt-fly", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(4), &[1.2, 2.6]),
@@ -455,6 +787,7 @@ fn parties(s: &mut Studio) {
         ("wt-hand", Mode::WorldTour, |w| w.resource_mut::<globe_trot::Game>().show(3), &[2.6]),
         ("ct-intro", Mode::ColorTrio, |_| (), &[3.0]),
         ("ct-pick", Mode::ColorTrio, |w| w.resource_mut::<Trio>().choose_now(), &[2.6]),
+        ("ct-rival", Mode::ColorTrio, |w| w.resource_mut::<Trio>().rival_now(), &[1.6]),
         ("ct-score", Mode::ColorTrio, |w| w.resource_mut::<Trio>().score_now(), &[3.0]),
         ("fr-intro", Mode::Friendship, |_| (), &[0.6, 5.6]),
         ("fr-ask", Mode::Friendship, |w| w.resource_mut::<Friends>().show(0), &[2.6]),
@@ -476,10 +809,30 @@ fn parties(s: &mut Studio) {
         ("bb-trial", Mode::BalanceBoat, |w| boat(w, Voyage::TimeTrial, 6, ""), &[1.0]),
         ("bb-sunk", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 10, "hundido"), &[1.4, 2.4, 4.4]),
         ("bb-won", Mode::BalanceBoat, |w| boat(w, Voyage::Calm, 20, "puerto"), &[2.5, 6.0]),
+        ("lw-tug-haul", Mode::LuckyWheel, |w| lucky_tug(w, 0), &TUG),
+        ("lw-tug-push", Mode::LuckyWheel, |w| lucky_tug(w, 1), &TUG),
+        ("lw-tug-whip", Mode::LuckyWheel, |w| lucky_tug(w, 2), &TUG),
+        ("lw-tug-tow", Mode::LuckyWheel, |w| lucky_tug(w, 3), &TUG),
+        ("lw-lever-haul", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().pull_lever(0, 0), &LEVER),
+        ("lw-lever-push", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().pull_lever(1, 1), &LEVER),
+        ("lw-lever-whip", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().pull_lever(2, 2), &LEVER),
+        ("lw-lever-tow", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().pull_lever(3, 0), &LEVER),
+        ("lw-end-win", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_result(6, Sector::Win, 0), &REACT),
+        ("lw-end-half", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_result(6, Sector::Half, 1), &REACT),
+        ("lw-end-lose", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_result(3, Sector::Lose, 1), &REACT),
+        ("lw-end-times", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_result(6, Sector::Times(3), 0), &REACT),
+        ("lw-end-battle", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_result(6, Sector::Battle, 2), &REACT),
+        ("lw-end-duel", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show_result(6, Sector::Duel, 3), &REACT),
         ("lw-luck", Mode::LuckyWheel, |w| w.resource_mut::<Wheel>().show(8, true), &[2.4]),
-        ("bg-pick", Mode::Bingo, |_| (), &[4.0, 8.0]),
-        ("bg-ball", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[1.2, 3.4]),
-        ("bg-won", Mode::Bingo, |w| w.resource_mut::<Bingo>().nearly(), &[7.5]),
+        ("bg-intro", Mode::Bingo, |_| (), &[0.6, 1.8, 3.0, 4.6]),
+        ("bg-pick", Mode::Bingo, |_| (), &[8.4]),
+        // El suspense, instante a instante: bombo, tubo, copa, salto, cara y sellos.
+        ("bg-ball", Mode::Bingo, |w| w.resource_mut::<Bingo>().rehearse("bola"), &[0.9, 2.45, 2.65, 2.85, 3.05, 3.25, 3.4, 3.55, 3.85, 4.15, 4.35, 4.7, 5.0, 6.0]),
+        ("bg-one", Mode::Bingo, |w| w.resource_mut::<Bingo>().rehearse("una"), &[8.0, 9.8]),
+        ("bg-game", Mode::Bingo, |w| w.resource_mut::<Bingo>().rehearse("minijuego"), &[4.6]),
+        ("bg-mark", Mode::Bingo, |w| w.resource_mut::<Bingo>().rehearse("marcar"), &[1.5, 3.8, 6.2]),
+        ("bg-won", Mode::Bingo, |w| w.resource_mut::<Bingo>().rehearse("bingo"), &[8.0, 9.2, 10.0, 11.4, 13.0]),
+        ("bg-tie", Mode::Bingo, |w| w.resource_mut::<Bingo>().rehearse("empate"), &[12.0]),
     ];
     for &(name, mode, prepare, at) in views {
         if !s.wants(name) {
@@ -497,11 +850,146 @@ fn parties(s: &mut Studio) {
             s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Party);
         }
         let mut t = 0.0;
+        s.still = at.len() > 5;
+        // Una tira larga se puede acortar a los instantes de `AT`.
+        let few = std::env::var("AT").ok().filter(|_| s.still).map(|v| v.split(',').filter_map(|t| t.parse().ok()).collect::<Vec<f32>>());
+        let at = few.as_deref().unwrap_or(at);
         for (i, at) in at.iter().enumerate() {
             s.run(at - t);
             t = *at;
-            s.snap(&format!("{name}-{i}"));
+            s.snap(&if s.still { format!("{name}-{i:02}") } else { format!("{name}-{i}") });
         }
+        s.still = false;
+        s.act(UiAction::ExitToMenu);
+    }
+}
+
+/// Una foto de cada fotograma, sin saltarse ninguno: lo que de verdad se vería en la tele.
+#[derive(Resource, Clone, Default)]
+struct Reel(std::sync::Arc<std::sync::Mutex<Vec<(usize, Image)>>>);
+
+impl Studio {
+    /// Rueda hasta que el telón se va y un poco más, a 20 fotogramas por segundo, y comprueba que
+    /// ninguno sale negro, vacío ni quemado. Dibujar es lento: con `FILM=4` solo sale uno de cada
+    /// cuatro; sin él, todos.
+    fn film(&mut self, name: &str) {
+        let every: usize = std::env::var("FILM").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+        let reel = Reel::default();
+        let (mut k, mut after) = (0, 0);
+        while after < 6 {
+            let (reel, target, lit) = (reel.clone(), self.target.clone(), k % every == 0);
+            if lit {
+                self.app.world_mut().spawn(Screenshot::image(target)).observe(move |shot: On<bevy::render::view::screenshot::ScreenshotCaptured>| {
+                    reel.0.lock().unwrap().push((k, shot.image.clone()));
+                });
+            }
+            self.frames(1, lit);
+            k += 1;
+            assert!(k < 300, "{name}: el telón no se va");
+            after = if self.app.world().resource::<Transit>().idle() && k > 3 { after + 1 } else { 0 };
+        }
+        for _ in 0..200 {
+            if reel.0.lock().unwrap().len() >= k.div_ceil(every) {
+                break;
+            }
+            self.app.update();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let mut shots = std::mem::take(&mut *reel.0.lock().unwrap());
+        shots.sort_by_key(|s| s.0);
+        assert_eq!(shots.len(), k.div_ceil(every), "{name}: faltan fotogramas");
+        let mut last: Option<Vec<f32>> = None;
+        let mut bad = vec![];
+        for (f, image) in shots {
+            let rgb = image.try_into_dynamic().unwrap().to_rgb8();
+            // Una rejilla de luminancias: media, contraste y cambio con el fotograma anterior.
+            let grid: Vec<f32> = (0..64 * 36).map(|i| {
+                let p = rgb.get_pixel(10 + i % 64 * 20, 10 + i / 64 * 20).0;
+                (0.3 * f32::from(p[0]) + 0.59 * f32::from(p[1]) + 0.11 * f32::from(p[2])) / 255.0
+            }).collect();
+            let mean = grid.iter().sum::<f32>() / grid.len() as f32;
+            let spread = (grid.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / grid.len() as f32).sqrt();
+            let change = last.as_ref().map_or(0.0, |l| l.iter().zip(&grid).map(|(a, b)| (a - b).abs()).sum::<f32>() / grid.len() as f32);
+            println!("{name} {f:3}: luz {mean:.2} contraste {spread:.2} cambio {change:.2}");
+            if !(0.12..0.93).contains(&mean) || spread < 0.06 {
+                bad.push(f);
+            }
+            last = Some(grid);
+            rgb.save(self.folder.join(format!("{name}-{f:03}.png"))).unwrap();
+        }
+        assert!(bad.is_empty(), "{name}: fotogramas negros o vacíos: {bad:?}");
+    }
+}
+
+/// Los telones, fotograma a fotograma: `tr-<tema>-<tipo>`, de ida, y con `-v`, de vuelta. Con
+/// `PLAYERS`, cuántos son, y con `TIE=1` acaban empatados los dos primeros.
+fn transitions(s: &mut Studio) {
+    use crate::catalog::Mode;
+    use crate::minigames::{MinigameId, Outcome, Rank, Run};
+    let people: usize = std::env::var("PLAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    let tie = std::env::var("TIE").is_ok();
+    let reels: [(&str, Option<Mode>, MinigameId, Option<(usize, usize)>); 14] = [
+        ("tr-isle-ffa", Some(Mode::Island), MinigameId::PenguinSled, None),
+        ("tr-isle-solo", Some(Mode::Island), MinigameId::GiantBowling, Some((1, 0))),
+        ("tr-isle-duel", Some(Mode::Island), MinigameId::WildWestDuel, Some((0, 1))),
+        ("tr-tour-ffa", Some(Mode::WorldTour), MinigameId::PearlPlunder, None),
+        ("tr-trio-ffa", Some(Mode::ColorTrio), MinigameId::TurfPaint, None),
+        ("tr-wheel-ffa", Some(Mode::LuckyWheel), MinigameId::MentalCount, None),
+        ("tr-wheel-duel", Some(Mode::LuckyWheel), MinigameId::LogDuel, Some((0, 1))),
+        ("tr-bingo-ffa", Some(Mode::Bingo), MinigameId::BumperBalls, None),
+        ("tr-friends-coop", Some(Mode::Friendship), MinigameId::CoopTripleShots, None),
+        ("tr-boat-coop", Some(Mode::BalanceBoat), MinigameId::CoopRiverBoat, None),
+        ("tr-pairs-duel", Some(Mode::Pairs), MinigameId::DontLook, Some((0, 1))),
+        ("tr-menu-ffa", None, MinigameId::Barrels, None),
+        ("tr-menu-teams", None, MinigameId::SyncRowing, None),
+        ("tr-menu-solo", None, MinigameId::BridgeTraps, None),
+    ];
+    for (name, mode, id, roles) in reels {
+        let back = format!("{name}-v");
+        if !s.wants(name) && !s.wants(&back) {
+            continue;
+        }
+        let n = if matches!(mode, Some(Mode::Friendship | Mode::BalanceBoat | Mode::Pairs)) { 2 } else { people };
+        s.act(UiAction::Goto(Screen::MainMenu));
+        s.act(UiAction::AcceptGame(mode.map_or(Game::Minigame(id), Game::Mode)));
+        s.app.world_mut().resource_mut::<Seats>().0[1].keyboard = mode == Some(Mode::Friendship);
+        s.act(UiAction::SetPlayers(n));
+        s.run(0.6);
+        if mode.is_some() {
+            s.act(UiAction::Start);
+            s.run(2.0);
+        }
+        if mode == Some(Mode::ColorTrio) {
+            // Al volver se elige entre los de la tarima: tienen que estar.
+            s.app.world_mut().resource_mut::<crate::modes::color_trio::Trio>().choose_now();
+        }
+        s.app.world_mut().resource_mut::<Transit>().on = true;
+        if mode.is_some() {
+            *s.app.world_mut().resource_mut::<Run>() = roles.map_or(Run::new(id, true), |r| Run::challenge(id, r));
+            s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Minigame);
+        } else {
+            s.app.world_mut().write_message(Activate(UiAction::Start));
+        }
+        s.film(name);
+        assert_eq!(*s.app.world().resource::<State<Screen>>().get(), Screen::Minigame, "{name}");
+        if mode.is_some() && s.wants(&back) {
+            let mut run = s.app.world_mut().resource_mut::<Run>();
+            if id.family() == Filter::Coop {
+                run.finish_coop(Rank::B, 2, "14 canastas".into());
+            } else {
+                let place = |i: usize| match roles {
+                    Some((a, b)) if n > 2 && id == MinigameId::WildWestDuel => if i == a { 1 } else if i == b { 2 } else { 3 },
+                    Some((a, _)) if n > 2 => 1 + usize::from(i != a),
+                    _ if tie => [1, 1, 3, 4, 4, 6, 7, 8][i],
+                    _ => [2, 1, 4, 3, 5, 6, 7, 8][i],
+                };
+                run.finish((0..n).map(|i| Outcome { place: place(i), detail: "12 puntos".into() }).collect());
+            }
+            s.run(1.6);
+            s.app.world_mut().write_message(Activate(UiAction::Continue));
+            s.film(&back);
+        }
+        s.app.world_mut().resource_mut::<Transit>().on = false;
         s.act(UiAction::ExitToMenu);
     }
 }

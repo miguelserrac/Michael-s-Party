@@ -1051,7 +1051,7 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
                 });
                 p.spawn(centered(at(226.0, 8.0, 80.0, 88.0))).with_children(|p| {
                     p.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() }).with_children(|p| {
-                        label(p, g.m.score[i].to_string(), 48.0, if on { INK } else { hex(0xffe08a) });
+                        figure(p, g.m.score[i].to_string(), 48.0, if on { INK } else { hex(0xffe08a) });
                         label(p, if g.m.score[i] == 1 { "punto" } else { "puntos" }, 20.0, if on { GREY } else { hex(0xc3cbe8) });
                     });
                 });
@@ -1077,11 +1077,8 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
                 let slot = duo.get(j).copied();
                 let shown = slot.filter(|k| g.bare.contains(k) || g.step == Step::Verdict);
                 let back = shown.map_or(hex(0x23232e), |k| tone(g.m.colors[k]));
-                let mut e = p.spawn((Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(18.0)), flex_direction: FlexDirection::Column, ..centered(at(x, 8.0, 120.0, 112.0)) }, BackgroundColor(back), BorderColor::all(if slot.is_some() { Color::WHITE } else { alpha(Color::WHITE, 0.35) })));
-                if shown.is_some() && g.step == Step::Show {
-                    e.insert(Spring::from(0.6));
-                }
-                e.with_children(|p| match slot {
+                p.spawn((Tally(format!("{slot:?}{}", shown.is_some())), Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(18.0)), flex_direction: FlexDirection::Column, ..centered(at(x, 8.0, 120.0, 112.0)) }, BackgroundColor(back), BorderColor::all(if slot.is_some() { Color::WHITE } else { alpha(Color::WHITE, 0.35) })))
+                .with_children(|p| match slot {
                     Some(k) => {
                         let mut look = g.look(k);
                         if shown.is_some() {
@@ -1111,7 +1108,7 @@ fn hud(mut commands: Commands, g: Res<Plaza>, session: Res<Session>, seats: Res<
         });
         // El nombre, sobre quien está a la vista. Al elegir no: taparía a los de detrás.
         for k in duo.iter().filter(|k| g.step != Step::Choose && g.bare.contains(k) && g.m.taken[**k].is_none()) {
-            p.spawn((WorldLabel::point(g.walks[*k].place() + Vec3::Y * 2.75), Visibility::Hidden, Node { position_type: PositionType::Absolute, ..default() }))
+            p.spawn((Keyed("nombre", *k), WorldLabel::point(g.walks[*k].place() + Vec3::Y * 2.75), Visibility::Hidden, Node { position_type: PositionType::Absolute, ..default() }))
                 .with_children(|p| chip(p, format!("{}: {}", g.name(*k), color_name(g.m.colors[*k])), 24.0, darken(tone(g.m.colors[*k]), 0.12), on(darken(tone(g.m.colors[*k]), 0.12))));
         }
     });

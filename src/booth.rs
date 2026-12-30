@@ -23,6 +23,8 @@ use crate::state::{PLAYER_COLORS, Screen};
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Portrait(crate::avatar::spec::Look, bool),
+    /// Solo la cabeza, para verla de lejos.
+    Mug(crate::avatar::spec::Look, bool),
     Mode(Mode),
     Minigame(MinigameId),
 }
@@ -49,6 +51,12 @@ struct HomeParty {
     image: Handle<Image>,
 }
 
+/// Primer plano de cada avatar de la casa, con un nombre fijo: hay miniaturas que los llevan
+/// pintados.
+pub fn cast_mug(i: usize) -> Handle<Image> {
+    Handle::Uuid(bevy::asset::uuid::Uuid::from_u128(0x6b1e_5a10_2f44_4c0e_9d3a_51b1_6000_0100 + i as u128), std::marker::PhantomData)
+}
+
 /// Tamaño de las fotos de las tarjetas: 8:5, con margen para una tele grande.
 pub const CARD: UVec2 = UVec2::new(480, 300);
 
@@ -64,6 +72,11 @@ pub struct Photos<'w> {
 impl Photos<'_> {
     pub fn portrait(&mut self, spec: &AvatarSpec) -> Handle<Image> {
         self.get(Key::Portrait(spec.look_key(), spec.is_michael()), Some(spec), UVec2::splat(192))
+    }
+
+    /// Primer plano de la cara, sombrero incluido: para fichas y bolas que se miran desde el sofá.
+    pub fn mug(&mut self, spec: &AvatarSpec) -> Handle<Image> {
+        self.get(Key::Mug(spec.look_key(), spec.is_michael()), Some(spec), UVec2::splat(256))
     }
 
     pub fn mode(&mut self, m: Mode) -> Handle<Image> {
@@ -100,8 +113,16 @@ pub struct BoothPlugin;
 impl Plugin for BoothPlugin {
     fn build(&self, app: &mut App) {
         let image = app.world_mut().resource_mut::<Assets<Image>>().add(target(UVec2::new(760, 240)));
+        // Los de la casa van delante: cuando se monta una tarjeta, sus caras ya están.
+        let mut shots = Shots::default();
+        for (i, spec) in spec::presets().into_iter().enumerate() {
+            app.world_mut().resource_mut::<Assets<Image>>().insert(&cast_mug(i), target(UVec2::splat(256))).ok();
+            let key = Key::Mug(spec.look_key(), false);
+            shots.ready.insert(key.clone(), cast_mug(i));
+            shots.queue.push_back(Job { key, spec: Some(spec), image: cast_mug(i) });
+        }
         app.insert_resource(HomeParty { image })
-            .init_resource::<Shots>()
+            .insert_resource(shots)
             .init_resource::<Compiling>()
             .add_systems(Startup, |mut photos: Photos| {
                 // Se encargan todas al arrancar, mientras se ve la portada.
@@ -126,7 +147,7 @@ impl Plugin for BoothPlugin {
 /// Deja solo los retratos: las capturas que no enseñan tarjetas no las esperan.
 #[cfg(test)]
 pub fn skip_cards(world: &mut World) {
-    world.resource_mut::<Shots>().queue.retain(|j| matches!(j.key, Key::Portrait(..)));
+    world.resource_mut::<Shots>().queue.retain(|j| matches!(j.key, Key::Portrait(..) | Key::Mug(..)));
 }
 
 /// Fotogramas que se deja encendida cada cámara: margen para subir mallas a la GPU.
@@ -193,6 +214,12 @@ fn stage(kit: &mut Kit, origin: Vec3, job: &Job) -> Vec<Entity> {
             let y = 1.2 * spec.scale();
             (Vec3::new(0.35, y + 0.12, 3.4), Vec3::new(0.0, y + 0.06, 0.0), 0.36, Color::srgba(1.0, 1.0, 1.0, 0.0))
         }
+        Key::Mug(..) => {
+            let spec = job.spec.clone().unwrap_or_default();
+            kids.push(kit.avatar(&spec, Transform::IDENTITY));
+            let k = spec.scale();
+            (Vec3::new(0.16, 1.61 * k, 3.4 * k), Vec3::new(0.0, 1.555 * k, 0.0), 0.22, Color::srgba(1.0, 1.0, 1.0, 0.0))
+        }
         Key::Mode(m) => mode_diorama(kit, *m, &mut kids),
         Key::Minigame(m) => crate::minigames::miniature(kit, *m, &mut kids),
     };
@@ -252,19 +279,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             (Vec3::new(13.0, 40.0, 92.0), Vec3::new(8.0, 4.5, 0.0), 0.62, blue_sky)
         }
         Mode::WorldTour => crate::modes::globe_trot::miniature(kit, kids),
-        Mode::ColorTrio => {
-            ground(kit, kids, hex(0xf6cfa8));
-            for (k, c) in [(0usize, 0usize), (1, 1), (2, 2), (3, 3)] {
-                let c3 = Vec3::new(if k % 2 == 0 { -2.1 } else { 2.1 }, 0.0, if k < 2 { -1.8 } else { 1.7 });
-                kids.push(kit.toy(props::pedestal(1.7, 0.12, PLAYER_COLORS[c]), Transform::from_translation(c3)));
-                for i in 0..3usize {
-                    let outfit = [[0, 0, 0], [1, 3, 1], [2, 2, 5], [3, 3, 3]][k][i];
-                    let at = c3 + Vec3::new((i as f32 - 1.0) * 0.95, 0.12, 0.0);
-                    kids.push(kit.avatar_playing(&dressed(k * 3 + i, outfit), Transform::from_translation(at), Anim::Idle, i as f32));
-                }
-            }
-            (Vec3::new(0.0, 6.2, 8.6), Vec3::new(0.0, 0.5, 0.1), 0.6, hex(0xffe6cf))
-        }
+        Mode::ColorTrio => crate::modes::color_trio::miniature(kit, kids),
         Mode::LuckyWheel => {
             kids.extend(crate::modes::spin_stage::miniature(kit));
             for (i, (x, z)) in [(0.0f32, 2.6f32), (-2.8, 0.6), (2.8, 0.6), (-1.6, -2.2), (1.6, -2.2)].into_iter().enumerate() {
@@ -273,32 +288,7 @@ pub fn mode_diorama(kit: &mut Kit, m: Mode, kids: &mut Vec<Entity>) -> View {
             }
             (Vec3::new(0.0, 8.2, 23.0), Vec3::new(0.0, 6.1, 0.0), 0.75, hex(0x1a1040))
         }
-        Mode::Bingo => {
-            ground(kit, kids, hex(0xf3b8ff));
-            let mut g = Geo::new();
-            for i in 0..34usize {
-                let a = i as f32 * 2.4;
-                let r = 0.24 * (i as f32).sqrt();
-                g.ball(Vec3::new(a.cos() * r, 1.5 + (i % 5) as f32 * 0.35, a.sin() * r * 0.8), 0.24, PLAYER_COLORS[i % 8]);
-            }
-            kids.push(kit.toy(g, Transform::IDENTITY));
-            kids.push(kit.toy(props::pedestal(1.2, 0.7, hex(0xffc93a)), Transform::IDENTITY));
-            for (side, tint) in [(-1.0f32, 0usize), (1.0, 1)] {
-                let mut b = Geo::new();
-                b.rounded_box(Vec3::ZERO, Vec3::new(1.05, 1.05, 0.08), 0.06, PLAYER_COLORS[tint]);
-                for k in 0..16usize {
-                    let at = Vec3::new((k % 4) as f32 * 0.48 - 0.72, (k / 4) as f32 * 0.48 - 0.72, 0.08);
-                    b.rounded_box(at, Vec3::new(0.2, 0.2, 0.04), 0.03, if k % 5 == 1 { hex(0xffe04a) } else { Color::WHITE });
-                    b.ellipsoid_res(at + Vec3::Z * 0.05, Vec3::new(0.12, 0.13, 0.04), hex(spec::SKINS[k % 6]), 10, 6);
-                }
-                kids.push(kit.toy(b, Transform::from_xyz(side * 3.0, 2.0, 0.0).with_rotation(Quat::from_rotation_y(-side * 0.35))));
-            }
-            let glass = kit.mats.glass.clone();
-            let mut s = Geo::new();
-            s.sphere(Vec3::new(0.0, 2.05, 0.0), 1.65, Color::WHITE);
-            kids.push(kit.geo(s, &glass, Transform::IDENTITY));
-            (Vec3::new(0.0, 2.3, 8.6), Vec3::new(0.0, 1.9, 0.0), 0.56, hex(0xc78bff))
-        }
+        Mode::Bingo => crate::modes::bingo::miniature(kit, kids),
         Mode::Friendship => crate::modes::friend_connection::miniature(kit, kids),
         Mode::BalanceBoat => crate::modes::balance_boat::miniature(kit, kids),
         Mode::Pairs => crate::modes::match_up::miniature(kit, kids),

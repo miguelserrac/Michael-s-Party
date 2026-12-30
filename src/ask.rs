@@ -12,7 +12,7 @@ use crate::input::{DIGITS, KEYS, Nav, Pick, Press};
 use crate::minigames::accent;
 use crate::network::{Buzz, Cell, Haptic, PhoneView, PhoneViews, Section};
 use crate::state::*;
-use crate::ui::canvas;
+use crate::ui::{canvas, swap};
 use crate::ui::nav::Spring;
 use crate::ui::widgets::*;
 
@@ -253,13 +253,16 @@ fn panel(mut commands: Commands, q: Res<Question>, seats: Res<Seats>, session: R
     }
     let same = matches!((&*shown, &now), (Some(a), Some(b)) if (a.0, &a.1) == (b.0, &b.1));
     *shown = now;
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    let Some(a) = q.0.as_ref().filter(|a| a.answer.is_none()) else { return };
+    let Some(a) = q.0.as_ref().filter(|a| a.answer.is_none()) else {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    };
     let n = a.cells.len();
     let phone = seats.0[a.who].online();
     let auto = session.automatic(&seats, a.who);
     let faces = a.cells.iter().any(|c| c.face.is_some());
-    let per_row = if faces { n.min(9) } else if n > 6 { n.div_ceil(2).min(7) } else { n };
+    // Hasta siete, en una sola fila: con dos, el panel se come más mesa.
+    let per_row = if faces { n.min(9) } else if n > 7 { n.div_ceil(2).min(7) } else { n };
     let rows = n.div_ceil(per_row.max(1));
     let gap = 10.0;
     let w = ((1180.0 - gap * (per_row as f32 - 1.0)) / per_row as f32).min(if faces { 118.0 } else { 236.0 });
@@ -277,15 +280,20 @@ fn panel(mut commands: Commands, q: Res<Question>, seats: Res<Seats>, session: R
     } else {
         format!("Tu tecla ({}) cambia de opción; déjala quieta para elegir", KEYS[a.who].1)
     };
+    // Un cartón se enseña como lo que es, en el hueco que dejan los de los demás.
+    if a.look.starts_with("carton") {
+        let pick = (!auto && !phone).then_some(a.cursor);
+        let e = canvas(&mut commands, 13, |p| ticket(p, a, face, &help, pick, !same, &mut photos));
+        commands.entity(e).insert(AskPanel);
+        return;
+    }
     let e = canvas(&mut commands, 13, |p| {
-        let mut frame = p.spawn((
+        p.spawn((
             Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(22.0)), ..at((1280.0 - wide) / 2.0, 704.0 - tall, wide, tall) },
             dark_glass(0.86),
-        ));
-        if !same {
-            frame.insert(Spring::from(0.7));
-        }
-        frame.with_children(|p| {
+            Spring::from(0.7),
+        ))
+        .with_children(|p| {
             p.spawn(Node { align_items: AlignItems::Center, column_gap: px(12.0), ..at(18.0, 8.0, wide - 36.0, 60.0) }).with_children(|p| {
                 portrait(p, 46.0, PLAYER_COLORS[a.who], face);
                 p.spawn((Text::new(a.title.clone()), bold(28.0), TextColor(lighten(color, 0.45)), TextLayout::new_with_no_wrap(), Node { flex_shrink: 0.0, ..default() }));
@@ -333,6 +341,57 @@ fn panel(mut commands: Commands, q: Res<Question>, seats: Res<Seats>, session: R
         });
     });
     commands.entity(e).insert(AskPanel);
+    // La misma pregunta con otra opción marcada se retoca en su sitio; una nueva entra saltando.
+    swap(&mut commands, old.iter(), e, same);
+}
+
+/// Las opciones sobre un cartón de bingo, con sus casillas ya selladas.
+fn ticket(p: &mut Ui, a: &Ask, face: Handle<Image>, help: &str, pick: Option<usize>, fresh: bool, photos: &mut Photos) {
+    const SIDE: f32 = 88.0;
+    const STEP: f32 = 92.0;
+    let color = PLAYER_COLORS[a.who];
+    let (w, h) = (4.0 * STEP + 24.0, 4.0 * STEP + 164.0);
+    let mut frame = p.spawn((
+        Node { border: UiRect::all(px(6.0)), border_radius: BorderRadius::all(px(26.0)), ..at((1280.0 - w) / 2.0, 110.0, w, h) },
+        BackgroundColor(hex(0xfff6e2)),
+        BorderColor::all(color),
+        soft_shadow(0.6),
+    ));
+    if fresh {
+        frame.insert(Spring::from(0.7));
+    }
+    frame.with_children(|p| {
+        let inner = w - 12.0;
+        p.spawn((Node { border_radius: BorderRadius::top(px(18.0)), ..at(0.0, 0.0, inner, 88.0) }, BackgroundColor(color))).with_children(|p| {
+            p.spawn(centered(at(8.0, 8.0, 72.0, 72.0))).with_children(|p| portrait(p, 66.0, color, face));
+            p.spawn(Node { align_items: AlignItems::Center, ..at(90.0, 6.0, inner - 96.0, 44.0) }).with_children(|p| stroked(p, &a.title, Stroke::title(33.0, on(color))));
+            p.spawn(Node { ..at(91.0, 50.0, inner - 96.0, 32.0) }).with_children(|p| label(p, a.text.clone(), 20.0, on(color)));
+        });
+        for (i, c) in a.cells.iter().enumerate() {
+            let (row, col) = (i / 4, i % 4);
+            let marked = pick == Some(i);
+            let paper = if (row + col).is_multiple_of(2) { hex(0xffe3b4) } else { hex(0xd5ecf4) };
+            let edge = if marked { hex(0xe0207c) } else if c.hot && !c.off { hex(0xffb400) } else { hex(0xd3a868) };
+            p.spawn((
+                AskOption(i),
+                Interaction::None,
+                Node {
+                    border: UiRect::all(px(if marked || c.hot && !c.off { 5.0 } else { 2.0 })),
+                    border_radius: BorderRadius::all(px(13.0)),
+                    ..at(8.0 + col as f32 * STEP, 94.0 + row as f32 * STEP, SIDE, SIDE)
+                },
+                BackgroundColor(if c.off { hex(0xf0388f) } else { paper }),
+                BorderColor::all(edge),
+            ))
+            .with_children(|p| {
+                if let Some(f) = &c.face {
+                    let image = photos.mug(f);
+                    p.spawn((Node { width: percent(100.0), height: percent(100.0), ..default() }, ImageNode::new(image).with_color(alpha(Color::WHITE, if c.off { 0.45 } else { 1.0 }))));
+                }
+            });
+        }
+        p.spawn(centered(at(6.0, 4.0 * STEP + 92.0, inner - 12.0, 58.0))).with_children(|p| label(p, help, 20.0, INK));
+    });
 }
 
 #[cfg(test)]

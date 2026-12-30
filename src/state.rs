@@ -1,6 +1,8 @@
 //! Estado global: pantallas, ventanas superpuestas, asientos, sala y partida en curso.
 
 use bevy::prelude::*;
+use rand::Rng;
+use rand::seq::SliceRandom;
 
 use crate::avatar::{AvatarLibrary, AvatarSpec};
 use crate::catalog::Mode;
@@ -128,6 +130,11 @@ pub struct Seat {
     pub ready: bool,
     /// Alguien ha pulsado la tecla de este jugador en el PC.
     pub keyboard: bool,
+    /// Su avatar se ha elegido a mano: el reparto de las CPU no lo cambia.
+    pub picked: bool,
+    /// Lo que llevaba puesto la persona de ese móvil cuando la CPU ocupó su sitio. Al volver,
+    /// lo recupera.
+    away: Option<AvatarSpec>,
 }
 
 impl Seat {
@@ -148,6 +155,46 @@ impl Seats {
             used.push(spec.id.clone());
             Seat { spec, ..default() }
         }))
+    }
+
+    /// Empieza una partida nueva: cada CPU estrena avatar, elegido al azar, sin repetirse entre
+    /// ellas ni con las personas. Los elegidos a mano se quedan. `last` son los jugadores que se
+    /// han visto hasta ahora: a sus CPU se las deja descansar, si hay de sobra.
+    pub fn deal(&mut self, library: &AvatarLibrary, last: usize, rng: &mut impl Rng) {
+        let idle: Vec<usize> = (0..MAX_PLAYERS).filter(|i| !self.human(*i) && !self.0[*i].picked).collect();
+        let mut stale: Vec<String> = idle.iter().filter(|i| **i < last).map(|i| self.0[*i].spec.id.clone()).collect();
+        // Si jugaban muchas, no todas: con las mismas dos tandas alternándose habría poca sorpresa.
+        stale.shuffle(rng);
+        stale.truncate(4);
+        self.cast(library, &idle, &stale, rng);
+    }
+
+    /// CPU que se confundirían con otro jugador porque alguien se ha puesto su avatar.
+    fn clashes(&self) -> Vec<usize> {
+        let firm = |i: usize| self.human(i) || self.0[i].picked;
+        (0..MAX_PLAYERS)
+            .filter(|&i| !firm(i) && (0..MAX_PLAYERS).any(|j| j != i && (firm(j) || j < i) && self.0[j].spec.twin(&self.0[i].spec)))
+            .collect()
+    }
+
+    /// Avatar al azar para un asiento.
+    pub fn surprise(&mut self, i: usize, library: &AvatarLibrary, rng: &mut impl Rng) {
+        let stale = [self.0[i].spec.id.clone()];
+        self.cast(library, &[i], &stale, rng);
+        self.0[i].picked = false;
+    }
+
+    fn cast(&mut self, library: &AvatarLibrary, idle: &[usize], stale: &[String], rng: &mut impl Rng) {
+        let mut used: Vec<AvatarSpec> = (0..MAX_PLAYERS).filter(|i| !idle.contains(i)).map(|i| self.0[i].spec.clone()).collect();
+        for &i in idle {
+            let spec = library.anyone(&used, stale, rng);
+            used.push(spec.clone());
+            let seat = &mut self.0[i];
+            let worn = std::mem::replace(&mut seat.spec, spec);
+            if seat.phone.is_some() && !seat.online() && seat.away.is_none() {
+                seat.away = Some(worn);
+            }
+        }
     }
 
     pub fn online(&self) -> usize {
@@ -223,7 +270,13 @@ impl Seats {
             .or_else(|| s.iter().position(|x| x.phone.is_none()))
             .or_else(|| s.iter().position(|x| !x.online()))?;
         // Quien vuelve de un microcorte sigue tan listo como estaba.
-        let blip = s[i].online() && s[i].phone.as_ref().is_some_and(|p| p.token == token);
+        let back = s[i].phone.as_ref().is_some_and(|p| p.token == token);
+        let blip = s[i].online() && back;
+        // Y recupera su avatar, si mientras tanto jugaba otro por él.
+        if let Some(own) = s[i].away.take().filter(|_| back) {
+            s[i].spec = own;
+        }
+        s[i].picked &= back;
         s[i].phone = Some(Phone { token: token.into(), conn: Some(conn), lost_at: None });
         s[i].ready &= blip;
         Some(i)
@@ -399,10 +452,15 @@ impl Lobby {
     }
 }
 
-/// La sala siempre cuadra: si se conecta otro móvil, hay sitio para él.
-pub fn fit_lobby(screen: Res<State<Screen>>, mut lobby: ResMut<Lobby>, mut seats: ResMut<Seats>) {
+/// La sala siempre cuadra: si se conecta otro móvil, hay sitio para él, y si alguien se pone el
+/// avatar de una CPU, esa CPU se busca otro.
+pub fn fit_lobby(screen: Res<State<Screen>>, library: Res<AvatarLibrary>, mut lobby: ResMut<Lobby>, mut seats: ResMut<Seats>) {
     if !screen.get().in_game() {
         Lobby::fit(&mut lobby.reborrow(), &mut seats.reborrow());
+        let twins = seats.clashes();
+        if !twins.is_empty() {
+            seats.cast(&library, &twins, &[], &mut rand::rng());
+        }
     }
 }
 
@@ -592,6 +650,103 @@ mod tests {
         assert_eq!(l.movement(), Movement::Parallel);
         l.movement = Some(Movement::Classic);
         assert_eq!(l.movement(), Movement::Classic);
+    }
+
+    fn names(s: &Seats, n: usize) -> Vec<String> {
+        s.0[..n].iter().map(|x| x.spec.name.clone()).collect()
+    }
+
+    /// Cada partida, CPU nuevas: ni repetidas ni iguales que una persona.
+    #[test]
+    fn every_game_deals_different_cpus() {
+        let library = AvatarLibrary::default();
+        let mut rng = rand::rng();
+        let mut s = seats();
+        s.join(1, "a");
+        s.join(2, "b");
+        s.0[1].spec = library.avatars[9].clone();
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..60 {
+            let before = names(&s, 5);
+            s.deal(&library, 5, &mut rng);
+            let now = names(&s, 8);
+            assert_eq!(now[..2], ["Javier".to_string(), "Vega".into()], "las personas no cambian");
+            assert!(now[2..5].iter().all(|n| !before.contains(n)), "no repiten las de la partida anterior");
+            assert_eq!(now.iter().collect::<std::collections::HashSet<_>>().len(), 8);
+            seen.extend(now);
+        }
+        assert_eq!(seen.len(), 16, "tarde o temprano salen todos");
+        // Con la mesa llena tampoco falta nadie.
+        for _ in 0..60 {
+            let before = names(&s, 8);
+            s.deal(&library, 8, &mut rng);
+            assert!(s.clashes().is_empty() && names(&s, 8) != before);
+        }
+    }
+
+    #[test]
+    fn a_cpu_dressed_by_hand_stays_and_twins_move_away() {
+        let library = AvatarLibrary::default();
+        let mut rng = rand::rng();
+        let mut s = seats();
+        s.0[2].spec = library.avatars[12].clone();
+        s.0[2].picked = true;
+        for _ in 0..30 {
+            s.deal(&library, 4, &mut rng);
+            assert_eq!(s.0[2].spec, library.avatars[12]);
+            assert!(s.clashes().is_empty());
+        }
+        // El jugador 1 se pone lo que lleva una CPU: es ella la que cambia.
+        s.0[0].spec = s.0[1].spec.clone();
+        assert_eq!(s.clashes(), [1]);
+        s.cast(&library, &[1], &[], &mut rng);
+        assert!(s.clashes().is_empty());
+        // «Al azar» la devuelve al reparto.
+        s.surprise(2, &library, &mut rng);
+        assert!(s.0[2].spec != library.avatars[12] && !s.0[2].picked);
+    }
+
+    #[test]
+    fn small_libraries_borrow_from_the_factory() {
+        let mut rng = rand::rng();
+        let mut library = AvatarLibrary::default();
+        let me = AvatarSpec { id: "m-1".into(), name: "Mercedes".into(), hair: 5, body: 1, ..default() };
+        library.avatars = vec![me.clone()];
+        let mut s = Seats::new(&library);
+        assert_eq!(s.0[0].spec, me);
+        for _ in 0..40 {
+            s.deal(&library, 8, &mut rng);
+            let unique: std::collections::HashSet<_> = names(&s, 8).into_iter().collect();
+            assert_eq!(unique.len(), 8, "ni otra Mercedes");
+        }
+        // Lo suyo tiene preferencia sobre lo de fábrica.
+        library.avatars = (0..7).map(|i| AvatarSpec { id: format!("m-{i}"), name: format!("Prima {i}"), hair: i, ..me.clone() }).collect();
+        let mut s = Seats::new(&library);
+        s.deal(&library, 1, &mut rng);
+        assert_eq!(s.0.iter().filter(|x| x.spec.name.starts_with("Prima")).count(), 7);
+    }
+
+    /// Quien se va deja su sitio a una CPU cualquiera, y al volver recupera su avatar.
+    #[test]
+    fn a_returning_phone_gets_its_avatar_back() {
+        let library = AvatarLibrary::default();
+        let mut rng = rand::rng();
+        let mut s = seats();
+        s.join(1, "a");
+        s.join(2, "b");
+        s.0[1].spec = library.avatars[11].clone();
+        s.leave(2);
+        s.deal(&library, 3, &mut rng);
+        s.deal(&library, 3, &mut rng);
+        s.join(3, "b");
+        assert_eq!(s.0[1].spec, library.avatars[11]);
+        // Si el sitio lo coge otra persona, no hereda nada.
+        s.leave(3);
+        s.deal(&library, 3, &mut rng);
+        (4..10).for_each(|c| { s.join(c, &format!("t{c}")); });
+        let cpu = s.0[1].spec.clone();
+        assert_eq!(s.join(20, "z"), Some(1));
+        assert_eq!(s.0[1].spec, cpu);
     }
 
     /// Quien pierde el móvil a media partida no deja a nadie esperando.

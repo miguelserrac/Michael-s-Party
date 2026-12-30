@@ -286,6 +286,11 @@ impl AvatarSpec {
         Field::ALL.map(|f| self.field(f))
     }
 
+    /// ¿Pasarían por la misma persona? Por ser el mismo, por llamarse igual o por tener la misma pinta.
+    pub fn twin(&self, other: &AvatarSpec) -> bool {
+        self.id == other.id || self.name.to_lowercase() == other.name.to_lowercase() || self.look_key() == other.look_key()
+    }
+
     pub fn scale(&self) -> f32 {
         0.84 + 0.08 * self.height as f32
     }
@@ -318,7 +323,20 @@ pub struct AvatarLibrary {
 }
 
 /// Versión de `presets`: al subirla, las bibliotecas guardadas reciben los personajes nuevos.
-const CAST: u32 = 3;
+const CAST: u32 = 4;
+
+/// Los nombres de fábrica hasta el reparto 3, en el orden de `presets`. Desde el 4 llevan nombre
+/// de persona; quien conserve uno de estos estrena el suyo.
+const OLD_NAMES: [&str; 16] = [
+    "Paquito", "Croqueta", "Turbo", "Lola Mento", "Capi Churro", "Rizos", "Rey Gazpacho", "DJ Tortilla",
+    "Don Picante", "Vega", "Tío Fideo", "Martina", "Bruno", "Greta", "Leo Polar", "Carmina",
+];
+
+/// Suplentes, por si alguien ya ha llamado así a un avatar suyo: Chico y Chica.
+const SPARE_NAMES: [[&str; 12]; 2] = [
+    ["Adrián", "Carlos", "Fernando", "Guillermo", "Ignacio", "Jorge", "Luis", "Miguel", "Pedro", "Raúl", "Samuel", "Vicente"],
+    ["Alicia", "Beatriz", "Clara", "Esther", "Gloria", "Isabel", "Laura", "Marina", "Natalia", "Pilar", "Silvia", "Teresa"],
+];
 
 /// Los de fábrica del reparto 2, para saber cuáles ha retocado su dueño: esos se respetan.
 const CAST_2: [[u8; 13]; 16] = [
@@ -352,7 +370,8 @@ impl AvatarLibrary {
     }
 
     /// Repara un archivo editado a mano: valores fuera de rango, ids repetidos o lista vacía.
-    pub fn sanitize(&mut self) {
+    /// Devuelve los nombres de fábrica que han cambiado, de antiguo a nuevo.
+    pub fn sanitize(&mut self) -> Vec<(String, String)> {
         let mut seen = std::collections::HashSet::new();
         for a in &mut self.avatars {
             a.sanitize();
@@ -362,17 +381,17 @@ impl AvatarLibrary {
         if self.avatars.is_empty() {
             *self = Self::default();
         }
-        if self.cast < CAST {
-            self.update_cast();
-        }
+        if self.cast < CAST { self.update_cast() } else { vec![] }
     }
 
-    /// Una biblioteca de la versión anterior: los de fábrica que nadie ha tocado estrenan
-    /// aspecto y se suman los nuevos. Los avatares de cada cual no cambian.
-    fn update_cast(&mut self) {
+    /// Una biblioteca de una versión anterior: los de fábrica que nadie ha tocado estrenan
+    /// aspecto, se suman los nuevos y los que aún se llaman como salieron de fábrica reciben su
+    /// nombre de persona. Los avatares de cada cual no cambian.
+    fn update_cast(&mut self) -> Vec<(String, String)> {
         let from = std::mem::replace(&mut self.cast, CAST);
-        for (new, look) in presets().into_iter().zip(CAST_2) {
+        for ((new, look), old_name) in presets().into_iter().zip(CAST_2).zip(OLD_NAMES).filter(|_| from < 3) {
             let room = self.avatars.len() < LIBRARY_MAX;
+            let new = AvatarSpec { name: old_name.into(), ..new };
             // Del reparto 2 se sabe cómo era cada uno; de los de antes, solo su nombre.
             let [skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body] = look;
             let was = AvatarSpec::preset(&new.id, &new.name, [skin, hair, hair_color, eyes, brows, nose, mouth, hat, outfit, height, eye_color, detail, body, 0]);
@@ -384,6 +403,25 @@ impl AvatarLibrary {
                 None => {}
             }
         }
+        self.rename_cast()
+    }
+
+    /// Cambia los nombres antiguos de fábrica, sin tocar el aspecto. Si el nuevo ya lo lleva
+    /// otro avatar de la biblioteca, se busca un suplente: nunca hay dos que se llamen igual.
+    fn rename_cast(&mut self) -> Vec<(String, String)> {
+        let mut renamed = vec![];
+        for (new, old) in presets().into_iter().zip(OLD_NAMES) {
+            let Some(k) = self.avatars.iter().position(|a| a.id == new.id && a.name == old) else { continue };
+            let taken = |n: &str| self.avatars.iter().enumerate().any(|(j, a)| j != k && a.name.to_lowercase() == n.to_lowercase());
+            if new.name == old {
+                continue;
+            }
+            let spares = SPARE_NAMES[self.avatars[k].is_girl() as usize];
+            let name = std::iter::once(new.name.as_str()).chain(spares).find(|n| !taken(n)).unwrap_or(&new.name).to_string();
+            renamed.push((old.to_string(), name.clone()));
+            self.avatars[k].name = name;
+        }
+        renamed
     }
 
     /// Primer avatar que no esté ya en uso.
@@ -397,26 +435,45 @@ impl AvatarLibrary {
             .or(self.avatars.first().cloned())
             .unwrap_or_default()
     }
+
+    /// Un avatar al azar para la CPU que no se confunda con los que ya están a la mesa. Los de
+    /// `stale`, que acaban de jugar, solo si no hay otro. Si la biblioteca no da para más, salen
+    /// los de fábrica.
+    pub fn anyone(&self, used: &[AvatarSpec], stale: &[String], rng: &mut impl Rng) -> AvatarSpec {
+        let mut pool: Vec<(u32, AvatarSpec)> = self.avatars.iter().cloned().map(|a| (rng.random_range(0..1000), a)).collect();
+        let factory = presets().into_iter().filter(|p| !self.avatars.iter().any(|a| a.twin(p)));
+        pool.extend(factory.map(|a| (rng.random_range(2000..3000), a)));
+        for (order, a) in &mut pool {
+            *order += if stale.contains(&a.id) { 1000 } else { 0 };
+        }
+        pool.sort_by_key(|x| x.0);
+        pool.into_iter().map(|x| x.1).find(|a| !used.iter().any(|u| u.twin(a))).unwrap_or_else(|| {
+            // Una biblioteca muy rara: alguien nuevo, con un nombre que no lleve nadie.
+            let body = rng.random_range(0..2u8);
+            let name = SPARE_NAMES[body as usize].into_iter().find(|n| used.iter().all(|u| u.name != *n)).unwrap_or("Jugador");
+            AvatarSpec { id: format!("cpu-{:08x}", rng.random::<u32>()), name: name.into(), ..AvatarSpec::random_as(rng, body) }
+        })
+    }
 }
 
 /// Reparto de fábrica: ocho chicos y ocho chicas, con todos los peinados y todas las prendas.
 pub fn presets() -> Vec<AvatarSpec> {
     [
-        ("Paquito", [1, 3, 1, 0, 2, 1, 1, 0, 0, 2, 2, 1, 0, 0]),
-        ("Croqueta", [2, 7, 6, 1, 0, 1, 0, 4, 4, 0, 0, 2, 1, 3]),
-        ("Turbo", [4, 8, 5, 2, 2, 0, 5, 0, 5, 3, 5, 0, 0, 0]),
-        ("Lola Mento", [0, 13, 7, 5, 0, 0, 1, 5, 6, 2, 7, 7, 1, 4]),
-        ("Capi Churro", [3, 1, 0, 1, 4, 2, 2, 2, 1, 4, 0, 4, 0, 1]),
-        ("Rizos", [5, 12, 0, 2, 0, 3, 5, 9, 3, 1, 0, 0, 1, 4]),
-        ("Rey Gazpacho", [1, 9, 3, 1, 4, 1, 3, 3, 2, 1, 1, 3, 0, 0]),
-        ("DJ Tortilla", [2, 6, 2, 0, 1, 0, 1, 6, 7, 3, 3, 1, 1, 3]),
-        ("Don Picante", [2, 9, 1, 0, 2, 2, 2, 7, 11, 3, 3, 5, 0, 0]),
+        ("Javier", [1, 3, 1, 0, 2, 1, 1, 0, 0, 2, 2, 1, 0, 0]),
+        ("Mercedes", [2, 7, 6, 1, 0, 1, 0, 4, 4, 0, 0, 2, 1, 3]),
+        ("Marcos", [4, 8, 5, 2, 2, 0, 5, 0, 5, 3, 5, 0, 0, 0]),
+        ("Alba", [0, 13, 7, 5, 0, 0, 1, 5, 6, 2, 7, 7, 1, 4]),
+        ("Antonio", [3, 1, 0, 1, 4, 2, 2, 2, 1, 4, 0, 4, 0, 1]),
+        ("Noelia", [5, 12, 0, 2, 0, 3, 5, 9, 3, 1, 0, 0, 1, 4]),
+        ("Sergio", [1, 9, 3, 1, 4, 1, 3, 3, 2, 1, 1, 3, 0, 0]),
+        ("Claudia", [2, 6, 2, 0, 1, 0, 1, 6, 7, 3, 3, 1, 1, 3]),
+        ("Álvaro", [2, 9, 1, 0, 2, 2, 2, 7, 11, 3, 3, 5, 0, 0]),
         ("Vega", [3, 11, 0, 5, 0, 0, 5, 0, 8, 3, 5, 0, 1, 1]),
-        ("Tío Fideo", [0, 0, 6, 4, 4, 2, 3, 4, 10, 4, 4, 3, 0, 0]),
+        ("Ramón", [0, 0, 6, 4, 4, 2, 3, 4, 10, 4, 4, 3, 0, 0]),
         ("Martina", [1, 10, 2, 2, 0, 0, 0, 0, 9, 2, 2, 1, 1, 3]),
         ("Bruno", [4, 16, 0, 1, 1, 3, 0, 0, 2, 3, 6, 4, 0, 1]),
-        ("Greta", [0, 5, 4, 0, 2, 0, 1, 8, 12, 1, 1, 0, 1, 4]),
-        ("Leo Polar", [5, 15, 0, 0, 0, 1, 5, 0, 5, 2, 0, 0, 0, 2]),
+        ("Elena", [0, 5, 4, 0, 2, 0, 1, 8, 12, 1, 1, 0, 1, 4]),
+        ("Leo", [5, 15, 0, 0, 0, 1, 5, 0, 5, 2, 0, 0, 0, 2]),
         ("Carmina", [2, 14, 1, 5, 2, 0, 2, 0, 1, 2, 0, 6, 1, 4]),
     ]
     .iter()
@@ -436,6 +493,8 @@ mod tests {
         assert_eq!(p.iter().filter(|a| a.is_girl()).count(), 8);
         let looks: std::collections::HashSet<_> = p.iter().map(AvatarSpec::look_key).collect();
         assert_eq!(looks.len(), 16);
+        let names: std::collections::HashSet<_> = p.iter().map(|a| a.name.to_lowercase()).chain(SPARE_NAMES.into_iter().flatten().map(str::to_lowercase)).collect();
+        assert_eq!(names.len(), 16 + 24, "ni repetidos ni iguales que un suplente");
         for a in &p {
             let mut b = a.clone();
             b.sanitize();
@@ -498,6 +557,7 @@ mod tests {
         assert_eq!(lib.avatars.len(), 17);
         assert_eq!(lib.avatars[0], presets()[0]);
         assert_eq!((lib.avatars[1].name.as_str(), lib.avatars[2].hair), ("Mi yaya", 4), "lo de cada cual no se toca");
+        assert!(!lib.avatars.iter().any(|a| OLD_NAMES.contains(&a.name.as_str()) && !presets().iter().any(|p| p.name == a.name)));
         lib.avatars.retain(|a| a.id != "pre-9");
         lib.sanitize();
         assert_eq!(lib.avatars.len(), 16, "lo borrado después no vuelve");
@@ -520,6 +580,7 @@ mod tests {
         assert_eq!((lib.cast, lib.avatars.len()), (CAST, 4), "lo borrado no vuelve");
         assert_eq!(lib.avatars[0], presets()[3], "nadie lo tocó: estrena aspecto");
         assert_eq!((lib.avatars[1].skin, lib.avatars[1].cut), (4, 0), "un retoque de su dueño se respeta");
+        assert_eq!(lib.avatars[1].name, "Javier", "pero el nombre era el de fábrica");
         assert_eq!((lib.avatars[2].body, lib.avatars[2].outfit, lib.avatars[2].cut), (1, 7, 0));
         assert_eq!((lib.avatars[3].hair as usize, lib.avatars[3].outfit as usize, lib.avatars[3].body), (HAIR_NAMES.len() - 1, OUTFITS.len() - 1, 0));
 
@@ -534,6 +595,35 @@ mod tests {
         assert_eq!(looks, [(1, 3), (0, 0), (1, 4)]);
         let again: AvatarLibrary = serde_json::from_str(&serde_json::to_string(&lib).unwrap()).unwrap();
         assert_eq!(again.avatars, lib.avatars);
+    }
+
+    /// Los nombres antiguos de fábrica se van de una biblioteca de la 2.1, y nada más.
+    #[test]
+    fn factory_names_change_and_nothing_else_does() {
+        let v21 = r#"{"avatars":[
+    {"id":"m-1","name":"Mercedes","skin":2,"hair":5,"body":1},
+    {"id":"pc-1","name":"Turbo","skin":3,"hair":2},
+    {"id":"pre-2","name":"Croqueta","skin":2,"hair":7,"body":1,"cut":3},
+    {"id":"pre-3","name":"Turbo","skin":0,"hair":8,"hat":2},
+    {"id":"pre-5","name":"Yayo Pepe","skin":3,"hair":1},
+    {"id":"pre-12","name":"Martina","body":1}
+  ],"cast":3}"#;
+        let before: AvatarLibrary = serde_json::from_str(v21).unwrap();
+        let mut lib = before.clone();
+        let renamed = lib.sanitize();
+        let names: Vec<&str> = lib.avatars.iter().map(|a| a.name.as_str()).collect();
+        // Ya hay una Mercedes en casa: la de fábrica se llama de otra manera.
+        assert_eq!(names, ["Mercedes", "Turbo", "Alicia", "Marcos", "Yayo Pepe", "Martina"]);
+        assert_eq!(renamed, [("Croqueta".to_string(), "Alicia".to_string()), ("Turbo".into(), "Marcos".into())]);
+        for (a, b) in lib.avatars.iter().zip(&before.avatars) {
+            assert_eq!((&a.id, a.look_key()), (&b.id, b.look_key()), "ni un retoque en el aspecto");
+        }
+        assert_eq!(lib.cast, CAST);
+        assert!(lib.sanitize().is_empty());
+        // Y quien vuelva a llamarlo como antes, así se queda.
+        lib.avatars[3].name = "Turbo".into();
+        lib.sanitize();
+        assert_eq!(lib.avatars[3].name, "Turbo");
     }
 
     #[test]

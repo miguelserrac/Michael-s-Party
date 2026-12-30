@@ -56,7 +56,7 @@ fn quiz_points(a: &Answers) -> u32 {
     (0..ROUNDS).filter(|k| matched(a, *k)).map(|k| WORTH[k]).sum()
 }
 
-fn rank_points(r: Rank) -> u32 {
+pub fn rank_points(r: Rank) -> u32 {
     match r {
         Rank::A => 42,
         Rank::B => 30,
@@ -858,7 +858,8 @@ fn hud(mut commands: Commands, g: Res<Friends>, session: Res<Session>, seats: Re
     redraw(&mut commands, &mut last, key, &old, |p| match g.step {
         Step::Ask => {
             let quiz = g.quiz(g.q);
-            window(p, 210.0, 16.0, 860.0, 130.0, |p| {
+            // Cada pregunta estrena panel y opciones: entran con su salto.
+            p.spawn((Keyed("pregunta", g.q), at(0.0, 0.0, 0.0, 0.0))).with_children(|p| window(p, 210.0, 16.0, 860.0, 130.0, |p| {
                 p.spawn(centered(at(0.0, 10.0, 857.0, 34.0))).with_children(|p| {
                     p.spawn(Node { column_gap: px(10.0), ..default() }).with_children(|p| {
                         chip(p, format!("Pregunta {} de {ROUNDS}", g.q + 1), 20.0, hex(0xe83a6f), Color::WHITE);
@@ -869,12 +870,13 @@ fn hud(mut commands: Commands, g: Res<Friends>, session: Res<Session>, seats: Re
                 p.spawn((Node { border_radius: BorderRadius::MAX, overflow: Overflow::clip(), ..at(30.0, 108.0, 797.0, 9.0) }, BackgroundColor(hex(0xe4e7f4)))).with_children(|p| {
                     p.spawn((Countdown, Node { height: Val::Percent(100.0), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(ROSE)));
                 });
-            });
+            }));
             let n = quiz.options.len();
             let (w, gap) = ([0.0, 0.0, 380.0, 350.0, 292.0][n], 14.0);
             let left = (1280.0 - w * n as f32 - gap * (n as f32 - 1.0)) / 2.0;
             for (k, (name, _)) in quiz.options.iter().enumerate() {
                 p.spawn((
+                    Keyed("opción", g.q * 8 + k),
                     Choice(k),
                     Interaction::None,
                     Node { border: UiRect::all(px(3.0)), border_radius: BorderRadius::all(px(22.0)), column_gap: px(12.0), ..centered(at(left + k as f32 * (w + gap), 560.0, w, 86.0)) },
@@ -912,16 +914,16 @@ fn hud(mut commands: Commands, g: Res<Friends>, session: Res<Session>, seats: Re
                 let x = if i == 0 { 90.0 } else { 790.0 };
                 let c = PLAYER_COLORS[i];
                 let face = photos.portrait(&session.players[i].spec);
-                let mut card = p.spawn((
+                p.spawn((
+                    // Da un bote al destaparse.
+                    Keyed("respuesta", i),
+                    Tally(open.to_string()),
                     Node { border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(24.0)), align_items: AlignItems::Center, column_gap: px(14.0), padding: UiRect::horizontal(px(14.0)), ..at(x, 516.0, 400.0, 104.0) },
                     BackgroundColor(if open { Color::WHITE } else { darken(c, 0.35) }),
                     BorderColor::all(if shown == 3 { if same { hex(0xff4d7e) } else { FADED } } else { c }),
                     soft_shadow(0.4),
-                ));
-                if shown == i + 1 {
-                    card.insert(Spring::from(0.7));
-                }
-                card.with_children(|p| {
+                ))
+                .with_children(|p| {
                     portrait(p, 74.0, c, face);
                     p.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(|p| {
                         label(p, session.name(i), 20.0, if open { darken(c, 0.25) } else { lighten(c, 0.6) });
@@ -967,6 +969,8 @@ fn hud(mut commands: Commands, g: Res<Friends>, session: Res<Session>, seats: Re
 /// Estado de cada uno sobre su cabeza.
 fn bubble(p: &mut Ui, i: usize, text: &str, on: bool) {
     p.spawn((
+        Keyed("bocadillo", i),
+        Tally(text.into()),
         WorldLabel::point(spot(i) + Vec3::Y * 2.5),
         Visibility::Hidden,
         Node { position_type: PositionType::Absolute, border: UiRect::all(px(3.0)), padding: UiRect::axes(px(16.0), px(5.0)), border_radius: BorderRadius::all(px(18.0)), ..default() },
@@ -978,7 +982,7 @@ fn bubble(p: &mut Ui, i: usize, text: &str, on: bool) {
 
 /// La nota, en el centro del corazón.
 fn number(p: &mut Ui, n: u32, size: f32) {
-    p.spawn((WorldLabel::point(HEART + Vec3::new(0.0, 0.12, 0.8)), Visibility::Hidden, Node { position_type: PositionType::Absolute, ..default() }))
+    p.spawn((Keyed("nota", 0), WorldLabel::point(HEART + Vec3::new(0.0, 0.12, 0.8)), Visibility::Hidden, Node { position_type: PositionType::Absolute, ..default() }))
         .with_children(|p| stroked(p, &n.to_string(), Stroke::hero(size, hex(0xb3194a))));
 }
 

@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use crossbeam_channel::Receiver;
 
 pub use server::NetEvent;
-pub use protocol::{BoardMap, BoardPlayer, BoardState, Button, Cell, Choice, Haptic, KindInfo, Pad, PhoneView, Rhythm, Section, Square};
+pub use protocol::{BoardMap, BoardPlayer, BoardState, BonusDie, Button, Cell, Choice, Haptic, KindInfo, Pad, PhoneView, Power, Rhythm, Section, Square};
 pub use sync::{AvatarChanged, BoardFeed, Buzz, Emote, PhoneViews, SendViews, host};
 
 pub const DEFAULT_PORT: u16 = 7878;

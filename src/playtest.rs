@@ -1,6 +1,7 @@
 //! Partidas completas sin ventana ni tarjeta gráfica, con el tiempo simulado.
 //! Detectan lo que el compilador no ve: sistemas incompatibles, fases que no avanzan…
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
@@ -16,7 +17,9 @@ use crate::input::Press;
 use crate::minigames::{MinigameId, Phase, Run};
 use crate::state::*;
 use crate::storage::Records;
-use crate::ui::{Activate, UiAction};
+use crate::transition::Transit;
+use crate::ui::world::WorldLabel;
+use crate::ui::{Activate, Keyed, UiAction};
 
 struct Playtest {
     app: App,
@@ -40,6 +43,8 @@ impl Playtest {
         )
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 30.0)));
         crate::build(&mut app, None);
+        // Desde el menú se entra directo; el telón de los modos sí se juega entero.
+        app.world_mut().resource_mut::<Transit>().menus = false;
         app.finish();
         app.cleanup();
         let mut g = Self { app, seconds: 0.0, dt: 1.0 / 30.0 };
@@ -89,10 +94,59 @@ impl Playtest {
     /// Avanza un fotograma y, si se han quedado en las instrucciones, pulsa «¡Comenzar!».
     fn step_and_begin(&mut self) {
         let run = self.app.world().resource::<Run>();
-        if self.screen() == Screen::Minigame && run.phase == Phase::Instructions && run.t > 1.0 {
+        if self.screen() == Screen::Minigame && run.phase == Phase::Instructions && run.t > 1.0 && self.app.world().resource::<Transit>().idle() {
             self.app.world_mut().write_message(Activate(UiAction::Begin));
         }
         self.step();
+    }
+
+    /// Quiénes juegan, por su avatar.
+    fn cast(&self) -> Vec<crate::avatar::AvatarSpec> {
+        self.app.world().resource::<Session>().players.iter().map(|p| p.spec.clone()).collect()
+    }
+
+    /// Piezas del marcador (y rótulos sueltos) que se ven ahora, cada una con lo que la
+    /// distingue: su nombre propio, su rectángulo o el punto del mundo al que va pegada.
+    fn pieces(&mut self) -> HashMap<String, Entity> {
+        type Piece<'a> = (Entity, &'a Node, Option<&'a WorldLabel>, Option<&'a Keyed>, Option<&'a Text>);
+        self.app.world_mut().run_system_once(|roots: Query<(Entity, Option<&GlobalZIndex>, Has<WorldLabel>), (With<Node>, Without<ChildOf>)>, kids: Query<&Children>, q: Query<Piece>| {
+            let mut found: HashMap<String, Vec<Entity>> = HashMap::new();
+            for (root, z, sign) in roots.iter().filter(|r| r.2 || r.1.is_some_and(|z| z.0 == 8)) {
+                let mut todo = vec![(root, format!("{:?}", z.map(|z| z.0)))];
+                while let Some((e, mut path)) = todo.pop() {
+                    let Ok((_, n, label, key, _)) = q.get(e) else { continue };
+                    if let Some(k) = key {
+                        path += &format!("/{k:?}");
+                    }
+                    let px = |v: Val| matches!(v, Val::Px(_));
+                    if let Some(l) = label {
+                        let text = kids.iter_descendants(e).filter_map(|d| q.get(d).ok()?.4).last().map_or("", |t| t.0.as_str());
+                        found.entry(format!("{path} rótulo {:?} {:?} {}", l.at, l.follow, if sign { text } else { "" })).or_default().push(e);
+                    } else if n.position_type == PositionType::Absolute && px(n.left) && px(n.top) && px(n.width) {
+                        found.entry(format!("{path} caja {:?}", (n.left, n.top, n.width, n.height))).or_default().push(e);
+                    }
+                    todo.extend(kids.get(e).into_iter().flatten().map(|c| (*c, path.clone())));
+                }
+            }
+            // Lo que no se distingue de otro (los contornos de una letra) no sirve de testigo.
+            found.into_iter().filter(|(_, v)| v.len() == 1).map(|(k, v)| (k, v[0])).collect::<HashMap<String, Entity>>()
+        }).unwrap()
+    }
+
+    /// Nada de lo que sigue a la vista se ha borrado y vuelto a crear desde el fotograma anterior:
+    /// eso es lo que se ve como un parpadeo. Solo cuenta la mesa, y no cuando la escena entera
+    /// se acaba de montar.
+    fn steady(&mut self, before: &mut HashMap<String, Entity>) {
+        let staged = self.app.world().resource::<Messages<StateTransitionEvent<Screen>>>().iter_current_update_messages().next().is_some();
+        if staged || !matches!(self.screen(), Screen::Party | Screen::Board) {
+            before.clear();
+            return;
+        }
+        let now = self.pieces();
+        for (what, e) in &now {
+            assert!(before.get(what).is_none_or(|b| b == e), "parpadea a los {:.1} s: {what}", self.seconds);
+        }
+        *before = now;
     }
 
     fn count<C: Component>(&mut self) -> usize {
@@ -277,6 +331,62 @@ fn empty_seats_play_by_themselves() {
     }
 }
 
+/// Cada partida nueva trae otras CPU, también con «¡Jugar ya!»; se ven ya en la sala, no
+/// cambian mientras se juega ni con «Otra vez», y la que se viste a mano se queda como está.
+#[test]
+fn every_game_brings_new_cpus() {
+    let mut g = Playtest::new();
+    let game = Game::Minigame(MinigameId::MentalCount);
+    let play = |g: &mut Playtest| {
+        g.run(0.5);
+        g.act(UiAction::Begin);
+        g.until(40.0, "resultados", |g| g.phase() == Phase::Results);
+        g.run(1.5);
+    };
+    let seats = |g: &Playtest, n: usize| g.app.world().resource::<Seats>().0[..n].iter().map(|s| s.spec.clone()).collect::<Vec<_>>();
+    let different = |v: &[crate::avatar::AvatarSpec]| (0..v.len()).all(|i| (0..i).all(|j| !v[i].twin(&v[j])));
+    let mut last = seats(&g, 4);
+    for k in 0..4 {
+        if k % 2 == 0 {
+            g.act(UiAction::AcceptGame(game));
+            g.act(UiAction::SetPlayers(4));
+            let lobby = seats(&g, 4);
+            g.act(UiAction::Start);
+            assert_eq!(g.cast(), lobby, "juegan las que se veían en la sala");
+        } else {
+            g.act(UiAction::Quick(game));
+        }
+        let cast = g.cast();
+        assert!(cast.len() == 4 && different(&cast));
+        assert_eq!(cast[0], last[0], "la persona es siempre la misma");
+        assert!(cast[1..].iter().all(|a| !last[1..].contains(a)), "las CPU son otras");
+        play(&mut g);
+        g.act(UiAction::Again);
+        assert_eq!((g.phase(), g.cast()), (Phase::Instructions, cast.clone()));
+        g.act(UiAction::ExitToMenu);
+        last = cast;
+    }
+    // Una CPU elegida a mano se respeta, en esta partida y en las siguientes.
+    g.act(UiAction::AcceptGame(game));
+    g.act(UiAction::SetPlayers(4));
+    let mine = crate::avatar::spec::presets()[12].clone();
+    g.act(UiAction::SeatAvatar(2, mine.id.clone()));
+    let lobby = seats(&g, 8);
+    assert!(lobby[2] == mine && different(&lobby));
+    g.act(UiAction::Start);
+    assert_eq!(g.cast(), lobby[..4]);
+    g.act(UiAction::ExitToMenu);
+    g.act(UiAction::Quick(game));
+    assert!(g.cast()[2] == mine && different(&g.cast()) && g.cast()[1] != lobby[1]);
+    // Y si en la sala alguien se pone lo que lleva una CPU, es la CPU la que cambia.
+    g.act(UiAction::ExitToMenu);
+    g.act(UiAction::AcceptGame(game));
+    let wanted = seats(&g, 4)[1].id.clone();
+    g.act(UiAction::SeatAvatar(0, wanted.clone()));
+    let lobby = seats(&g, 8);
+    assert!(lobby[0].id == wanted && different(&lobby));
+}
+
 /// Con todo en manos de la CPU, un turno no pasa de unos segundos.
 #[test]
 fn bots_keep_the_board_moving() {
@@ -300,8 +410,14 @@ fn bots_keep_the_board_moving() {
             let now = format!("{:?}{:?}", b.phase(), b.world.runners);
             waiting = if now == last { waiting + 1.0 / 30.0 } else { 0.0 };
             last = now;
-            // El vuelo de presentación dura diez segundos y no mueve a nadie.
-            let limit = if b.phase() == crate::board::Phase::Intro { 11.0 } else { 7.0 };
+            // La presentación dura diez segundos y no mueve a nadie, un desempate puede dar
+            // varias vueltas y la bola del dragón tarda en llegar abajo.
+            let limit = match b.phase() {
+                crate::board::Phase::Intro => 11.0,
+                crate::board::Phase::Playoff => 20.0,
+                crate::board::Phase::Outcome => 11.0,
+                _ => 7.0,
+            };
             assert!(waiting < limit, "el tablero se ha parado en {last}");
         }
     }
@@ -329,9 +445,11 @@ fn island(people: usize, movement: Movement) {
     g.act(UiAction::Start);
     assert_eq!(g.screen(), Screen::Board);
     let end = g.seconds + 12000.0;
+    let (cast, mut seen) = (g.cast(), HashMap::new());
     while g.screen() != Screen::Ceremony {
         assert!(g.seconds < end, "la partida no termina");
         g.step_and_begin();
+        g.steady(&mut seen);
     }
     g.run(0.5);
     let b = g.app.world().resource::<Board>();
@@ -340,6 +458,7 @@ fn island(people: usize, movement: Movement) {
     assert_eq!(g.app.world().resource::<Records>().island_games, 1);
     g.act(UiAction::Again);
     assert_eq!(g.screen(), Screen::Board);
+    assert_eq!(g.cast(), cast, "la revancha es entre los mismos");
     g.act(UiAction::Back);
     assert!(g.app.world().resource::<Time<Virtual>>().is_paused());
     g.act(UiAction::ExitToMenu);
@@ -379,8 +498,10 @@ fn party(mode: Mode, people: usize) {
     assert_eq!(g.screen(), Screen::Party);
     let (mut table, mut games) = (0.0, 0);
     let mut before = Screen::Party;
+    let (cast, mut seen) = (g.cast(), HashMap::new());
     while g.screen() != Screen::Ceremony {
         g.step_and_begin();
+        g.steady(&mut seen);
         // La persona del asiento 1 pulsa de vez en cuando, y a veces ni eso.
         if ((g.seconds * 12.0) as usize).is_multiple_of(31) {
             g.app.world_mut().write_message(Press(0));
@@ -399,6 +520,7 @@ fn party(mode: Mode, people: usize) {
     assert!((f.winners() >= 1 || mode == Mode::BalanceBoat) && f.places.iter().all(|p| (1..=people).contains(p)));
     g.act(UiAction::Again);
     assert_eq!(g.screen(), Screen::Party);
+    assert_eq!(g.cast(), cast, "la revancha es entre los mismos");
     assert!(g.app.world().resource::<Party>().finale.is_none());
     g.act(UiAction::Back);
     assert!(g.app.world().resource::<Time<Virtual>>().is_paused());
@@ -486,6 +608,69 @@ fn challenge_tiles_play_a_minigame_and_come_back() {
     }
 }
 
+/// Tablero preparado, con su escena recién montada.
+fn stage_board(players: usize, movement: Movement, prepare: impl Fn(&mut Board)) -> Playtest {
+    let mut g = Playtest::new();
+    g.act(UiAction::AcceptGame(Game::Mode(Mode::Island)));
+    g.act(UiAction::SetPlayers(players));
+    g.act(UiAction::SetMovement(movement));
+    g.act(UiAction::Start);
+    let mut b = Board::new(players);
+    prepare(&mut b);
+    *g.app.world_mut().resource_mut::<Board>() = b;
+    g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Title);
+    g.run(0.2);
+    g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Board);
+    g
+}
+
+/// Los ocho en la cuesta y el dragón despierto: acaban todos en la misma casilla, sin pisarse,
+/// y la partida sigue. Por turnos y en paralelo.
+#[test]
+fn dragon_ball_sweeps_eight_players_on_the_real_board() {
+    use crate::board::{Pawn, Phase, rules::REFUGE};
+    for movement in [Movement::Classic, Movement::Parallel] {
+        let mut g = stage_board(8, movement, |b| {
+            [62, 60, 57, 53, 59, 55, 52, 51].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
+            b.force(0, 1);
+        });
+        g.until(6.0, "la bola", |g| g.app.world().resource::<Board>().phase() == Phase::Outcome);
+        g.until(12.0, "el final de la bola", |g| g.app.world().resource::<Board>().phase() != Phase::Outcome);
+        let b = g.app.world().resource::<Board>();
+        assert!(b.world.runners.iter().all(|r| r.place == Place::Isle(REFUGE)));
+        let w = g.app.world_mut();
+        let at: Vec<Vec3> = w.query_filtered::<&Transform, With<Pawn>>().iter(w).map(|t| t.translation).collect();
+        assert!((0..8).all(|i| (0..i).all(|j| at[i].distance(at[j]) > 0.6)), "se pisan: {at:?}");
+    }
+}
+
+/// Un empate con dado en juego se desempata solo aunque la persona que empata no conteste.
+#[test]
+fn ties_are_settled_even_if_nobody_answers() {
+    use crate::board::Phase;
+    use crate::minigames::Outcome;
+    for press in [false, true] {
+        let mut g = stage_board(4, Movement::Classic, |b| {
+            b.minigame_done(&[1, 1, 3, 4].map(|place| Outcome { place, detail: String::new() }), Movement::Classic);
+            b.load(vec![vec![4, 4, 1, 1], vec![2, 5, 1, 1]]);
+        });
+        g.run(0.5);
+        let start = g.seconds;
+        assert_eq!(g.app.world().resource::<Board>().phase(), Phase::Playoff);
+        while g.app.world().resource::<Board>().phase() == Phase::Playoff {
+            assert!(g.seconds - start < if press { 11.0 } else { 17.0 }, "el desempate se ha parado");
+            if press {
+                g.app.world_mut().write_message(Press(0));
+            }
+            g.run(1.0 / 30.0);
+        }
+        let b = g.app.world().resource::<Board>();
+        assert_eq!((b.phase(), b.order.as_slice()), (Phase::Roll, &[1, 0, 2, 3][..]));
+        use crate::board::rules::Medal::*;
+        assert_eq!(b.prizes(), [Some(Silver), Some(Gold), Some(Bronze), Some(None)]);
+    }
+}
+
 /// La erupción, con el tablero de verdad: tres tiradas y las casillas vuelven a su sitio.
 #[test]
 fn volcano_lasts_three_rolls_on_the_real_board() {
@@ -550,5 +735,80 @@ fn serve_phones() {
         }
         g.app.update();
         std::thread::sleep(Duration::from_millis(12));
+    }
+}
+
+/// El telón entre pantallas: tapa antes de cambiar, no se alarga, se puede saltar y mientras está
+/// echado no se mueve nada de lo que hay detrás.
+#[test]
+fn curtains_cover_every_change_of_screen() {
+    let busy = |g: &Playtest| !g.app.world().resource::<Transit>().idle();
+    // Un minijuego suelto, desde el menú, dejándolo terminar.
+    let mut g = Playtest::new();
+    g.app.world_mut().resource_mut::<Transit>().menus = true;
+    g.act(UiAction::AcceptGame(Game::Minigame(MinigameId::BridgeTraps)));
+    g.act(UiAction::SetPlayers(8));
+    g.act(UiAction::Start);
+    assert!(busy(&g) && g.screen() != Screen::Minigame, "ha cambiado sin taparse");
+    let start = g.seconds;
+    g.until(1.0, "cambio tapado", |g| g.screen() == Screen::Minigame);
+    assert!(busy(&g) && !g.app.world().resource::<Transit>().settled());
+    g.until(3.0, "telón fuera", |g| !busy(g));
+    assert!(g.seconds - start < 3.0, "dura {} s", g.seconds - start);
+    // «Otra vez» no espera a ningún telón.
+    g.act(UiAction::Begin);
+    let n = 8;
+    g.app.world_mut().resource_mut::<Run>().finish(vec![crate::minigames::Outcome { place: 1, detail: String::new() }; n]);
+    g.run(1.2);
+    g.act(UiAction::Again);
+    assert!(!busy(&g) && g.phase() == Phase::Instructions);
+    g.act(UiAction::ExitToMenu);
+
+    // Desde un modo, saltándolo a la ida y a la vuelta.
+    for mode in [Mode::Island, Mode::Bingo] {
+        g.act(UiAction::AcceptGame(Game::Mode(mode)));
+        g.act(UiAction::SetPlayers(4));
+        g.act(UiAction::Start);
+        let table = g.screen();
+        g.run(1.0);
+        *g.app.world_mut().resource_mut::<Run>() = Run::new(MinigameId::Barrels, true);
+        g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Minigame);
+        g.run(0.4);
+        assert!(busy(&g) && g.screen() == table);
+        g.app.world_mut().write_message(Press(0));
+        g.until(1.3, "ida saltada", |g| !busy(g));
+        assert_eq!((g.screen(), g.phase()), (Screen::Minigame, Phase::Instructions));
+        g.act(UiAction::Begin);
+        g.app.world_mut().resource_mut::<Run>().finish((1..5).map(|k| crate::minigames::Outcome { place: k, detail: String::new() }).collect());
+        g.run(1.2);
+        g.act(UiAction::Continue);
+        assert!(busy(&g));
+        g.run(0.2);
+        g.app.world_mut().write_message(crate::input::Nav::Ok);
+        g.until(1.3, "vuelta saltada", |g| !busy(g));
+        assert_eq!(g.screen(), table);
+        // Si el escenario desaparece, se cambia de pantalla sin esperar a nadie.
+        g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Minigame);
+        g.run(0.2);
+        let mut stages = g.app.world_mut().query_filtered::<Entity, With<crate::transition::Backstage>>();
+        let gone: Vec<Entity> = stages.iter(g.app.world()).collect();
+        assert!(busy(&g) && !gone.is_empty());
+        gone.into_iter().for_each(|e| {
+            g.app.world_mut().despawn(e);
+        });
+        g.run(0.2);
+        assert!(!busy(&g) && g.screen() == Screen::Minigame, "el telón sin escenario se queda esperando");
+        g.act(UiAction::Begin);
+        g.app.world_mut().resource_mut::<Run>().finish((1..5).map(|k| crate::minigames::Outcome { place: k, detail: String::new() }).collect());
+        g.run(1.2);
+        g.act(UiAction::Continue);
+        g.until(3.0, "vuelta", |g| !busy(g));
+        assert_eq!(g.screen(), table);
+        // Salir a mitad de camino no deja el telón colgado.
+        g.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Minigame);
+        g.run(0.2);
+        assert!(busy(&g));
+        g.act(UiAction::ExitToMenu);
+        assert!(!busy(&g) && g.screen() == Screen::MainMenu);
     }
 }

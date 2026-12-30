@@ -656,6 +656,7 @@ fn conduct(
     party: Res<Party>,
     session: Res<Session>,
     settings: Res<Settings>,
+    transit: Option<Res<crate::transition::Transit>>,
     mut music: ResMut<Music>,
     mut tracks: ResMut<Assets<Track>>,
     mut playing: Query<&mut Playing>,
@@ -665,7 +666,7 @@ fn conduct(
     }
     let opening = *screen.get() == Screen::Board && board.opening();
     let silent = settings.music_gain() <= 0.0;
-    let songs = cue(*screen.get(), &run, &board, &party, &session).songs();
+    let songs = cue(transit.and_then(|t| t.heading()).unwrap_or(*screen.get()), &run, &board, &party, &session).songs();
     let next = if silent { None } else { music.index.find(songs).find(|(_, p)| !music.broken.iter().any(|b| b == p)).map(|(n, p)| (n, p.to_path_buf())) };
     let hush = |playing: &mut Query<&mut Playing>| {
         for mut p in playing.iter_mut().filter(|p| p.leaving.is_none()) {

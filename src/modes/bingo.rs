@@ -1,6 +1,10 @@
 //! El bingo: 36 caras, cartones de 4 × 4 y un bombo con sorpresas. Las bolas de minijuego dan
 //! a quien gane una cara a elegir, que también se les marca a los demás que la tengan.
 
+mod cards;
+mod drum;
+mod stage;
+
 use std::f32::consts::PI;
 
 use bevy::light::NotShadowCaster;
@@ -10,10 +14,13 @@ use rand::seq::SliceRandom;
 
 use super::*;
 use crate::input::Pick;
+use crate::minigames::Actor;
+use crate::minigames::decor::beam;
 use crate::network::{PhoneView, PhoneViews, Section};
-use crate::props;
 use crate::sky::{Look, Mood};
-use crate::ui::world::WorldLabel;
+use cards::{Mug, sparks};
+use drum::{Cage, Drawn, REVEAL};
+pub use stage::miniature;
 
 pub const FACES: usize = 36;
 const MINIGAMES: usize = 10;
@@ -21,6 +28,18 @@ const SIDE: usize = 4;
 const CELLS: usize = SIDE * SIDE;
 /// Lo que se espera a que cada cual elija su cartón.
 const CHOOSE: f32 = 25.0;
+/// Lo que da vueltas el bombo, y cuándo se llama a la bola que va a salir.
+const SPIN: f32 = 2.35;
+const CALL: f32 = 1.55;
+/// Vuelo de entrada por el plató.
+const OPENING: f32 = 5.4;
+/// Cuándo salta quien ha cantado a la escalinata, y lo que dura la fiesta.
+const GLORY_AT: f32 = 1.75;
+const PARTY: f32 = 8.6;
+/// Cartel de arriba: más bajo que el de los otros modos, para que los cartones ganen sitio.
+const RIBBON: (f32, f32, f32, f32) = (270.0, 8.0, 740.0, 98.0);
+/// Letras que caben en su segunda línea a 20 puntos, con el retrato puesto.
+const LINE: usize = 56;
 
 pub type Card = [u8; CELLS];
 
@@ -123,6 +142,8 @@ enum Step {
     Choose,
     Spin,
     Show,
+    /// A alguien le falta una: un respiro para verlo.
+    Warn,
     Launch,
     /// Vuelta del minijuego: quién marca.
     Prize,
@@ -143,9 +164,17 @@ pub struct Bingo {
     step: Step,
     t: f32,
     winner: usize,
-    /// Última cara marcada, para resaltarla.
-    last: Option<u8>,
     warned: Vec<bool>,
+    /// A quién le ha tocado la última cara, y quién la ha elegido si venía de un minijuego.
+    hit: Vec<usize>,
+    by: Option<usize>,
+    /// Tiempo desde que la bola que se está enseñando salió del bombo.
+    hero: f32,
+    /// Los cartones están recién repartidos: bajan del telar.
+    dealt: bool,
+    /// Caras y cabeceras ya listas para el plató.
+    mugs: Vec<Mug>,
+    plates: Vec<Handle<StandardMaterial>>,
 }
 
 impl Bingo {
@@ -172,8 +201,22 @@ impl Bingo {
 
     /// Marca una cara en todos los cartones. Devuelve a quién le ha tocado.
     fn stamp(&mut self, face: u8) -> Vec<usize> {
-        self.last = Some(face);
         (0..self.cards.len()).filter(|i| mark(&self.cards[*i], &mut self.marks[*i], face)).collect()
+    }
+
+    /// Las casillas que ya se ven selladas: la última espera a que caiga su sello.
+    fn seen(&self, i: usize) -> u16 {
+        let marks = self.marks.get(i).copied().unwrap_or(0);
+        let falling = self.step == Step::Show && self.hero < REVEAL + 1.5 && self.hit.contains(&i);
+        match self.ball() {
+            Some(Ball::Face(f)) if falling => marks & !self.cards[i].iter().position(|x| *x == f).map_or(0, |k| 1 << k),
+            _ => marks,
+        }
+    }
+
+    /// Le falta una y todavía no ha cantado.
+    fn eager(&self, i: usize) -> bool {
+        self.marks.get(i).is_some_and(|m| bingo(*m) == 0 && missing(*m) != 0)
     }
 
     fn winners(&self) -> Vec<usize> {
@@ -189,6 +232,7 @@ impl Bingo {
         }
         self.cards = self.chosen.iter().map(|k| self.offer[k.unwrap_or(0)]).collect();
         self.marks = vec![0; self.cards.len()];
+        self.dealt = true;
     }
 
     /// Nadie se queda dos veces el mismo cartón.
@@ -210,131 +254,56 @@ impl Bingo {
 
 // ---------------------------------------------------------------- Escena
 
-/// Bombo que da vueltas.
-#[derive(Component)]
-struct Drum;
-/// Bola suelta dentro del bombo.
-#[derive(Component)]
-struct Loose(f32);
-/// Bola que acaba de salir.
-#[derive(Component)]
-struct Out;
-/// Ficha sobre una casilla del panel de un jugador.
-#[derive(Component)]
-struct Chip(usize, usize);
-
-const DRUM: Vec3 = Vec3::new(0.0, 3.5, -1.0);
-const R: f32 = 1.95;
-const CELL: f32 = 0.74;
-
-/// Dónde está el panel de cada jugador y a qué tamaño.
-fn board_at(i: usize, n: usize) -> Transform {
-    let left = i.is_multiple_of(2);
-    let (slot, cols) = (i / 2, if n > 4 { 2 } else { 1 });
-    let scale: f32 = if n > 4 { 0.98 } else { 1.12 };
-    let step = 3.35 * scale;
-    let (col, row) = (slot % cols, slot / cols);
-    let one_row = n <= 2;
-    let x = 3.0 + step * 0.5 + col as f32 * step + if cols == 1 { 1.1 } else { 0.0 };
-    let y = if one_row { 4.6 } else { 7.0 - row as f32 * (step + 0.32) };
-    let side = if left { -1.0 } else { 1.0 };
-    Transform::from_xyz(side * x, y, -1.6 + 0.16 * x).with_rotation(Quat::from_rotation_y(-side * 0.2)).with_scale(Vec3::splat(scale))
-}
-
-fn cell_at(k: usize) -> Vec3 {
-    Vec3::new((k % SIDE) as f32 - 1.5, 1.5 - (k / SIDE) as f32, 0.0) * CELL
-}
-
-fn setup(mut s: Stage, mut g: ResMut<Bingo>, mut photos: Photos, mut mood: ResMut<Mood>) {
+fn setup(mut s: Stage, mut g: ResMut<Bingo>, mut cage: ResMut<Cage>, mut photos: Photos, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
         let players: Vec<AvatarSpec> = s.session.players.iter().map(|p| p.spec.clone()).collect();
         *g = Bingo::new(&players);
     }
-    mood.cut(Look::STAGE);
+    let g = &mut *g;
+    mood.cut(stage::FIESTA);
     let root = s.root();
     let n = s.n();
-    let mut kids = studio(&mut s.kit, hex(0x8a2f8f), [hex(0xf2c98a), hex(0xe58f5a)]);
+    // Las caras y las cabeceras se preparan una vez y sirven para toda la partida.
+    if g.mugs.is_empty() {
+        g.mugs = g.faces.iter().map(|f| cards::mug(&mut s.kit, photos.mug(f))).collect();
+        g.plates = (0..n).map(|i| cards::plate(&mut s.kit, &s.session.players[i].spec.name, PLAYER_COLORS[i])).collect();
+    }
     let kit = &mut s.kit;
-    // El bombo: peana dorada, aros y una esfera de cristal.
-    let mut base = Geo::new();
-    base.tex(Tex::Velvet).cylinder(Vec3::new(DRUM.x, 0.0, DRUM.z), 1.9, 0.5, 0.1, hex(0x5a2a9a));
-    base.tex(Tex::Metal).cylinder(Vec3::new(DRUM.x, 0.5, DRUM.z), 1.5, 0.12, 0.04, hex(0xe8b23c));
-    for x in [-1.0f32, 1.0] {
-        base.tube(&[Vec3::new(x * 1.2, 0.5, DRUM.z), Vec3::new(x * 2.3, 1.7, DRUM.z), Vec3::new(x * 2.25, DRUM.y, DRUM.z)], 0.13, hex(0xe8b23c));
-        base.sphere(Vec3::new(x * 2.25, DRUM.y, DRUM.z), 0.26, hex(0xd6364f));
-    }
-    // Tobogán por el que salen las bolas.
-    base.tex(Tex::Plain).tube(&[DRUM + Vec3::new(0.0, -1.9, 0.6), DRUM + Vec3::new(0.0, -2.35, 1.5), DRUM + Vec3::new(0.0, -2.6, 2.6)], 0.3, hex(0x3fb6e8));
-    kids.push(kit.toy(base, Transform::IDENTITY));
-    let mut hoops = Geo::new();
-    hoops.tex(Tex::Metal);
-    for k in 0..4 {
-        hoops.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0) * Quat::from_rotation_z(k as f32 * PI / 4.0) , R, 0.045, hex(0xf3c451));
-    }
-    for k in 0..4 {
-        hoops.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(k as f32 * PI / 4.0), R, 0.045, hex(0xf3c451));
-    }
-    let hoops = kit.toy(hoops, Transform::from_translation(DRUM));
-    kit.commands.entity(hoops).insert(Drum);
-    kids.push(hoops);
-    let glass = kit.mats.glass.clone();
-    let mut ball = Geo::new();
-    ball.ellipsoid(Vec3::ZERO, Vec3::splat(R - 0.03), hex(0xd8f0ff));
-    let shell = kit.geo(ball, &glass, Transform::from_translation(DRUM));
-    kit.commands.entity(shell).insert(NotShadowCaster);
-    kids.push(shell);
-    let sphere = kit.ball();
-    for k in 0..(FACES + MINIGAMES).saturating_sub(g.drawn).min(40) {
-        let m = kit.paint(PLAYER_COLORS[k % 8], false);
-        let e = kit.commands.spawn((Mesh3d(sphere.clone()), MeshMaterial3d(m), Transform::from_translation(DRUM).with_scale(Vec3::splat(0.23)), Loose(k as f32), NotShadowCaster)).id();
+    cage.fill(g.drawn..g.balls.len());
+    let mut kids = stage::set(kit);
+    kids.extend(stage::desks(kit, n));
+    kids.extend(drum::build(kit, &cage, &g.mugs, &g.balls));
+    let fresh = std::mem::take(&mut g.dealt);
+    kids.extend(cards::build(kit, g, n, fresh, false));
+    // El carril, con las últimas que han salido. La de minijuego que se acaba de jugar, no: aún
+    // tiene que decidirse qué cara es.
+    let done = if g.step == Step::Prize { g.drawn.saturating_sub(1) } else { g.drawn };
+    for d in done.saturating_sub(drum::RACK)..done {
+        let at = Transform::from_translation(drum::rack(done - 1 - d)).with_scale(Vec3::splat(drum::BALL));
+        let e = drum::ball(kit, &g.mugs, g.balls[d], at);
+        kit.commands.entity(e).insert(Drawn(d));
         kids.push(e);
     }
-    // Paneles con el cartón de cada cual.
-    let quad = kit.meshes.add(Rectangle::from_size(Vec2::splat(CELL * 0.92)));
-    let faces: Vec<Handle<StandardMaterial>> = g
-        .faces
-        .iter()
-        .map(|f| kit.materials.add(StandardMaterial { base_color_texture: Some(photos.portrait(f)), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Blend, ..default() }))
-        .collect();
-    for i in 0..n {
-        let c = PLAYER_COLORS[i];
-        let mut panel = Geo::new();
-        panel.tex(Tex::Wood).rounded_box(Vec3::NEG_Z * 0.12, Vec3::new(1.66, 1.66, 0.1), 0.09, c);
-        for k in 0..CELLS {
-            panel.tex(Tex::Plain).rounded_box(cell_at(k) + Vec3::NEG_Z * 0.03, Vec3::new(CELL * 0.46, CELL * 0.46, 0.02), 0.015, if (k + k / SIDE).is_multiple_of(2) { hex(0xfff6e6) } else { hex(0xffe7c4) });
-        }
-        let at = board_at(i, n);
-        let e = kit.toy(panel, at);
-        kids.push(e);
-        if let Some(card) = g.cards.get(i) {
-            let mut on = vec![];
-            for (k, f) in card.iter().enumerate() {
-                on.push(kit.commands.spawn((Mesh3d(quad.clone()), MeshMaterial3d(faces[*f as usize].clone()), Transform::from_translation(cell_at(k) + Vec3::Z * 0.005), NotShadowCaster)).id());
-            }
-            kit.adopt(e, &on);
-        }
-        sign(kit, WorldLabel::point(at.translation + Vec3::Y * (1.83 * at.scale.x)), &s.session.players[i].spec.name, if n > 4 { 19.0 } else { 23.0 }, Color::WHITE, darken(c, 0.35));
-    }
-    // Cada jugador, a los lados del bombo.
     kit.adopt(root, &kids);
     for i in 0..n {
-        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
-        let x = side * (3.3 + (i / 2) as f32 * 1.35);
-        s.player(root, i, Transform::from_xyz(x, 0.0, 2.6).with_rotation(Quat::from_rotation_y(-side * 0.35)), Anim::Idle);
+        let scale = s.session.players[i].spec.scale();
+        s.player(root, i, Transform::from_translation(stage::seat(i, n, scale)), Anim::Idle);
     }
-    // Con dos filas de cartones hace falta más aire por arriba, para los carteles.
-    let (eye, look) = if s.n() > 2 { (Vec3::new(0.0, 5.3, 18.6), Vec3::new(0.0, 4.75, 0.0)) } else { (Vec3::new(0.0, 5.0, 17.5), Vec3::new(0.0, 4.35, 0.0)) };
-    s.rig.cut_to(eye, look, 0.6);
+    let (eye, look, fov) = stage::WIDE;
+    s.rig.speed = 3.0;
     if g.step == Step::Intro {
-        s.rig.cut_to(Vec3::new(5.0, 3.0, 9.0), DRUM, 0.6);
-        s.rig.speed = 0.9;
-        s.rig.aim(eye, look, 0.6);
+        s.rig.fly(stage::premiere(), OPENING);
+    } else {
+        s.rig.cut_to(eye, look, fov);
     }
+    s.rig.drift(0.012, 0.0);
 }
 
-fn play(mut s: Stage, mut g: ResMut<Bingo>, mut picks: MessageReader<Pick>, out: Query<Entity, With<Out>>, mut photos: Photos) {
+fn play(mut s: Stage, mut g: ResMut<Bingo>, mut picks: MessageReader<Pick>) {
     let dt = s.time.delta_secs();
+    let g = &mut *g;
     g.t += dt;
+    g.hero += dt;
     let first = g.t <= dt * 1.5;
     let n = s.n();
     let picks: Vec<Pick> = picks.read().copied().collect();
@@ -345,23 +314,24 @@ fn play(mut s: Stage, mut g: ResMut<Bingo>, mut picks: MessageReader<Pick>, out:
         g.winner = who;
         g.go(Step::Prize);
         let text = if rolls.is_empty() {
-            "Marca la cara que quiera en su cartón… y en los demás que la tengan".to_string()
+            "Marca la cara que quiera, y también a quien la tenga".to_string()
         } else {
             let list: Vec<String> = tied.iter().zip(&rolls).map(|(i, r)| format!("{} saca {r}", s.name(*i))).collect();
-            format!("Desempate a dado: {}", list.join(", "))
+            let all = format!("Desempate a dado: {}", list.join(", "));
+            if all.chars().count() <= LINE { all } else { format!("Gana el desempate a dado con un {}", rolls.iter().max().unwrap_or(&6)) }
         };
         let title = format!("¡Elige {}!", s.name(who));
         s.say(Some(who), title, text, tint(who), 9.0);
         s.sound(Sfx::Good);
+        s.buzz(who, Haptic::Turn);
         return;
     }
     match g.step {
         Step::Intro => {
             if first {
-                s.say(None, "¡Bingo!", "Cuatro caras en línea y cantas. Si sale una bola de minijuego, quien gane elige qué cara marcar", hex(0xd6249a), 5.6);
+                s.say(None, "¡Bingo!", "Cuatro caras en línea y cantas. Con la bola dorada, ¡minijuego!", hex(0xd6249a), OPENING);
             }
             if g.t > 5.8 {
-                s.rig.speed = 3.0;
                 g.go(Step::Choose);
                 (0..n).for_each(|i| s.buzz(i, Haptic::Turn));
             }
@@ -411,39 +381,62 @@ fn play(mut s: Stage, mut g: ResMut<Bingo>, mut picks: MessageReader<Pick>, out:
         }
         Step::Spin => {
             if first {
-                out.iter().for_each(|e| s.kit.commands.entity(e).despawn());
                 s.sound(Sfx::Dice);
                 s.hush();
             }
-            if g.t > 2.8 {
+            // Con alguien a falta de una, el bombo gira al compás de un corazón.
+            let beat = |t: f32| (t / 0.46) as u32;
+            if (0..n).any(|i| g.eager(i)) && beat(g.t) != beat(g.t - dt) {
+                s.sound(Sfx::Heart);
+            }
+            if g.t > SPIN {
                 g.drawn += 1;
+                g.by = None;
+                g.hero = 0.0;
                 g.go(Step::Show);
-                let ball = g.balls[g.drawn - 1];
-                let e = roll_out(&mut s, &g, ball, &mut photos);
-                s.kit.commands.entity(e).insert((Out, SceneRoot, DespawnOnExit(Screen::Party)));
+                bring(&mut s, g);
                 s.sound(Sfx::Whoosh);
             }
         }
         Step::Show => {
             let Some(ball) = g.ball() else { return };
-            if g.t - dt < 0.9 && g.t >= 0.9 {
+            let past = |at: f32| g.hero - dt < at && g.hero >= at;
+            // Redoble mientras la bola tiembla en la copa.
+            if (0..5).any(|k| past(0.55 + 0.12 * k as f32)) {
+                s.sound(Sfx::Tick);
+            }
+            if past(1.14) {
+                s.sound(Sfx::Whoosh);
+            }
+            if past(REVEAL) {
                 match ball {
                     Ball::Minigame => {
+                        g.hit.clear();
                         s.say(None, "¡Bola de minijuego!", "Quien gane marca la cara que quiera", PINK, 3.0);
+                        s.sound(Sfx::Go);
                         s.sound(Sfx::Bell);
+                        s.rig.shake = 0.25;
+                        for x in [-1.0f32, 1.0] {
+                            burst(&mut s, Vec3::new(x * 2.6, 1.2, 4.2), 26);
+                        }
                     }
                     Ball::Face(f) => {
-                        let hit = g.stamp(f);
-                        stamped(&mut s, &g, f, &hit, None);
+                        g.hit = g.stamp(f);
+                        stamped(&mut s, g, f);
                     }
                 }
             }
-            if g.t > if ball == Ball::Minigame { 3.2 } else { 4.4 } {
+            if g.hero > REVEAL + if ball == Ball::Minigame { 2.1 } else { 3.0 } {
                 if ball == Ball::Minigame {
                     g.go(Step::Launch);
                 } else {
-                    after_mark(&mut s, &mut g);
+                    after_mark(&mut s, g);
                 }
+            }
+        }
+        Step::Warn => {
+            if g.t > 2.5 {
+                g.go(Step::Spin);
             }
         }
         Step::Launch => {
@@ -471,28 +464,55 @@ fn play(mut s: Stage, mut g: ResMut<Bingo>, mut picks: MessageReader<Pick>, out:
                     })
                     .collect();
                 let bot = best(&g.cards, &g.marks, who);
-                s.ask(Ask::new(who, "Marca una cara", "A quien la tenga también se le marca", cells, bot).look("carton", SIDE));
+                s.ask(Ask::new(who, "Marca una cara", "Se marca a quien la tenga", cells, bot).look("carton papel", SIDE));
                 g.go(Step::Mark);
             }
         }
         Step::Mark => {
             if let Some(k) = s.answer() {
-                let face = g.cards[g.winner][k];
-                let hit = g.stamp(face);
-                stamped(&mut s, &g, face, &hit, Some(g.winner));
-                g.drawn = g.drawn.max(1);
+                // La cara elegida entra como una bola más, ya desde el salto.
+                g.by = Some(g.winner);
+                let at = g.drawn.max(1) - 1;
+                g.drawn = at + 1;
+                g.balls[at] = Ball::Face(g.cards[g.winner][k]);
                 g.go(Step::Show);
-                // Como una bola más, pero ya marcada: solo falta mirar si alguien canta.
-                g.t = 1.0;
-                let at = g.drawn - 1;
-                g.balls[at] = Ball::Face(face);
+                (g.t, g.hero) = (1.12, 1.12);
+                bring(&mut s, g);
+                s.sound(Sfx::Whoosh);
             }
         }
         Step::Won => {
-            if g.t - dt < 0.6 && g.t >= 0.6 {
+            let past = |at: f32| g.t - dt < at && g.t >= at;
+            let won = g.winners();
+            if past(0.3) {
                 s.sound(Sfx::Fanfare);
             }
-            if g.t > 6.0 {
+            if past(GLORY_AT) {
+                let (eye, look, fov) = stage::GLORY;
+                s.rig.speed = 1.5;
+                s.rig.aim(eye, look, fov);
+                s.rig.drift(0.03, 0.04);
+                s.sound(Sfx::Whoosh);
+            }
+            // Cañonazos de confeti a los dos lados de la escalinata, y lluvia al final.
+            for (k, at) in [0.35f32, 2.7, 3.6, 4.6, 5.8].into_iter().enumerate() {
+                if past(at) {
+                    let x = if k == 0 { 2.7 } else { 3.6 - 0.5 * (k % 2) as f32 };
+                    for side in [-1.0f32, 1.0] {
+                        burst(&mut s, Vec3::new(side * x, 1.1, 3.0 - 0.4 * k as f32), 34);
+                    }
+                    s.sound(Sfx::Burst);
+                    if k > 0 {
+                        won.iter().for_each(|i| s.buzz(*i, Haptic::Good));
+                    }
+                }
+            }
+            if past(2.5) {
+                s.rig.shake = 0.3;
+                let bits = crate::podium::confetti(&mut s.kit, Vec3::new(0.0, 2.0, 2.0), 90, true);
+                bits.into_iter().for_each(|e| { s.kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Party))); });
+            }
+            if g.t > PARTY {
                 let f = g.finale();
                 s.finish(f);
             }
@@ -500,19 +520,48 @@ fn play(mut s: Stage, mut g: ResMut<Bingo>, mut picks: MessageReader<Pick>, out:
     }
 }
 
+/// La bola que acaba de salir entra en escena.
+fn bring(s: &mut Stage, g: &Bingo) {
+    let (Some(ball), at) = (g.ball(), g.drawn - 1) else { return };
+    let e = drum::ball(&mut s.kit, &g.mugs, ball, drum::hero(g.hero));
+    s.kit.commands.entity(e).insert((Drawn(at), SceneRoot, DespawnOnExit(Screen::Party)));
+}
+
+fn burst(s: &mut Stage, at: Vec3, n: usize) {
+    let bits = crate::podium::confetti(&mut s.kit, at, n, false);
+    bits.into_iter().for_each(|e| { s.kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Party))); });
+}
+
 /// Ha salido (o se ha elegido) una cara: cartel, sonido y móviles.
-fn stamped(s: &mut Stage, g: &Bingo, face: u8, hit: &[usize], by: Option<usize>) {
+fn stamped(s: &mut Stage, g: &Bingo, face: u8) {
+    let hit = &g.hit;
     let name = &g.faces[face as usize].name;
     let list: Vec<String> = hit.iter().map(|i| s.name(*i)).collect();
     let text = match list.len() {
         0 => "Nadie la tenía. ¡Qué pena!".to_string(),
         1 => format!("La tiene {}", list[0]),
         k if k == s.n() => "¡La tenéis todos!".into(),
-        k => format!("La tienen {} y {}", list[..k - 1].join(", "), list[k - 1]),
+        _ => tell("La tienen ", &list, ""),
     };
-    s.say(by, format!("¡{name}!"), text, if hit.is_empty() { GREY } else { MINT }, 2.6);
+    s.say(g.by, format!("¡{name}!"), text, if hit.is_empty() { GREY } else { INK_GREEN }, 2.9);
     s.sound(if hit.is_empty() { Sfx::Pop } else { Sfx::Good });
+    sparks(&mut s.kit, g, face);
     hit.iter().for_each(|i| s.buzz(*i, Haptic::Good));
+}
+
+/// «Ana, Luis y Eva».
+fn and(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} y {last}", most.join(", ")),
+    }
+}
+
+/// Los nombres, si caben en el cartel con letra de 20; si no, cuántos son.
+fn tell(before: &str, names: &[String], after: &str) -> String {
+    let all = format!("{before}{}{after}", and(names));
+    if all.chars().count() <= LINE { all } else { format!("{before}{} jugadores{after}", names.len()) }
 }
 
 /// Tras marcar: bingo, aviso de quien está a una o siguiente bola.
@@ -520,14 +569,9 @@ fn after_mark(s: &mut Stage, g: &mut Bingo) {
     let won = g.winners();
     if !won.is_empty() || g.drawn >= g.balls.len() {
         let names: Vec<String> = won.iter().map(|i| s.name(*i)).collect();
-        s.say(won.first().copied().filter(|_| won.len() == 1), "¡¡BINGO!!", if won.len() == 1 { format!("{} canta en la bola {}", names[0], g.drawn) } else { format!("¡Victoria compartida: {}!", names.join(" y ")) }, GOLD, 9.0);
+        s.say(won.first().copied().filter(|_| won.len() == 1), "¡¡BINGO!!", if won.len() == 1 { format!("{} canta en la bola {}", names[0], g.drawn) } else { tell("¡Victoria compartida: ", &names, "!") }, GOLD, PARTY + 1.0);
         won.iter().for_each(|i| s.buzz(*i, Haptic::Volcano));
-        let n = s.n();
-        for i in won {
-            let at = board_at(i, n).translation;
-            let bits = crate::podium::confetti(&mut s.kit, at + Vec3::new(0.0, 1.0, 1.0), 60, false);
-            bits.into_iter().for_each(|e| { s.kit.commands.entity(e).insert((SceneRoot, DespawnOnExit(Screen::Party))); });
-        }
+        g.hit = won;
         g.go(Step::Won);
         return;
     }
@@ -535,117 +579,99 @@ fn after_mark(s: &mut Stage, g: &mut Bingo) {
     if let Some(i) = fresh.first() {
         fresh.iter().for_each(|i| g.warned[*i] = true);
         let names: Vec<String> = fresh.iter().map(|i| s.name(*i)).collect();
-        s.say(Some(*i), "¡A 1 DEL BINGO!", format!("{} ya {} tres en línea", names.join(" y "), if names.len() == 1 { "tiene" } else { "tienen" }), CORAL, 2.6);
+        s.say(Some(*i), "¡A 1 DEL BINGO!", tell("", &names, if names.len() == 1 { " ya tiene tres en línea" } else { " ya tienen tres en línea" }), CORAL, 2.6);
         fresh.iter().for_each(|i| s.buzz(*i, Haptic::Turn));
         s.sound(Sfx::Bell);
-        g.go(Step::Show);
-        // Un respiro para leer el aviso antes de la bola siguiente.
-        g.t = 1.0;
+        g.go(Step::Warn);
         return;
     }
     g.go(Step::Spin);
 }
 
-/// La bola baja por el tobogán y se planta delante, con su cara.
-fn roll_out(s: &mut Stage, g: &Bingo, ball: Ball, photos: &mut Photos) -> Entity {
-    let kit = &mut s.kit;
-    let color = match ball {
-        Ball::Face(f) => PLAYER_COLORS[f as usize % 8],
-        Ball::Minigame => GOLD,
-    };
-    let mut b = Geo::new();
-    b.tex(Tex::Plain).ellipsoid(Vec3::ZERO, Vec3::splat(1.0), color);
-    let from = Transform::from_translation(DRUM + Vec3::new(0.0, -2.3, 1.2)).with_scale(Vec3::splat(0.25)).with_rotation(Quat::from_rotation_x(-7.0));
-    let to = Transform::from_xyz(0.0, 2.7, 6.0).with_scale(Vec3::splat(1.0));
-    let e = kit.toy(b, from);
-    let mut disc = Geo::new();
-    disc.tex(Tex::Plain).cylinder_z(Vec3::Z * 0.8, 0.72, 0.16, hex(0xfffaf0));
-    let disc = kit.toy(disc, Transform::IDENTITY);
-    let sign = match ball {
-        Ball::Face(f) => {
-            let m = kit.materials.add(StandardMaterial { base_color_texture: Some(photos.portrait(&g.faces[f as usize])), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Blend, ..default() });
-            let q = kit.meshes.add(Rectangle::from_size(Vec2::splat(1.3)));
-            kit.commands.spawn((Mesh3d(q), MeshMaterial3d(m), Transform::from_xyz(0.0, 0.04, 1.02), NotShadowCaster)).id()
+/// Los concursantes: miran al bombo mientras gira y a la bola cuando sale, lo celebran cuando
+/// les toca y, si cantan, saltan a la escalinata.
+fn crew(time: Res<Time>, g: Res<Bingo>, mut commands: Commands, mut actors: Query<(Entity, &Actor, &mut AvatarAnim, &mut Transform, Option<&Fly>, Has<Champion>)>) {
+    let dt = time.delta_secs();
+    let won = if g.step == Step::Won { g.winners() } else { vec![] };
+    for (e, a, mut anim, mut at, fly, champion) in &mut actors {
+        let place = won.iter().position(|w| *w == a.0);
+        if let Some(k) = place.filter(|_| !champion && g.t > GLORY_AT) {
+            let to = stage::glory(k, won.len());
+            commands.entity(e).insert((Champion, Fly::new(*at, to, 0.95, 1.5).after(0.12 * k as f32)));
+            continue;
         }
-        Ball::Minigame => kit.toy(props::die(PINK, Color::WHITE), Transform::from_xyz(0.0, 0.0, 1.15).with_scale(Vec3::splat(0.62)).with_rotation(Quat::from_euler(EulerRot::XYZ, 0.5, 0.6, 0.0))),
-    };
-    kit.adopt(e, &[disc, sign]);
-    kit.commands.entity(e).insert(Fly::new(from, to, 0.85, 0.5));
-    e
+        if fly.is_some() {
+            continue;
+        }
+        let hit = g.hit.contains(&a.0);
+        let eager = g.eager(a.0);
+        let side = if a.0.is_multiple_of(2) { 1.0f32 } else { -1.0 };
+        // Hacia dónde se vuelve: al bombo, a la bola grande o al frente.
+        let (yaw, pose) = match g.step {
+            Step::Won if place.is_some() => (if champion { 0.0 } else { 0.1 }, Anim::Party),
+            Step::Won if a.0 % 3 == 2 && g.t < 3.0 => (0.35, Anim::Drat),
+            Step::Won => (0.75, Anim::Applaud),
+            Step::Spin if eager => (0.95, Anim::Nervous),
+            Step::Spin => (1.2, [Anim::Glance(0), Anim::Think, Anim::Nervous][(a.0 + g.drawn) % 3]),
+            Step::Show if g.hero < REVEAL => (0.85, if eager { Anim::Nervous } else { Anim::Glance(0) }),
+            Step::Show if matches!(g.ball(), Some(Ball::Minigame)) => (0.5, Anim::Fist),
+            Step::Show if hit && g.hero > REVEAL + 0.35 => (0.2, Anim::Fist),
+            // Con una pendiente y no ha sido: duele.
+            Step::Show if !hit && eager && g.hero > REVEAL + 0.25 => (0.3, Anim::Drat),
+            Step::Show => (0.6, Anim::Idle),
+            Step::Warn if g.eager(a.0) => (0.15, Anim::Nervous),
+            Step::Warn => (0.7, Anim::Applaud),
+            Step::Prize if a.0 == g.winner => (0.2, Anim::Fist),
+            Step::Prize => (0.5, Anim::Applaud),
+            Step::Intro => (0.1, if a.0 % 2 == 0 { Anim::Applaud } else { Anim::Wave }),
+            Step::Choose | Step::Mark => (0.3, Anim::Think),
+            Step::Launch => (0.3, Anim::Fist),
+        };
+        if champion {
+            anim.play(pose);
+            continue;
+        }
+        at.rotation = at.rotation.slerp(Quat::from_rotation_y(side * yaw), 1.0 - (-6.0 * dt).exp());
+        anim.play(pose);
+    }
 }
 
-/// Bolas que giran, bombo en marcha, fichas y avatares.
-fn alive(
-    time: Res<Time>,
-    g: Res<Bingo>,
-    mut kit: Kit,
-    mut drum: Query<&mut Transform, (With<Drum>, Without<Loose>)>,
-    mut loose: Query<(&Loose, &mut Transform), Without<Drum>>,
-    chips: Query<&Chip>,
-    mut actors: Query<(&crate::minigames::Actor, &mut AvatarAnim)>,
-    mut spin: Local<f32>,
-) {
-    let now = time.elapsed_secs();
-    let fast = if g.step == Step::Spin { 1.0 } else { 0.12 };
-    *spin += (fast - *spin) * (time.delta_secs() * 4.0).min(1.0);
-    drum.iter_mut().for_each(|mut t| t.rotate_local_x(*spin * 6.0 * time.delta_secs()));
-    for (l, mut t) in &mut loose {
-        let k = l.0;
-        // Posadas en el fondo cuando está quieto; revueltas por toda la esfera al girar.
-        let rest = Vec3::new((k * 2.4).sin() * 1.15, -1.3 + 0.55 * (k * 0.37).fract() + 0.12 * (k * 1.7).sin(), (k * 1.9).cos() * 1.0);
-        let a = now * (5.0 + (k * 0.7).sin()) + k * 1.3;
-        let r = 0.7 + 0.9 * (k * 0.61).fract();
-        let wild = Vec3::new((k * 2.1).sin() * 1.0, a.sin() * r, a.cos() * r);
-        t.translation = DRUM + rest.lerp(wild, (*spin * 1.15 - 0.15).clamp(0.0, 1.0)).clamp_length_max(R - 0.3);
-    }
-    // Una ficha por casilla marcada, dorada si es de la línea ganadora.
-    let have: std::collections::HashSet<(usize, usize)> = chips.iter().map(|c| (c.0, c.1)).collect();
-    let n = g.cards.len();
-    for i in 0..n {
-        for k in (0..CELLS).filter(|k| g.marks[i] & (1 << k) != 0 && !have.contains(&(i, *k))) {
-            let at = board_at(i, n);
-            let mesh = kit.cached("ficha de bingo", || {
-                let mut m = Geo::new();
-                m.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0), 0.27, 0.055, Color::WHITE);
-                m.capsule(Vec3::new(-0.13, -0.02, 0.0), Vec3::new(-0.03, -0.13, 0.0), 0.05, 0.05, Color::WHITE);
-                m.capsule(Vec3::new(-0.03, -0.13, 0.0), Vec3::new(0.16, 0.13, 0.0), 0.05, 0.05, Color::WHITE);
-                m
-            });
-            let m = kit.paint(hex(0xe5203c), true);
-            let to = at * Transform::from_translation(cell_at(k) + Vec3::Z * 0.06);
-            let from = Transform { scale: to.scale * 2.6, translation: to.translation + Vec3::Z * 1.2, ..to };
-            kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), from, Fly::new(from, to, 0.3, 0.0), Chip(i, k), SceneRoot, DespawnOnExit(Screen::Party), NotShadowCaster));
+/// Ya ha saltado a la escalinata.
+#[derive(Component)]
+struct Champion;
+
+/// El cartel de arriba, en una franja más estrecha.
+pub fn ribbon(commands: &mut Commands, x: &Notice, face: Option<(usize, Handle<Image>)>, fresh: bool) -> Entity {
+    let (left, top, w, h) = RIBBON;
+    canvas(commands, 13, |p| {
+        let mut frame = p.spawn((
+            Node { border: UiRect::left(px(8.0)), border_radius: BorderRadius::all(px(24.0)), ..at(left, top, w, h) },
+            BackgroundColor(alpha(Color::WHITE, 0.97)),
+            BorderColor::all(x.color),
+            soft_shadow(0.45),
+        ));
+        if fresh {
+            frame.insert(Spring::from(0.5));
         }
-    }
-    if g.step == Step::Won {
-        let gold = kit.paint(hex(0xffc21a), true);
-        if g.t < 0.2 {
-            for i in 0..n {
-                let line = bingo(g.marks[i]);
-                for k in (0..CELLS).filter(|k| line & (1 << k) != 0) {
-                    let at = board_at(i, n) * Transform::from_translation(cell_at(k) + Vec3::Z * 0.09).with_scale(Vec3::splat(1.22));
-                    let mesh = kit.cached("aro de bingo", || {
-                        let mut m = Geo::new();
-                        m.torus_oriented(Vec3::ZERO, Quat::from_rotation_x(PI / 2.0), 0.31, 0.05, Color::WHITE);
-                        m
-                    });
-                    kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(gold.clone()), at, SceneRoot, DespawnOnExit(Screen::Party), NotShadowCaster));
-                }
-            }
-        }
-    }
-    for (a, mut anim) in &mut actors {
-        let won = g.marks.get(a.0).is_some_and(|m| bingo(*m) != 0);
-        let hit = g.step == Step::Show && g.t > 0.9 && g.last.is_some_and(|f| g.cards.get(a.0).is_some_and(|c| c.contains(&f))) && matches!(g.ball(), Some(Ball::Face(_)));
-        anim.play(match g.step {
-            Step::Won if won => Anim::Party,
-            Step::Won => Anim::Sad,
-            Step::Spin => Anim::LookUp,
-            _ if hit => Anim::Cheer,
-            _ => Anim::Idle,
+        frame.with_children(|p| {
+            let from = if let Some((i, face)) = face {
+                p.spawn(centered(at(8.0, 5.0, 88.0, 88.0))).with_children(|p| portrait(p, 80.0, PLAYER_COLORS[i], face));
+                108.0
+            } else {
+                26.0
+            };
+            let room = w - from - 26.0;
+            // La letra mengua lo justo para que cada texto quepa en su línea.
+            let fit = |text: &str, wide: f32, most: f32| (room / (text.chars().count().max(1) as f32 * wide)).min(most);
+            p.spawn(Node { align_items: AlignItems::Center, ..at(from, 5.0, room, 50.0) })
+                .with_children(|p| stroked(p, &x.title, Stroke::title(fit(&x.title, 0.62, 40.0), darken(x.color, 0.18))));
+            p.spawn(Node { align_items: AlignItems::Center, ..at(from + 2.0, 53.0, room, 36.0) })
+                .with_children(|p| label(p, x.text.clone(), fit(&x.text, 0.535, 25.0), INK));
         });
-    }
+    })
 }
+
+const INK_GREEN: Color = hex(0x17a566);
 
 fn hud(mut commands: Commands, g: Res<Bingo>, session: Res<Session>, seats: Res<Seats>, question: Res<Question>, mut photos: Photos, old: Query<Entity, With<PartyHud>>, mut last: Local<String>) {
     let choosing = g.step == Step::Choose;
@@ -672,13 +698,14 @@ fn offer(p: &mut Ui, g: &Bingo, session: &Session, seats: &Seats, photos: &mut P
         let x = 640.0 - (count as f32 * (w + 12.0) - 12.0) / 2.0 + col as f32 * (w + 12.0);
         let owner = g.chosen.iter().position(|c| *c == Some(k));
         let c = owner.map_or(hex(0x39406b), |i| PLAYER_COLORS[i]);
-        p.spawn((Node { border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), ..at(x, 82.0 + row as f32 * (h + 10.0), w, h) }, BackgroundColor(alpha(Color::WHITE, 0.96)), BorderColor::all(c), soft_shadow(0.4))).with_children(|p| {
-            p.spawn((centered(at(0.0, 0.0, w - 8.0, 34.0)), BackgroundColor(c))).with_children(|p| {
-                label(p, owner.map_or(format!("Cartón {}", k + 1), |i| session.name(i).to_string()), 19.0, Color::WHITE);
+        p.spawn((Node { border: UiRect::all(px(4.0)), border_radius: BorderRadius::all(px(18.0)), ..at(x, 82.0 + row as f32 * (h + 10.0), w, h) }, BackgroundColor(hex(0xfff6e2)), BorderColor::all(c), soft_shadow(if owner.is_some() { 0.75 } else { 0.4 }))).with_children(|p| {
+            p.spawn((Node { border_radius: BorderRadius::top(px(13.0)), ..centered(at(0.0, 0.0, w - 8.0, 36.0)) }, BackgroundColor(c))).with_children(|p| {
+                label(p, owner.map_or(format!("Cartón {}", k + 1), |i| session.name(i).to_string()), 21.0, Color::WHITE);
             });
             for (j, f) in g.offer[k].iter().enumerate() {
-                let face = photos.portrait(&g.faces[*f as usize]);
-                p.spawn((Node { border_radius: BorderRadius::all(px(8.0)), ..at(8.0 + (j % SIDE) as f32 * 51.5, 40.0 + (j / SIDE) as f32 * 53.0, 48.0, 50.0) }, BackgroundColor(hex(0xffeccd)), ImageNode::new(face)));
+                let face = photos.mug(&g.faces[*f as usize]);
+                let tone = if (j + j / SIDE).is_multiple_of(2) { hex(0xffe3b4) } else { hex(0xd5ecf4) };
+                p.spawn((Node { border: UiRect::all(px(1.5)), border_radius: BorderRadius::all(px(9.0)), ..at(7.0 + (j % SIDE) as f32 * 51.5, 42.0 + (j / SIDE) as f32 * 52.5, 49.5, 49.5) }, BackgroundColor(tone), BorderColor::all(hex(0xd3a868)), ImageNode::new(face)));
             }
         });
     }
@@ -696,11 +723,11 @@ fn section(g: &Bingo, i: usize) -> Section {
             let face = &g.faces[*f as usize];
             let mut c = Cell::face(face).label(face.name.clone());
             c.marked = marks & (1 << k) != 0;
-            c.hot = (line | near) & (1 << k) != 0;
+            c.hot = (if line != 0 { line } else { near }) & (1 << k) != 0;
             c
         })
         .collect();
-    Section::new("carton", "Tu cartón", SIDE, cells)
+    Section::new("carton papel", "Tu cartón", SIDE, cells)
 }
 
 fn phones(g: Res<Bingo>, party: Res<Party>, session: Res<Session>, seats: Res<Seats>, mut views: ResMut<PhoneViews>) {
@@ -726,7 +753,7 @@ fn phones(g: Res<Bingo>, party: Res<Party>, session: Res<Session>, seats: Res<Se
                         Some(o) => format!("Cartón {} · de {}", k + 1, session.name(o)),
                         None => format!("Cartón {}", k + 1),
                     };
-                    Section::new("carton mini", title, SIDE, cells)
+                    Section::new("carton papel mini", title, SIDE, cells)
                 })
                 .collect();
             view("Elige tu cartón", "Toca el que más te guste".into(), vec![], sections)
@@ -742,19 +769,78 @@ fn phones(g: Res<Bingo>, party: Res<Party>, session: Res<Session>, seats: Res<Se
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Bingo>();
-    install(app, Mode::Bingo, setup, play, (alive, hud, phones).chain());
+    app.init_resource::<Bingo>().init_resource::<Cage>();
+    install(app, Mode::Bingo, setup, play, (stage::animate, stage::drawn, cards::animate, crew, hud, phones).chain());
 }
 
 #[cfg(test)]
 impl Bingo {
-    /// Partida a punto de acabar, para las capturas.
-    pub fn nearly(&mut self) {
+    /// Deja la partida en un momento concreto, para las capturas: `bola`, `una`, `bingo`,
+    /// `empate`, `minijuego` o `marcar`.
+    pub fn rehearse(&mut self, scene: &str) {
         self.deal();
-        for i in 0..self.cards.len() {
-            self.marks[i] = 0b0000_0100_1010_0111 >> (i % 3);
+        self.dealt = false;
+        // Bolas de verdad hasta que a alguien le falte una, sin que nadie cante.
+        let near = |g: &Self| g.marks.iter().any(|m| missing(*m) != 0);
+        while self.drawn < 14 || !near(self) {
+            if let Ball::Face(f) = self.balls[self.drawn] {
+                let before = self.marks.clone();
+                self.stamp(f);
+                if !self.winners().is_empty() || scene == "una" && near(self) {
+                    if scene == "una" && self.winners().is_empty() {
+                        // Justo la siguiente deja a alguien a falta de una.
+                        self.marks = before;
+                        break;
+                    }
+                    self.marks = before;
+                    let last = self.balls.len() - 1;
+                    self.balls.swap(self.drawn, rand::random_range(self.drawn + 1..=last));
+                    continue;
+                }
+            }
+            self.drawn += 1;
         }
-        self.drawn = 12;
+        self.warned = self.marks.iter().map(|m| scene != "una" && missing(*m) != 0).collect();
+        let who = (0..self.marks.len()).find(|i| missing(self.marks[*i]) != 0).unwrap_or(0);
+        let next = |g: &mut Self, b: Ball| {
+            if let Some(k) = g.balls.iter().skip(g.drawn).position(|x| *x == b) {
+                let at = g.drawn;
+                g.balls.swap(at, at + k);
+            }
+        };
+        match scene {
+            "bingo" | "empate" => {
+                let k = missing(self.marks[who]).trailing_zeros() as usize;
+                let face = self.cards[who][k];
+                if scene == "empate" {
+                    let other = (who + 1) % self.cards.len();
+                    self.cards[other] = std::array::from_fn(|i| self.cards[who][i / 4 * 4 + 3 - i % 4]);
+                    self.marks[other] = (0..CELLS).filter(|i| self.marks[who] & (1 << (i / 4 * 4 + 3 - i % 4)) != 0).fold(0, |a, i| a | 1 << i);
+                }
+                next(self, Ball::Face(face));
+            }
+            "minijuego" => next(self, Ball::Minigame),
+            "bola" => {
+                // Una cara que tenga alguien y con la que nadie cante todavía.
+                let good = self.balls[self.drawn..].iter().copied().find(|b| {
+                    let mut marks = self.marks.clone();
+                    let Ball::Face(f) = *b else { return false };
+                    let hits = (0..marks.len()).filter(|i| mark(&self.cards[*i], &mut marks[*i], f)).count();
+                    hits > 0 && marks.iter().all(|m| bingo(*m) == 0)
+                });
+                if let Some(b) = good {
+                    next(self, b);
+                }
+            }
+            "marcar" => {
+                next(self, Ball::Minigame);
+                self.drawn += 1;
+                self.winner = 0;
+                self.go(Step::Prize);
+                return;
+            }
+            _ => {}
+        }
         self.go(Step::Spin);
     }
 }
@@ -795,6 +881,30 @@ mod tests {
             faces.sort();
             assert_eq!(faces, (0..36).collect::<Vec<u8>>());
         }
+    }
+
+    #[test]
+    fn names_are_listed_as_people_say_them() {
+        let of = |n: usize| and(&["Ana", "Luis", "Eva"].map(String::from)[..n]);
+        assert_eq!([of(0), of(1), of(2), of(3)], ["", "Ana", "Ana y Luis", "Ana, Luis y Eva"]);
+    }
+
+    #[test]
+    fn long_lists_become_a_number() {
+        let of = |n: usize| tell("La tienen ", &vec!["Rey Gazpacho".to_string(); n], "");
+        assert_eq!(of(2), "La tienen Rey Gazpacho y Rey Gazpacho");
+        assert_eq!(of(6), "La tienen 6 jugadores");
+        assert!((2..=8).all(|n| of(n).chars().count() <= LINE));
+        // Esas letras caben de verdad a 20 puntos.
+        assert!((RIBBON.2 - 108.0 - 26.0) / (LINE as f32 * 0.535) >= 20.0);
+    }
+
+    #[test]
+    fn a_falling_stamp_does_not_give_the_news_away() {
+        let mut g = Bingo { cards: vec![std::array::from_fn(|k| k as u8)], marks: vec![0b0111], balls: vec![Ball::Face(2)], drawn: 1, hit: vec![0], step: Step::Show, hero: REVEAL, ..default() };
+        assert_eq!(g.seen(0), 0b0011);
+        g.hero = REVEAL + 2.0;
+        assert_eq!(g.seen(0), 0b0111);
     }
 
     #[test]

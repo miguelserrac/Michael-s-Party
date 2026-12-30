@@ -14,6 +14,7 @@ pub mod globe_map;
 pub mod globe_sights;
 pub mod globe_trot;
 pub mod match_up;
+pub mod spin_cast;
 pub mod spin_off;
 pub mod spin_stage;
 
@@ -33,7 +34,7 @@ use crate::catalog::{Filter, Mode};
 use crate::geo::*;
 use crate::input::{DIGITS, Press};
 use crate::kit::Kit;
-use crate::minigames::decor::{beam, curtain, light_material, spotlight, stand, string_lights};
+use crate::minigames::decor::light_material;
 use crate::minigames::{Coop, MinigameId, Outcome, Run, accent};
 use crate::music::Tune;
 use crate::network::{Buzz, Cell, Haptic};
@@ -43,7 +44,7 @@ use crate::ui::nav::Spring;
 use crate::ui::scenery::{CameraRig, SceneRoot};
 use crate::ui::widgets::*;
 use crate::ui::world::{WorldLabel, tag};
-use crate::ui::{UiFlow, canvas};
+use crate::ui::{Keyed, Tally, UiFlow, canvas, swap};
 
 /// Partida en curso de cualquiera de estos modos.
 #[derive(Resource)]
@@ -339,22 +340,28 @@ fn notice(mut commands: Commands, time: Res<Time>, mut party: ResMut<Party>, que
     if *last == now && old.is_empty() == now.is_none() {
         return;
     }
-    let same = matches!((&*last, &now), (Some(a), Some(b)) if a.title == b.title && a.who == b.who) && !old.is_empty();
+    // Si solo cambia el texto, el cartel se queda donde está; uno distinto entra con su salto.
+    let same = matches!((&*last, &now), (Some(a), Some(b)) if a.title == b.title && a.who == b.who);
     *last = now.clone();
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    let Some(x) = now else { return };
+    let Some(x) = now else {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    };
     let face = x.who.map(|i| (i, photos.portrait(&session.players[i].spec)));
+    if party.mode == Mode::Bingo {
+        let e = bingo::ribbon(&mut commands, &x, face, !same);
+        commands.entity(e).insert((NoticeHud, DespawnOnExit(Screen::Party)));
+        return;
+    }
     let e = canvas(&mut commands, 13, |p| {
-        let mut frame = p.spawn((
+        p.spawn((
             Node { border: UiRect::left(px(8.0)), border_radius: BorderRadius::all(px(24.0)), ..at(236.0, 14.0, 740.0, 132.0) },
             BackgroundColor(alpha(Color::WHITE, 0.96)),
             BorderColor::all(x.color),
             soft_shadow(0.45),
-        ));
-        if !same {
-            frame.insert(Spring::from(0.5));
-        }
-        frame.with_children(|p| {
+            Spring::from(0.5),
+        ))
+        .with_children(|p| {
             let left = if let Some((i, face)) = face {
                 p.spawn(centered(at(12.0, 12.0, 104.0, 104.0))).with_children(|p| portrait(p, 96.0, PLAYER_COLORS[i], face));
                 130.0
@@ -371,6 +378,7 @@ fn notice(mut commands: Commands, time: Res<Time>, mut party: ResMut<Party>, que
         });
     });
     commands.entity(e).insert((NoticeHud, DespawnOnExit(Screen::Party)));
+    swap(&mut commands, old.iter(), e, same);
 }
 
 impl Party {
@@ -402,6 +410,8 @@ pub fn scores(p: &mut Ui, session: &Session, photos: &mut Photos, lines: &[Line]
             let (c, on) = (PLAYER_COLORS[l.who], active == Some(l.who));
             let face = photos.portrait(&session.players[l.who].spec);
             p.spawn((
+                // La fila es de su jugador: si adelanta a otro, se desliza hasta su nuevo puesto.
+                Keyed("fila", l.who),
                 Node { border: UiRect::left(px(6.0)), border_radius: BorderRadius::all(px(14.0)), align_items: AlignItems::Center, column_gap: px(7.0), padding: UiRect::horizontal(px(6.0)), ..at(6.0, 8.0 + ROW * k as f32, 260.0, ROW - 4.0) },
                 BackgroundColor(alpha(Color::WHITE, if on { 0.97 } else { 0.1 })),
                 BorderColor::all(c),
@@ -416,7 +426,7 @@ pub fn scores(p: &mut Ui, session: &Session, photos: &mut Photos, lines: &[Line]
                         p.spawn((Text::new(l.sub.clone()), font(14.5), TextColor(if on { GREY } else { hex(0xc3cbe8) }), TextLayout::new_with_no_wrap()));
                     }
                 });
-                p.spawn((Text::new(l.main.clone()), bold(22.0), TextColor(if on { INK } else { hex(0xffe08a) }), TextLayout::new_with_no_wrap(), Node { flex_shrink: 0.0, ..default() }));
+                figure(p, l.main.clone(), 22.0, if on { INK } else { hex(0xffe08a) });
             });
         }
     });
@@ -427,25 +437,27 @@ pub fn corner(p: &mut Ui, text: impl Into<String>) {
     let text = text.into();
     let w = 34.0 + text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 12.6;
     let h = 20.0 + 28.0 * text.lines().count() as f32;
-    p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(20.0, 16.0, w, h)) }, dark_glass(0.74)))
+    p.spawn((Keyed("esquina", 0), Tally(text.clone()), Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(16.0)), ..centered(at(20.0, 16.0, w, h)) }, dark_glass(0.74)))
         .with_children(|p| label(p, text, 23.0, Color::WHITE));
 }
 
 /// Aviso de abajo: «¡Pulsa tu botón para girar la rueda!».
 pub fn hint(p: &mut Ui, text: &str) {
-    p.spawn((Node { border_radius: BorderRadius::MAX, ..centered(at(370.0, 648.0, 540.0, 50.0)) }, dark_glass(0.8), Spring::pop(0.0)))
+    p.spawn((Keyed("aviso", 0), Node { border_radius: BorderRadius::MAX, ..centered(at(370.0, 648.0, 540.0, 50.0)) }, dark_glass(0.8), Spring::pop(0.0)))
         .with_children(|p| label(p, text, 24.0, Color::WHITE));
 }
 
-/// Vuelve a dibujar el marcador solo si ha cambiado algo de lo que enseña.
+/// Pone el marcador al día solo si ha cambiado algo de lo que enseña, y sin borrarlo: se retoca
+/// en su sitio, así que lo que no cambia ni se inmuta. Lo que lleva `Keyed` o `figure` sabe
+/// además deslizarse a otro puesto o dar un bote con su dato nuevo.
 pub fn redraw(commands: &mut Commands, last: &mut String, key: String, old: &Query<Entity, With<PartyHud>>, body: impl FnOnce(&mut Ui)) {
     if *last == key && !old.is_empty() {
         return;
     }
     *last = key;
-    old.iter().for_each(|e| commands.entity(e).despawn());
     let e = canvas(commands, 8, body);
     commands.entity(e).insert((PartyHud, DespawnOnExit(Screen::Party)));
+    swap(commands, old.iter(), e, true);
 }
 
 // ---------------------------------------------------------------- Personajes
@@ -499,48 +511,6 @@ pub fn places_by<T: Ord>(scores: &[T]) -> Vec<usize> {
     scores.iter().map(|s| 1 + scores.iter().filter(|o| *o > s).count()).collect()
 }
 
-// ---------------------------------------------------------------- Plató
-
-/// Plató de concurso: suelo de tablero, telón, gradas con público, focos y bombillas.
-pub fn studio(kit: &mut Kit, velvet: Color, floor: [Color; 2]) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Concrete).cylinder(Vec3::NEG_Y * 0.5, 30.0, 0.46, 0.01, darken(floor[0], 0.45));
-    // Rayos de dos colores que salen del centro.
-    g.tex(Tex::Wood);
-    for k in 0..24 {
-        let (a, b) = (k as f32 / 24.0 * TAU, (k + 1) as f32 / 24.0 * TAU);
-        let rim: Vec<Vec3> = (0..=4).map(|j| {
-            let t = b + (a - b) * j as f32 / 4.0;
-            Vec3::new(t.cos() * 11.5, 0.0, t.sin() * 11.5)
-        }).collect();
-        g.fan(Vec3::ZERO, &rim, |_| Vec3::Y, floor[k % 2]);
-    }
-    g.tex(Tex::Metal).torus(Vec3::ZERO, 11.6, 0.16, hex(0xe3b04a));
-    let mut kids = vec![kit.toy(g, Transform::from_xyz(0.0, 0.0, 1.0))];
-    for (x, yaw) in [(0.0, 0.0f32), (-15.5, 0.75), (15.5, -0.75)] {
-        kids.push(kit.toy(curtain(20.0, 15.0, velvet), Transform::from_xyz(x, -0.2, if x == 0.0 { -9.0 } else { -4.0 }).with_rotation(Quat::from_rotation_y(yaw))));
-    }
-    for (x, yaw) in [(-14.6, 0.95f32), (14.6, -0.95)] {
-        kids.push(kit.toy(stand(8.0, 3, if x < 0.0 { 3 } else { 400 }), Transform::from_xyz(x, 0.0, 1.5).with_rotation(Quat::from_rotation_y(yaw))));
-    }
-    let mut lights = Geo::new();
-    for k in 0..4 {
-        let x = k as f32 * 7.0 - 14.0;
-        string_lights(&mut lights, Vec3::new(x, 11.4, -6.0), Vec3::new(x + 7.0, 11.4, -6.0), 1.0);
-    }
-    kids.push(kit.toy(lights, Transform::IDENTITY));
-    let light = light_material(kit);
-    for (k, x) in [-9.0f32, -3.0, 3.0, 9.0].into_iter().enumerate() {
-        let c = [hex(0xffd98a), hex(0xff8ac0), hex(0x8ad0ff), hex(0xb8ff9a)][k];
-        let at = Transform::from_xyz(x, 11.2, -2.0).with_rotation(Quat::from_rotation_z(x * 0.03));
-        kids.push(kit.toy(spotlight(c), at));
-        let b = kit.geo(beam(c, 11.5, 2.4), &light, at.with_rotation(Quat::from_rotation_z(x * 0.03) * Quat::from_rotation_x(-0.12)));
-        kit.commands.entity(b).insert(NotShadowCaster);
-        kids.push(b);
-    }
-    kids
-}
-
 // ---------------------------------------------------------------- Montaje
 
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
@@ -567,6 +537,7 @@ fn enter(mut commands: Commands, old: Query<Entity, With<SceneRoot>>, mut questi
 pub fn plugin(app: &mut App) {
     app.init_resource::<Party>()
         .configure_sets(OnEnter(Screen::Party), PartySet::Setup.after(enter))
+        .configure_sets(Update, PartySet::Play.run_if(crate::transition::settled))
         .configure_sets(Update, (PartySet::Play, PartySet::Show).chain().after(UiFlow).run_if(in_state(Screen::Party)))
         .add_systems(OnEnter(Screen::Party), enter)
         .add_systems(Update, (fly, notice.after(PartySet::Show).run_if(in_state(Screen::Party))));

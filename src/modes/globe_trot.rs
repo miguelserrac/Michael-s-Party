@@ -30,6 +30,10 @@ const PHOTO: i64 = 10;
 /// Por puesto en el minijuego; del cuarto en adelante, una moneda.
 const PRIZES: [i64; 3] = [10, 5, 3];
 
+pub fn prize(place: usize) -> i64 {
+    PRIZES.get(place - 1).copied().unwrap_or(1)
+}
+
 // ---------------------------------------------------------------- Reglas
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -252,7 +256,7 @@ impl Tour {
 
     /// Monedas por el minijuego. Devuelve lo que gana cada cual.
     fn reward(&mut self, places: &[usize]) -> Vec<i64> {
-        let v: Vec<i64> = places.iter().map(|p| PRIZES.get(p - 1).copied().unwrap_or(1)).collect();
+        let v: Vec<i64> = places.iter().map(|p| prize(*p)).collect();
         self.people.iter_mut().zip(&v).for_each(|(p, c)| p.coins += c);
         v
     }
@@ -1229,7 +1233,7 @@ struct Lines;
 struct Guide;
 /// Rótulos de los países y de quien tiene el turno.
 #[derive(Component)]
-struct Sign;
+struct Sign(String);
 
 /// Bandera de un país en redondo: se reconoce de un vistazo, sin letras.
 fn flag(a: &mut Painter, c: usize) {
@@ -1604,7 +1608,7 @@ fn alive(
     mut vehicles: Query<(Entity, &Vehicle, &mut Transform), (Without<Beacon>, Without<Guide>)>,
     mut beacons: Query<(&Beacon, &mut Transform), Without<Guide>>,
     mut guide: Query<(Entity, &mut Transform), With<Guide>>,
-    signs: Query<Entity, With<Sign>>,
+    mut signs: Query<(Entity, &Sign, &mut WorldLabel)>,
     mut shown: Local<String>,
     mut lift: Local<f32>,
 ) {
@@ -1725,11 +1729,8 @@ fn alive(
     let key = format!("{near:?}{:?}{who}{wide}{photo}{}{}", g.tour.targets, active.is_some(), g.step == Step::Intro);
     if *shown != key || signs.is_empty() {
         *shown = key;
-        signs.iter().for_each(|e| kit.commands.entity(e).despawn());
-        let mut put = |at: WorldLabel, text: &str, size: f32, fill: Color, edge: Color| {
-            let e = sign(&mut kit, at, text, size, fill, edge);
-            kit.commands.entity(e).insert(Sign);
-        };
+        let mut wanted: Vec<(WorldLabel, &str, f32, Color, Color)> = vec![];
+        let mut put = |at: WorldLabel, text: &'static str, size: f32, fill: Color, edge: Color| wanted.push((at, text, size, fill, edge));
         for c in near {
             let at = globe::floor(globe::country_node(c));
             if g.tour.active(c) {
@@ -1740,7 +1741,18 @@ fn alive(
             }
         }
         if let Some(e) = active.filter(|_| !photo && !wide && g.step != Step::Intro) {
-            put(WorldLabel::over(e, 1.5), session.name(who), 22.0, Color::WHITE, darken(PLAYER_COLORS[who], 0.35));
+            wanted.push((WorldLabel::over(e, 1.5), session.name(who), 22.0, Color::WHITE, darken(PLAYER_COLORS[who], 0.35)));
+        }
+        // Los que ya estaban se quedan, sin volver a aparecer: solo entran y salen los que cambian.
+        for (e, s, mut at) in &mut signs {
+            match wanted.iter().position(|w| s.0 == format!("{}{}", w.1, w.2)) {
+                Some(k) => { at.set_if_neq(wanted.swap_remove(k).0); }
+                None => kit.commands.entity(e).despawn(),
+            }
+        }
+        for (at, text, size, fill, edge) in wanted {
+            let e = sign(&mut kit, at, text, size, fill, edge);
+            kit.commands.entity(e).insert(Sign(format!("{text}{size}")));
         }
     }
 }
@@ -1771,7 +1783,8 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
             return;
         }
         corner(p, if t.overtime() { format!("Prórroga {} de {EXTRA}", t.round - ROUNDS) } else { format!("Ronda {} de {ROUNDS}", t.round) });
-        // Todo en una barra al pie, para no tapar el mapa. Si se pregunta algo, sube a la cabecera.
+        // Todo en una barra al pie, para no tapar el mapa. Si se pregunta algo, sube a la cabecera
+        // de una vez: deslizándose cruzaría el mapa por encima de quien juega.
         let top = if question.open() { 74.0 } else { 612.0 };
         p.spawn((Node { border: UiRect::all(px(RIM)), border_radius: BorderRadius::all(px(20.0)), ..at(20.0, top, 566.0, 92.0) }, dark_glass(0.74))).with_children(|p| {
             p.spawn(centered(at(6.0, 6.0, 118.0, 78.0))).with_children(|p| {
@@ -1819,9 +1832,9 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
                     let score = |p: &mut Ui, size: f32| {
                         p.spawn(Node { align_items: AlignItems::Center, column_gap: px(4.0), ..default() }).with_children(|p| {
                             camera(p, size * 1.05);
-                            label(p, t.people[i].photos.len().to_string(), size, if i == lead && !t.people[i].photos.is_empty() { hex(if on { 0xd07a00 } else { 0xffe08a }) } else { ink });
+                            figure(p, t.people[i].photos.len().to_string(), size, if i == lead && !t.people[i].photos.is_empty() { hex(if on { 0xd07a00 } else { 0xffe08a }) } else { ink });
                                                         coin(p, size * 0.92);
-                            label(p, t.people[i].coins.to_string(), size, ink);
+                            figure(p, t.people[i].coins.to_string(), size, ink);
                         });
                     };
                     if rows == 2 {
@@ -1838,7 +1851,7 @@ fn hud(mut commands: Commands, g: Res<Game>, session: Res<Session>, question: Re
             }
         });
         if let Some(b) = g.big.as_ref().filter(|_| !question.open()) {
-            p.spawn((Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..centered(at(565.0, 462.0, 150.0, 130.0)) }, BackgroundColor(alpha(Color::WHITE, 0.96)), BorderColor::all(PLAYER_COLORS[g.who()]), soft_shadow(0.4)))
+            p.spawn((Keyed("número", 0), Tally(b.clone()), Node { border: UiRect::all(px(5.0)), border_radius: BorderRadius::all(px(30.0)), ..centered(at(565.0, 462.0, 150.0, 130.0)) }, BackgroundColor(alpha(Color::WHITE, 0.96)), BorderColor::all(PLAYER_COLORS[g.who()]), soft_shadow(0.4)))
                 .with_children(|p| label(p, b.clone(), 84.0, darken(PLAYER_COLORS[g.who()], 0.25)));
         }
     });

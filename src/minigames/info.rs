@@ -301,7 +301,7 @@ impl MinigameId {
             MinigameId::SleepingGiant => m("moneda", "monedas", 0, false),
             MinigameId::RaiseTent => m("s", "s", 1, true),
             MinigameId::CakeRelay => m("piso", "pisos", 0, false),
-            MinigameId::PillowDuel => m("golpe limpio", "golpes limpios", 0, false),
+            MinigameId::PillowDuel => m("s", "s", 1, true),
             MinigameId::JellySumo => m("s", "s", 1, true),
             _ => m("s", "s", 2, true),
         }
@@ -394,10 +394,10 @@ impl MinigameId {
             MinigameId::CoopTiltMaze => Pad::Tilt { flat: true },
             MinigameId::CoopSyncPress => Pad::Shake { rhythm: None },
             MinigameId::SleepingGiant => Pad::Joystick { action: None, ready: true },
-            MinigameId::RaiseTent => Pad::Shake { rhythm: None },
+            MinigameId::RaiseTent => Pad::Rope { both: false, rhythm: super::raise_tent::RHYTHM, wind: 0, high: [false; 2] },
             MinigameId::CakeRelay => Pad::Steer { action: Some(info.button.into()), ready: true, hold: true, flat: true, gauge: None },
-            MinigameId::PillowDuel => Pad::Dirs { picked: None },
-            MinigameId::JellySumo => Pad::Joystick { action: Some(info.button.into()), ready: true },
+            MinigameId::PillowDuel => super::pillow_duel::brawl_pad(100.0, false),
+            MinigameId::JellySumo => super::jelly_sumo::pad([true; 2], 1.0),
             // Las opciones dependen de cuántos juegan: salen al empezar.
             _ => return play_view(self, info.how, false),
         };
@@ -417,6 +417,10 @@ impl MinigameId {
                 let pad = Pad::Arena { round: false, hint: String::new(), marks: vec![] };
                 PhoneView::Pad { title: info.title.into(), text: info.how.into(), enabled: false, pad }
             }
+            MinigameId::SleepingGiant if solo => {
+                let info = self.info();
+                PhoneView::Pad { title: info.title.into(), text: "Eres el gigante: suelta la sacudida justo cuando los tengas encima.".into(), enabled: false, pad: super::sleeping_giant::resting_pad() }
+            }
             MinigameId::GiantBowling | MinigameId::BridgeTraps if solo => {
                 let info = self.info();
                 let pad = if self == MinigameId::GiantBowling {
@@ -434,8 +438,17 @@ impl MinigameId {
     pub fn keyboard_seats(self) -> usize {
         match self.resting_view() {
             PhoneView::Pad { pad: Pad::Targets { .. } | Pad::Grid { .. } | Pad::Bid { .. } | Pad::Aim { .. }, .. } => 1,
-            PhoneView::Pad { pad: Pad::Colors { .. } | Pad::Sides | Pad::Dirs { .. } | Pad::Tilt { .. } | Pad::Upright | Pad::Steer { .. } | Pad::Joystick { .. } | Pad::Flick { balance: true, .. }, .. } => 2,
+            PhoneView::Pad { pad: Pad::Colors { .. } | Pad::Sides | Pad::Dirs { .. } | Pad::Tilt { .. } | Pad::Upright | Pad::Steer { .. } | Pad::Joystick { .. } | Pad::Twin { .. } | Pad::Flick { balance: true, .. }, .. } => 2,
             _ => 8,
+        }
+    }
+
+    /// Teclas de un papel concreto, si no son las de siempre; `i` es el asiento.
+    pub fn role_keys(self, i: usize, solo: bool) -> Option<&'static str> {
+        match (self, solo) {
+            (MinigameId::SleepingGiant, true) => ["Teclas 1 a 4", "Teclas 7 a 0"].get(i).copied(),
+            (MinigameId::SleepingGiant, false) => ["Teclas WASD", "Teclas IJKL"].get(i).copied(),
+            _ => None,
         }
     }
 
@@ -947,42 +960,42 @@ impl MinigameId {
             },
             MinigameId::SleepingGiant => Info {
                 title: "El gigante dormilón",
-                text: "Ronca como un trueno y duerme encima de un dineral.",
-                rules: "Corretead sobre el gigante, coged monedas y llevadlas al saco. Quien va solo es el gigante: da manotazos, patadas y soplidos en sueños. ¡Gana el grupo si llena el saco antes de que despierte!",
-                how: "Corre con la palanca. Si eres el gigante, toca la sacudida que quieras soltar.",
-                pc: "Para correr, flechas o WASD. El gigante, teclas 1 a 4.",
+                text: "Ronca como un trueno y duerme encima de un dineral. ¿Quién se atreve a subirse?",
+                rules: "Corretead sobre el gigante, coged oro y llenad el saco antes de que despierte. Quien va solo es el gigante y suelta sacudidas en sueños. ¡A quien pilla sale volando y lo pierde todo!",
+                how: "Corre con la palanca y huye de los lunares rojos. Si eres el gigante, elige sacudida.",
+                pc: "Flechas o WASD; jugador 2, IJKL. El gigante, teclas 1 a 4 (jugador 2: 7 a 0).",
                 button: "",
             },
             MinigameId::RaiseTent => Info {
                 title: "Sube la carpa",
                 text: "Dos circos, dos carpas y un viento con muy mala idea.",
-                rules: "Tirad de las cuerdas al compás y todos a una. Si un lado tira más que el otro, el mástil se inclina y la lona resbala. Cuando sople el viento, ¡aguantad! Gana quien ice antes su bandera.",
-                how: "Da un tirón con el móvil en cada golpe de tambor, o toca la pantalla.",
-                pc: "Pulsa tu tecla en cada golpe de tambor. El jugador 1, con Espacio.",
+                rules: "Tirad de las cuerdas a cada golpe de tambor, menos cuando el oso se calle. Cuando sople el viento, ¡aguantad! Gana quien ice antes su bandera.",
+                how: "Toca, o da un tirón con el móvil, en cada golpe. Mantén el dedo para aguantar el viento.",
+                pc: "Tu tecla tira y, si la mantienes, aguanta. El jugador 1, Espacio.",
                 button: "¡TIRA!",
             },
             MinigameId::CakeRelay => Info {
                 title: "Relevos con tarta",
                 text: "Cinco pisos de tarta y muy pocas ganas de ir despacio.",
-                rules: "Llevad la tarta por turnos hasta la mesa de la fiesta. Correr la hace tambalearse: si se cae un piso, se pierde; si se cae entera, se repite el tramo. ¡Cuenta llegar antes y con más pisos!",
-                how: "Inclina el móvil para equilibrar la tarta y mantén el botón para correr.",
-                pc: "Jugador 1: flechas y Espacio. Jugador 2: J y L, y su tecla.",
+                rules: "Relevos con una tarta que se tambalea al correr. Si se cae entera, se repite el tramo. Quien espera echa nata a la suya o merengue a la rival. Un punto por piso y otro por llegar antes.",
+                how: "Mantén para correr e inclina para equilibrar. Al esperar, toca nata o merengue.",
+                pc: "J1: flechas y Espacio; esperando, 1 y 2. J2: J y L, correr con I; esperando, 7 y 8.",
                 button: "¡CORRE!",
             },
             MinigameId::PillowDuel => Info {
                 title: "Duelo de almohadas",
                 text: "Dos camas, dos almohadas y nadie con sueño.",
-                rules: "Golpe alto, golpe bajo, bloqueo o esquiva: los golpes se ven venir, así que responde a tiempo. Si aporreas sin pensar, te cansas. ¡Al tercer golpe limpio, el rival se cae de la cama!",
-                how: "Toca el golpe o la defensa que quieras. También puedes dar el golpe con el móvil.",
-                pc: "Jugador 1: flechas o WASD. Jugador 2: IJKL.",
+                rules: "Fíjate en la almohada del rival: si la sube, bloquea; si la baja, esquiva de un salto. ¡Y contraataca! Aporrear te deja sin aliento y esperar te lleva al borde. Al tercer golpe limpio, ¡cama abajo!",
+                how: "Toca el golpe o la defensa. También puedes pegar con un latigazo del móvil.",
+                pc: "J1: flechas. J2: IJKL. Arriba y abajo, golpes; izquierda, bloqueo; derecha, esquiva.",
                 button: "¡ZAS!",
             },
             MinigameId::JellySumo => Info {
                 title: "Sumo de gelatina",
                 text: "Dos luchadores, una tarta que tiembla y ningún sitio firme.",
-                rules: "Empuja al rival fuera de la gelatina. Embiste para lanzarlo o bota para mandar una onda que lo desequilibre. El suelo se hunde con el peso y cada vez queda menos. ¡Al mejor de tres!",
-                how: "Muévete con la palanca, toca para embestir y agita el móvil para botar.",
-                pc: "Jugador 1: flechas o WASD, y Espacio. Jugador 2: IJKL y su tecla.",
+                rules: "Tira al rival a la nata. La embestida se carga sola: a medias apenas empuja, y si chocáis gana la más cargada. Bota para esquivar y lanzar ondas, y no te pares, que te hundes. ¡Al mejor de tres!",
+                how: "Palanca y dos botones. Embiste con el botón lleno: a medias apenas empuja.",
+                pc: "Jugador 1: flechas o WASD; Espacio embiste y E bota. Jugador 2: IJKL; U embiste y O bota.",
                 button: "¡EMBISTE!",
             },
         }

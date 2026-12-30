@@ -214,14 +214,7 @@ fn rect(p: Vec2, half: Vec2) -> f32 {
 
 /// Pinta la cara con los ojos abiertos y cerrados.
 fn paint(s: &AvatarSpec, side: usize) -> [Painter; 2] {
-    let mut base = Painter::sized(side, HALF, hex(SKINS[s.skin as usize]));
-    // Rubor en las mejillas y nariz, y una sombra suave bajo los ojos y la barbilla.
-    base.tint(|q| {
-        let soft = |c: Vec2, r: f32| (-(q - c).length_squared() / (r * r)).exp();
-        let blush = soft(v(0.125, -0.052), 0.042) + soft(v(-0.125, -0.052), 0.042) + 0.45 * soft(v(0.0, -0.045), 0.03);
-        let shade = 0.5 * soft(v(0.0, -0.165), 0.05) + 0.35 * (soft(v(0.083, 0.03), 0.06) + soft(v(-0.083, 0.03), 0.06));
-        Vec3::ONE - Vec3::new(0.01, 0.14, 0.12) * blush.min(1.0) - Vec3::new(0.05, 0.08, 0.09) * shade
-    });
+    let mut base = skin(s, side);
     detail(&mut base, s);
     brows(&mut base, s);
     mouth(&mut base, s);
@@ -234,6 +227,49 @@ fn paint(s: &AvatarSpec, side: usize) -> [Painter; 2] {
     })
 }
 
+/// Cara de susto: ojos como platos con el iris pequeño, cejas por las nubes y boca abierta.
+fn paint_scared(s: &AvatarSpec, side: usize) -> Painter {
+    // Con la boca redonda, la barba deja su hueco donde toca.
+    let s = &AvatarSpec { mouth: 4, ..s.clone() };
+    let mut p = skin(s, side);
+    detail(&mut p, s);
+    let hair = darken(hex(HAIR_COLORS[s.hair_color as usize]), 0.32);
+    let lip = mix(hex(SKINS[s.skin as usize]), hex(0x9b2438), 0.66);
+    for sx in [-1.0f32, 1.0] {
+        let (c, r) = (v(sx * 0.083, 0.008), v(0.047, 0.057));
+        p.ellipse(c, r + Vec2::splat(0.0045), INK);
+        p.ellipse(c, r, hex(0xfffdf8));
+        p.circle(c, 0.021, darken(iris(s), 0.4));
+        p.circle(c, 0.018, iris(s));
+        p.circle(c, 0.010, hex(0x140c12));
+        p.circle(c + v(0.006, 0.008), 0.0055, Color::WHITE);
+        for i in 0..12 {
+            // Más altas por dentro que por fuera.
+            let at = |t: f32| v(sx * (0.040 + 0.082 * t), 0.128 - 0.034 * t * t);
+            p.line(&[at(i as f32 / 12.0), at((i + 1) as f32 / 12.0)], if s.is_girl() { 0.0062 } else { 0.0078 }, hair);
+        }
+    }
+    let c = v(0.0, -0.112);
+    p.ellipse(c, v(0.037, 0.041), lip);
+    p.ellipse(c, v(0.031, 0.035), hex(0x5c1523));
+    p.fill_in(c, v(0.04, 0.045), hex(0xf2747f), move |q| ellipse(q - c + v(0.0, 0.026), v(0.022, 0.014)).max(ellipse(q - c, v(0.029, 0.033))));
+    p.fill_in(c, v(0.04, 0.045), hex(0xfffdf6), move |q| ellipse(q - c, v(0.027, 0.031)).max(c.y + 0.021 - q.y));
+    p
+}
+
+/// Piel con sus sombras, sin rasgos.
+fn skin(s: &AvatarSpec, side: usize) -> Painter {
+    let mut base = Painter::sized(side, HALF, hex(SKINS[s.skin as usize]));
+    // Rubor en las mejillas y nariz, y una sombra suave bajo los ojos y la barbilla.
+    base.tint(|q| {
+        let soft = |c: Vec2, r: f32| (-(q - c).length_squared() / (r * r)).exp();
+        let blush = soft(v(0.125, -0.052), 0.042) + soft(v(-0.125, -0.052), 0.042) + 0.45 * soft(v(0.0, -0.045), 0.03);
+        let shade = 0.5 * soft(v(0.0, -0.165), 0.05) + 0.35 * (soft(v(0.083, 0.03), 0.06) + soft(v(-0.083, 0.03), 0.06));
+        Vec3::ONE - Vec3::new(0.01, 0.14, 0.12) * blush.min(1.0) - Vec3::new(0.05, 0.08, 0.09) * shade
+    });
+    base
+}
+
 /// Materiales de una cara: ojos abiertos y cerrados.
 pub type Blink = [Handle<Surface>; 2];
 
@@ -241,6 +277,7 @@ pub type Blink = [Handle<Surface>; 2];
 #[derive(Resource)]
 pub struct FaceCache {
     paint: HashMap<([u8; 8], bool), Blink>,
+    scared: HashMap<[u8; 8], Handle<Surface>>,
     /// Un cuerpo depende del sexo, la piel y la ropa; una cabeza, de lo demás.
     bodies: HashMap<([u8; 4], bool), Handle<Mesh>>,
     heads: HashMap<([u8; 7], bool), Handle<Mesh>>,
@@ -253,7 +290,7 @@ impl FromWorld for FaceCache {
     fn from_world(world: &mut World) -> Self {
         let mut poses = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
         let binds = [false, true].map(|girl| poses.add(Bones::new(girl).at.map(|t| t.to_matrix().inverse()).to_vec()));
-        Self { paint: default(), bodies: default(), heads: default(), skull: None, binds }
+        Self { paint: default(), scared: default(), bodies: default(), heads: default(), skull: None, binds }
     }
 }
 
@@ -294,6 +331,21 @@ pub fn materials(kit: &mut Kit, s: &AvatarSpec, mirrored: bool) -> Blink {
     made
 }
 
+/// Material de la cara de susto. Se pinta la primera vez que hace falta.
+pub fn scared(kit: &mut Kit, s: &AvatarSpec) -> Handle<Surface> {
+    let key = [s.skin, s.hair_color, s.eyes, s.brows, s.mouth, s.eye_color, s.detail, s.body];
+    if let Some(m) = kit.faces.scared.get(&key) {
+        return m.clone();
+    }
+    if kit.faces.scared.len() >= KEEP {
+        kit.faces.scared.clear();
+    }
+    let image = kit.images.add(paint_scared(s, 256).image());
+    let made = kit.surfaces.add(kit.mats.painted(image, false));
+    kit.faces.scared.insert(key, made.clone());
+    made
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,6 +360,7 @@ mod tests {
                 let differs = |a: &Painter, b: &Painter| a.pixels().iter().zip(b.pixels()).filter(|(x, y)| x.distance(**y) > 0.1).count();
                 assert!(differs(&open, &Painter::new(96, hex(SKINS[s.skin as usize]))) > 150, "{f:?}={i} sin rasgos");
                 // Los ojos risueños ya están cerrados.
+                assert!(differs(&open, &paint_scared(&s, 96)) > 80, "{f:?}={i} no se asusta");
                 assert_eq!(differs(&open, &closed) > 40, s.eyes != 3, "{f:?}={i} no parpadea");
             }
         }
