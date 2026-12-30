@@ -90,6 +90,7 @@ p:empty{display:none}
 @keyframes late{50%{transform:scale(1.03)}}
 #gran.dado{border-radius:24%;animation:dado 1.2s ease-in-out infinite}#gran.dado::before{inset:2% 4% auto;border-radius:18% 18% 50% 50%/36% 36% 24% 24%}
 @keyframes dado{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) scale(1.03)}}
+.bichos{display:flex;justify-content:center;gap:6%;width:84%;margin:0 auto 7%}.bichos svg{width:47%;border-radius:22%;background:#d6f0ff;box-shadow:0 0 0 3px #2f9e3f,0 3px 6px #0003}.bichos svg+svg{background:#fff0c9}
 .pips{display:grid;grid-template-columns:repeat(3,1fr);width:46%;margin:0 auto 11%;gap:12%}
 .pips i{aspect-ratio:1;border-radius:50%}.pips i:nth-child(odd){background:currentColor;box-shadow:inset 0 2px 3px #0003}
 /* Dado de premio junto al normal; tachado, si en esa casilla no vale */
@@ -135,7 +136,7 @@ details{width:100%}summary{list-style:none;font-size:16px;font-weight:600;color:
 .tablero.pregunta #isla{flex:0 0 27vh}.tablero.pregunta #cuerpo{flex:1 1 0}
 .tablero main h1{font-size:clamp(19px,5.6vw,26px)}.tablero main p{font-size:clamp(15px,4.2vw,16.5px)}
 .tablero #gran{--d:min(40vw,20vh,170px)}
-.tablero #gran .pips{width:38%;margin-bottom:9%}
+.tablero #gran .pips{width:38%;margin-bottom:9%}.tablero #gran .bichos{width:72%;margin-bottom:5%}
 #aviso{display:none;--b:#cf3a1c;border-radius:15px;padding:9px 14px;font-size:16px}
 #aviso.ver{display:block;animation:late 1.2s ease-in-out infinite}
 #mapa{flex:1;min-height:0;background:radial-gradient(90% 70% at 40% 25%,#a6ecf5,#58c3ea 52%,#2f97d8);border-radius:24px;border:3px solid #fff;box-shadow:0 0 0 1px var(--filo),var(--sombra);overflow:hidden;position:relative;touch-action:manipulation}
@@ -617,13 +618,16 @@ function pinta(){
   else if(v.screen==="wait")main.innerHTML=v.edit?`${yo}<div class="pila lado">${t(v.title)}${mio}</div>`:t(v.title);
   else if(v.screen==="lobby")main.innerHTML=`${yo}<div class="pila lado">${t(v.title)}<button class="btn grande ${v.ready?"verde":""}" data-act="listo">${v.ready?"¡Estoy listo!":"¡Listo!"}</button>${mio}</div>`;
   else if(v.screen==="instructions")main.innerHTML=`<div class="txt"><h1>${esc(v.title)}</h1></div><div class="reglas"><p>${esc(v.text)}</p><div class="como"><b>Con el móvil</b><p>${esc(v.how)}</p></div></div>`+(v.buttons.length?botones(v.buttons):`<p class="espera">${esc(v.wait)}</p>`);
-  else if(v.screen==="roll")main.innerHTML=t(v.title)+`<button id="gran" class="vidrio dado" style="--l:7"><span class="pips">${"<i></i>".repeat(9)}</span>¡Tirar!</button>`+(v.bonus?`<div class="premio${v.bonus.lost?" fuera":""}" style="--p:${v.bonus.color}"><b>${v.bonus.faces}</b>${v.bonus.lost?"Aquí no vale":"También lo tiras"}</div>`:"");
+  else if(v.screen==="roll")main.innerHTML=t(v.title)+`<button id="gran" class="vidrio dado${v.dino?" dino":""}" style="--l:7">${v.dino?DINO:`<span class="pips">${"<i></i>".repeat(9)}</span>`}¡Tirar!</button>`+(v.bonus?`<div class="premio${v.bonus.lost?" fuera":""}" style="--p:${v.bonus.color}"><b>${v.bonus.faces}</b>${v.bonus.lost?"Aquí no vale":"También lo tiras"}</div>`:"");
   else if(v.screen==="play"){main.innerHTML=t(v.title)+`<button id="gran" class="vidrio"></button>`;textos(v)}
   else if(v.screen==="result")main.innerHTML=(v.place?`<div class="puesto p${+v.place}">${+v.place}º</div>`:"")+(v.place&&v.title.startsWith("Puesto")?`<p>${esc(v.text)}</p>`:t(v.title))+botones(v.buttons);
   else if(v.screen==="party")main.innerHTML=fiesta(v);
   if(nueva!==titulo){cuerpo.scrollTop=0;void main.offsetWidth;main.classList.add("entra")}else cuerpo.scrollTop=sube;
   titulo=nueva;difumina();
 }
+
+/* Dado del dinosaurio: las mismas caras que en la tele, tres de cada. */
+const DINO=`<span class="bichos"><svg viewBox="-1 -1 2 2"><g fill="#2f86e0"><path d="M0-.24-.42-.44-.9 0-.86.1-.5-.02-.24.16 0 .2.24.16.5-.02.86.1.9 0 .42-.44z"/></g><g fill="#1f5fae"><path d="M-.13-.26-.1-.5.02-.62.18-.5.13-.26.12.2 0 .46-.12.2zM.04.3.14.3.2.66.1.62zM-.04.3-.14.3-.2.66-.1.62z"/></g><path fill="#ff9a2e" d="M.02-.62-.1-.48-.42-.74zM.08-.6.14-.42.6-.5z"/><circle cx=".05" cy="-.52" r=".035" fill="#fff"/></svg><svg viewBox="-1 -1 2 2"><path fill="#e8542a" d="M-.62.6-.6-.14-.42-.5-.04-.6.32-.46.68-.36.74-.08.06-.04-.02.17.56.24.55.42.04.52-.12.6z"/><path fill="#b93a17" d="M-.62.6-.6-.1-.42.1-.38.6z"/><path fill="#fff" d="M.14-.05.26-.06.2.1zM.275-.05.395-.06.335.1zM.41-.05.53-.06.47.1zM.545-.05.665-.06.605.1zM.11.2.21.215.16.08zM.255.2.355.215.305.08zM.4.2.5.215.45.08z"/><circle cx="-.06" cy="-.33" r=".12" fill="#fff1a0"/><circle cx="-.06" cy="-.33" r=".055" fill="#231a2e"/></svg></span>`;
 
 /* ---------- Modos de fiesta ----------
    El PC manda secciones de celdas (cartas, caras, cartón o lista); las que llevan `key` se tocan. */

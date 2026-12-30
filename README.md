@@ -7,7 +7,7 @@ Hecho en Rust con [Bevy](https://bevy.org). Software libre con licencia MIT.
 ## Qué trae
 
 - **Cinco modos de fiesta**:
-  - **Isla Aventura** (45 min): 76 casillas de la playa a la cima, con un muro que derribar, un río que cruzar sobre barriles o cajas, un puente roto, un dragón de piedra que suelta una bola y os hace correr a todos cuesta abajo, un volcán y un Guardián al final. Si caes en el Inframundo, toca salir andando.
+  - **Isla Aventura** (45 min): 76 casillas de la playa a la cima, con un muro que derribar, un río que cruzar sobre barriles o cajas, un puente roto, un dragón de piedra que suelta una bola y os hace correr a todos cuesta abajo, un volcán y un Guardián al final. Si caes en el Inframundo, toca salir andando, y se vuelve a la casilla de la caída.
   - **Gira mundial** (60 min): recorre el mapamundi en tren, globo, avión o barco y hazte fotos en los destinos antes que nadie.
   - **Trío de colores** (40 min): completa tus dos filas de personajes del mismo color.
   - **La rueda de la suerte** (40 min): gira un tambor de 22 sectores y pelea por el bote.

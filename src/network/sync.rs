@@ -12,6 +12,7 @@ use super::{Inbox, NetInfo};
 use super::protocol::Button;
 use super::menu::{Menu, screen_name};
 use crate::avatar::{AvatarLibrary, AvatarSpec};
+use crate::board::skip::{Offer, What};
 use crate::input::{Motion, Nav, Pick, Press};
 use crate::minigames::Run;
 use crate::music::{Music, Settings};
@@ -351,8 +352,11 @@ fn menu_views(
 }
 
 /// Atajos del anfitrión durante la partida.
-fn tools(screen: Screen) -> Vec<Button> {
+fn tools(screen: Screen, skip: Option<What>) -> Vec<Button> {
     let mut v = Vec::new();
+    if let Some(what) = skip {
+        v.push(Button::new("skip", what.label(), UiAction::Skip).style("verde"));
+    }
     if screen == Screen::Board {
         v.push(Button::new("isle", "Ver isla", UiAction::ToggleIsle).style("azul"));
     }
@@ -362,14 +366,14 @@ fn tools(screen: Screen) -> Vec<Button> {
     v
 }
 
-fn send_views(screen: Res<State<Screen>>, run: Option<Res<Run>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, time: Res<Time<Real>>, mut conns: ResMut<Conns>, transit: Option<Res<crate::transition::Transit>>) {
+fn send_views(screen: Res<State<Screen>>, run: Option<Res<Run>>, session: Res<Session>, modal: Res<Modal>, seats: Res<Seats>, views: Res<PhoneViews>, time: Res<Time<Real>>, mut conns: ResMut<Conns>, transit: Option<Res<crate::transition::Transit>>, skip: Option<Res<Offer>>) {
     let open = transit.is_none_or(|t| t.settled());
     let clock = time.elapsed_secs();
     let host = host(&seats);
     for (i, (seat, view)) in seats.0.iter().zip(&views.0).enumerate() {
         let conn = seat.phone.as_ref().and_then(|p| p.conn).and_then(|id| conns.0.get_mut(&id));
         let (Some(c), Some(v)) = (conn, view) else { continue };
-        let tools = if host == Some(i) && modal.is_none() && open { tools(*screen.get()) } else { vec![] };
+        let tools = if host == Some(i) && modal.is_none() && open { tools(*screen.get(), skip.as_ref().and_then(|s| s.0)) } else { vec![] };
         let board = *screen.get() == Screen::Board && open && modal.is_none() && i < session.len();
         let cheer = modal.is_none() && open && i < session.len() && cheering(*screen.get(), run.as_deref(), i);
         let now = (v.clone(), tools, (board, cheer));
@@ -559,7 +563,7 @@ mod tests {
         msg(&tx, 1, ClientMsg::Choose { id: "pre-7".into() });
         app.update();
         enter(&mut app, Screen::Board, 3);
-        app.world_mut().resource_mut::<PhoneViews>().0[1] = Some(PhoneView::Roll { title: "¡Tira!".into(), text: "".into(), bonus: None });
+        app.world_mut().resource_mut::<PhoneViews>().0[1] = Some(PhoneView::Roll { title: "¡Tira!".into(), text: "".into(), bonus: None, dino: false });
         app.update();
 
         tx.send(NetEvent::Closed { conn: 1 }).unwrap();
@@ -659,7 +663,7 @@ mod tests {
         app.update();
         enter(&mut app, Screen::Board, 1);
         let state = BoardState { tiles: vec!["start", "minus"], ..default() };
-        let map = BoardMap { isle: vec![[0.0, 1.0]], coast: vec![], peaks: vec![], volcano: [0.0; 2], under: vec![], exit: 38, kinds: default() };
+        let map = BoardMap { isle: vec![[0.0, 1.0]], coast: vec![], peaks: vec![], volcano: [0.0; 2], under: vec![], kinds: default() };
         app.insert_resource(BoardFeed { map: Some(map), state: Some(state) });
         drain(&mut a);
         app.update();

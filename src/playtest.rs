@@ -624,6 +624,68 @@ fn stage_board(players: usize, movement: Movement, prepare: impl Fn(&mut Board))
     g
 }
 
+/// Un duelo entre dos CPU se salta antes de jugarlo o a medias: hay un ganador, avanza cinco y la
+/// partida sigue. Si se bate una persona, no se ofrece.
+#[test]
+fn duels_between_bots_can_be_skipped_before_and_during() {
+    use crate::board::{Phase, skip::{Offer, What}};
+    let offered = |g: &Playtest| g.app.world().resource::<Offer>().0;
+    let stage = |bots: bool| {
+        stage_board(4, Movement::Classic, move |b| {
+            let who = usize::from(bots);
+            [24, 27, 24, 1].into_iter().enumerate().for_each(|(i, p)| b.put(i, Place::Isle(p)));
+            b.put(who, Place::Isle(27));
+            b.put(1 - who, Place::Isle(if bots { 1 } else { 24 }));
+            b.force(who, 1);
+        })
+    };
+    for during in [false, true] {
+        let mut g = stage(true);
+        g.until(12.0, "la oferta", |g| offered(g) == Some(What::Duel));
+        assert_eq!(g.screen(), Screen::Board, "se ofrece ya antes de ir a jugarlo");
+        if during {
+            g.until(12.0, "el duelo", |g| g.screen() == Screen::Minigame && offered(g) == Some(What::Duel));
+        }
+        let played = g.app.world().resource::<crate::storage::Records>().minigames_played;
+        g.act(UiAction::Skip);
+        g.until(8.0, "resultado", |g| g.screen() == Screen::Board && g.app.world().resource::<Board>().phase() == Phase::Outcome);
+        let b = g.app.world().resource::<Board>();
+        let at = [1, 2].map(|i| b.world.runners[i].place);
+        assert!([[33, 24], [28, 29]].iter().any(|w| at == w.map(Place::Isle)), "{at:?}");
+        assert_eq!(g.app.world().resource::<crate::storage::Records>().minigames_played, played, "saltárselo no cuenta como jugado");
+        g.until(20.0, "que siga la partida", |g| g.app.world().resource::<Board>().phase() != Phase::Outcome);
+    }
+    let mut g = stage(false);
+    while g.screen() == Screen::Board {
+        assert_ne!(offered(&g), Some(What::Duel), "se bate una persona");
+        g.run(0.1);
+        assert!(g.seconds < 40.0);
+    }
+}
+
+/// Cualquier acrobacia se puede saltar: la ficha aparece ya en su casilla y no queda nadie suelto.
+#[test]
+fn stunts_can_be_skipped() {
+    use crate::board::{Pawn, Phase, skip::{Offer, What}};
+    for (from, to) in [(22, 39..=41), (67, 50..=52)] {
+        let mut g = stage_board(2, Movement::Classic, |b| {
+            b.put(0, Place::Isle(from));
+            b.put(1, Place::Isle(1));
+            b.force(0, 1);
+        });
+        g.until(12.0, "la acrobacia", |g| g.app.world().resource::<Offer>().0 == Some(What::Stunt));
+        g.act(UiAction::Skip);
+        g.run(0.2);
+        let Place::Isle(n) = g.app.world().resource::<Board>().world.runners[0].place else { panic!("en la isla") };
+        assert!(to.contains(&n), "{n}");
+        assert_eq!(g.app.world().resource::<Offer>().0, None);
+        let want = crate::board::terrain::point(Place::Isle(n));
+        let w = g.app.world_mut();
+        assert!(w.query_filtered::<&Transform, With<Pawn>>().iter(w).any(|t| t.translation.distance(want) < 0.9), "la ficha ya está en la {n}");
+        g.until(6.0, "que siga la partida", |g| g.app.world().resource::<Board>().phase() != Phase::Outcome);
+    }
+}
+
 /// Los ocho en la cuesta y el dragón despierto: acaban todos en la misma casilla, sin pisarse,
 /// y la partida sigue. Por turnos y en paralelo.
 #[test]

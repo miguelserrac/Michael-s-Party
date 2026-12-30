@@ -11,6 +11,7 @@ use super::art::{Art, TileArt};
 use super::flora;
 use super::models;
 use super::rules::*;
+use super::stunts;
 use super::terrain::*;
 use crate::geo::*;
 use crate::kit::Kit;
@@ -139,7 +140,15 @@ impl Random {
     }
 }
 
-/// Puentes, muralla, estatuas y demás obra, todo en una sola malla.
+/// Dónde se alza cada tótem, a la espalda de su casilla, y hacia dónde mira.
+pub fn idol_spot(good: bool) -> (Vec3, Vec3) {
+    let p = isle(if good { 23.0 } else { 68.0 });
+    let o = outward(p);
+    let spot = p - o * 1.95;
+    (Vec3::new(spot.x, height(spot.xz()).min(p.y + 0.6) - 0.1, spot.z), o)
+}
+
+/// Puentes, muralla y demás obra fija, todo en una sola malla.
 fn masonry() -> Geo {
     let mut g = Geo::new();
     let at = |p: Vec3, q: Quat| Transform::from_translation(p).with_rotation(q);
@@ -154,12 +163,6 @@ fn masonry() -> Geo {
     for (n, ahead) in [(CLIFF, true), (CLIFF + 1, false)] {
         let d = heading(CLIFF as f32 + 0.5) * if ahead { 1.0 } else { -1.0 };
         g.append(&models::broken_end(), at(isle(n as f32) + d * 1.15, turn_to(-d)));
-    }
-    for (n, good) in [(23, true), (68, false)] {
-        let p = isle(n as f32);
-        let o = outward(p);
-        let spot = p - o * 1.95;
-        g.append(&models::idol(good), at(Vec3::new(spot.x, height(spot.xz()).min(p.y + 0.6) - 0.1, spot.z), turn_to(o)));
     }
     // Ruinas del templo que guardaba el muro, por detrás del camino.
     for (k, n) in [15.6, 17.4, 21.2, 22.0, 24.4, 25.6].into_iter().enumerate() {
@@ -260,6 +263,8 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
         }
         kids.push(e.id());
     }
+
+    stunts::spawn_idols(kit, kids);
 
     // La vegetación: pocas mallas y muchas copias.
     for p in flora::garden() {
@@ -549,5 +554,35 @@ mod tests {
             let up = tile_turn(p) * Vec3::NEG_Z;
             assert!(up.dot(-outward(point(p))) > 0.65, "{p:?}");
         }
+    }
+
+    /// Ninguna casilla de la gruta queda tapada por la lava ni por la roca: la 5 desaparecía bajo
+    /// el reguero que baja del volcán.
+    #[test]
+    fn every_cave_tile_is_in_plain_sight() {
+        let lava = super::lava().build();
+        let pos: Vec<Vec3> = lava.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()).unwrap().iter().map(|p| Vec3::from(*p)).collect();
+        let idx: Vec<usize> = lava.indices().unwrap().iter().collect();
+        let mut hidden = Vec::new();
+        for k in 1..=UNDER_LEN {
+            let p = Place::Under(k);
+            let (at, q) = (point(p), tile_turn(p));
+            // Por toda la lava, a pasos cortos: si algo asoma dentro de la losa, la tapa.
+            let covered = idx.chunks(3).any(|t| {
+                (0..=6).flat_map(|i| (0..=6 - i).map(move |j| (i as f32 / 6.0, j as f32 / 6.0))).any(|(u, v)| {
+                    let x = pos[t[0]] * (1.0 - u - v) + pos[t[1]] * u + pos[t[2]] * v;
+                    let d = q.inverse() * (x - at);
+                    d.x.abs() < HALF && d.z.abs() < HALF && d.y > -0.05
+                })
+            });
+            let buried = (0..=8).flat_map(|i| (0..=8).map(move |j| Vec3::new(i as f32 / 4.0 - 1.0, 0.0, j as f32 / 4.0 - 1.0) * HALF)).any(|d| {
+                let x = at + q * d;
+                height(x.xz()) > x.y - 0.02
+            });
+            if covered || buried {
+                hidden.push((k, covered, buried));
+            }
+        }
+        assert!(hidden.is_empty(), "tapadas (casilla, lava, roca): {hidden:?}");
     }
 }

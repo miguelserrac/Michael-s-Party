@@ -110,7 +110,6 @@ fn map() -> BoardMap {
         peaks: contour(7.5),
         volcano: flat(terrain::CRATER.xz()),
         under: under_places().map(spot).collect(),
-        exit: UNDER_EXIT,
         kinds: kinds.collect(),
     }
 }
@@ -160,7 +159,7 @@ mod tests {
     #[test]
     fn map_covers_the_whole_route() {
         let m = map();
-        assert_eq!((m.isle.len(), m.under.len(), m.exit), (GOAL + 1, UNDER_LEN, UNDER_EXIT));
+        assert_eq!((m.isle.len(), m.under.len()), (GOAL + 1, UNDER_LEN));
         for p in isle_places().chain(under_places()) {
             for t in [tile(p), erupted(tile(p))] {
                 assert!(m.kinds[kind(t).0].text.len() > 10);

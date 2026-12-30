@@ -182,6 +182,8 @@ pub struct Run {
     pub challenge: bool,
     /// Resultado de un cooperativo.
     pub coop: Option<Coop>,
+    /// Se ha saltado: ya se sabe quién gana y no hay podio.
+    pub skipped: bool,
 }
 
 impl Run {
@@ -215,6 +217,12 @@ impl Run {
     fn enter(&mut self, p: Phase) {
         self.phase = p;
         self.t = 0.0;
+    }
+
+    /// Se acaba aquí, sin podio ni récords.
+    pub fn skip_podium(&mut self) {
+        self.enter(Phase::Results);
+        self.skipped = true;
     }
 
     /// ¿Se manejan botones en pantalla en vez de jugar?
@@ -305,6 +313,10 @@ pub fn playing(id: MinigameId) -> impl Fn(Res<Run>, Res<State<Screen>>) -> bool 
 
 pub struct MinigamePlugin;
 
+/// Cuando se reparten los resultados.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Finale;
+
 impl Plugin for MinigamePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Run>()
@@ -314,7 +326,7 @@ impl Plugin for MinigamePlugin {
             .add_systems(Update, (expire, bits))
             .add_systems(
                 Update,
-                ((instructions, advance).chain(), results.after(MinigameSet::Play), phones.after(results)).run_if(in_state(Screen::Minigame)),
+                ((instructions, advance).chain(), results.in_set(Finale).after(MinigameSet::Play), phones.after(results)).run_if(in_state(Screen::Minigame)),
             );
         barrels::plugin(app);
         mental_count::plugin(app);
@@ -727,7 +739,7 @@ fn results(
     mut presses: MessageReader<Press>,
     mut actions: MessageReader<Activate>,
 ) {
-    if run.phase != Phase::Results {
+    if run.phase != Phase::Results || run.skipped {
         presses.clear();
         actions.clear();
         return;

@@ -233,7 +233,7 @@ pub fn passed(from: usize, f: Flight, t: f32) -> usize {
 /// Quien huye, a los `t` segundos.
 pub fn runner(from: usize, f: Flight, t: f32) -> Sample {
     let d = dash(from, f);
-    let mut s = Sample { at: isle(from as f32), dir: Vec3::ZERO, anim: Anim::Fright, spin: 0.0, scale: 1.0, stretch: 1.0 };
+    let mut s = Sample { at: isle(from as f32), dir: Vec3::ZERO, anim: Anim::Fright, spin: 0.0, flip: 0.0, pivot: super::stunts::WAIST, scale: 1.0, stretch: 1.0 };
     let uphill = |m: f32| heading(tile_at(m).max(REFUGE as f32 + 0.15));
     if t < d.leave {
         // Ve venir la bola y no se lo cree.

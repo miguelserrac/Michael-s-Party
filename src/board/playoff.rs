@@ -326,7 +326,7 @@ impl Playoff {
                 let now = self.contest.ties().into_iter().find(|t| t.players.contains(&i)).unwrap_or(group.clone());
                 let rivals: Vec<String> = now.players.iter().filter(|j| **j != i).map(|j| name(*j)).collect();
                 let rivals = if rivals.len() > 3 { format!("otros {}", rivals.len()) } else { list(&rivals.iter().map(String::as_str).collect::<Vec<_>>()) };
-                PhoneView::Roll { title: "¡Desempate!".into(), text: format!("Te juegas {} con {rivals}. ¡Gana la tirada más alta!", stakes(&now)), bonus: None }
+                PhoneView::Roll { title: "¡Desempate!".into(), text: format!("Te juegas {} con {rivals}. ¡Gana la tirada más alta!", stakes(&now)), bonus: None, dino: false }
             }
             (_, Some(d)) if self.air[i] <= 0.0 => say("¡Desempate!", format!("Has sacado un {d}")),
             _ => say("¡Desempate!", "¡Ahí va el dado!".into()),

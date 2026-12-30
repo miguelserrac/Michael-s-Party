@@ -611,11 +611,11 @@ fn board(s: &mut Studio) {
 /// Los momentos de la isla que se entienden viéndolos seguidos: presentación, estampida,
 /// premio por encima del puente, dado de premio que no vale y desempates. Con `PLAYERS`.
 fn island(s: &mut Studio) {
-    use crate::board::{Board, rules::{Medal, Place, Place::*}};
+    use crate::board::{Board, Phase as BoardPhase, rules::{Medal, Place, Place::*, Tile, tile}};
     use crate::minigames::Outcome;
     let people: usize = std::env::var("PLAYERS").ok().and_then(|p| p.parse().ok()).unwrap_or(4);
     // Nombre, cuántas capturas, cada cuánto y desde qué segundo.
-    let reels: [(&str, usize, f32, f32); 9] = [
+    let reels: [(&str, usize, f32, f32); 22] = [
         ("isla-intro", 20, 0.5, 0.1),
         ("isla-bola", 35, 0.3, 1.8),
         ("isla-puente", 10, 0.3, 1.0),
@@ -625,6 +625,19 @@ fn island(s: &mut Studio) {
         ("isla-varios", 4, 0.4, 0.3),
         ("isla-empate", 14, 0.45, 0.2),
         ("isla-reempate", 20, 0.5, 0.2),
+        ("isla-dado-ptero", 7, 0.45, 0.0),
+        ("isla-dado-trex", 7, 0.45, 0.0),
+        ("isla-muelle", 14, 0.28, 0.0),
+        ("isla-rueda", 12, 0.25, 0.0),
+        ("isla-ptero", 22, 0.35, 0.0),
+        ("isla-ptero-alto", 13, 0.35, 0.0),
+        ("isla-trex", 20, 0.35, 0.0),
+        ("isla-totem-azul", 20, 0.3, 0.0),
+        ("isla-totem-rojo", 20, 0.3, 0.0),
+        ("isla-calavera", 16, 0.25, 0.0),
+        ("isla-barranco", 14, 0.25, 0.0),
+        ("isla-salida", 16, 0.25, 1.2),
+        ("isla-duelo", 12, 1.6, 3.0),
     ];
     if !reels.iter().any(|r| s.wants(r.0)) {
         return;
@@ -671,7 +684,28 @@ fn island(s: &mut Studio) {
                 let calm = vec![3, 1, 5, 2, 6, 4, 2, 1];
                 b.load(if name == "isla-reempate" { vec![vec![4, 6, 4, 1, 1, 4, 2, 2], calm] } else { vec![calm] });
             }
-            _ => {}
+            _ => {
+                // Las acrobacias: a un paso de su casilla.
+                let at = match name {
+                    "isla-dado-ptero" | "isla-ptero" => 15,
+                    "isla-dado-trex" | "isla-trex" | "isla-ptero-alto" => 37,
+                    "isla-muelle" => 9,
+                    "isla-totem-azul" => 22,
+                    "isla-totem-rojo" => 67,
+                    "isla-barranco" => 49,
+                    "isla-duelo" => 27,
+                    t => {
+                        let want = if t == "isla-rueda" { Tile::Minus } else { Tile::Skull };
+                        (1..70).find(|n| tile(Isle(*n)) == want).unwrap_or(1) - 1
+                    }
+                };
+                spread(&mut b, &[Isle(at), Isle(4), Isle(30), Isle(57)]);
+                b.world.wall_broken = true;
+                if name == "isla-salida" {
+                    b.put(0, Under(9));
+                }
+                b.force(0, if name == "isla-salida" { 3 } else { 1 });
+            }
         }
         *s.app.world_mut().resource_mut::<Board>() = b;
         // Sin móvil, el asiento 1 también lo lleva la CPU; con `HUMAN`, se espera a que tire.
@@ -684,7 +718,25 @@ fn island(s: &mut Studio) {
         s.run(0.2);
         s.app.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Board);
         s.run(from);
+        // Las acrobacias se fotografían desde que empiezan; sus dados, desde que se lanzan.
+        let side = if name.ends_with("trex") { 5 } else { 2 };
+        if !matches!(name, "isla-salida" | "isla-duelo") && reels.iter().skip(9).any(|r| r.0 == name) {
+            for _ in 0..300 {
+                let mut b = s.app.world_mut().resource_mut::<Board>();
+                b.cheat(side);
+                let rolled = name.starts_with("isla-dado") && b.event_tile() == Some(Tile::Dino) && b.phase() == BoardPhase::Event;
+                if rolled || b.phase() == BoardPhase::Outcome {
+                    break;
+                }
+                s.run(0.05);
+            }
+        }
         for k in 0..count {
+            s.app.world_mut().resource_mut::<Board>().cheat(side);
+            // Dos fotos de las reglas del duelo, y a jugarlo.
+            if name == "isla-duelo" && k > 5 {
+                s.app.world_mut().write_message(Activate(UiAction::Begin));
+            }
             // `FRAMES=10-19`: solo esas, para repartir las secuencias largas.
             let wanted = std::env::var("FRAMES").ok().and_then(|f| f.split_once('-').map(|(a, b)| (a.parse().unwrap_or(0)..=b.parse().unwrap_or(99)).contains(&k))).unwrap_or(true);
             if !wanted {

@@ -49,9 +49,9 @@ La última es para Windows. Desde Linux necesita `CARGO_FEATURE_PURE=1` y, desde
 | `ui/` | `mod` (acciones y flujo), `screens`, `overlays` (ventanas), `studio`, `widgets`, `nav` (foco y muelles), `corner` (botones de la esquina: sonido, ver isla y pausa), `morph` (redibujo en su sitio, sin parpadeos), `scenery` (cámara y fondos), `world` (rótulos sobre el 3D; `stack` evita que los nombres se pisen) |
 | `minigames/` | `mod` (marco común: fases, récords, partículas y cámara), `info` (ficha de cada uno: textos, categoría, marca, ambiente y mando), `table` (`Table`: marcador, entrada y vistas de cada jugador), `shared` (papeles, equipos, duelos, movimiento con palanca, partículas y piezas de decorado), `race` (carreras de pulsaciones), `vote` (elecciones secretas), `decor` (piezas de decorado) y un archivo por minijuego |
 | `modes/` | Los otros modos de fiesta: `mod` (lo común: `Party`, ir y volver de un minijuego, carteles, marcador y final), `globe_trot` y `globe_map` (Gira mundial: partida y grafo de casillas), `globe_atlas` (costas, climas y mar), `globe_sights` (los 12 monumentos), `globe_life` (transportes y vida del mapa), `color_trio`, `spin_off`, `spin_stage` y `spin_cast` (La rueda de la suerte: partida, plató con el tambor horizontal y reparto), `bingo/` (partida, `drum`, `stage` y `cards`: bombo, teatro y cartones), `friend_connection` (Test de la amistad), `balance_boat/` (Barco balancín: `rules`, `ship`, `sea` y `hud`) y `match_up` (Emparejados) |
-| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, costa, río y camino en espiral), `flora` (vegetación, peñascos y horizonte, con mallas compartidas), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `chase` (la bola del dragón), `playoff` (desempate de los dados de premio), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
+| `board/` | Isla Aventura: `rules` (puras), `terrain` (relieve, costa, río y camino en espiral), `flora` (vegetación, peñascos y horizonte, con mallas compartidas), `art` (dibujos de las casillas), `models`, `scene` (montaje de la isla), `fx` (movimientos y efectos), `stunts` (acrobacias de las casillas, con su reloj y su cámara: muelle, tótems, pterodáctilo, T-Rex, volteretas y caída), `skip` (saltarse una acrobacia o un duelo entre CPU), `chase` (la bola del dragón), `playoff` (desempate de los dados de premio), `hud` (clasificación y aviso del volcán), `minimap` (lo que se manda al minimapa), `emotes` (bocadillos), `mod` (máquina de estados), `ceremony` |
 | `playtest.rs` | Partidas completas sin ventana: recorre todas las pantallas y juega de principio a fin |
-| `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software). `PLAYERS=8`, cuántos son; `AT=0.7,1.6`, en qué segundos; `SIZE=640`, ancho menor y más rápido; `FRAMES=a-b` y `FILM=n`, tramos y saltos de una secuencia; `INTRO`, la entrada; `HUMAN=1`, con una persona; `TIE=1`, con empate; `FITS` y `STAGE`, momentos del gigante y de la tarta |
+| `shots.rs` | Capturas para revisar el aspecto: `SHOTS=carpeta ONLY=bd-ufo,menu cargo test shots -- --ignored` (necesita gráfica o Vulkan por software). `PLAYERS=8`, cuántos son; `AT=0.7,1.6`, en qué segundos; `SIZE=640`, ancho menor y más rápido; `FRAMES=a-b` y `FILM=n`, tramos y saltos de una secuencia; `isla-…`, las secuencias de la isla (`isla-muelle`, `isla-trex`, `isla-duelo`…); `INTRO`, la entrada; `HUMAN=1`, con una persona; `TIE=1`, con empate; `FITS` y `STAGE`, momentos del gigante y de la tarta |
 
 Flujo: `Title → MainMenu → (HomeParty / MinigameSelect) → Players → Avatars → Config → (Board o Party) ⇄ Minigame → Ceremony`.
 
@@ -167,14 +167,14 @@ HTTP en el puerto **7878** y HTTPS en el **7443** (o los siguientes libres), con
 | --- | --- | --- |
 | `welcome` | `seat` `color` `token` `fields` `look` `secure` | Asiento, puerto HTTPS (`secure`), rasgos editables y aspecto de prendas e iris. El editor y el dibujo del avatar salen de aquí: la web no lleva listas propias. La prenda es `look.cuts[cut]`; con `cut` 0, la de su ropa: `outfits[].bottom` para Chico y `outfits[].girl` para Chica. Un Chico solo puede llevar las `look.boy_cuts` primeras |
 | `avatars` | `mine` `library` | Avatar actual y biblioteca; se reenvía a todos en cuanto cambia |
-| `view` | `view` `tools` `board` `cheer` | Qué pantalla mostrar, atajos del anfitrión en partida (ver isla, pausa), si se está en la isla y si se está animando un duelo |
-| `board_map` | `isle` `coast` `peaks` `volcano` `under` `exit` `kinds` | Minimapa: camino, contornos de costa y montaña, cráter, Inframundo y qué es cada tipo de casilla |
+| `view` | `view` `tools` `board` `cheer` | Qué pantalla mostrar, atajos del anfitrión en partida (ver isla, pausa y saltar), si se está en la isla y si se está animando un duelo |
+| `board_map` | `isle` `coast` `peaks` `volcano` `under` `kinds` | Minimapa: camino, contornos de costa y montaña, cráter, Inframundo y qué es cada tipo de casilla |
 | `board_state` | `round` `tiles` `under` `players` `turn` `volcano` `dragon` | Situación de la partida, con las casillas como estén ahora mismo. `dragon` es lo que pide el dragón al próximo que llegue, y va en el `{n}` del texto de su casilla |
 | `buzz` | `pattern` (ms) | Vibración |
 | — | `type`: `"pong"`, `t` | Respuesta al latido, con su misma `t` |
 | `full` | — | Ya hay 8 móviles |
 
-`view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado; con `bonus`, el de premio: `color`, `faces` y `lost` si ahí no vale), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`), `party` (modos de fiesta y preguntas: `stats`, `sections` y `action`, un botón enorme que también se pulsa agitando) o `result` (`place`, `buttons`).
+`view.screen` puede ser `menu` (grupos de botones de la pantalla de la tele, solo móvil 1), `wait` (espera, con `edit`), `lobby` (sala, con `ready`), `instructions` (reglas: `buttons` para el móvil 1 y `wait` para el resto), `roll` (dado; con `bonus`, el de premio: `color`, `faces` y `lost` si ahí no vale; con `dino`, el del dinosaurio, con dibujos en vez de números), `play` (botón del minijuego: `button`, `enabled`, `double`), `pad` (mando a medida: `enabled` y `pad`), `party` (modos de fiesta y preguntas: `stats`, `sections` y `action`, un botón enorme que también se pulsa agitando) o `result` (`place`, `buttons`).
 
 En `party`, cada sección lleva `title`, `look` (`cartas`, `caras`, `carton`, `carton mini`, `carton papel`, `carton papel mini` o `lista`), `cols` y `cells`. Una celda puede llevar `icon`, `label`, `sub`, `color`, `face` (un avatar), `back` (boca abajo), `marked`, `hot`, `picked` y `off`; si lleva `key`, se toca y contesta con `pick`. Cada botón lleva `id`, `label`, `style`, `on`, `off` (ahora no se puede) y `soon` («Próximamente»). La vista se deduce del estado del juego y solo se envía cuando cambia. Todo lo que llega de un móvil se valida: nombres limpios, rasgos dentro de rango y mensajes de tamaño limitado.
 
@@ -230,16 +230,18 @@ El juego no trae canciones. `music.rs` lee una carpeta de cada cual (`.mp3`, `.o
 | `+4`, `+5`, `+6` | Salto hacia delante |
 | `-4` | Cuatro atrás |
 | Tornado | Un rival al azar tira de 1 a 6 y retrocede eso (no vale en el Inframundo ni en la salida) |
-| OVNI | Intercambia el sitio con un rival al azar de la isla |
+| OVNI (12 y 60) | Intercambia el sitio con un rival al azar de la isla |
 | Volcán (solo 2) | Erupción de **3 tiradas en total**, sean de quien sean: casi todas las especiales pasan a ser `-4` |
-| Calavera | Al Inframundo: 10 casillas hasta salir, con una de escape a mitad |
+| Calavera | Al Inframundo: 10 casillas hasta salir, con una de escape a mitad. Se vuelve a la casilla desde la que se cayó (`Runner::fell`) |
 | Tótem azul (23, solo 1) | De +16 a +18; siempre acaba en una casilla normal |
 | Tótem rojo (68, solo 1) | De −16 a −18 |
-| Dinosaurio | Dado especial: pterodáctilo (+10) o T-Rex (de −4 a −9) |
+| Dinosaurio (16 y 38) | Dado especial, sin números: tres caras de pterodáctilo (+10) y tres de T-Rex (de −4 a −9) |
 | Contra todos (21, 43 y 65) | Minijuego de 1 contra todos: si gana, +6; si pierde, −3 |
 | Duelo (28 y 54) | Duelo con el rival más cercano (a igual distancia, el que va delante): quien gane, +5 |
 
 **Nada se encadena**: donde te deja un tótem, un `+4/+5/+6`, un `-4`, el tornado, el OVNI o el dinosaurio, la casilla no se activa y se acaba el turno. La única excepción es la erupción: mientras dura, un `-4` que cae en otro sí se encadena, con 0,8 s entre rebotes y tope en la salida.
+
+**Salir del Inframundo**, andando o por la salida de emergencia, devuelve a la casilla de la caída, y se siguen andando los pasos que queden. Si no queda ninguno, la calavera no vuelve a actuar. Quien cayó por el puente roto sale antes del hueco y tiene que intentarlo otra vez.
 
 La erupción (`Island::volcano_rolls_remaining`) pierde una con cada tirada de avance de cualquier jugador; en paralelo se descuentan en orden, una por jugador. Al llegar a 0, el volcán se apaga y las casillas vuelven a ser las de siempre.
 
@@ -261,7 +263,7 @@ Cada ronda: minijuego → dados → casillas. El minijuego sale al azar entre lo
 
 **Clásico por turnos** (recomendado hasta 4) o **en paralelo** (recomendado desde 5). La CPU espera de 1,1 a 1,4 s para tirar y 1 s en los retos; una persona tiene 8 s antes de que el dado se pare solo.
 
-Ritmo (constantes en `board/mod.rs` y `board/fx.rs`): enfoque 0,75 s, dado girando 0,95 s y número a la vista 0,9 s, 0,42 s por casilla, vuelos largos 1,8 s y unos 2,6 s para cada evento. La partida se abre con un vuelo de 10 s sobre la isla (`OPENING`), que se salta desde el móvil 1 o con Espacio.
+Ritmo (constantes en `board/mod.rs` y `board/fx.rs`): enfoque 0,75 s, dado girando 0,95 s y número a la vista 0,9 s, 0,42 s por casilla, OVNI 1,8 s y unos 2,6 s para cada evento. Las acrobacias (`board/stunts.rs`) duran de 2,5 a 8 s: su cámara va limada, sin un solo corte salvo al caer a la gruta, y las pruebas miden que no pegue tirones ni pierda a la ficha. Se saltan con Espacio, Intro, Tabulador, un clic o el botón «Saltar» del móvil 1; con ese mismo botón o Tabulador, los duelos entre dos CPU, antes de jugarlos o a medias. La partida se abre con un vuelo de 10 s sobre la isla (`OPENING`), que se salta desde el móvil 1 o con Espacio.
 
 Todo lo que ocurre sale en un cartel en la tele y en el móvil de quien lo sufre (`intro`, `outcome` y `victim`).
 

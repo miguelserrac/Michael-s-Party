@@ -252,8 +252,6 @@ pub struct BoardMap {
     pub volcano: [f32; 2],
     /// Y de las 10 del Inframundo.
     pub under: Vec<[f32; 2]>,
-    /// Casilla de la isla en la que desemboca el Inframundo.
-    pub exit: usize,
     pub kinds: std::collections::BTreeMap<&'static str, KindInfo>,
 }
 
@@ -623,6 +621,9 @@ pub enum PhoneView {
         /// Dado de premio que se dibuja junto al normal.
         #[serde(skip_serializing_if = "Option::is_none")]
         bonus: Option<BonusDie>,
+        /// El del dinosaurio: caras con dibujos en vez de números.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        dino: bool,
     },
     /// Mando de minijuego: un botón de acción a medida.
     Play {

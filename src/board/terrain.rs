@@ -112,7 +112,7 @@ static PATH: LazyLock<Path> = LazyLock::new(|| {
 });
 
 /// Longitud recorrida al llegar a la casilla `at` (admite decimales).
-fn length_at(at: f32) -> f32 {
+pub fn length_at(at: f32) -> f32 {
     let at = at.clamp(0.0, GOAL as f32);
     let i = (at as usize).min(GOAL - 1);
     PATH.stops[i] + (PATH.stops[i + 1] - PATH.stops[i]) * (at - i as f32)
@@ -381,9 +381,11 @@ fn sculpt(p: Vec2, mold: &Mold) -> (f32, f32) {
     let run = (CAVE.xz() - VOLCANO).normalize();
     let (x, z) = (v.dot(run.perp()).abs(), v.dot(run));
     // Una lengua de roca negra une el volcán con la gruta.
-    let tongue = 1.5 - 0.16 * (x + 0.9 * wobble(p * 0.5, 23)).powi(2) - 8.0 * smooth(0.0, -4.0, z);
+    // Al llegar abajo se hunde, para no enterrar las casillas del fondo.
+    let tongue = 1.5 - 0.16 * (x + 0.9 * wobble(p * 0.5, 23)).powi(2) - 8.0 * smooth(0.0, -4.0, z) - 1.1 * smooth(23.5, 26.6, z);
     let vh = vh.max(if (0.0..CAVE.xz().distance(VOLCANO)).contains(&z) { tongue } else { SEABED });
-    let channel = 0.7 * smooth(1.25, 0.6, x) * smooth(1.5, 3.0, z) * smooth(0.0, 2.0, (p - CAVE.xz()).dot(-run));
+    let (axis, half) = rill(z);
+    let channel = 0.7 * smooth(half + 0.45, half - 0.1, p.distance(axis)) * smooth(1.5, 3.0, z) * smooth(0.0, 2.0, (p - CAVE.xz()).dot(-run));
     let vh = vh - channel;
 
     // Explanada de la gruta y su lago.
@@ -641,12 +643,23 @@ pub fn lava() -> Geo {
         false,
         |u, v| {
             let z = CRATER_R - 1.2 + (len - CRATER_R + 1.2) * (1.0 - v);
-            let p = VOLCANO + run * z + run.perp() * (u * 2.0 - 1.0) * -(0.72 + 0.14 * (z * 1.9).sin());
-            Vec3::new(p.x, height(VOLCANO + run * z).max(height(p).min(height(VOLCANO + run * z) + 0.25)) + 0.2, p.y)
+            let (axis, half) = rill(z);
+            let p = axis + run.perp() * (u * 2.0 - 1.0) * -half;
+            Vec3::new(p.x, height(axis).max(height(p).min(height(axis) + 0.25)) + 0.2, p.y)
         },
         |_, _| Color::WHITE,
     );
     g
+}
+
+/// Reguero que baja del volcán a la gruta: por dónde pasa a `z` metros del cráter y su
+/// semiancho. Al llegar abajo se estrecha y se mete entre las casillas 5 y 6, que son las que
+/// quedan a cada lado del lago; en línea recta tapaba la 5.
+fn rill(z: f32) -> (Vec2, f32) {
+    let run = (CAVE.xz() - VOLCANO).normalize();
+    let near = smooth(17.0, 25.5, z);
+    let p = VOLCANO + run * z;
+    (Vec2::new(p.x + (CAVE.x - p.x) * near, p.y), (0.72 + 0.14 * (z * 1.9).sin()) * (1.0 - near) + 0.46 * near)
 }
 
 /// ¿Se ve `to` desde `from` sin que el terreno se interponga?

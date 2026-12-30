@@ -24,7 +24,7 @@ pub fn volcano_text(left: u8) -> String {
 }
 
 /// Jugadores de más a menos avanzados según las casillas que se ven ahora mismo.
-fn live(spots: &[Place], order: &[usize], winner: Option<usize>) -> Vec<usize> {
+fn live(spots: &[Runner], order: &[usize], winner: Option<usize>) -> Vec<usize> {
     let mut v = order.to_vec();
     v.sort_by_key(|i| (winner != Some(*i), std::cmp::Reverse(spots[*i].progress())));
     v
@@ -46,8 +46,8 @@ pub fn hud(
     // Personas que aún tienen que tirar.
     let (group, _) = b.rolling();
     let waiting = group.iter().any(|i| !b.thrown(*i) && !session.automatic(&seats, *i));
-    let mut spots: Vec<Place> = b.world.runners.iter().map(|r| r.place).collect();
-    pawns.iter().for_each(|p| spots[p.i] = p.now);
+    let mut spots = b.world.runners.clone();
+    pawns.iter().for_each(|p| spots[p.i].place = p.now);
     // Ni en la presentación ni en plena estampida: ahí manda la escena.
     let intro = b.phase == Phase::Intro || boulder.iter().any(chase::Boulder::running);
     let names: Vec<&str> = (0..session.len()).map(|i| session.name(i)).collect();
@@ -102,7 +102,7 @@ pub fn hud(
 
 /// Panel lateral con todos ordenados por posición.
 #[allow(clippy::too_many_arguments)]
-fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Session, art: &art::TileArt, photos: &mut Photos, n: usize) {
+fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Runner], session: &Session, art: &art::TileArt, photos: &mut Photos, n: usize) {
     const ROW: f32 = 48.0;
     p.spawn((
         Keyed("clasificación", 0),
@@ -136,7 +136,7 @@ fn ranking(p: &mut Ui, b: &Board, rank: &[usize], spots: &[Place], session: &Ses
                 } else if b.medals[i] != Medal::None {
                     medal_chip(p, b.medals[i], 27.0, false);
                 }
-                let (under, text) = match spots[i] {
+                let (under, text) = match spots[i].place {
                     Place::Isle(s) => (false, format!("{s}/{GOAL}")),
                     Place::Under(s) => (true, format!("{s}/{UNDER_LEN}")),
                 };
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn ranking_follows_what_is_on_screen() {
-        let spots = [Place::Isle(5), Place::Under(10), Place::Isle(30), Place::Isle(5)];
+        let spots = [Place::Isle(5), Place::Under(10), Place::Isle(30), Place::Isle(5)].map(|place| Runner { place, fell: 44, ..default() });
         // El Inframundo cuenta como lo que falta hasta su salida; los empates, por turno.
         assert_eq!(live(&spots, &[3, 2, 1, 0], None), [1, 2, 3, 0]);
         assert_eq!(live(&spots, &[3, 2, 1, 0], Some(0))[0], 0);
