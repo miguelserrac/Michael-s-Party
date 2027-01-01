@@ -664,94 +664,96 @@ const CHEST: Vec3 = Vec3::new(0.35, DAIS, -1.5);
 const HOST: Vec3 = Vec3::new(-3.5, DAIS, -1.35);
 
 fn hall(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    let (oak, dark, gold) = (hex(0xb5713f), hex(0x8a4f2c), hex(0xe8ae35));
-    g.tex(Tex::Parquet).block(Vec3::new(0.0, -0.1, 4.0), Vec3::new(16.0, 0.1, 12.0), hex(0xd9a56c));
-    g.tex(Tex::Cloth).block(Vec3::new(0.0, 0.01, 6.0), Vec3::new(7.2, 0.012, 4.9), hex(0xb0233f));
-    for (x, w) in [(-7.0f32, 0.07f32), (7.0, 0.07), (-6.75, 0.03), (6.75, 0.03)] {
-        g.tex(Tex::Metal).block(Vec3::new(x, 0.025, 6.0), Vec3::new(w, 0.008, 4.9), gold);
-    }
-    // Escenario con frente panelado, cornisa y candilejas en forma de concha.
-    g.tex(Tex::Parquet).rounded_box(Vec3::new(0.0, DAIS - 0.08, -2.2), Vec3::new(8.6, 0.08, 2.5), 0.05, hex(0xc98a52));
-    g.tex(Tex::Wood).block(Vec3::new(0.0, DAIS / 2.0 - 0.06, -2.2), Vec3::new(8.45, DAIS / 2.0 - 0.06, 2.4), dark);
-    for k in 0..13 {
-        let x = (k as f32 - 6.0) * 1.3;
-        g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.46, 0.21), Vec3::new(0.54, 0.32, 0.03), 0.02, oak);
-        g.tex(Tex::Metal).ball(Vec3::new(x, 0.46, 0.25), 0.055, gold);
-        g.lathe(Vec3::new(x, DAIS, 0.12), &[(0.02, 0.0), (0.2, 0.05), (0.22, 0.16), (0.17, 0.12), (0.0, 0.04)], 16, gold);
-        g.tex(Tex::Lamp).ball(Vec3::new(x, DAIS + 0.1, 0.06), 0.09, hex(0xffe3a0));
-    }
-    g.tex(Tex::Metal).capsule(Vec3::new(-8.5, DAIS - 0.02, 0.28), Vec3::new(8.5, DAIS - 0.02, 0.28), 0.06, 0.06, gold);
-    g.capsule(Vec3::new(-8.5, 0.05, 0.24), Vec3::new(8.5, 0.05, 0.24), 0.05, 0.05, gold);
-    g.tex(Tex::Velvet).cylinder(CHEST - Vec3::Y * 0.02, 1.75, 0.045, 0.01, hex(0x8c1f3a));
-    g.tex(Tex::Metal).torus(CHEST + Vec3::Y * 0.02, 1.75, 0.05, gold);
-    // Pared del fondo: zócalo de madera, papel pintado con su dibujo y molduras.
-    g.tex(Tex::Cloth).block(Vec3::new(0.0, 5.0, -5.0), Vec3::new(17.0, 5.0, 0.1), hex(0x2f7a70));
-    for i in 0..150 {
-        let (cx, cy) = ((i % 25) as f32 - 12.0, (i / 25) as f32);
-        let p = Vec2::new(cx + 0.5 * (cy % 2.0), 3.5 + cy);
-        if p.x.abs() > 4.4 {
-            g.tex(Tex::Cloth).prism(&star_outline(4, 0.17, 0.07), 0.02, xyz(p.x, p.y, -4.89), hex(0x55a094));
+    let mut kids = vec![kit.scenery("sala de subastas", 0, || {
+        let mut g = Geo::new();
+        let (oak, dark, gold) = (hex(0xb5713f), hex(0x8a4f2c), hex(0xe8ae35));
+        g.tex(Tex::Parquet).block(Vec3::new(0.0, -0.1, 4.0), Vec3::new(16.0, 0.1, 12.0), hex(0xd9a56c));
+        g.tex(Tex::Cloth).block(Vec3::new(0.0, 0.01, 6.0), Vec3::new(7.2, 0.012, 4.9), hex(0xb0233f));
+        for (x, w) in [(-7.0f32, 0.07f32), (7.0, 0.07), (-6.75, 0.03), (6.75, 0.03)] {
+            g.tex(Tex::Metal).block(Vec3::new(x, 0.025, 6.0), Vec3::new(w, 0.008, 4.9), gold);
         }
-    }
-    for k in 0..24 {
-        let x = (k as f32 - 11.5) * 1.35;
-        g.tex(Tex::Wood).block(Vec3::new(x, 1.9, -4.85), Vec3::new(0.62, 1.0, 0.06), oak).rounded_box(Vec3::new(x, 1.95, -4.79), Vec3::new(0.42, 0.68, 0.04), 0.03, lighten(oak, 0.12));
-    }
-    for (y, w) in [(2.95, 0.07), (8.7, 0.16)] {
-        g.tex(Tex::Metal).capsule(Vec3::new(-16.0, y, -4.8), Vec3::new(16.0, y, -4.8), w, w, gold);
-    }
-    // Telón central recogido, con su galería y el escudo de la casa.
-    g.append(&curtain(8.4, 6.3, hex(0xc22a48)), xyz(0.3, DAIS, -4.55));
-    for s in [-1.0f32, 1.0] {
-        for (j, w) in [0.62f32, 0.42].into_iter().enumerate() {
-            let x = s * (4.2 - 0.55 * j as f32) + 0.3;
-            g.tex(Tex::Velvet).tube_tapered(&[Vec3::new(x - s * 0.7, 7.2, -4.1), Vec3::new(x - s * 0.15, 5.2, -4.05), Vec3::new(x + s * 0.18, 3.4, -4.1), Vec3::new(x, 1.15, -4.1)], move |t| w * (1.0 - 0.45 * (t * PI).sin()), mix(hex(0xd83a56), hex(0x9a1f38), j as f32));
+        // Escenario con frente panelado, cornisa y candilejas en forma de concha.
+        g.tex(Tex::Parquet).rounded_box(Vec3::new(0.0, DAIS - 0.08, -2.2), Vec3::new(8.6, 0.08, 2.5), 0.05, hex(0xc98a52));
+        g.tex(Tex::Wood).block(Vec3::new(0.0, DAIS / 2.0 - 0.06, -2.2), Vec3::new(8.45, DAIS / 2.0 - 0.06, 2.4), dark);
+        for k in 0..13 {
+            let x = (k as f32 - 6.0) * 1.3;
+            g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.46, 0.21), Vec3::new(0.54, 0.32, 0.03), 0.02, oak);
+            g.tex(Tex::Metal).ball(Vec3::new(x, 0.46, 0.25), 0.055, gold);
+            g.lathe(Vec3::new(x, DAIS, 0.12), &[(0.02, 0.0), (0.2, 0.05), (0.22, 0.16), (0.17, 0.12), (0.0, 0.04)], 16, gold);
+            g.tex(Tex::Lamp).ball(Vec3::new(x, DAIS + 0.1, 0.06), 0.09, hex(0xffe3a0));
         }
-        g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 4.33 + 0.3, 3.4, -4.1), Quat::from_rotation_z(s * 0.15), 0.42, 0.07, gold);
-        g.tex(Tex::Hair).cone(Vec3::new(s * 4.75 + 0.3, 2.75, -3.8), 0.12, 0.5, gold);
-        // Columnas doradas y jarrones con flores.
-        g.append(&column(7.4, 0.36, hex(0xfff0d8)), xyz(s * 5.6 + 0.3, DAIS, -4.1));
-        for y in [2.0, 7.7] {
-            g.tex(Tex::Metal).torus(Vec3::new(s * 5.6 + 0.3, y, -4.1), 0.4, 0.06, gold);
+        g.tex(Tex::Metal).capsule(Vec3::new(-8.5, DAIS - 0.02, 0.28), Vec3::new(8.5, DAIS - 0.02, 0.28), 0.06, 0.06, gold);
+        g.capsule(Vec3::new(-8.5, 0.05, 0.24), Vec3::new(8.5, 0.05, 0.24), 0.05, 0.05, gold);
+        g.tex(Tex::Velvet).cylinder(CHEST - Vec3::Y * 0.02, 1.75, 0.045, 0.01, hex(0x8c1f3a));
+        g.tex(Tex::Metal).torus(CHEST + Vec3::Y * 0.02, 1.75, 0.05, gold);
+        // Pared del fondo: zócalo de madera, papel pintado con su dibujo y molduras.
+        g.tex(Tex::Cloth).block(Vec3::new(0.0, 5.0, -5.0), Vec3::new(17.0, 5.0, 0.1), hex(0x2f7a70));
+        for i in 0..150 {
+            let (cx, cy) = ((i % 25) as f32 - 12.0, (i / 25) as f32);
+            let p = Vec2::new(cx + 0.5 * (cy % 2.0), 3.5 + cy);
+            if p.x.abs() > 4.4 {
+                g.tex(Tex::Cloth).prism(&star_outline(4, 0.17, 0.07), 0.02, xyz(p.x, p.y, -4.89), hex(0x55a094));
+            }
         }
-    }
-    for k in 0..9 {
-        let x = (k as f32 - 4.0) * 0.98 + 0.3;
-        let swag: Vec<Vec3> = (0..=8).map(|j| { let q = j as f32 / 8.0; Vec3::new(x - 0.49 + 0.98 * q, 7.15 - 1.5 * q * (1.0 - q), -3.85) }).collect();
-        g.tex(Tex::Velvet).tube_tapered(&swag, |t| 0.09 + 0.12 * (t * PI).sin(), hex(0xd83a56));
-        g.tex(Tex::Metal).ball(Vec3::new(x, 6.62, -3.72), 0.07, gold);
-    }
-    g.tex(Tex::Metal).rounded_box(Vec3::new(0.3, 7.32, -4.0), Vec3::new(4.9, 0.17, 0.3), 0.08, gold);
-    // Cuadros famosos (o casi).
-    for (k, (x, y, w, h)) in [(-7.3f32, 4.9f32, 1.9f32, 2.3f32), (7.9, 4.9, 1.9, 2.3), (-10.2, 5.0, 2.2, 1.6), (10.7, 5.0, 2.2, 1.6)].into_iter().enumerate() {
-        g.append(&painting([1, 4, 0, 3][k], w, h), xyz(x, y, -4.8));
-    }
-    // Atril de Michael con su martillo grabado, y una pila de lotes ya vendidos.
-    let h = HOST + Vec3::Z * 0.62;
-    g.tex(Tex::Wood).rounded_box(h + Vec3::Y * 0.06, Vec3::new(0.72, 0.06, 0.42), 0.04, dark).rounded_box(h + Vec3::Y * 0.55, Vec3::new(0.52, 0.5, 0.28), 0.05, oak);
-    g.rounded_box(h + Vec3::Y * 1.08, Vec3::new(0.72, 0.05, 0.4), 0.04, dark);
-    g.tex(Tex::Velvet).rounded_box(h + Vec3::new(0.0, 0.56, 0.275), Vec3::new(0.4, 0.36, 0.02), 0.02, hex(0x6a3fd0));
-    g.append(&star(0.3, gold), Transform::from_translation(h + Vec3::new(0.0, 0.56, 0.29)));
-    g.tex(Tex::Wood).cylinder(h + Vec3::new(0.38, 1.13, 0.1), 0.16, 0.07, 0.02, hex(0x5f3520));
-    for (k, (x, z, s)) in [(3.3f32, -3.1f32, 0.72f32), (4.4, -2.5, 0.6), (-5.6, -2.3, 0.62)].into_iter().enumerate() {
-        let look = [Look3::Oak, Look3::Royal, Look3::Riddle][k];
-        let [body, lid] = coffer(look);
-        let at = put(x, DAIS, z, -x.signum() * 0.4, s);
-        g.append(&body, at).append(&lid, at * xyz(0.0, 1.09, -0.48));
-    }
-    let mut vase = Geo::new();
-    vase.tex(Tex::Tiles).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.2, 0.0), (0.34, 0.3), (0.3, 0.6), (0.14, 0.8), (0.2, 0.92), (0.0, 0.9)], 24, hex(0x3f8fd0));
-    for k in 0..16 {
-        let a = k as f32 * 2.4;
-        let p = Vec3::new(a.cos() * 0.36 * dice(k).sqrt(), 1.25 + 0.4 * dice(k + 5), a.sin() * 0.3 * dice(k).sqrt());
-        vase.tex(Tex::Leaf).capsule(Vec3::Y * 0.85, p, 0.015, 0.012, hex(0x4f9a4a));
-        vase.tex(Tex::Plain).ellipsoid_res(p, Vec3::new(0.12, 0.1, 0.12), [hex(0xff8fb0), Color::WHITE, hex(0xffd23f)][k % 3], 10, 7).ball(p + Vec3::new(0.0, 0.03, 0.08), 0.045, hex(0xf0a030));
-    }
-    for x in [-4.7, 5.9] {
-        g.append(&vase, put(x, DAIS, -3.2, x, 1.0));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        for k in 0..24 {
+            let x = (k as f32 - 11.5) * 1.35;
+            g.tex(Tex::Wood).block(Vec3::new(x, 1.9, -4.85), Vec3::new(0.62, 1.0, 0.06), oak).rounded_box(Vec3::new(x, 1.95, -4.79), Vec3::new(0.42, 0.68, 0.04), 0.03, lighten(oak, 0.12));
+        }
+        for (y, w) in [(2.95, 0.07), (8.7, 0.16)] {
+            g.tex(Tex::Metal).capsule(Vec3::new(-16.0, y, -4.8), Vec3::new(16.0, y, -4.8), w, w, gold);
+        }
+        // Telón central recogido, con su galería y el escudo de la casa.
+        g.append(&curtain(8.4, 6.3, hex(0xc22a48)), xyz(0.3, DAIS, -4.55));
+        for s in [-1.0f32, 1.0] {
+            for (j, w) in [0.62f32, 0.42].into_iter().enumerate() {
+                let x = s * (4.2 - 0.55 * j as f32) + 0.3;
+                g.tex(Tex::Velvet).tube_tapered(&[Vec3::new(x - s * 0.7, 7.2, -4.1), Vec3::new(x - s * 0.15, 5.2, -4.05), Vec3::new(x + s * 0.18, 3.4, -4.1), Vec3::new(x, 1.15, -4.1)], move |t| w * (1.0 - 0.45 * (t * PI).sin()), mix(hex(0xd83a56), hex(0x9a1f38), j as f32));
+            }
+            g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 4.33 + 0.3, 3.4, -4.1), Quat::from_rotation_z(s * 0.15), 0.42, 0.07, gold);
+            g.tex(Tex::Hair).cone(Vec3::new(s * 4.75 + 0.3, 2.75, -3.8), 0.12, 0.5, gold);
+            // Columnas doradas y jarrones con flores.
+            g.append(&column(7.4, 0.36, hex(0xfff0d8)), xyz(s * 5.6 + 0.3, DAIS, -4.1));
+            for y in [2.0, 7.7] {
+                g.tex(Tex::Metal).torus(Vec3::new(s * 5.6 + 0.3, y, -4.1), 0.4, 0.06, gold);
+            }
+        }
+        for k in 0..9 {
+            let x = (k as f32 - 4.0) * 0.98 + 0.3;
+            let swag: Vec<Vec3> = (0..=8).map(|j| { let q = j as f32 / 8.0; Vec3::new(x - 0.49 + 0.98 * q, 7.15 - 1.5 * q * (1.0 - q), -3.85) }).collect();
+            g.tex(Tex::Velvet).tube_tapered(&swag, |t| 0.09 + 0.12 * (t * PI).sin(), hex(0xd83a56));
+            g.tex(Tex::Metal).ball(Vec3::new(x, 6.62, -3.72), 0.07, gold);
+        }
+        g.tex(Tex::Metal).rounded_box(Vec3::new(0.3, 7.32, -4.0), Vec3::new(4.9, 0.17, 0.3), 0.08, gold);
+        // Cuadros famosos (o casi).
+        for (k, (x, y, w, h)) in [(-7.3f32, 4.9f32, 1.9f32, 2.3f32), (7.9, 4.9, 1.9, 2.3), (-10.2, 5.0, 2.2, 1.6), (10.7, 5.0, 2.2, 1.6)].into_iter().enumerate() {
+            g.append(&painting([1, 4, 0, 3][k], w, h), xyz(x, y, -4.8));
+        }
+        // Atril de Michael con su martillo grabado, y una pila de lotes ya vendidos.
+        let h = HOST + Vec3::Z * 0.62;
+        g.tex(Tex::Wood).rounded_box(h + Vec3::Y * 0.06, Vec3::new(0.72, 0.06, 0.42), 0.04, dark).rounded_box(h + Vec3::Y * 0.55, Vec3::new(0.52, 0.5, 0.28), 0.05, oak);
+        g.rounded_box(h + Vec3::Y * 1.08, Vec3::new(0.72, 0.05, 0.4), 0.04, dark);
+        g.tex(Tex::Velvet).rounded_box(h + Vec3::new(0.0, 0.56, 0.275), Vec3::new(0.4, 0.36, 0.02), 0.02, hex(0x6a3fd0));
+        g.append(&star(0.3, gold), Transform::from_translation(h + Vec3::new(0.0, 0.56, 0.29)));
+        g.tex(Tex::Wood).cylinder(h + Vec3::new(0.38, 1.13, 0.1), 0.16, 0.07, 0.02, hex(0x5f3520));
+        for (k, (x, z, s)) in [(3.3f32, -3.1f32, 0.72f32), (4.4, -2.5, 0.6), (-5.6, -2.3, 0.62)].into_iter().enumerate() {
+            let look = [Look3::Oak, Look3::Royal, Look3::Riddle][k];
+            let [body, lid] = coffer(look);
+            let at = put(x, DAIS, z, -x.signum() * 0.4, s);
+            g.append(&body, at).append(&lid, at * xyz(0.0, 1.09, -0.48));
+        }
+        let mut vase = Geo::new();
+        vase.tex(Tex::Tiles).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.2, 0.0), (0.34, 0.3), (0.3, 0.6), (0.14, 0.8), (0.2, 0.92), (0.0, 0.9)], 24, hex(0x3f8fd0));
+        for k in 0..16 {
+            let a = k as f32 * 2.4;
+            let p = Vec3::new(a.cos() * 0.36 * dice(k).sqrt(), 1.25 + 0.4 * dice(k + 5), a.sin() * 0.3 * dice(k).sqrt());
+            vase.tex(Tex::Leaf).capsule(Vec3::Y * 0.85, p, 0.015, 0.012, hex(0x4f9a4a));
+            vase.tex(Tex::Plain).ellipsoid_res(p, Vec3::new(0.12, 0.1, 0.12), [hex(0xff8fb0), Color::WHITE, hex(0xffd23f)][k % 3], 10, 7).ball(p + Vec3::new(0.0, 0.03, 0.08), 0.045, hex(0xf0a030));
+        }
+        for x in [-4.7, 5.9] {
+            g.append(&vase, put(x, DAIS, -3.2, x, 1.0));
+        }
+        g
+    })];
     // El público cuchichea en los palcos.
     for (k, (x, y, z, yaw)) in [(-7.0f32, 1.55f32, 0.3f32, 0.42f32), (7.0, 1.55, 0.3, -0.42)].into_iter().enumerate() {
         kids.push(kit.toy(box_seat(k), put(x, y, z, yaw, 0.92)));

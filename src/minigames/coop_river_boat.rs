@@ -514,26 +514,60 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let flowing = kit.mats.waterfall.clone();
     kids.push(kit.geo(w, &flowing, Transform::IDENTITY));
 
-    let mut g = Geo::new();
-    for (k, s) in SNAGS.iter().enumerate() {
-        let c = s.at(0.0);
-        match s.kind {
-            Kind::Rock => {
-                let r = s.r / 0.42;
-                g.append(&props::rock(mix(hex(0x8d8a86), hex(0xb5ab9c), dice(k)), k as f32), Transform::from_translation(spot(c, 0.05)).with_rotation(Quat::from_rotation_y(k as f32)).with_scale(Vec3::new(r, r * 1.15, r)));
-                g.append(&props::rock(hex(0x9a948a), k as f32 + 3.0), Transform::from_translation(spot(c + Vec2::new(s.r * 0.8, 0.5), -0.1)).with_scale(Vec3::splat(r * 0.5)));
-                g.tex(Tex::Grass).ellipsoid(spot(c, 0.33 * r), Vec3::new(s.r * 0.6, 0.12, s.r * 0.55), hex(0x7cc552));
+    kids.push(kit.scenery("río: orillas", 0, || {
+        let mut g = Geo::new();
+        for (k, s) in SNAGS.iter().enumerate() {
+            let c = s.at(0.0);
+            match s.kind {
+                Kind::Rock => {
+                    let r = s.r / 0.42;
+                    g.append(&props::rock(mix(hex(0x8d8a86), hex(0xb5ab9c), dice(k)), k as f32), Transform::from_translation(spot(c, 0.05)).with_rotation(Quat::from_rotation_y(k as f32)).with_scale(Vec3::new(r, r * 1.15, r)));
+                    g.append(&props::rock(hex(0x9a948a), k as f32 + 3.0), Transform::from_translation(spot(c + Vec2::new(s.r * 0.8, 0.5), -0.1)).with_scale(Vec3::splat(r * 0.5)));
+                    g.tex(Tex::Grass).ellipsoid(spot(c, 0.33 * r), Vec3::new(s.r * 0.6, 0.12, s.r * 0.55), hex(0x7cc552));
+                }
+                Kind::Whirl | Kind::Log => {}
             }
-            Kind::Whirl => {
-                let m = foam(kit);
-                let hub = kit.root(Transform::from_translation(spot(c, 0.06)).with_scale(Vec3::new(s.r * 1.15, 1.0, s.r * 1.15)));
-                let e = kit.geo(whirlpool(), &m, Transform::IDENTITY);
-                kit.commands.entity(e).insert((Spin(Vec3::Y * -2.6), NotShadowCaster));
-                kit.adopt(hub, &[e]);
-                kids.push(hub);
-            }
-            Kind::Log => {}
         }
+        // Juncos y nenúfares junto al agua.
+        for k in 0..70usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            let d = -14.0 + k as f32 * 2.5;
+            if rapid(d) > 0.1 {
+                continue;
+            }
+            for j in 0..4 {
+                let at = spot(Vec2::new(bend(d) + s * (half(d) + 0.12 + 0.3 * dice(k + j)), d + 0.28 * j as f32), -0.2);
+                let top = at + Vec3::new(0.12 * (j as f32 - 1.5), 1.0 + 0.5 * dice(k * 3 + j), 0.0);
+                g.tex(Tex::Leaf).capsule(at, top, 0.028, 0.014, hex(0x5a9a44));
+                if j % 2 == 0 {
+                    g.tex(Tex::Velvet).capsule(top - Vec3::Y * 0.24, top, 0.05, 0.05, hex(0x8a5a34));
+                }
+            }
+            if k % 4 == 1 {
+                for j in 0..3 {
+                    let at = spot(Vec2::new(bend(d) + s * (half(d) - 0.75 - 0.35 * j as f32), d + 0.55 * (j % 2) as f32), 0.0);
+                    g.tex(Tex::Leaf).cylinder(at, 0.27 + 0.07 * dice(k + j), 0.03, 0.01, hex(0x58ad4a));
+                }
+                let at = spot(Vec2::new(bend(d) + s * (half(d) - 0.95), d + 0.3), 0.05);
+                for p in 0..6 {
+                    let a = p as f32 * TAU / 6.0;
+                    g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(a.cos() * 0.09, 0.05, a.sin() * 0.09), Vec3::new(0.07, 0.05, 0.07), hex(0xff9ac6), 8, 6);
+                }
+            }
+        }
+        canyon(&mut g);
+        posts(&mut g);
+        hills(&mut g, Tex::Grass, 2.0, START - REACH[1] - 6.0, hex(0x64b45e));
+        g
+    }));
+    for s in SNAGS.iter().filter(|s| s.kind == Kind::Whirl) {
+        let c = s.at(0.0);
+        let m = foam(kit);
+        let hub = kit.root(Transform::from_translation(spot(c, 0.06)).with_scale(Vec3::new(s.r * 1.15, 1.0, s.r * 1.15)));
+        let e = kit.geo(whirlpool(), &m, Transform::IDENTITY);
+        kit.commands.entity(e).insert((Spin(Vec3::Y * -2.6), NotShadowCaster));
+        kit.adopt(hub, &[e]);
+        kids.push(hub);
     }
     // Vegetación de las dos orillas, espesa hasta donde alcanza la vista.
     let shades = [hex(0x3f9d48), hex(0x5cb44a), hex(0x8ccb4c), hex(0x2f8a58)];
@@ -561,67 +595,20 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
             kids.push(if k % 5 < 3 { plant(kit, "arbusto-rio", c, || props::bush(shades[c], c as f32), bush) } else { plant(kit, "flores-rio", c, || props::flowers([hex(0xff6fa5), hex(0xffd23a), hex(0xff8a3a), Color::WHITE][c], c as f32), bush) });
         }
     }
-    // Juncos y nenúfares junto al agua.
-    for k in 0..70usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        let d = -14.0 + k as f32 * 2.5;
-        if rapid(d) > 0.1 {
-            continue;
-        }
-        for j in 0..4 {
-            let at = spot(Vec2::new(bend(d) + s * (half(d) + 0.12 + 0.3 * dice(k + j)), d + 0.28 * j as f32), -0.2);
-            let top = at + Vec3::new(0.12 * (j as f32 - 1.5), 1.0 + 0.5 * dice(k * 3 + j), 0.0);
-            g.tex(Tex::Leaf).capsule(at, top, 0.028, 0.014, hex(0x5a9a44));
-            if j % 2 == 0 {
-                g.tex(Tex::Velvet).capsule(top - Vec3::Y * 0.24, top, 0.05, 0.05, hex(0x8a5a34));
-            }
-        }
-        if k % 4 == 1 {
-            for j in 0..3 {
-                let at = spot(Vec2::new(bend(d) + s * (half(d) - 0.75 - 0.35 * j as f32), d + 0.55 * (j % 2) as f32), 0.0);
-                g.tex(Tex::Leaf).cylinder(at, 0.27 + 0.07 * dice(k + j), 0.03, 0.01, hex(0x58ad4a));
-            }
-            let at = spot(Vec2::new(bend(d) + s * (half(d) - 0.95), d + 0.3), 0.05);
-            for p in 0..6 {
-                let a = p as f32 * TAU / 6.0;
-                g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(a.cos() * 0.09, 0.05, a.sin() * 0.09), Vec3::new(0.07, 0.05, 0.07), hex(0xff9ac6), 8, 6);
-            }
-        }
-    }
-    gorge(kit, &mut g, &mut kids);
-    landmarks(kit, &mut g, &mut kids);
-    hills(&mut g, Tex::Grass, 2.0, START - REACH[1] - 6.0, hex(0x64b45e));
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    gorge(kit, &mut kids);
+    landmarks(kit, &mut kids);
     kids.extend(crate::sky::spawn(kit, hex(0xe6f8e8), hex(0x46b4ee)));
     kids
 }
 
 /// Cañón: peñascos, dos cascadas que caen al río y un puente colgante.
-fn gorge(kit: &mut Kit, g: &mut Geo, kids: &mut Vec<Entity>) {
+fn canyon(g: &mut Geo) {
     for k in 0..34usize {
         let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
         let d = 97.0 + (k / 2) as f32 * 2.0;
         let e = 1.6 + 1.1 * dice(k);
         let y = level(d) + 0.6 + 1.9 * dice(k + 5);
         g.append(&props::rock(mix(hex(0x9d8f7f), hex(0xc9b79c), dice(k + 9)), k as f32), Transform::from_xyz(bend(d) + s * (half(d) + e), y, START - d).with_rotation(Quat::from_rotation_y(k as f32)).with_scale(Vec3::new(3.4, 5.4, 3.6)));
-    }
-    let fall = kit.mats.waterfall.clone();
-    for (d, s) in [(101.0f32, 1.0f32), (115.0, -1.0)] {
-        let (x, y) = (bend(d) + s * (half(d) - 0.15), level(d));
-        let mut w = Geo::new();
-        w.surface(10, 18, false, |u, v| {
-            let z = START - d + (u - 0.5) * 2.6 * -s;
-            Vec3::new(x + s * (0.1 + 1.5 * v * v), y - 0.1 + 5.2 * v, z)
-        }, |_, _| Color::WHITE);
-        w.weigh(|_, _| Vec4::new(0.72, 0.2, 0.0, 1.0));
-        w.map_uv(|p| Vec2::new(p.z, p.y));
-        kids.push(kit.geo(w, &fall, Transform::IDENTITY));
-        for k in 0..5 {
-            let mesh = kit.ball();
-            let m = kit.paint(hex(0xf4fcff), false);
-            let at = Vec3::new(x - s * 0.1, y + 0.05, START - d - 1.2 + 0.6 * k as f32);
-            kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::from_translation(at).with_scale(Vec3::splat(0.4)), Bob { base: at, amp: 0.14, speed: 4.0, phase: k as f32 * 1.7 }, NotShadowCaster)).id());
-        }
     }
     let d = 108.0;
     let (l, r) = (bend(d) - half(d) - 2.2, bend(d) + half(d) + 2.2);
@@ -643,8 +630,30 @@ fn gorge(kit: &mut Kit, g: &mut Geo, kids: &mut Vec<Entity>) {
     }
 }
 
+/// Las dos cascadas del desfiladero, con su espuma.
+fn gorge(kit: &mut Kit, kids: &mut Vec<Entity>) {
+    let fall = kit.mats.waterfall.clone();
+    for (d, s) in [(101.0f32, 1.0f32), (115.0, -1.0)] {
+        let (x, y) = (bend(d) + s * (half(d) - 0.15), level(d));
+        let mut w = Geo::new();
+        w.surface(10, 18, false, |u, v| {
+            let z = START - d + (u - 0.5) * 2.6 * -s;
+            Vec3::new(x + s * (0.1 + 1.5 * v * v), y - 0.1 + 5.2 * v, z)
+        }, |_, _| Color::WHITE);
+        w.weigh(|_, _| Vec4::new(0.72, 0.2, 0.0, 1.0));
+        w.map_uv(|p| Vec2::new(p.z, p.y));
+        kids.push(kit.geo(w, &fall, Transform::IDENTITY));
+        for k in 0..5 {
+            let mesh = kit.ball();
+            let m = kit.paint(hex(0xf4fcff), false);
+            let at = Vec3::new(x - s * 0.1, y + 0.05, START - d - 1.2 + 0.6 * k as f32);
+            kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::from_translation(at).with_scale(Vec3::splat(0.4)), Bob { base: at, amp: 0.14, speed: 4.0, phase: k as f32 * 1.7 }, NotShadowCaster)).id());
+        }
+    }
+}
+
 /// Embarcadero, arco de meta, gradas y fauna.
-fn landmarks(kit: &mut Kit, g: &mut Geo, kids: &mut Vec<Entity>) {
+fn posts(g: &mut Geo) {
     let bank = |d: f32, s: f32, e: f32| Vec3::new(bend(d) + s * (half(d) + e), level(d) + shore(d, s, e), START - d);
     // Salida: muelle, caseta de alquiler y banderines de orilla a orilla.
     for k in 0..14 {
@@ -685,6 +694,11 @@ fn landmarks(kit: &mut Kit, g: &mut Geo, kids: &mut Vec<Entity>) {
             g.rounded_box(p + Vec3::new(0.0, y - 0.22, w * 0.85), Vec3::new(w * 0.5, 0.07, 0.06), 0.03, [hex(0xf0434c), hex(0x2f7bf0), hex(0xf6b21b)][(j + k) % 3]);
         }
     }
+}
+
+/// La fauna del río.
+fn landmarks(kit: &mut Kit, kids: &mut Vec<Entity>) {
+    let bank = |d: f32, s: f32, e: f32| Vec3::new(bend(d) + s * (half(d) + e), level(d) + shore(d, s, e), START - d);
     // Flamencos en los remansos.
     for (k, (d, s)) in [(16.0f32, 1.0f32), (17.2, 1.0), (31.0, -1.0), (54.0, 1.0), (55.3, 1.0), (56.0, 1.0), (72.0, -1.0), (92.0, 1.0)].into_iter().enumerate() {
         let at = Transform::from_translation(bank(d, s, 0.25)).with_rotation(Quat::from_rotation_y(-s * 1.4 + 0.5 * dice(k))).with_scale(Vec3::splat(1.15 + 0.3 * dice(k)));

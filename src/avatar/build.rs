@@ -260,10 +260,15 @@ fn head_geo(s: &AvatarSpec) -> Geo {
 
 /// Crea la jerarquía de entidades del avatar. `mirrored` lo prepara para dibujarse
 /// boca abajo como reflejo en el suelo brillante.
+/// Cara (con los ojos abiertos y cerrados), cuerpo, cabeza y cráneo.
+pub fn dress(kit: &mut Kit, spec: &AvatarSpec, mirrored: bool) -> (face::Blink, [Handle<Mesh>; 3]) {
+    let blink = face::materials(kit, spec, mirrored);
+    (blink, face::meshes(kit, spec, || sew(spec).build(), || head_geo(spec).build(), || skull_geo().build()))
+}
+
 pub fn spawn(kit: &mut Kit, spec: &AvatarSpec, at: Transform, mirrored: bool) -> Entity {
     let mat = if mirrored { kit.mats.mirror.clone() } else { kit.mats.toy.clone() };
-    let blink = face::materials(kit, spec, mirrored);
-    let [body_m, head_m, skull_m] = face::meshes(kit, spec, || sew(spec).build(), || head_geo(spec).build(), || skull_geo().build());
+    let (blink, [body_m, head_m, skull_m]) = dress(kit, spec, mirrored);
     let bones = Bones::new(spec.is_girl());
     let inverse_bindposes = kit.faces.binds[usize::from(spec.is_girl())].clone();
     let c = &mut kit.commands;

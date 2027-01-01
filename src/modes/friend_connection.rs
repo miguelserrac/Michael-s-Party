@@ -249,97 +249,100 @@ fn stand_at(i: usize) -> Transform {
 }
 
 /// Jardín del amor: terraza de azulejo, arco de rosas, setos, corazones podados y colinas.
-fn garden(kit: &mut Kit, colors: [Color; 2]) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Grass, -0.16, 90.0, hex(0x8fd06a));
-    hills(&mut g, Tex::Grass, -1.0, -44.0, hex(0x9ad67c));
-    grove(&mut g, 46, 11, [-34.0, 34.0, -34.0, -11.0], 2.1, false, |p| p.x.abs() < 3.0 && p.y > -16.0);
-    // Terraza de dos escalones, con un anillo de corazones de piedra.
-    g.tex(Tex::Masonry).cylinder(Vec3::Y * -0.3, 9.6, 0.2, 0.05, hex(0xf3dccb));
-    g.cylinder(Vec3::Y * -0.14, 8.9, 0.14, 0.05, hex(0xfbeadd));
-    g.tex(Tex::Tiles).disc(Vec3::Y * 0.008, 8.5, hex(0xffe9ec));
-    g.tex(Tex::Plain).torus(Vec3::Y * 0.0, 8.5, 0.07, hex(0xe9a7b4));
-    let flat = Quat::from_rotation_x(-TAU / 4.0);
-    for k in 0..26 {
-        let a = k as f32 / 26.0 * TAU;
-        let at = Transform::from_xyz(a.sin() * 7.8, 0.014, a.cos() * 7.8).with_rotation(Quat::from_rotation_y(a + TAU / 2.0) * flat);
-        g.tex(Tex::Plain).prism(&heart_outline(0.36), 0.02, at, if k % 2 == 0 { hex(0xff8fa8) } else { hex(0xffc2cf) });
-    }
-    // Alfombra en forma de corazón que une los dos pedestales.
-    g.tex(Tex::Velvet).prism(&heart_outline(3.5), 0.04, Transform::from_xyz(0.0, 0.02, 1.9).with_rotation(flat), hex(0xe8446f));
-    g.prism(&heart_outline(3.05), 0.05, Transform::from_xyz(0.0, 0.024, 1.9).with_rotation(flat), hex(0xff6f92));
-    // Pedestales de cada jugador.
-    for (i, c) in colors.into_iter().enumerate() {
-        let p = spot(i) * Vec3::new(1.0, 0.0, 1.0);
-        g.tex(Tex::Masonry).cylinder(p, 1.35, 0.3, 0.05, hex(0xfff2e6));
-        g.tex(Tex::Plain).cylinder(p + Vec3::Y * 0.3, 1.12, 0.38, 0.05, c);
-        g.tex(Tex::Masonry).cylinder(p + Vec3::Y * 0.68, 1.2, 0.12, 0.05, hex(0xfff2e6));
-        g.tex(Tex::Velvet).cylinder(p + Vec3::Y * 0.8, 1.0, 0.055, 0.02, lighten(c, 0.35));
-        for k in 0..12 {
-            let a = k as f32 / 12.0 * TAU;
-            let at = Transform::from_translation(p + Vec3::new(a.sin() * 1.13, 0.49, a.cos() * 1.13)).with_rotation(Quat::from_rotation_y(a));
-            g.tex(Tex::Plain).prism(&heart_outline(0.15), 0.07, at, Color::WHITE);
+fn garden(kit: &mut Kit) -> Vec<Entity> {
+    let colors = [PLAYER_COLORS[0], PLAYER_COLORS[1]];
+    vec![kit.scenery("amistad: jardín", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Grass, -0.16, 90.0, hex(0x8fd06a));
+        hills(&mut g, Tex::Grass, -1.0, -44.0, hex(0x9ad67c));
+        grove(&mut g, 46, 11, [-34.0, 34.0, -34.0, -11.0], 2.1, false, |p| p.x.abs() < 3.0 && p.y > -16.0);
+        // Terraza de dos escalones, con un anillo de corazones de piedra.
+        g.tex(Tex::Masonry).cylinder(Vec3::Y * -0.3, 9.6, 0.2, 0.05, hex(0xf3dccb));
+        g.cylinder(Vec3::Y * -0.14, 8.9, 0.14, 0.05, hex(0xfbeadd));
+        g.tex(Tex::Tiles).disc(Vec3::Y * 0.008, 8.5, hex(0xffe9ec));
+        g.tex(Tex::Plain).torus(Vec3::Y * 0.0, 8.5, 0.07, hex(0xe9a7b4));
+        let flat = Quat::from_rotation_x(-TAU / 4.0);
+        for k in 0..26 {
+            let a = k as f32 / 26.0 * TAU;
+            let at = Transform::from_xyz(a.sin() * 7.8, 0.014, a.cos() * 7.8).with_rotation(Quat::from_rotation_y(a + TAU / 2.0) * flat);
+            g.tex(Tex::Plain).prism(&heart_outline(0.36), 0.02, at, if k % 2 == 0 { hex(0xff8fa8) } else { hex(0xffc2cf) });
         }
-    }
-    // Peana del corazón, con gradas y su lazo de flores.
-    let base = HEART * Vec3::new(1.0, 0.0, 1.0);
-    for (r, y, h) in [(2.1, 0.0, 0.28), (1.55, 0.28, 0.28), (0.95, 0.56, 0.34)] {
-        g.tex(Tex::Masonry).cylinder(base + Vec3::Y * y, r, h, 0.06, hex(0xfff2e6));
-    }
-    g.tex(Tex::Plain).lathe(base + Vec3::Y * 0.9, &[(0.5, 0.0), (0.3, 0.25), (0.22, 0.6), (0.34, 0.85), (0.0, 0.95)], 28, hex(0xf5c25a));
-    for k in 0..22 {
-        let a = k as f32 / 22.0 * TAU;
-        g.append(&crate::props::flowers([hex(0xff7fa5), Color::WHITE, hex(0xffc94a)][k % 3], k as f32), put(base.x + a.sin() * 1.84, 0.28, base.z + a.cos() * 1.84, a, 1.15));
-    }
-    // Arco de rosas: celosía, hojas y flores.
-    let arch = |k: f32| {
-        // De un pie al otro: poste, medio punto y poste.
-        let (r, foot) = (4.75, 3.1);
-        if k < 0.2 { Vec3::new(-r, foot * k / 0.2, -3.5) } else if k > 0.8 { Vec3::new(r, foot * (1.0 - k) / 0.2, -3.5) } else {
-            let a = std::f32::consts::PI * (1.0 - (k - 0.2) / 0.6);
-            Vec3::new(a.cos() * r, foot + a.sin() * 3.75, -3.5)
+        // Alfombra en forma de corazón que une los dos pedestales.
+        g.tex(Tex::Velvet).prism(&heart_outline(3.5), 0.04, Transform::from_xyz(0.0, 0.02, 1.9).with_rotation(flat), hex(0xe8446f));
+        g.prism(&heart_outline(3.05), 0.05, Transform::from_xyz(0.0, 0.024, 1.9).with_rotation(flat), hex(0xff6f92));
+        // Pedestales de cada jugador.
+        for (i, c) in colors.into_iter().enumerate() {
+            let p = spot(i) * Vec3::new(1.0, 0.0, 1.0);
+            g.tex(Tex::Masonry).cylinder(p, 1.35, 0.3, 0.05, hex(0xfff2e6));
+            g.tex(Tex::Plain).cylinder(p + Vec3::Y * 0.3, 1.12, 0.38, 0.05, c);
+            g.tex(Tex::Masonry).cylinder(p + Vec3::Y * 0.68, 1.2, 0.12, 0.05, hex(0xfff2e6));
+            g.tex(Tex::Velvet).cylinder(p + Vec3::Y * 0.8, 1.0, 0.055, 0.02, lighten(c, 0.35));
+            for k in 0..12 {
+                let a = k as f32 / 12.0 * TAU;
+                let at = Transform::from_translation(p + Vec3::new(a.sin() * 1.13, 0.49, a.cos() * 1.13)).with_rotation(Quat::from_rotation_y(a));
+                g.tex(Tex::Plain).prism(&heart_outline(0.15), 0.07, at, Color::WHITE);
+            }
         }
-    };
-    for z in [-0.28f32, 0.28] {
-        g.tex(Tex::Wood).tube(&(0..=48).map(|k| arch(k as f32 / 48.0) + Vec3::Z * z).collect::<Vec<_>>(), 0.075, Color::WHITE);
-    }
-    for k in 0..86 {
-        let p = arch((k as f32 + 0.5) / 86.0);
-        let j = |n: usize| dice(k * 5 + n) - 0.5;
-        g.tex(Tex::Leaf).ellipsoid_res(p + Vec3::new(j(0) * 0.3, j(1) * 0.3, j(2) * 0.4), Vec3::splat(0.27 + 0.12 * dice(k + 9)), mix(hex(0x4f9f45), hex(0x86c95a), dice(k)), 10, 7);
-        for n in 0..2 {
-            let c = [hex(0xff5f8c), hex(0xffa9c0), hex(0xfff4f0), hex(0xe83a63)][(k + n * 3) % 4];
-            let at = p + Vec3::new(j(3 + n) * 0.62, j(5 + n) * 0.5, 0.33 + 0.1 * j(7));
-            g.tex(Tex::Cloth).ellipsoid_res(at, Vec3::new(0.125, 0.125, 0.09), c, 9, 6);
-            g.ellipsoid_res(at + Vec3::Z * 0.06, Vec3::splat(0.062), darken(c, 0.14), 7, 5);
+        // Peana del corazón, con gradas y su lazo de flores.
+        let base = HEART * Vec3::new(1.0, 0.0, 1.0);
+        for (r, y, h) in [(2.1, 0.0, 0.28), (1.55, 0.28, 0.28), (0.95, 0.56, 0.34)] {
+            g.tex(Tex::Masonry).cylinder(base + Vec3::Y * y, r, h, 0.06, hex(0xfff2e6));
         }
-    }
-    // Setos con flores alrededor, y delante dos macizos que enmarcan la vista.
-    for k in 0..40 {
-        let a = 1.02 + k as f32 / 39.0 * 4.24;
-        let at = Vec3::new(a.sin() * 8.5, 0.0, a.cos() * 8.5);
-        g.append(&crate::props::bush(mix(hex(0x4a9a45), hex(0x7cc254), dice(k + 50)), k as f32), put(at.x, 0.0, at.z, a, 2.1));
-        if k % 2 == 0 {
-            g.append(&crate::props::flowers([hex(0xff8fb0), hex(0xfff0f4), hex(0xffd257), hex(0xb48aff)][k / 2 % 4], k as f32), put(at.x * 0.93, 0.0, at.z * 0.93, a, 2.0));
+        g.tex(Tex::Plain).lathe(base + Vec3::Y * 0.9, &[(0.5, 0.0), (0.3, 0.25), (0.22, 0.6), (0.34, 0.85), (0.0, 0.95)], 28, hex(0xf5c25a));
+        for k in 0..22 {
+            let a = k as f32 / 22.0 * TAU;
+            g.append(&crate::props::flowers([hex(0xff7fa5), Color::WHITE, hex(0xffc94a)][k % 3], k as f32), put(base.x + a.sin() * 1.84, 0.28, base.z + a.cos() * 1.84, a, 1.15));
         }
-    }
-    for s in [-1.0f32, 1.0] {
-        for k in 0..9 {
-            let (x, z) = (s * (4.6 + 0.42 * k as f32), 5.5 - 0.42 * k as f32 + 0.5 * dice(k));
-            g.append(&crate::props::flowers([hex(0xff6f98), hex(0xffd257), hex(0xffffff)][k % 3], k as f32 * s), put(x, 0.0, z, 0.0, 2.6 + dice(k + 5)));
+        // Arco de rosas: celosía, hojas y flores.
+        let arch = |k: f32| {
+            // De un pie al otro: poste, medio punto y poste.
+            let (r, foot) = (4.75, 3.1);
+            if k < 0.2 { Vec3::new(-r, foot * k / 0.2, -3.5) } else if k > 0.8 { Vec3::new(r, foot * (1.0 - k) / 0.2, -3.5) } else {
+                let a = std::f32::consts::PI * (1.0 - (k - 0.2) / 0.6);
+                Vec3::new(a.cos() * r, foot + a.sin() * 3.75, -3.5)
+            }
+        };
+        for z in [-0.28f32, 0.28] {
+            g.tex(Tex::Wood).tube(&(0..=48).map(|k| arch(k as f32 / 48.0) + Vec3::Z * z).collect::<Vec<_>>(), 0.075, Color::WHITE);
         }
-        // Setos podados en forma de corazón, en su macetón.
-        g.tex(Tex::Masonry).lathe(Vec3::new(s * 6.7, 0.0, -1.2), &[(0.42, 0.0), (0.5, 0.1), (0.62, 0.62), (0.7, 0.66), (0.7, 0.78), (0.0, 0.76)], 24, hex(0xf0c9a8));
-        g.tex(Tex::Bark).capsule(Vec3::new(s * 6.7, 0.7, -1.2), Vec3::new(s * 6.7, 1.5, -1.2), 0.1, 0.08, hex(0x8a6848));
-        let mut top = Geo::new();
-        top.tex(Tex::Leaf);
-        swell(&mut top, 1.05, 0.55, hex(0x5cb04c));
-        g.append(&top, Transform::from_xyz(s * 6.7, 2.4, -1.2).with_rotation(Quat::from_rotation_y(-s * 0.35)));
-        g.append(&lamp_post(), put(s * 8.0, 0.0, 2.0, 0.0, 1.25));
-        g.append(&bench(), put(s * 6.6, 0.0, 1.9, -s * 0.95, 1.15));
-        string_lights(&mut g, Vec3::new(s * 4.75, 4.7, -3.4), Vec3::new(s * 8.0, 4.2, 2.0), 0.55);
-    }
-    vec![kit.toy(g, Transform::IDENTITY)]
+        for k in 0..86 {
+            let p = arch((k as f32 + 0.5) / 86.0);
+            let j = |n: usize| dice(k * 5 + n) - 0.5;
+            g.tex(Tex::Leaf).ellipsoid_res(p + Vec3::new(j(0) * 0.3, j(1) * 0.3, j(2) * 0.4), Vec3::splat(0.27 + 0.12 * dice(k + 9)), mix(hex(0x4f9f45), hex(0x86c95a), dice(k)), 10, 7);
+            for n in 0..2 {
+                let c = [hex(0xff5f8c), hex(0xffa9c0), hex(0xfff4f0), hex(0xe83a63)][(k + n * 3) % 4];
+                let at = p + Vec3::new(j(3 + n) * 0.62, j(5 + n) * 0.5, 0.33 + 0.1 * j(7));
+                g.tex(Tex::Cloth).ellipsoid_res(at, Vec3::new(0.125, 0.125, 0.09), c, 9, 6);
+                g.ellipsoid_res(at + Vec3::Z * 0.06, Vec3::splat(0.062), darken(c, 0.14), 7, 5);
+            }
+        }
+        // Setos con flores alrededor, y delante dos macizos que enmarcan la vista.
+        for k in 0..40 {
+            let a = 1.02 + k as f32 / 39.0 * 4.24;
+            let at = Vec3::new(a.sin() * 8.5, 0.0, a.cos() * 8.5);
+            g.append(&crate::props::bush(mix(hex(0x4a9a45), hex(0x7cc254), dice(k + 50)), k as f32), put(at.x, 0.0, at.z, a, 2.1));
+            if k % 2 == 0 {
+                g.append(&crate::props::flowers([hex(0xff8fb0), hex(0xfff0f4), hex(0xffd257), hex(0xb48aff)][k / 2 % 4], k as f32), put(at.x * 0.93, 0.0, at.z * 0.93, a, 2.0));
+            }
+        }
+        for s in [-1.0f32, 1.0] {
+            for k in 0..9 {
+                let (x, z) = (s * (4.6 + 0.42 * k as f32), 5.5 - 0.42 * k as f32 + 0.5 * dice(k));
+                g.append(&crate::props::flowers([hex(0xff6f98), hex(0xffd257), hex(0xffffff)][k % 3], k as f32 * s), put(x, 0.0, z, 0.0, 2.6 + dice(k + 5)));
+            }
+            // Setos podados en forma de corazón, en su macetón.
+            g.tex(Tex::Masonry).lathe(Vec3::new(s * 6.7, 0.0, -1.2), &[(0.42, 0.0), (0.5, 0.1), (0.62, 0.62), (0.7, 0.66), (0.7, 0.78), (0.0, 0.76)], 24, hex(0xf0c9a8));
+            g.tex(Tex::Bark).capsule(Vec3::new(s * 6.7, 0.7, -1.2), Vec3::new(s * 6.7, 1.5, -1.2), 0.1, 0.08, hex(0x8a6848));
+            let mut top = Geo::new();
+            top.tex(Tex::Leaf);
+            swell(&mut top, 1.05, 0.55, hex(0x5cb04c));
+            g.append(&top, Transform::from_xyz(s * 6.7, 2.4, -1.2).with_rotation(Quat::from_rotation_y(-s * 0.35)));
+            g.append(&lamp_post(), put(s * 8.0, 0.0, 2.0, 0.0, 1.25));
+            g.append(&bench(), put(s * 6.6, 0.0, 1.9, -s * 0.95, 1.15));
+            string_lights(&mut g, Vec3::new(s * 4.75, 4.7, -3.4), Vec3::new(s * 8.0, 4.2, 2.0), 0.55);
+        }
+        g
+    })]
 }
 
 /// El corazón con su medidor alrededor.
@@ -412,7 +415,7 @@ fn setup(mut s: Stage, mut g: ResMut<Friends>, mut mood: ResMut<Mood>) {
     let root = s.root();
     let kit = &mut s.kit;
     let mut kids = crate::sky::spawn(kit, hex(0xe2f2ff), hex(0x4aa6f5));
-    kids.extend(garden(kit, [PLAYER_COLORS[0], PLAYER_COLORS[1]]));
+    kids.extend(garden(kit));
     kids.extend(heart(kit));
     kids.extend(floating(kit));
     kit.adopt(root, &kids);
@@ -1106,7 +1109,7 @@ fn phones(g: Res<Friends>, party: Res<Party>, session: Res<Session>, seats: Res<
 /// La foto de su tarjeta en el menú.
 pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
     use crate::booth::dressed;
-    kids.extend(garden(kit, [PLAYER_COLORS[0], PLAYER_COLORS[1]]));
+    kids.extend(garden(kit));
     kids.extend(heart(kit));
     for (i, (who, outfit)) in [(0, 0u8), (3, 1)].into_iter().enumerate() {
         let x = if i == 0 { -1.05 } else { 1.05 };
@@ -1119,6 +1122,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
 pub fn plugin(app: &mut App) {
     let icon = app.world().resource::<AssetServer>().add(heart_image());
     app.insert_resource(HeartIcon(icon)).init_resource::<Friends>();
+    crate::rehearsal::prop::<Friends>(app);
     install(app, Mode::Friendship, setup, play, (lively, hud, countdown, phones).chain());
 }
 

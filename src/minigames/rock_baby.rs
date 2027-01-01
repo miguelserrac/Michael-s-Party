@@ -129,85 +129,90 @@ pub fn plugin(app: &mut App) {
 /// Habitación de noche: parqué, papel de estrellas, ventanas con luna, lamparitas y peluches.
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     let w = (n as f32 * GAP + 8.0).max(18.0);
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Parquet, 0.0, 30.0, hex(0xc98f5e));
-    wall(&mut g, Tex::Cloth, hex(0x8a97e6), 0.0, 1.1, -2.6, w + 16.0, 7.0);
-    // Zócalo de madera blanca.
-    wall(&mut g, Tex::Wood, hex(0xf4ecff), 0.0, 0.0, -2.52, w + 16.0, 1.1);
-    g.block(Vec3::new(0.0, 1.13, -2.46), Vec3::new(w / 2.0 + 8.0, 0.05, 0.09), Color::WHITE);
-    for k in 0..(w as usize * 2) {
-        g.block(Vec3::new((k as f32 + 0.5) * 0.62 - w * 0.62, 0.55, -2.5), Vec3::new(0.012, 0.48, 0.02), hex(0xcfc3e8));
-    }
-    // Papel de estrellas y lunitas.
-    for k in 0..(w * 3.0) as usize {
-        let (x, y) = ((dice(k) - 0.5) * (w + 10.0), 1.5 + 4.4 * dice(k + 200));
-        g.tex(Tex::Plain).prism(&star_outline(5, 0.1, 0.045), 0.02, xyz(x, y, -2.49).with_rotation(Quat::from_rotation_z(dice(k + 9) * 3.0)), hex(0xd9deff));
-    }
-    // Alfombra redonda.
-    g.tex(Tex::Velvet);
-    for (r, y, c) in [(w * 0.36, 0.012, hex(0xf2a7c3)), (w * 0.33, 0.018, hex(0xfff0f5)), (w * 0.3, 0.024, hex(0xb9a4ea))] {
-        let mut d = Geo::new();
-        d.tex(Tex::Velvet).disc(Vec3::ZERO, 1.0, c);
-        g.append(&d, xyz(0.0, y, 1.0).with_scale(Vec3::new(r, 1.0, 2.1)));
-    }
-    let mut kids = vec![];
+    let mut kids = vec![kit.scenery("cuarto de los niños", n, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Parquet, 0.0, 30.0, hex(0xc98f5e));
+        wall(&mut g, Tex::Cloth, hex(0x8a97e6), 0.0, 1.1, -2.6, w + 16.0, 7.0);
+        // Zócalo de madera blanca.
+        wall(&mut g, Tex::Wood, hex(0xf4ecff), 0.0, 0.0, -2.52, w + 16.0, 1.1);
+        g.block(Vec3::new(0.0, 1.13, -2.46), Vec3::new(w / 2.0 + 8.0, 0.05, 0.09), Color::WHITE);
+        for k in 0..(w as usize * 2) {
+            g.block(Vec3::new((k as f32 + 0.5) * 0.62 - w * 0.62, 0.55, -2.5), Vec3::new(0.012, 0.48, 0.02), hex(0xcfc3e8));
+        }
+        // Papel de estrellas y lunitas.
+        for k in 0..(w * 3.0) as usize {
+            let (x, y) = ((dice(k) - 0.5) * (w + 10.0), 1.5 + 4.4 * dice(k + 200));
+            g.tex(Tex::Plain).prism(&star_outline(5, 0.1, 0.045), 0.02, xyz(x, y, -2.49).with_rotation(Quat::from_rotation_z(dice(k + 9) * 3.0)), hex(0xd9deff));
+        }
+        // Alfombra redonda.
+        g.tex(Tex::Velvet);
+        for (r, y, c) in [(w * 0.36, 0.012, hex(0xf2a7c3)), (w * 0.33, 0.018, hex(0xfff0f5)), (w * 0.3, 0.024, hex(0xb9a4ea))] {
+            let mut d = Geo::new();
+            d.tex(Tex::Velvet).disc(Vec3::ZERO, 1.0, c);
+            g.append(&d, xyz(0.0, y, 1.0).with_scale(Vec3::new(r, 1.0, 2.1)));
+        }
+        for s in [-1.0f32, 1.0] {
+            // Ventana con la noche detrás.
+            let x = s * w * 0.24;
+            g.tex(Tex::Wood).block(Vec3::new(x, 3.55, -2.48), Vec3::new(1.35, 1.25, 0.07), Color::WHITE);
+            // Cielo que clarea hacia el horizonte, con sus colinas y un pueblo dormido.
+            g.tex(Tex::Lamp).surface(2, 10, false, |u, v| Vec3::new(x + (u - 0.5) * 2.44, 2.43 + 2.24 * v, -2.4), |p, _| mix(hex(0x8f7ae0), hex(0x16205e), ((p.y - 2.5) / 1.5).clamp(0.0, 1.0)));
+            for (k, c) in [hex(0x4a58b0), hex(0x34408c)].into_iter().enumerate() {
+                let f = k as f32;
+                let mut rim: Vec<Vec2> = (0..=16).map(|i| { let u = i as f32 / 16.0; Vec2::new(1.22 - 2.44 * u, 0.42 - 0.17 * f + 0.13 * (u * 6.0 + 2.0 * f + s).sin()) }).collect();
+                rim.extend([Vec2::new(-1.22, 0.0), Vec2::new(1.22, 0.0)]);
+                g.tex(Tex::Lamp).prism(&rim, 0.01, xyz(x, 2.43, -2.392 + 0.012 * f), c);
+            }
+            for k in 0..5usize {
+                let (hx, hy) = (x - 0.85 + 0.42 * k as f32, 2.6 + 0.06 * dice(k + 3));
+                g.tex(Tex::Lamp).block(Vec3::new(hx, hy, -2.37), Vec3::new(0.1, 0.09, 0.008), hex(0x232c68)).block(Vec3::new(hx, hy, -2.36), Vec3::new(0.03, 0.035, 0.008), hex(0xffd27a));
+            }
+            for k in 0..16 {
+                let p = Vec3::new(x + (dice(k + 400 + s as i32 as usize % 5) - 0.5) * 2.2, 2.6 + 1.9 * dice(k + 430), -2.375);
+                g.append(&star(0.05 + 0.05 * dice(k), hex(0xfff3c0)), Transform::from_translation(p));
+            }
+            if s > 0.0 {
+                g.append(&moon(hex(0xfff0b0)), xyz(x + 0.42, 4.0, -2.33).with_scale(Vec3::splat(0.46)));
+            }
+            g.tex(Tex::Wood).block(Vec3::new(x, 3.55, -2.35), Vec3::new(0.04, 1.12, 0.03), Color::WHITE).block(Vec3::new(x, 3.55, -2.35), Vec3::new(1.22, 0.04, 0.03), Color::WHITE);
+            for c in [-1.0f32, 1.0] {
+                g.append(&curtain(0.75, 2.9, hex(0xf2a7c3)), xyz(x + c * 1.5, 2.1, -2.2));
+            }
+            g.tex(Tex::Wood).capsule(Vec3::new(x - 2.0, 5.02, -2.2), Vec3::new(x + 2.0, 5.02, -2.2), 0.05, 0.05, OAK);
+            // Mesilla con lamparita encendida.
+            let x = s * (n as f32 * GAP / 2.0 + 1.0).max(5.0);
+            g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.45, -1.4), Vec3::new(0.55, 0.45, 0.42), 0.05, hex(0xf4ecff));
+            for y in [0.28, 0.62] {
+                g.block(Vec3::new(x, y, -0.97), Vec3::new(0.44, 0.13, 0.02), Color::WHITE);
+                g.tex(Tex::Metal).ball(Vec3::new(x, y, -0.93), 0.04, hex(0xe0b45a)).tex(Tex::Wood);
+            }
+            g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.9, -1.4), &[(0.0, 0.0), (0.17, 0.0), (0.2, 0.14), (0.06, 0.32), (0.04, 0.5)], 24, hex(0xf2a7c3));
+            g.tex(Tex::Lamp).lathe(Vec3::new(x, 1.32, -1.4), &[(0.4, 0.0), (0.24, 0.42), (0.0, 0.42)], 28, hex(0xffcf8a));
+            // Peluches, cubos con letras y pelota.
+            for (k, (dx, z, c, size)) in [(0.2, 0.1, 0xb87a4a, 1.25), (-0.65, 0.75, 0xf0d9c0, 0.95), (0.85, 0.95, 0x8a9ad8, 0.9)].into_iter().enumerate() {
+                g.append(&teddy(hex(c)), put(x + s * dx, 0.0, z, -s * 0.5 + k as f32 * 0.2, size));
+            }
+            for k in 0..5 {
+                let (dx, y) = [(0.0, 0.0), (0.42, 0.0), (0.2, 0.36), (1.0, 0.0), (0.84, 0.0)][k];
+                g.tex(Tex::Wood).rounded_box_q(Vec3::new(x - s * 0.9 + s * dx, y + 0.18, 2.0 - 0.3 * (k / 3) as f32), Quat::from_rotation_y(k as f32 * 0.4), Vec3::splat(0.175), 0.03, PLAYER_COLORS[k + 1]);
+            }
+            g.tex(Tex::Cloth).sphere(Vec3::new(x - s * 0.1, 0.28, 2.3), 0.28, if s > 0.0 { hex(0xffd54a) } else { hex(0xff7a8a) });
+        }
+        // Balda central con cuentos y más peluches.
+        g.tex(Tex::Wood).block(Vec3::new(0.0, 3.0, -2.3), Vec3::new(w * 0.09, 0.05, 0.25), Color::WHITE);
+        for k in 0..9 {
+            let (x, h) = ((k as f32 - 4.0) * w * 0.017, 0.4 + 0.18 * dice(k + 20));
+            g.tex(Tex::Cloth).block(Vec3::new(x, 3.05 + h / 2.0, -2.3), Vec3::new(w * 0.007, h / 2.0, 0.17), PLAYER_COLORS[(k * 3) % 8]);
+        }
+        g.append(&teddy(hex(0xe8c08a)), put(w * 0.115, 3.05, -2.25, -0.3, 0.6));
+        string_lights(&mut g, Vec3::new(-w / 2.0, 5.6, -2.2), Vec3::new(0.0, 5.7, -2.2), 0.45);
+        string_lights(&mut g, Vec3::new(0.0, 5.7, -2.2), Vec3::new(w / 2.0, 5.6, -2.2), 0.45);
+        g
+    })];
     for s in [-1.0f32, 1.0] {
-        // Ventana con la noche detrás.
-        let x = s * w * 0.24;
-        g.tex(Tex::Wood).block(Vec3::new(x, 3.55, -2.48), Vec3::new(1.35, 1.25, 0.07), Color::WHITE);
-        // Cielo que clarea hacia el horizonte, con sus colinas y un pueblo dormido.
-        g.tex(Tex::Lamp).surface(2, 10, false, |u, v| Vec3::new(x + (u - 0.5) * 2.44, 2.43 + 2.24 * v, -2.4), |p, _| mix(hex(0x8f7ae0), hex(0x16205e), ((p.y - 2.5) / 1.5).clamp(0.0, 1.0)));
-        for (k, c) in [hex(0x4a58b0), hex(0x34408c)].into_iter().enumerate() {
-            let f = k as f32;
-            let mut rim: Vec<Vec2> = (0..=16).map(|i| { let u = i as f32 / 16.0; Vec2::new(1.22 - 2.44 * u, 0.42 - 0.17 * f + 0.13 * (u * 6.0 + 2.0 * f + s).sin()) }).collect();
-            rim.extend([Vec2::new(-1.22, 0.0), Vec2::new(1.22, 0.0)]);
-            g.tex(Tex::Lamp).prism(&rim, 0.01, xyz(x, 2.43, -2.392 + 0.012 * f), c);
-        }
-        for k in 0..5usize {
-            let (hx, hy) = (x - 0.85 + 0.42 * k as f32, 2.6 + 0.06 * dice(k + 3));
-            g.tex(Tex::Lamp).block(Vec3::new(hx, hy, -2.37), Vec3::new(0.1, 0.09, 0.008), hex(0x232c68)).block(Vec3::new(hx, hy, -2.36), Vec3::new(0.03, 0.035, 0.008), hex(0xffd27a));
-        }
-        for k in 0..16 {
-            let p = Vec3::new(x + (dice(k + 400 + s as i32 as usize % 5) - 0.5) * 2.2, 2.6 + 1.9 * dice(k + 430), -2.375);
-            g.append(&star(0.05 + 0.05 * dice(k), hex(0xfff3c0)), Transform::from_translation(p));
-        }
-        if s > 0.0 {
-            g.append(&moon(hex(0xfff0b0)), xyz(x + 0.42, 4.0, -2.33).with_scale(Vec3::splat(0.46)));
-        }
-        g.tex(Tex::Wood).block(Vec3::new(x, 3.55, -2.35), Vec3::new(0.04, 1.12, 0.03), Color::WHITE).block(Vec3::new(x, 3.55, -2.35), Vec3::new(1.22, 0.04, 0.03), Color::WHITE);
-        for c in [-1.0f32, 1.0] {
-            g.append(&curtain(0.75, 2.9, hex(0xf2a7c3)), xyz(x + c * 1.5, 2.1, -2.2));
-        }
-        g.tex(Tex::Wood).capsule(Vec3::new(x - 2.0, 5.02, -2.2), Vec3::new(x + 2.0, 5.02, -2.2), 0.05, 0.05, OAK);
-        // Mesilla con lamparita encendida.
         let x = s * (n as f32 * GAP / 2.0 + 1.0).max(5.0);
-        g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.45, -1.4), Vec3::new(0.55, 0.45, 0.42), 0.05, hex(0xf4ecff));
-        for y in [0.28, 0.62] {
-            g.block(Vec3::new(x, y, -0.97), Vec3::new(0.44, 0.13, 0.02), Color::WHITE);
-            g.tex(Tex::Metal).ball(Vec3::new(x, y, -0.93), 0.04, hex(0xe0b45a)).tex(Tex::Wood);
-        }
-        g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.9, -1.4), &[(0.0, 0.0), (0.17, 0.0), (0.2, 0.14), (0.06, 0.32), (0.04, 0.5)], 24, hex(0xf2a7c3));
-        g.tex(Tex::Lamp).lathe(Vec3::new(x, 1.32, -1.4), &[(0.4, 0.0), (0.24, 0.42), (0.0, 0.42)], 28, hex(0xffcf8a));
         kids.push(lamp(kit, Vec3::new(x, 1.9, -0.7), hex(0xffb765), 520_000.0, 11.0));
-        // Peluches, cubos con letras y pelota.
-        for (k, (dx, z, c, size)) in [(0.2, 0.1, 0xb87a4a, 1.25), (-0.65, 0.75, 0xf0d9c0, 0.95), (0.85, 0.95, 0x8a9ad8, 0.9)].into_iter().enumerate() {
-            g.append(&teddy(hex(c)), put(x + s * dx, 0.0, z, -s * 0.5 + k as f32 * 0.2, size));
-        }
-        for k in 0..5 {
-            let (dx, y) = [(0.0, 0.0), (0.42, 0.0), (0.2, 0.36), (1.0, 0.0), (0.84, 0.0)][k];
-            g.tex(Tex::Wood).rounded_box_q(Vec3::new(x - s * 0.9 + s * dx, y + 0.18, 2.0 - 0.3 * (k / 3) as f32), Quat::from_rotation_y(k as f32 * 0.4), Vec3::splat(0.175), 0.03, PLAYER_COLORS[k + 1]);
-        }
-        g.tex(Tex::Cloth).sphere(Vec3::new(x - s * 0.1, 0.28, 2.3), 0.28, if s > 0.0 { hex(0xffd54a) } else { hex(0xff7a8a) });
     }
-    // Balda central con cuentos y más peluches.
-    g.tex(Tex::Wood).block(Vec3::new(0.0, 3.0, -2.3), Vec3::new(w * 0.09, 0.05, 0.25), Color::WHITE);
-    for k in 0..9 {
-        let (x, h) = ((k as f32 - 4.0) * w * 0.017, 0.4 + 0.18 * dice(k + 20));
-        g.tex(Tex::Cloth).block(Vec3::new(x, 3.05 + h / 2.0, -2.3), Vec3::new(w * 0.007, h / 2.0, 0.17), PLAYER_COLORS[(k * 3) % 8]);
-    }
-    g.append(&teddy(hex(0xe8c08a)), put(w * 0.115, 3.05, -2.25, -0.3, 0.6));
-    string_lights(&mut g, Vec3::new(-w / 2.0, 5.6, -2.2), Vec3::new(0.0, 5.7, -2.2), 0.45);
-    string_lights(&mut g, Vec3::new(0.0, 5.7, -2.2), Vec3::new(w / 2.0, 5.6, -2.2), 0.45);
     // Caballitos de madera en primer plano, que se mecen solos; con mucha gente, más cerca de la
     // cámara, para no tapar las cunas de las puntas.
     let (front, near) = if n > 5 { (5.2, 0.6) } else { (3.1, 0.74) };
@@ -237,7 +242,6 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
         kit.commands.entity(e).insert(NotShadowCaster);
         kids.push(e);
     }
-    kids.push(kit.toy(g, Transform::IDENTITY));
     kids.push(lamp(kit, Vec3::new(0.0, 4.6, 3.0), hex(0xffd9b0), 700_000.0, 16.0));
     kids
 }

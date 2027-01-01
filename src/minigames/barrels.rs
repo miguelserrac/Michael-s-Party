@@ -136,6 +136,7 @@ struct Debris {
 }
 
 pub fn plugin(app: &mut App) {
+    crate::rehearsal::learn(app, Game::Minigame(MinigameId::Barrels), setup);
     app.add_systems(OnEnter(Screen::Minigame), setup.in_set(MinigameSet::Setup).run_if(is(MinigameId::Barrels)))
         .add_systems(Update, (play, debris).chain().in_set(MinigameSet::Play).run_if(playing(MinigameId::Barrels)));
 }
@@ -280,82 +281,85 @@ fn sunflower(h: f32, seed: usize) -> Geo {
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     let edge = n as f32 * SPACING / 2.0 + 0.9;
     let mut kids = crate::sky::spawn(kit, hex(0xffecc4), hex(0x3f9cec));
-    let mut g = Geo::new();
-    meadow(&mut g, Tex::Grass, -0.03, 15.0, 90.0, hex(0xdfe6a0));
-    // Patio de tierra batida, con el camino que lleva al granero.
-    let mut yard = Geo::new();
-    yard.tex(Tex::Sand).surface(60, 6, true, |u, v| {
-        let a = -u * std::f32::consts::TAU;
-        let r = (1.0 - v) * (1.0 + 0.05 * (a * 5.0).sin() + 0.035 * (a * 11.0).cos());
-        Vec3::new(a.cos() * r, 0.012, a.sin() * r)
-    }, |p, _| mix(hex(0xffe2ac), hex(0xe3b878), (p.length() * 1.3 - 0.55).clamp(0.0, 1.0)));
-    g.append(&yard, xyz(0.0, 0.0, 0.6).with_scale(Vec3::new(edge + 6.0, 1.0, 5.2)));
-    g.tex(Tex::Sand).surface(6, 14, false, |u, v| {
-        let z = -3.5 - 7.6 * v;
-        Vec3::new(-4.6 * v * v + (u - 0.5) * (2.6 - 0.5 * v), 0.008, z)
-    }, |_, _| hex(0xf2cf94));
-    for k in 0..26 {
-        let p = Vec3::new((dice(k) * 2.0 - 1.0) * (edge + 4.0), 0.0, -3.4 + 7.4 * dice(k + 50));
-        if p.z.abs() > 1.1 {
-            g.append(&props::rock(hex(0xe0cdb0), k as f32), put(p.x, 0.0, p.z, k as f32, 0.16 + 0.2 * dice(k + 7)));
-        }
-    }
-    // Valla con girasoles, abierta en el centro para el camino.
-    for s in [-1.0f32, 1.0] {
-        fence(&mut g, Vec3::new(s * 1.7, 0.0, -4.9), Vec3::new(s * 24.0, 0.0, -5.6), 1.0, hex(0xfff6e6));
-        for k in 0..13usize {
-            let x = s * (2.3 + 0.95 * k as f32);
-            if k % 3 == 2 {
-                g.append(&props::flowers([CORAL, Color::WHITE, PINK][k / 3 % 3], k as f32), put(x, 0.0, -4.5, 0.0, 1.5));
-            } else {
-                g.append(&sunflower(1.35 + 0.5 * dice(k + (s > 0.0) as usize * 20), k), put(x, 0.0, -5.35, 0.4 * (dice(k) - 0.5), 1.15));
-            }
-            g.append(&tuft(hex(0x8fbf4a), k * 3), put(x + 0.4, 0.0, -4.6 + 0.3 * dice(k), 0.0, 1.0));
-        }
-        // Pacas y barriles de repuesto, fuera del pórtico.
-        let x = s * (edge + 1.5);
-        g.append(&hay(), put(x, 0.0, -2.9, 0.15 * s, 1.15));
-        g.append(&hay(), put(x + s * 1.45, 0.0, -3.0, -0.12, 1.15));
-        g.append(&hay(), put(x + s * 0.7, 0.83, -2.95, 0.1, 1.15));
-        g.append(&props::barrel(PLAYER_COLORS[if s < 0.0 { 2 } else { 5 }]), put(x + s * 0.4, 0.0, -1.5, 0.0, 0.85));
-        // Primer plano: barril tumbado, manzanas y hierba alta en las esquinas.
-        let (z, w) = (3.4, (distance(n) - 3.4) * 0.55);
-        g.append(&crate_box(1.15, Some(if s < 0.0 { hex(0xe8402f) } else { hex(0xffb52e) })), put(s * (w - 0.45), 0.0, z, 0.35 * s, 1.0));
-        g.append(&props::barrel(PLAYER_COLORS[if s < 0.0 { 5 } else { 0 }]), Transform::from_xyz(s * (w + 0.55), 0.62, z - 0.9).with_rotation(Quat::from_rotation_y(0.9 * s) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)).with_scale(Vec3::splat(1.2)));
-        for k in 0..4usize {
-            g.append(&tuft(hex(0x9ac24e), k * 7), put(s * (w - 1.5 + 0.5 * k as f32), 0.0, z + 0.9 - 0.2 * k as f32, 0.0, 1.35));
-        }
-    }
-    // Granero, silo, molino, maizal y arboleda.
-    g.append(&barn(), put(-5.0, 0.0, -12.0, 0.28, 1.05));
-    g.tex(Tex::Metal).cylinder(Vec3::new(-9.4, 0.0, -14.0), 1.35, 5.4, 0.05, hex(0xe6e0d6));
-    for k in 0..5 {
-        g.torus(Vec3::new(-9.4, 0.8 + 1.05 * k as f32, -14.0), 1.36, 0.05, hex(0xb9b6b8));
-    }
-    g.ellipsoid(Vec3::new(-9.4, 5.4, -14.0), Vec3::new(1.38, 1.0, 1.38), hex(0xd0705a));
     let mill_at = Vec3::new(6.4, 0.3, -14.5);
-    g.append(&mill(), put(mill_at.x, mill_at.y, mill_at.z, -0.25, 1.1));
-    for r in 0..4usize {
-        for k in 0..16usize {
-            let id = r * 16 + k;
-            let (x, z) = (9.4 + 0.75 * k as f32, -8.4 - 0.95 * r as f32);
-            let h = 1.0 + 0.35 * dice(id);
-            g.tex(Tex::Leaf).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, h, z), 0.035, 0.02, hex(0x86b04a));
-            for j in 0..3 {
-                let a = dice(id + j) * std::f32::consts::TAU;
-                let base = Vec3::new(x, h * (0.3 + 0.22 * j as f32), z);
-                let d = Vec3::new(a.cos(), 0.0, a.sin()) * 0.34;
-                g.tube_tapered(&[base, base + d * 0.6 + Vec3::Y * 0.2, base + d + Vec3::Y * 0.08], |t| 0.045 * (1.0 - 0.8 * t), hex(0xa4c653));
-            }
-            if id.is_multiple_of(2) {
-                g.tex(Tex::Hair).capsule(Vec3::new(x + 0.07, h * 0.62, z + 0.05), Vec3::new(x + 0.11, h * 0.82, z + 0.07), 0.06, 0.04, hex(0xffd23a));
+    let set = kit.scenery("barrels", n, || {
+        let mut g = Geo::new();
+        meadow(&mut g, Tex::Grass, -0.03, 15.0, 90.0, hex(0xdfe6a0));
+        // Patio de tierra batida, con el camino que lleva al granero.
+        let mut yard = Geo::new();
+        yard.tex(Tex::Sand).surface(60, 6, true, |u, v| {
+            let a = -u * std::f32::consts::TAU;
+            let r = (1.0 - v) * (1.0 + 0.05 * (a * 5.0).sin() + 0.035 * (a * 11.0).cos());
+            Vec3::new(a.cos() * r, 0.012, a.sin() * r)
+        }, |p, _| mix(hex(0xffe2ac), hex(0xe3b878), (p.length() * 1.3 - 0.55).clamp(0.0, 1.0)));
+        g.append(&yard, xyz(0.0, 0.0, 0.6).with_scale(Vec3::new(edge + 6.0, 1.0, 5.2)));
+        g.tex(Tex::Sand).surface(6, 14, false, |u, v| {
+            let z = -3.5 - 7.6 * v;
+            Vec3::new(-4.6 * v * v + (u - 0.5) * (2.6 - 0.5 * v), 0.008, z)
+        }, |_, _| hex(0xf2cf94));
+        for k in 0..26 {
+            let p = Vec3::new((dice(k) * 2.0 - 1.0) * (edge + 4.0), 0.0, -3.4 + 7.4 * dice(k + 50));
+            if p.z.abs() > 1.1 {
+                g.append(&props::rock(hex(0xe0cdb0), k as f32), put(p.x, 0.0, p.z, k as f32, 0.16 + 0.2 * dice(k + 7)));
             }
         }
-    }
-    grove(&mut g, 22, 11, [-30.0, 30.0, -31.0, -17.5], 2.1, false, |_| false);
-    grove(&mut g, 5, 90, [-20.0, -11.0, -13.0, -7.5], 1.5, false, |_| false);
-    hills(&mut g, Tex::Grass, -1.5, -52.0, hex(0xb9cf8c));
-    kids.push(kit.toy(g, Transform::IDENTITY));
+        // Valla con girasoles, abierta en el centro para el camino.
+        for s in [-1.0f32, 1.0] {
+            fence(&mut g, Vec3::new(s * 1.7, 0.0, -4.9), Vec3::new(s * 24.0, 0.0, -5.6), 1.0, hex(0xfff6e6));
+            for k in 0..13usize {
+                let x = s * (2.3 + 0.95 * k as f32);
+                if k % 3 == 2 {
+                    g.append(&props::flowers([CORAL, Color::WHITE, PINK][k / 3 % 3], k as f32), put(x, 0.0, -4.5, 0.0, 1.5));
+                } else {
+                    g.append(&sunflower(1.35 + 0.5 * dice(k + (s > 0.0) as usize * 20), k), put(x, 0.0, -5.35, 0.4 * (dice(k) - 0.5), 1.15));
+                }
+                g.append(&tuft(hex(0x8fbf4a), k * 3), put(x + 0.4, 0.0, -4.6 + 0.3 * dice(k), 0.0, 1.0));
+            }
+            // Pacas y barriles de repuesto, fuera del pórtico.
+            let x = s * (edge + 1.5);
+            g.append(&hay(), put(x, 0.0, -2.9, 0.15 * s, 1.15));
+            g.append(&hay(), put(x + s * 1.45, 0.0, -3.0, -0.12, 1.15));
+            g.append(&hay(), put(x + s * 0.7, 0.83, -2.95, 0.1, 1.15));
+            g.append(&props::barrel(PLAYER_COLORS[if s < 0.0 { 2 } else { 5 }]), put(x + s * 0.4, 0.0, -1.5, 0.0, 0.85));
+            // Primer plano: barril tumbado, manzanas y hierba alta en las esquinas.
+            let (z, w) = (3.4, (distance(n) - 3.4) * 0.55);
+            g.append(&crate_box(1.15, Some(if s < 0.0 { hex(0xe8402f) } else { hex(0xffb52e) })), put(s * (w - 0.45), 0.0, z, 0.35 * s, 1.0));
+            g.append(&props::barrel(PLAYER_COLORS[if s < 0.0 { 5 } else { 0 }]), Transform::from_xyz(s * (w + 0.55), 0.62, z - 0.9).with_rotation(Quat::from_rotation_y(0.9 * s) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)).with_scale(Vec3::splat(1.2)));
+            for k in 0..4usize {
+                g.append(&tuft(hex(0x9ac24e), k * 7), put(s * (w - 1.5 + 0.5 * k as f32), 0.0, z + 0.9 - 0.2 * k as f32, 0.0, 1.35));
+            }
+        }
+        // Granero, silo, molino, maizal y arboleda.
+        g.append(&barn(), put(-5.0, 0.0, -12.0, 0.28, 1.05));
+        g.tex(Tex::Metal).cylinder(Vec3::new(-9.4, 0.0, -14.0), 1.35, 5.4, 0.05, hex(0xe6e0d6));
+        for k in 0..5 {
+            g.torus(Vec3::new(-9.4, 0.8 + 1.05 * k as f32, -14.0), 1.36, 0.05, hex(0xb9b6b8));
+        }
+        g.ellipsoid(Vec3::new(-9.4, 5.4, -14.0), Vec3::new(1.38, 1.0, 1.38), hex(0xd0705a));
+        g.append(&mill(), put(mill_at.x, mill_at.y, mill_at.z, -0.25, 1.1));
+        for r in 0..4usize {
+            for k in 0..16usize {
+                let id = r * 16 + k;
+                let (x, z) = (9.4 + 0.75 * k as f32, -8.4 - 0.95 * r as f32);
+                let h = 1.0 + 0.35 * dice(id);
+                g.tex(Tex::Leaf).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, h, z), 0.035, 0.02, hex(0x86b04a));
+                for j in 0..3 {
+                    let a = dice(id + j) * std::f32::consts::TAU;
+                    let base = Vec3::new(x, h * (0.3 + 0.22 * j as f32), z);
+                    let d = Vec3::new(a.cos(), 0.0, a.sin()) * 0.34;
+                    g.tube_tapered(&[base, base + d * 0.6 + Vec3::Y * 0.2, base + d + Vec3::Y * 0.08], |t| 0.045 * (1.0 - 0.8 * t), hex(0xa4c653));
+                }
+                if id.is_multiple_of(2) {
+                    g.tex(Tex::Hair).capsule(Vec3::new(x + 0.07, h * 0.62, z + 0.05), Vec3::new(x + 0.11, h * 0.82, z + 0.07), 0.06, 0.04, hex(0xffd23a));
+                }
+            }
+        }
+        grove(&mut g, 22, 11, [-30.0, 30.0, -31.0, -17.5], 2.1, false, |_| false);
+        grove(&mut g, 5, 90, [-20.0, -11.0, -13.0, -7.5], 1.5, false, |_| false);
+        hills(&mut g, Tex::Grass, -1.5, -52.0, hex(0xb9cf8c));
+        g
+    });
+    kids.push(set);
     let turn = Quat::from_rotation_y(-0.25);
     let blades = kit.toy(sails(), Transform::from_translation(mill_at + turn * Vec3::new(0.0, 5.75, 2.0) * 1.1).with_rotation(turn).with_scale(Vec3::splat(1.1)));
     kit.commands.entity(blades).insert(Sway { base: turn, axis: Vec3::Z, amp: 2.6, speed: 0.22, phase: 0.4 });
@@ -375,33 +379,36 @@ fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     kids.extend(flurry(kit, 34, hex(0xfff0b4), Vec3::new(9.0, 6.5, 5.0), 0.07, 0.022));
 
     // Pórtico del que cuelgan los barriles: tornapuntas, poleas y banderines.
-    let mut g = Geo::new();
-    let (wood, dark) = (hex(0xe08a54), hex(0xa85a34));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).rounded_box(Vec3::new(s * edge, BEAM / 2.0, -0.3), Vec3::new(0.2, BEAM / 2.0, 0.2), 0.08, wood);
-        g.rounded_box(Vec3::new(s * edge, 0.16, -0.3), Vec3::new(0.46, 0.16, 0.46), 0.08, dark);
-        g.capsule(Vec3::new(s * edge, BEAM - 1.5, -0.3), Vec3::new(s * (edge - 1.3), BEAM - 0.1, -0.3), 0.1, 0.1, dark);
-        g.capsule(Vec3::new(s * (edge + 0.95), 0.05, -0.3), Vec3::new(s * edge, 2.1, -0.3), 0.1, 0.1, dark);
-        g.tex(Tex::Metal);
-        for y in [0.55, 3.2, BEAM - 1.7] {
-            g.block(Vec3::new(s * edge, y, -0.3), Vec3::new(0.225, 0.07, 0.225), hex(0x59525c));
+    let set = kit.scenery("barrels: pórtico", n, || {
+        let mut g = Geo::new();
+        let (wood, dark) = (hex(0xe08a54), hex(0xa85a34));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Wood).rounded_box(Vec3::new(s * edge, BEAM / 2.0, -0.3), Vec3::new(0.2, BEAM / 2.0, 0.2), 0.08, wood);
+            g.rounded_box(Vec3::new(s * edge, 0.16, -0.3), Vec3::new(0.46, 0.16, 0.46), 0.08, dark);
+            g.capsule(Vec3::new(s * edge, BEAM - 1.5, -0.3), Vec3::new(s * (edge - 1.3), BEAM - 0.1, -0.3), 0.1, 0.1, dark);
+            g.capsule(Vec3::new(s * (edge + 0.95), 0.05, -0.3), Vec3::new(s * edge, 2.1, -0.3), 0.1, 0.1, dark);
+            g.tex(Tex::Metal);
+            for y in [0.55, 3.2, BEAM - 1.7] {
+                g.block(Vec3::new(s * edge, y, -0.3), Vec3::new(0.225, 0.07, 0.225), hex(0x59525c));
+            }
+            // Cabos enrollados en cada poste.
+            g.tex(Tex::Cloth);
+            for k in 0..5 {
+                g.torus(Vec3::new(s * edge, 1.5 + 0.085 * k as f32, -0.3), 0.25, 0.045, hex(0xe9cf9c));
+            }
+            g.append(&props::bush(hex(0x86b84a), s), put(s * (edge + 0.2), 0.0, 0.35, 0.0, 1.1));
         }
-        // Cabos enrollados en cada poste.
-        g.tex(Tex::Cloth);
-        for k in 0..5 {
-            g.torus(Vec3::new(s * edge, 1.5 + 0.085 * k as f32, -0.3), 0.25, 0.045, hex(0xe9cf9c));
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, BEAM, -0.3), Vec3::new(edge + 0.6, 0.2, 0.24), 0.08, wood);
+        for i in 0..n {
+            let x = column(i, n);
+            g.tex(Tex::Metal).torus_oriented(Vec3::new(x, BEAM - 0.05, 0.02), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.2, 0.07, hex(0x59525c));
+            g.tex(Tex::Plain).cylinder_z(Vec3::new(x, BEAM - 0.05, 0.02), 0.16, 0.05, PLAYER_COLORS[i]);
         }
-        g.append(&props::bush(hex(0x86b84a), s), put(s * (edge + 0.2), 0.0, 0.35, 0.0, 1.1));
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, BEAM, -0.3), Vec3::new(edge + 0.6, 0.2, 0.24), 0.08, wood);
-    for i in 0..n {
-        let x = column(i, n);
-        g.tex(Tex::Metal).torus_oriented(Vec3::new(x, BEAM - 0.05, 0.02), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.2, 0.07, hex(0x59525c));
-        g.tex(Tex::Plain).cylinder_z(Vec3::new(x, BEAM - 0.05, 0.02), 0.16, 0.05, PLAYER_COLORS[i]);
-    }
-    bunting(&mut g, Vec3::new(-edge, BEAM - 0.2, 0.05), Vec3::new(0.0, BEAM - 0.2, 0.05), 0.22);
-    bunting(&mut g, Vec3::new(0.0, BEAM - 0.2, 0.05), Vec3::new(edge, BEAM - 0.2, 0.05), 0.22);
-    kids.push(kit.toy(g, Transform::IDENTITY));
+        bunting(&mut g, Vec3::new(-edge, BEAM - 0.2, 0.05), Vec3::new(0.0, BEAM - 0.2, 0.05), 0.22);
+        bunting(&mut g, Vec3::new(0.0, BEAM - 0.2, 0.05), Vec3::new(edge, BEAM - 0.2, 0.05), 0.22);
+        g
+    });
+    kids.push(set);
     kids
 }
 

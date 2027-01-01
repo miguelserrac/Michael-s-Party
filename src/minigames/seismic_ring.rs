@@ -267,6 +267,7 @@ struct Flying(Vec3);
 struct Splash(f32);
 
 pub fn plugin(app: &mut App) {
+    crate::rehearsal::learn(app, Game::Minigame(MinigameId::SeismicRing), setup);
     app.add_systems(OnEnter(Screen::Minigame), setup.in_set(MinigameSet::Setup).run_if(is(MinigameId::SeismicRing)))
         .add_systems(Update, (play, flying).chain().in_set(MinigameSet::Play).run_if(playing(MinigameId::SeismicRing)));
 }
@@ -351,43 +352,46 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let water = kit.mats.sea.clone();
     kids.push(kit.geo(sea, &water, Transform::IDENTITY));
 
-    let mut g = drum();
-    // Boyas y cadenas que sujetan el tambor a las rocas de las esquinas.
-    for (k, (x, z)) in [(-10.6f32, 5.6f32), (10.6, 5.6), (-12.4, -5.6), (12.4, -5.6)].into_iter().enumerate() {
-        basalt(&mut g, Vec2::new(x, z), 1.35, 1.9 + 0.5 * (k / 2) as f32, k * 17 + 3);
-        let from = Vec3::new(x, -0.7, z) * Vec3::new(0.93, 1.0, 0.93);
-        let to = Vec3::new(x, 0.0, z).normalize() * (RADIUS + 0.35) - Vec3::Y * 0.35;
-        for j in 0..=16 {
-            let v = j as f32 / 16.0;
-            let p = from.lerp(to, v) - Vec3::Y * 2.2 * v * (1.0 - v);
-            let q = Quat::from_rotation_y(-(to.z - from.z).atan2(to.x - from.x)) * Quat::from_rotation_x(if j % 2 == 0 { FRAC_PI_2 } else { 0.0 });
-            g.tex(Tex::Metal).append(Geo::new().tex(Tex::Metal).torus(Vec3::ZERO, 0.13, 0.045, hex(0xb9a48e)), Transform::from_translation(p).with_rotation(q).with_scale(Vec3::new(1.35, 1.0, 1.0)));
-        }
-    }
-    // Islotes de arena con palmeras y tambores más pequeños.
-    for (k, (x, z, s)) in [(-15.4f32, 0.8f32, 1.0f32), (15.6, 0.4, 1.05), (-9.6, -11.8, 0.9), (9.4, -12.4, 0.95)].into_iter().enumerate() {
-        g.tex(Tex::Sand).ellipsoid(Vec3::new(x, SEA - 0.2, z), Vec3::new(3.0 * s, 0.75, 2.2 * s), hex(0xffe3ae));
-        for (j, (dx, dz, lean)) in [(-0.7f32, -0.4f32, 0.5f32), (0.8, -0.7, -0.45), (0.1, 0.3, 0.3)].into_iter().enumerate() {
-            if j < 2 || k < 2 {
-                g.append(&props::palm(lean), put(x + dx * s, SEA + 0.35, z + dz * s, k as f32 + j as f32, 2.3 + 0.7 * dice(k * 3 + j)));
+    let set = kit.scenery("seismic_ring", 0, || {
+        let mut g = drum();
+        // Boyas y cadenas que sujetan el tambor a las rocas de las esquinas.
+        for (k, (x, z)) in [(-10.6f32, 5.6f32), (10.6, 5.6), (-12.4, -5.6), (12.4, -5.6)].into_iter().enumerate() {
+            basalt(&mut g, Vec2::new(x, z), 1.35, 1.9 + 0.5 * (k / 2) as f32, k * 17 + 3);
+            let from = Vec3::new(x, -0.7, z) * Vec3::new(0.93, 1.0, 0.93);
+            let to = Vec3::new(x, 0.0, z).normalize() * (RADIUS + 0.35) - Vec3::Y * 0.35;
+            for j in 0..=16 {
+                let v = j as f32 / 16.0;
+                let p = from.lerp(to, v) - Vec3::Y * 2.2 * v * (1.0 - v);
+                let q = Quat::from_rotation_y(-(to.z - from.z).atan2(to.x - from.x)) * Quat::from_rotation_x(if j % 2 == 0 { FRAC_PI_2 } else { 0.0 });
+                g.tex(Tex::Metal).append(Geo::new().tex(Tex::Metal).torus(Vec3::ZERO, 0.13, 0.045, hex(0xb9a48e)), Transform::from_translation(p).with_rotation(q).with_scale(Vec3::new(1.35, 1.0, 1.0)));
             }
         }
-        g.append(&props::bush(hex(0x6fb84a), k as f32), put(x + 1.5 * s, SEA + 0.3, z + 0.6, 0.0, 1.7));
-        for j in 0..3usize {
-            let c = [hex(0xe2574c), hex(0x37a39c), hex(0xf5bd3f)][(j + k) % 3];
-            let p = Vec3::new(x - 1.4 * s + 0.75 * j as f32, SEA + 0.35, z + 1.1 * s - 0.2 * (j % 2) as f32);
-            g.tex(Tex::Wood).lathe(p, &[(0.24, 0.0), (0.4, 0.55), (0.36, 0.8)], 20, c);
-            g.tex(Tex::Cloth).lathe(p, &[(0.38, 0.76), (0.38, 0.82), (0.0, 0.83)], 20, hex(0xfff0cf));
+        // Islotes de arena con palmeras y tambores más pequeños.
+        for (k, (x, z, s)) in [(-15.4f32, 0.8f32, 1.0f32), (15.6, 0.4, 1.05), (-9.6, -11.8, 0.9), (9.4, -12.4, 0.95)].into_iter().enumerate() {
+            g.tex(Tex::Sand).ellipsoid(Vec3::new(x, SEA - 0.2, z), Vec3::new(3.0 * s, 0.75, 2.2 * s), hex(0xffe3ae));
+            for (j, (dx, dz, lean)) in [(-0.7f32, -0.4f32, 0.5f32), (0.8, -0.7, -0.45), (0.1, 0.3, 0.3)].into_iter().enumerate() {
+                if j < 2 || k < 2 {
+                    g.append(&props::palm(lean), put(x + dx * s, SEA + 0.35, z + dz * s, k as f32 + j as f32, 2.3 + 0.7 * dice(k * 3 + j)));
+                }
+            }
+            g.append(&props::bush(hex(0x6fb84a), k as f32), put(x + 1.5 * s, SEA + 0.3, z + 0.6, 0.0, 1.7));
+            for j in 0..3usize {
+                let c = [hex(0xe2574c), hex(0x37a39c), hex(0xf5bd3f)][(j + k) % 3];
+                let p = Vec3::new(x - 1.4 * s + 0.75 * j as f32, SEA + 0.35, z + 1.1 * s - 0.2 * (j % 2) as f32);
+                g.tex(Tex::Wood).lathe(p, &[(0.24, 0.0), (0.4, 0.55), (0.36, 0.8)], 20, c);
+                g.tex(Tex::Cloth).lathe(p, &[(0.38, 0.76), (0.38, 0.82), (0.0, 0.83)], 20, hex(0xfff0cf));
+            }
         }
-    }
-    // Pared del cráter, con cascadas de lava que caen al agua.
-    for k in 0..15usize {
-        let a = -0.12 - k as f32 / 14.0 * 2.9;
-        let d = 19.0 + 2.6 * dice(k + 60);
-        let h = 5.2 + 3.4 * dice(k + 31) + 2.0 * (a * 1.0).sin().abs();
-        basalt(&mut g, Vec2::new(a.cos() * d * 1.18, a.sin() * d), 2.7, h, k * 23 + 100);
-    }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+        // Pared del cráter, con cascadas de lava que caen al agua.
+        for k in 0..15usize {
+            let a = -0.12 - k as f32 / 14.0 * 2.9;
+            let d = 19.0 + 2.6 * dice(k + 60);
+            let h = 5.2 + 3.4 * dice(k + 31) + 2.0 * (a * 1.0).sin().abs();
+            basalt(&mut g, Vec2::new(a.cos() * d * 1.18, a.sin() * d), 2.7, h, k * 23 + 100);
+        }
+        g
+    });
+    kids.push(set);
     let lava = kit.mats.lava.clone();
     let mut hot = Geo::new();
     let mut cone = Geo::new();

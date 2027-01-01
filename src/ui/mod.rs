@@ -335,6 +335,7 @@ impl Flow<'_> {
         let last = self.lobby.players;
         self.fit();
         self.seats.deal(&self.library, last, &mut rand::rng());
+        self.lobby.luck = rand::random();
     }
 
     /// Avatar elegido a mano. El de una CPU se queda para las siguientes partidas; el de quien
@@ -543,11 +544,11 @@ fn start(f: &mut Flow) {
             f.go(Screen::Board);
         }
         Game::Mode(m) => {
-            *f.party = Party::new(m);
+            *f.party = Party::new(m, f.lobby.luck);
             f.go(Screen::Party);
         }
         Game::Minigame(id) => {
-            *f.run = Run::new(id, false);
+            *f.run = Run { luck: f.lobby.luck, ..Run::new(id, false) };
             f.go(Screen::Minigame);
         }
     }

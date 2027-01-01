@@ -6,7 +6,10 @@ use super::stage::{CARD, board_at, gain, trophy};
 use super::*;
 use crate::modes::spin_stage::{Word, rgb, smooth, vivid};
 use crate::textures::{grain, outline, rounded_rect, shaded};
+use bevy::asset::uuid::Uuid;
 use bevy::asset::uuid_handle;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::marker::PhantomData;
 
 /// Medidas de dentro del marco y centro de la cuadrícula.
 const PAPER: Vec2 = Vec2::new(4.44, 5.2);
@@ -24,6 +27,15 @@ const GILT_IMAGE: Handle<Image> = uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b16000
 const ONE_LEFT: Handle<StandardMaterial> = uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000036");
 const ONE_LEFT_IMAGE: Handle<Image> = uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000037");
 
+/// Cabeceras: las de los ocho jugadores y la de la tarjeta del menú.
+pub const SHOWN: usize = 8;
+
+// Otra centena: la 100 es de los retratos de la casa (`booth::cast_mug`).
+fn plate_ids(i: usize) -> (Handle<StandardMaterial>, Handle<Image>) {
+    let id = |k: usize| Uuid::from_u128(0x6b1e5a10_2f44_4c0e_9d3a_51b160000200 + (i * 2 + k) as u128);
+    (Handle::Uuid(id(0), PhantomData), Handle::Uuid(id(1), PhantomData))
+}
+
 /// Tinta del sello.
 pub const INK_PINK: Color = hex(0xe0207c);
 
@@ -38,7 +50,7 @@ fn unlit(image: Handle<Image>, k: f32, blend: bool) -> StandardMaterial {
 
 /// Las láminas que comparten todos los cartones.
 fn prints(kit: &mut Kit) {
-    if kit.materials.contains(&SHEET) {
+    if [&SHEET_IMAGE, &INKED_IMAGE, &GILT_IMAGE, &ONE_LEFT_IMAGE].map(|i| kit.printed(i, 0)) == [true; 4] {
         return;
     }
     let paper = shaded(1024, false, |uv| {
@@ -62,7 +74,7 @@ fn prints(kit: &mut Kit) {
         }
         c.extend(1.0)
     });
-    kit.images.insert(&SHEET_IMAGE, paper).ok();
+    kit.print(&SHEET_IMAGE, 0, paper);
     kit.materials.insert(&SHEET, unlit(SHEET_IMAGE, 2.0, false)).ok();
     // El tampón: un cuadrado de canto comido, con la tinta más floja por dentro.
     let blot = |ink: Color, deep: Color| {
@@ -76,9 +88,9 @@ fn prints(kit: &mut Kit) {
             c.extend((0.93 + 0.07 * rim) * smooth(0.02, -0.02, d))
         }
     };
-    kit.images.insert(&INKED_IMAGE, shaded(256, false, blot(hex(0xff5aa8), hex(0xc20f62)))).ok();
+    kit.print(&INKED_IMAGE, 0, shaded(256, false, blot(hex(0xff5aa8), hex(0xc20f62))));
     kit.materials.insert(&INKED, unlit(INKED_IMAGE, 1.35, true)).ok();
-    kit.images.insert(&GILT_IMAGE, shaded(256, false, blot(hex(0xffd638), hex(0xf08c00)))).ok();
+    kit.print(&GILT_IMAGE, 0, shaded(256, false, blot(hex(0xffd638), hex(0xf08c00))));
     kit.materials.insert(&GILT, unlit(GILT_IMAGE, 1.9, true)).ok();
     let (word, burst) = (Word::new("¡A 1!"), star_outline(12, 0.97, 0.8));
     let badge = shaded(512, false, |uv| {
@@ -91,7 +103,7 @@ fn prints(kit: &mut Kit) {
         c = c.lerp(rgb(hex(0x7a0f14)), smooth(0.1, 0.07, word.at(t) * h));
         c.lerp(Vec3::ONE, smooth(0.008, -0.008, word.at(t) * h)).extend(smooth(0.01, -0.01, d))
     });
-    kit.images.insert(&ONE_LEFT_IMAGE, badge).ok();
+    kit.print(&ONE_LEFT_IMAGE, 0, badge);
     kit.materials.insert(&ONE_LEFT, unlit(ONE_LEFT_IMAGE, 1.7, true)).ok();
 }
 
@@ -102,7 +114,12 @@ pub fn matte(kit: &mut Kit, m: Handle<StandardMaterial>) -> Handle<StandardMater
 }
 
 /// Cabecera de un cartón, con el nombre de su dueño.
-pub fn plate(kit: &mut Kit, name: &str, c: Color) -> Handle<StandardMaterial> {
+pub fn plate(kit: &mut Kit, i: usize, name: &str, c: Color) -> Handle<StandardMaterial> {
+    let (material, print) = plate_ids(i);
+    let kind = { let mut h = DefaultHasher::new(); name.hash(&mut h); h.finish() as usize };
+    if kit.printed(&print, kind) {
+        return material;
+    }
     const SIZE: Vec2 = Vec2::new(4.2, 0.74);
     let word = Word::new(name);
     // A la izquierda: la esquina derecha es para la chapa de «¡A 1!».
@@ -122,8 +139,9 @@ pub fn plate(kit: &mut Kit, name: &str, c: Color) -> Handle<StandardMaterial> {
         col = col.lerp(base * 0.18, smooth(0.075, 0.045, word.at(t) * h));
         col.lerp(Vec3::ONE, smooth(0.008, -0.008, word.at(t) * h)).extend(smooth(0.008, -0.008, d))
     });
-    let image = kit.images.add(image);
-    kit.materials.add(unlit(image, 1.55, true))
+    kit.print(&print, kind, image);
+    kit.materials.insert(&material, unlit(print, 1.55, true)).ok();
+    material
 }
 
 /// Lo que se ve de una cara: su ficha en el cartón y su pegatina en la bola.
@@ -480,6 +498,18 @@ pub fn sparks(kit: &mut Kit, g: &Bingo, face: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Dos láminas con el mismo identificador se pisarían.
+    #[test]
+    fn plates_have_their_own_ids() {
+        let mut all: Vec<AssetId<Image>> = (0..=SHOWN).map(|i| plate_ids(i).1.id()).collect();
+        all.extend((0..crate::avatar::spec::presets().len()).map(|i| crate::booth::cast_mug(i).id()));
+        all.extend([SHEET_IMAGE, INKED_IMAGE, GILT_IMAGE, ONE_LEFT_IMAGE].map(|h| h.id()));
+        let n = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), n);
+    }
 
     #[test]
     fn the_winning_line_lights_up_in_order() {

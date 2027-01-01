@@ -283,78 +283,81 @@ fn dog() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    meadow(&mut g, Tex::Grass, -0.02, 13.0, 70.0, hex(0xc8c49e));
-    // Césped recién cortado, a franjas, y un paseo de grava con bordillo de ladrillo.
-    for k in 0..11 {
-        g.tex(Tex::Grass).block(Vec3::new(0.0, -0.045, -8.8 + k as f32 * 1.6), Vec3::new(9.4, 0.04, 0.8), if k % 2 == 0 { hex(0xc4c4a0) } else { hex(0xf0e4bc) });
-    }
-    g.tex(Tex::Sand).block(Vec3::new(0.0, -0.028, -1.6), Vec3::new(1.15, 0.04, 9.6), hex(0xeed9b0));
-    for s in [-1.0f32, 1.0] {
-        for k in 0..24 {
-            g.tex(Tex::Brick).rounded_box(Vec3::new(s * 1.22, 0.02, -11.0 + k as f32 * 0.8), Vec3::new(0.09, 0.05, 0.36), 0.03, hex(0xf0c0a8));
+    let set = kit.scenery("hide_and_peek", 0, || {
+        let mut g = Geo::new();
+        meadow(&mut g, Tex::Grass, -0.02, 13.0, 70.0, hex(0xc8c49e));
+        // Césped recién cortado, a franjas, y un paseo de grava con bordillo de ladrillo.
+        for k in 0..11 {
+            g.tex(Tex::Grass).block(Vec3::new(0.0, -0.045, -8.8 + k as f32 * 1.6), Vec3::new(9.4, 0.04, 0.8), if k % 2 == 0 { hex(0xc4c4a0) } else { hex(0xf0e4bc) });
         }
-    }
-    // Losas y parterres.
-    for k in 0..13usize {
-        g.tex(Tex::Concrete).ellipsoid_res(Vec3::new(0.5 * (k as f32 * 1.7).sin(), 0.02, 7.0 - k as f32 * 1.5), Vec3::new(0.75, 0.04, 0.5), mix(Color::WHITE, hex(0xf4e8d4), dice(k)), 16, 6);
-    }
-    // La mansión.
-    g.tex(Tex::Masonry).block(Vec3::new(0.0, 3.2, -14.5), Vec3::new(9.0, 3.4, 2.0), hex(0xfff0d6));
-    g.tex(Tex::Tiles).prism(&[Vec2::new(-9.8, 0.0), Vec2::new(9.8, 0.0), Vec2::new(7.0, 3.0), Vec2::new(-7.0, 3.0)], 5.2, xyz(0.0, 6.5, -14.5), hex(0xe2705a));
-    for x in [-6.6f32, -3.9, 3.9, 6.6] {
-        for y in [1.9, 4.9] {
-            g.tex(Tex::Plain).rounded_box(Vec3::new(x, y, -12.45), Vec3::new(0.72, 0.95, 0.06), 0.05, Color::WHITE);
-            g.tex(Tex::Plain).rounded_box(Vec3::new(x, y, -12.4), Vec3::new(0.56, 0.78, 0.06), 0.03, hex(0x8fd0f0));
-            for s in [-1.0f32, 1.0] {
-                g.tex(Tex::Wood).block(Vec3::new(x + s * 0.98, y, -12.42), Vec3::new(0.24, 0.92, 0.05), hex(0x4fa8a0));
+        g.tex(Tex::Sand).block(Vec3::new(0.0, -0.028, -1.6), Vec3::new(1.15, 0.04, 9.6), hex(0xeed9b0));
+        for s in [-1.0f32, 1.0] {
+            for k in 0..24 {
+                g.tex(Tex::Brick).rounded_box(Vec3::new(s * 1.22, 0.02, -11.0 + k as f32 * 0.8), Vec3::new(0.09, 0.05, 0.36), 0.03, hex(0xf0c0a8));
             }
         }
-    }
-    for x in [-1.9f32, 1.9] {
-        g.append(&column(4.4, 0.32, Color::WHITE), xyz(x, 0.0, -11.6));
-    }
-    g.tex(Tex::Masonry).prism(&[Vec2::new(-2.7, 0.0), Vec2::new(2.7, 0.0), Vec2::new(0.0, 1.5)], 1.4, xyz(0.0, 4.5, -11.8), Color::WHITE);
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.5, -12.42), Vec3::new(1.0, 1.5, 0.08), 0.06, hex(0x9a5a3a));
-    for s in [-1.0f32, 1.0] {
-        fence(&mut g, Vec3::new(s * 9.6, 0.0, -9.5), Vec3::new(s * 9.6, 0.0, 6.0), 1.1, Color::WHITE);
-        fence(&mut g, Vec3::new(s * 9.6, 0.0, -9.5), Vec3::new(s * 2.4, 0.0, -9.5), 1.1, Color::WHITE);
-        for k in 0..9usize {
-            g.append(&props::flowers(PLAYER_COLORS[(k + 3) % 8], k as f32), put(s * (8.8 - 0.4 * dice(k)), 0.0, -8.6 + k as f32 * 1.6, 0.0, 1.5));
-            g.append(&props::bush(hex(0x4fae4c), k as f32), put(s * (3.0 + k as f32 * 0.8), 0.0, -10.2, k as f32, 0.9));
+        // Losas y parterres.
+        for k in 0..13usize {
+            g.tex(Tex::Concrete).ellipsoid_res(Vec3::new(0.5 * (k as f32 * 1.7).sin(), 0.02, 7.0 - k as f32 * 1.5), Vec3::new(0.75, 0.04, 0.5), mix(Color::WHITE, hex(0xf4e8d4), dice(k)), 16, 6);
         }
-        // Setos recortados que cierran el jardín, y figuras de topiario.
-        g.tex(Tex::Leaf).rounded_box(Vec3::new(s * 8.75, 0.45, -5.6), Vec3::new(0.35, 0.5, 2.6), 0.14, hex(0x5a9a56)).rounded_box(Vec3::new(s * 5.9, 0.45, -8.0), Vec3::new(2.5, 0.5, 0.35), 0.14, hex(0x659f5c));
-        for (k, z) in [-8.0f32, -2.5].into_iter().enumerate() {
-            g.append(&topiary(k + (s > 0.0) as usize), put(s * 8.7, 0.0, z, -s * 0.4, 1.0));
+        // La mansión.
+        g.tex(Tex::Masonry).block(Vec3::new(0.0, 3.2, -14.5), Vec3::new(9.0, 3.4, 2.0), hex(0xfff0d6));
+        g.tex(Tex::Tiles).prism(&[Vec2::new(-9.8, 0.0), Vec2::new(9.8, 0.0), Vec2::new(7.0, 3.0), Vec2::new(-7.0, 3.0)], 5.2, xyz(0.0, 6.5, -14.5), hex(0xe2705a));
+        for x in [-6.6f32, -3.9, 3.9, 6.6] {
+            for y in [1.9, 4.9] {
+                g.tex(Tex::Plain).rounded_box(Vec3::new(x, y, -12.45), Vec3::new(0.72, 0.95, 0.06), 0.05, Color::WHITE);
+                g.tex(Tex::Plain).rounded_box(Vec3::new(x, y, -12.4), Vec3::new(0.56, 0.78, 0.06), 0.03, hex(0x8fd0f0));
+                for s in [-1.0f32, 1.0] {
+                    g.tex(Tex::Wood).block(Vec3::new(x + s * 0.98, y, -12.42), Vec3::new(0.24, 0.92, 0.05), hex(0x4fa8a0));
+                }
+            }
         }
-        g.append(&topiary(2), put(s * 2.75, 0.0, -8.0, -s * 0.3, 1.0));
-        for k in 0..3 * (s > 0.0) as usize {
-            g.tex(Tex::Masonry).block(Vec3::new(0.0, 0.08 + 0.12 * k as f32, -10.5 - 0.4 * k as f32), Vec3::new(2.4 - 0.2 * k as f32, 0.09, 0.45), hex(0xf6ead6));
+        for x in [-1.9f32, 1.9] {
+            g.append(&column(4.4, 0.32, Color::WHITE), xyz(x, 0.0, -11.6));
         }
-        g.append(&lamp_post(), put(s * 2.3, 0.0, -9.4, 0.0, 0.85));
-        // Hiedra en las esquinas de la fachada.
-        for k in 0..26usize {
-            let (x, y) = (s * (8.9 - 1.5 * dice(k) * dice(k + 3)), 6.2 * dice(k + 60));
-            g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x, y, -12.42), Vec3::new(0.45, 0.36, 0.14), mix(hex(0x4f8a4c), hex(0x86b85c), dice(k + 80)), 10, 6);
+        g.tex(Tex::Masonry).prism(&[Vec2::new(-2.7, 0.0), Vec2::new(2.7, 0.0), Vec2::new(0.0, 1.5)], 1.4, xyz(0.0, 4.5, -11.8), Color::WHITE);
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.5, -12.42), Vec3::new(1.0, 1.5, 0.08), 0.06, hex(0x9a5a3a));
+        for s in [-1.0f32, 1.0] {
+            fence(&mut g, Vec3::new(s * 9.6, 0.0, -9.5), Vec3::new(s * 9.6, 0.0, 6.0), 1.1, Color::WHITE);
+            fence(&mut g, Vec3::new(s * 9.6, 0.0, -9.5), Vec3::new(s * 2.4, 0.0, -9.5), 1.1, Color::WHITE);
+            for k in 0..9usize {
+                g.append(&props::flowers(PLAYER_COLORS[(k + 3) % 8], k as f32), put(s * (8.8 - 0.4 * dice(k)), 0.0, -8.6 + k as f32 * 1.6, 0.0, 1.5));
+                g.append(&props::bush(hex(0x4fae4c), k as f32), put(s * (3.0 + k as f32 * 0.8), 0.0, -10.2, k as f32, 0.9));
+            }
+            // Setos recortados que cierran el jardín, y figuras de topiario.
+            g.tex(Tex::Leaf).rounded_box(Vec3::new(s * 8.75, 0.45, -5.6), Vec3::new(0.35, 0.5, 2.6), 0.14, hex(0x5a9a56)).rounded_box(Vec3::new(s * 5.9, 0.45, -8.0), Vec3::new(2.5, 0.5, 0.35), 0.14, hex(0x659f5c));
+            for (k, z) in [-8.0f32, -2.5].into_iter().enumerate() {
+                g.append(&topiary(k + (s > 0.0) as usize), put(s * 8.7, 0.0, z, -s * 0.4, 1.0));
+            }
+            g.append(&topiary(2), put(s * 2.75, 0.0, -8.0, -s * 0.3, 1.0));
+            for k in 0..3 * (s > 0.0) as usize {
+                g.tex(Tex::Masonry).block(Vec3::new(0.0, 0.08 + 0.12 * k as f32, -10.5 - 0.4 * k as f32), Vec3::new(2.4 - 0.2 * k as f32, 0.09, 0.45), hex(0xf6ead6));
+            }
+            g.append(&lamp_post(), put(s * 2.3, 0.0, -9.4, 0.0, 0.85));
+            // Hiedra en las esquinas de la fachada.
+            for k in 0..26usize {
+                let (x, y) = (s * (8.9 - 1.5 * dice(k) * dice(k + 3)), 6.2 * dice(k + 60));
+                g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x, y, -12.42), Vec3::new(0.45, 0.36, 0.14), mix(hex(0x4f8a4c), hex(0x86b85c), dice(k + 80)), 10, 6);
+            }
         }
-    }
-    // El árbol donde se cuenta hasta cien, y la merienda a medio recoger.
-    g.append(&props::tree(hex(0x7fb858), 3.0), put(TREE.x, 0.0, TREE.z, 0.6, 2.6));
-    g.append(&dog(), put(5.7, 0.0, 0.7, -0.9, 1.2));
-    g.tex(Tex::Gingham).block(Vec3::new(6.7, 0.0, 3.0), Vec3::new(1.15, 0.02, 0.85), Color::WHITE);
-    g.append(&crate_box(0.55, Some(hex(0xf0605a))), put(6.2, 0.02, 2.7, 0.4, 1.0));
-    g.tex(Tex::Plain).cylinder(Vec3::new(7.1, 0.03, 3.2), 0.24, 0.04, 0.01, Color::WHITE).tex(Tex::Cloth).ellipsoid(Vec3::new(7.1, 0.1, 3.2), Vec3::new(0.18, 0.11, 0.18), hex(0xe0a050));
-    g.append(&teddy(hex(0xc98a5a)), put(7.4, 0.02, 2.5, -0.6, 0.95));
-    for k in 0..12usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        g.append(&props::tree(mix(hex(0x4fae4c), hex(0x9ad454), dice(k)), k as f32), put(s * (12.0 + 6.0 * dice(k + 5)), 0.0, 3.0 - 16.0 * dice(k + 11), k as f32, 1.5 + 0.7 * dice(k)));
-    }
-    // Una fuente pequeña a un lado.
-    g.tex(Tex::Masonry).lathe(Vec3::new(-7.4, 0.0, -7.2), &[(1.3, 0.0), (1.3, 0.5), (1.1, 0.5), (1.1, 0.25), (0.0, 0.25)], 30, hex(0xf3ead8));
-    g.tex(Tex::Plain).disc(Vec3::new(-7.4, 0.38, -7.2), 1.1, hex(0x6fd3f2));
-    g.append(&column(1.3, 0.18, hex(0xf3ead8)), xyz(-7.4, 0.2, -7.2));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // El árbol donde se cuenta hasta cien, y la merienda a medio recoger.
+        g.append(&props::tree(hex(0x7fb858), 3.0), put(TREE.x, 0.0, TREE.z, 0.6, 2.6));
+        g.append(&dog(), put(5.7, 0.0, 0.7, -0.9, 1.2));
+        g.tex(Tex::Gingham).block(Vec3::new(6.7, 0.0, 3.0), Vec3::new(1.15, 0.02, 0.85), Color::WHITE);
+        g.append(&crate_box(0.55, Some(hex(0xf0605a))), put(6.2, 0.02, 2.7, 0.4, 1.0));
+        g.tex(Tex::Plain).cylinder(Vec3::new(7.1, 0.03, 3.2), 0.24, 0.04, 0.01, Color::WHITE).tex(Tex::Cloth).ellipsoid(Vec3::new(7.1, 0.1, 3.2), Vec3::new(0.18, 0.11, 0.18), hex(0xe0a050));
+        g.append(&teddy(hex(0xc98a5a)), put(7.4, 0.02, 2.5, -0.6, 0.95));
+        for k in 0..12usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            g.append(&props::tree(mix(hex(0x4fae4c), hex(0x9ad454), dice(k)), k as f32), put(s * (12.0 + 6.0 * dice(k + 5)), 0.0, 3.0 - 16.0 * dice(k + 11), k as f32, 1.5 + 0.7 * dice(k)));
+        }
+        // Una fuente pequeña a un lado.
+        g.tex(Tex::Masonry).lathe(Vec3::new(-7.4, 0.0, -7.2), &[(1.3, 0.0), (1.3, 0.5), (1.1, 0.5), (1.1, 0.25), (0.0, 0.25)], 30, hex(0xf3ead8));
+        g.tex(Tex::Plain).disc(Vec3::new(-7.4, 0.38, -7.2), 1.1, hex(0x6fd3f2));
+        g.append(&column(1.3, 0.18, hex(0xf3ead8)), xyz(-7.4, 0.2, -7.2));
+        g
+    });
+    let mut kids = vec![set];
     // Agua de la fuente, molinillos al viento y mariposas entre las flores.
     let e = kit.toy(fountain_jet(0.8, 0.8), xyz(-7.4, 1.5, -7.2));
     kit.commands.entity(e).insert((Flicker(Vec3::ONE, 0.0), NotShadowCaster));

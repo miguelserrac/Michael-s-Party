@@ -275,9 +275,8 @@ fn sail(y: usize, torn: bool) -> Geo {
     g
 }
 
-/// Casco, palo, vergas y jarcias, colgados de una sola raíz con el eje en la línea de flotación.
-pub fn spawn(kit: &mut Kit, boat: &Boat, v: Voyage) -> Entity {
-    let storm = v == Voyage::Storm;
+/// Casco, palo, vergas y jarcias.
+fn rigged(boat: &Boat, storm: bool) -> Geo {
     let mut g = Geo::new();
     hull_geo(&mut g);
     figurehead(&mut g);
@@ -328,10 +327,18 @@ pub fn spawn(kit: &mut Kit, boat: &Boat, v: Voyage) -> Entity {
         g.tex(Tex::Cloth).ellipsoid_res(Vec3::new(x, YARD_Y[0] - 0.36, -0.12), Vec3::new(0.52, 0.2 + 0.03 * (k % 2) as f32, 0.26), if storm { hex(0xc4bcaa) } else { hex(0xfff3dc) }, 14, 9);
         g.tex(Tex::Bark).torus_oriented(Vec3::new(x + 0.46, YARD_Y[0] - 0.33, -0.12), Quat::from_rotation_z(PI / 2.0), 0.2, 0.025, hex(0xa98a5e));
     }
-    let hull = kit.toy(g, Transform::IDENTITY);
+    g
+}
+
+/// El barco entero, colgado de una sola raíz con el eje en la línea de flotación.
+pub fn spawn(kit: &mut Kit, boat: &Boat, v: Voyage) -> Entity {
+    let storm = v == Voyage::Storm;
+    // Cada reparto de barriles y vergas partidas es otro barco.
+    let kind = boat.yards.iter().flatten().fold(usize::from(storm), |k, s| k * 3 + match s { Spot::Barrel => 1, Spot::Broken => 2, _ => 0 });
+    let hull = kit.scenery("barco", kind, || rigged(boat, storm));
     let mut kids = vec![hull];
     for y in 0..YARDS {
-        let e = kit.toy(sail(y, storm), Transform::IDENTITY);
+        let e = kit.scenery("vela del barco", y * 2 + usize::from(storm), || sail(y, storm));
         kit.commands.entity(e).insert(Cloth(y as f32 * 1.3));
         kids.push(e);
     }

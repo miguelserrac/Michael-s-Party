@@ -111,62 +111,65 @@ fn whale() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    let half = LANES as f32 * W / 2.0 + 0.25;
-    // El puente: losa de hielo, canto de nieve y arcos por debajo.
-    g.tex(Tex::Ice).block(Vec3::new(0.0, -0.3, -20.0), Vec3::new(half, 0.3, 28.0), hex(0xcdeeff));
-    for k in 0..14 {
-        g.tex(Tex::Snow).block(Vec3::new(0.0, 0.004, 6.4 - k as f32 * 4.0), Vec3::new(half, 0.006, 0.07), hex(0xeef9ff));
-    }
-    for s in [-1.0f32, 1.0] {
-        for k in 0..38 {
-            let z = 7.4 - k as f32 * 1.45;
-            g.tex(Tex::Snow).ellipsoid_res(Vec3::new(s * (half + 0.05), 0.0, z), Vec3::new(0.3, 0.2 + 0.1 * dice(k), 0.85), Color::WHITE, 14, 8);
-            if k % 2 == 0 {
-                g.tex(Tex::Ice).lathe(Vec3::new(s * (half + 0.1), -0.6 - 1.0 * dice(k), z), &[(0.0, 0.0), (0.06, 0.4), (0.16, 0.6 + 1.0 * dice(k))], 9, hex(0xd8f3ff));
+    let set = kit.scenery("penguin_stampede", 0, || {
+        let mut g = Geo::new();
+        let half = LANES as f32 * W / 2.0 + 0.25;
+        // El puente: losa de hielo, canto de nieve y arcos por debajo.
+        g.tex(Tex::Ice).block(Vec3::new(0.0, -0.3, -20.0), Vec3::new(half, 0.3, 28.0), hex(0xcdeeff));
+        for k in 0..14 {
+            g.tex(Tex::Snow).block(Vec3::new(0.0, 0.004, 6.4 - k as f32 * 4.0), Vec3::new(half, 0.006, 0.07), hex(0xeef9ff));
+        }
+        for s in [-1.0f32, 1.0] {
+            for k in 0..38 {
+                let z = 7.4 - k as f32 * 1.45;
+                g.tex(Tex::Snow).ellipsoid_res(Vec3::new(s * (half + 0.05), 0.0, z), Vec3::new(0.3, 0.2 + 0.1 * dice(k), 0.85), Color::WHITE, 14, 8);
+                if k % 2 == 0 {
+                    g.tex(Tex::Ice).lathe(Vec3::new(s * (half + 0.1), -0.6 - 1.0 * dice(k), z), &[(0.0, 0.0), (0.06, 0.4), (0.16, 0.6 + 1.0 * dice(k))], 9, hex(0xd8f3ff));
+                }
             }
         }
-    }
-    // Arcos de hielo que cruzan por encima.
-    for k in 0..4 {
-        let z = -7.0 - k as f32 * 8.0;
-        let arc: Vec<Vec3> = (0..=22).map(|i| { let a = i as f32 / 22.0 * std::f32::consts::PI; Vec3::new(a.cos() * (half + 0.7), a.sin() * 5.4 - 0.6, z) }).collect();
-        g.tex(Tex::Ice).tube(&arc, 0.55, if k % 2 == 0 { hex(0xbfe7fb) } else { hex(0xd6f1fd) });
-        for s in [-1.0f32, 1.0] {
-            g.append(&flag(PLAYER_COLORS[(k * 2 + (s > 0.0) as usize) % 8], 1.6), put(s * (half + 0.7), 3.4, z, 0.0, 1.0));
+        // Arcos de hielo que cruzan por encima.
+        for k in 0..4 {
+            let z = -7.0 - k as f32 * 8.0;
+            let arc: Vec<Vec3> = (0..=22).map(|i| { let a = i as f32 / 22.0 * std::f32::consts::PI; Vec3::new(a.cos() * (half + 0.7), a.sin() * 5.4 - 0.6, z) }).collect();
+            g.tex(Tex::Ice).tube(&arc, 0.55, if k % 2 == 0 { hex(0xbfe7fb) } else { hex(0xd6f1fd) });
+            for s in [-1.0f32, 1.0] {
+                g.append(&flag(PLAYER_COLORS[(k * 2 + (s > 0.0) as usize) % 8], 1.6), put(s * (half + 0.7), 3.4, z, 0.0, 1.0));
+            }
+            g.tex(Tex::Snow).ellipsoid(Vec3::new(0.0, 5.25, z), Vec3::new(2.0, 0.24, 0.6), Color::WHITE);
         }
-        g.tex(Tex::Snow).ellipsoid(Vec3::new(0.0, 5.25, z), Vec3::new(2.0, 0.24, 0.6), Color::WHITE);
-    }
-    for k in 0..5 {
-        for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Ice).tube_tapered(&[Vec3::new(s * half * 0.8, -0.5, 4.0 - k as f32 * 11.0), Vec3::new(s * half * 0.95, SEA - 1.0, 4.0 - k as f32 * 11.0)], |q| 0.7 + 0.7 * q, hex(0xa9dcf5));
+        for k in 0..5 {
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Ice).tube_tapered(&[Vec3::new(s * half * 0.8, -0.5, 4.0 - k as f32 * 11.0), Vec3::new(s * half * 0.95, SEA - 1.0, 4.0 - k as f32 * 11.0)], |q| 0.7 + 0.7 * q, hex(0xa9dcf5));
+            }
         }
-    }
-    // Rodadas de tantas carreras, nieve acumulada y banderines de salida.
-    for k in 0..34usize {
-        let (x, z) = ((dice(k) * 2.0 - 1.0) * (half - 0.7), 6.0 - 30.0 * dice(k + 50));
-        g.tex(Tex::Snow).ellipsoid_res(Vec3::new(x, -0.005, z), Vec3::new(0.35 + 0.6 * dice(k + 8), 0.025, 0.2 + 0.3 * dice(k + 9)), hex(0xf4fbff), 14, 4);
-    }
-    for z in [-3.4f32, -11.0] {
-        bunting(&mut g, Vec3::new(-half - 0.4, 3.4, z), Vec3::new(half + 0.4, 3.4, z), 0.5);
-        for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Stripes).capsule(Vec3::new(s * (half + 0.4), -0.4, z), Vec3::new(s * (half + 0.4), 3.5, z), 0.11, 0.09, hex(0xff5a6a));
-            g.tex(Tex::Plain).ball(Vec3::new(s * (half + 0.4), 3.62, z), 0.17, GOLD);
+        // Rodadas de tantas carreras, nieve acumulada y banderines de salida.
+        for k in 0..34usize {
+            let (x, z) = ((dice(k) * 2.0 - 1.0) * (half - 0.7), 6.0 - 30.0 * dice(k + 50));
+            g.tex(Tex::Snow).ellipsoid_res(Vec3::new(x, -0.005, z), Vec3::new(0.35 + 0.6 * dice(k + 8), 0.025, 0.2 + 0.3 * dice(k + 9)), hex(0xf4fbff), 14, 4);
         }
-    }
-    // De dónde salen: un glaciar con su cueva.
-    let mouth: Vec<Vec3> = (0..=20).map(|i| { let a = i as f32 / 20.0 * std::f32::consts::PI; Vec3::new(a.cos() * (half + 1.6), a.sin() * 6.4 - 0.4, -36.5) }).collect();
-    g.tex(Tex::Snow).tube(&mouth, 1.5, hex(0xe4f4ff));
-    g.tex(Tex::Plain).disc_z(Vec3::new(0.0, -0.4, -37.0), 6.4, hex(0x1f3f70)).disc_z(Vec3::new(0.0, -0.4, -36.9), 4.6, hex(0x16305c));
-    for k in 0..11 {
-        let a = 0.35 + k as f32 / 10.0 * 2.44;
-        g.tex(Tex::Ice).lathe(Vec3::new(a.cos() * 5.1, a.sin() * 5.2 - 1.4, -35.6), &[(0.0, 0.0), (0.12, 0.5), (0.3, 1.1 + 0.4 * dice(k))], 8, hex(0xd8f3ff));
-    }
-    for k in 0..9usize {
-        let x = -22.0 + k as f32 * 5.5;
-        g.append(&iceberg(k + 3), put(x, SEA, -44.0 - 5.0 * dice(k), k as f32, 7.0 + 4.0 * dice(k + 8)));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), water(kit, SEA, Vec2::new(130.0, 120.0), 6.0)];
+        for z in [-3.4f32, -11.0] {
+            bunting(&mut g, Vec3::new(-half - 0.4, 3.4, z), Vec3::new(half + 0.4, 3.4, z), 0.5);
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Stripes).capsule(Vec3::new(s * (half + 0.4), -0.4, z), Vec3::new(s * (half + 0.4), 3.5, z), 0.11, 0.09, hex(0xff5a6a));
+                g.tex(Tex::Plain).ball(Vec3::new(s * (half + 0.4), 3.62, z), 0.17, GOLD);
+            }
+        }
+        // De dónde salen: un glaciar con su cueva.
+        let mouth: Vec<Vec3> = (0..=20).map(|i| { let a = i as f32 / 20.0 * std::f32::consts::PI; Vec3::new(a.cos() * (half + 1.6), a.sin() * 6.4 - 0.4, -36.5) }).collect();
+        g.tex(Tex::Snow).tube(&mouth, 1.5, hex(0xe4f4ff));
+        g.tex(Tex::Plain).disc_z(Vec3::new(0.0, -0.4, -37.0), 6.4, hex(0x1f3f70)).disc_z(Vec3::new(0.0, -0.4, -36.9), 4.6, hex(0x16305c));
+        for k in 0..11 {
+            let a = 0.35 + k as f32 / 10.0 * 2.44;
+            g.tex(Tex::Ice).lathe(Vec3::new(a.cos() * 5.1, a.sin() * 5.2 - 1.4, -35.6), &[(0.0, 0.0), (0.12, 0.5), (0.3, 1.1 + 0.4 * dice(k))], 8, hex(0xd8f3ff));
+        }
+        for k in 0..9usize {
+            let x = -22.0 + k as f32 * 5.5;
+            g.append(&iceberg(k + 3), put(x, SEA, -44.0 - 5.0 * dice(k), k as f32, 7.0 + 4.0 * dice(k + 8)));
+        }
+        g
+    });
+    let mut kids = vec![set, water(kit, SEA, Vec2::new(130.0, 120.0), 6.0)];
     for k in 0..18usize {
         let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
         let at = Vec3::new(s * (10.0 + 16.0 * dice(k)), SEA, 4.0 - 38.0 * dice(k + 20));

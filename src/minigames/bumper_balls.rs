@@ -95,42 +95,45 @@ pub fn plugin(app: &mut App) {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // La isla: hielo pulido, reborde de nieve y roca por debajo.
-    g.tex(Tex::Ice).disc(Vec3::ZERO, RIM, hex(0xd8f1ff));
-    for (r, c) in [(1.6, hex(0x9fd8f5)), (3.6, hex(0xb8e4fa)), (5.0, hex(0x9fd8f5))] {
-        g.tex(Tex::Ice).lathe(Vec3::Y * 0.006, &[(r + 0.09, 0.0), (r - 0.09, 0.0)], 56, c);
-    }
-    g.tex(Tex::Ice).prism(&star_outline(6, 1.1, 0.5), 0.012, Transform::from_xyz(0.0, 0.006, 0.0).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)), hex(0xf4fbff));
-    g.tex(Tex::Rock).surface(64, 12, true, |u, v| {
-        let a = -u * std::f32::consts::TAU;
-        let r = RIM + 0.28 - (1.0 - v) * 0.9 + (1.0 - v) * (0.35 * (a * 7.0).sin() + 0.22 * (a * 13.0).cos()) * v.sqrt();
-        Vec3::new(a.cos() * r, (v - 1.0) * 2.6 - 0.03, a.sin() * r)
-    }, |p, _| if p.y > -0.35 { Color::WHITE } else { mix(hex(0x5d7f9c), hex(0xb9d3e4), ((p.y + 2.6) / 2.3).clamp(0.0, 1.0)) });
-    // Franja de aviso y montoncitos de nieve en el canto.
-    for k in 0..48 {
-        let a = k as f32 / 48.0 * std::f32::consts::TAU;
-        let at = Vec3::new(a.cos(), 0.0, a.sin()) * (RIM - 0.12);
-        g.tex(Tex::Snow).block_q(at + Vec3::Y * 0.012, Quat::from_rotation_y(-a), Vec3::new(0.12, 0.012, 0.42), if k % 2 == 0 { hex(0xff5a4a) } else { Color::WHITE });
-    }
-    // Faro sobre un peñasco, a un lado.
-    for (x, z, s) in [(-11.5, -7.5, 3.4), (12.5, -8.5, 2.6), (10.8, 3.6, 1.5)] {
-        g.append(&props::rock(hex(0x8fa3b5), x), put(x, SEA - 0.3, z, x, s * 1.5));
-        g.tex(Tex::Snow).ellipsoid(Vec3::new(x, SEA + s * 0.62, z), Vec3::new(s * 0.62, 0.35, s * 0.6), Color::WHITE);
-    }
-    g.append(&lighthouse(), put(-11.5, 0.4, -7.5, 0.4, 0.95));
-    for (k, (x, z)) in [(12.2, -8.2), (13.1, -7.6), (10.7, 3.7)].into_iter().enumerate() {
-        g.append(&penguin(PLAYER_COLORS[k + 4]), put(x, [0.3, 0.1, -0.6][k], z, -0.8, 1.1));
-    }
-    // Boyas con cuerda alrededor.
-    for k in 0..12 {
-        let a = (k as f32 + 0.5) / 12.0 * std::f32::consts::TAU;
-        let at = Vec3::new(a.cos() * 9.2, SEA + 0.12, a.sin() * 9.2);
-        g.tex(Tex::Plain).ellipsoid(at, Vec3::new(0.3, 0.26, 0.3), if k % 2 == 0 { hex(0xff6a4a) } else { Color::WHITE });
-        g.tex(Tex::Wood).capsule(at, at + Vec3::Y * 0.7, 0.04, 0.03, CREAM);
-        g.tex(Tex::Cloth).prism(&[Vec2::new(0.0, 0.0), Vec2::new(0.0, -0.26), Vec2::new(0.4, -0.13)], 0.03, Transform::from_translation(at + Vec3::Y * 0.7), PLAYER_COLORS[k % 8]);
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), water(kit, SEA, Vec2::new(120.0, 110.0), 3.0)];
+    let set = kit.scenery("bumper_balls", 0, || {
+        let mut g = Geo::new();
+        // La isla: hielo pulido, reborde de nieve y roca por debajo.
+        g.tex(Tex::Ice).disc(Vec3::ZERO, RIM, hex(0xd8f1ff));
+        for (r, c) in [(1.6, hex(0x9fd8f5)), (3.6, hex(0xb8e4fa)), (5.0, hex(0x9fd8f5))] {
+            g.tex(Tex::Ice).lathe(Vec3::Y * 0.006, &[(r + 0.09, 0.0), (r - 0.09, 0.0)], 56, c);
+        }
+        g.tex(Tex::Ice).prism(&star_outline(6, 1.1, 0.5), 0.012, Transform::from_xyz(0.0, 0.006, 0.0).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)), hex(0xf4fbff));
+        g.tex(Tex::Rock).surface(64, 12, true, |u, v| {
+            let a = -u * std::f32::consts::TAU;
+            let r = RIM + 0.28 - (1.0 - v) * 0.9 + (1.0 - v) * (0.35 * (a * 7.0).sin() + 0.22 * (a * 13.0).cos()) * v.sqrt();
+            Vec3::new(a.cos() * r, (v - 1.0) * 2.6 - 0.03, a.sin() * r)
+        }, |p, _| if p.y > -0.35 { Color::WHITE } else { mix(hex(0x5d7f9c), hex(0xb9d3e4), ((p.y + 2.6) / 2.3).clamp(0.0, 1.0)) });
+        // Franja de aviso y montoncitos de nieve en el canto.
+        for k in 0..48 {
+            let a = k as f32 / 48.0 * std::f32::consts::TAU;
+            let at = Vec3::new(a.cos(), 0.0, a.sin()) * (RIM - 0.12);
+            g.tex(Tex::Snow).block_q(at + Vec3::Y * 0.012, Quat::from_rotation_y(-a), Vec3::new(0.12, 0.012, 0.42), if k % 2 == 0 { hex(0xff5a4a) } else { Color::WHITE });
+        }
+        // Faro sobre un peñasco, a un lado.
+        for (x, z, s) in [(-11.5, -7.5, 3.4), (12.5, -8.5, 2.6), (10.8, 3.6, 1.5)] {
+            g.append(&props::rock(hex(0x8fa3b5), x), put(x, SEA - 0.3, z, x, s * 1.5));
+            g.tex(Tex::Snow).ellipsoid(Vec3::new(x, SEA + s * 0.62, z), Vec3::new(s * 0.62, 0.35, s * 0.6), Color::WHITE);
+        }
+        g.append(&lighthouse(), put(-11.5, 0.4, -7.5, 0.4, 0.95));
+        for (k, (x, z)) in [(12.2, -8.2), (13.1, -7.6), (10.7, 3.7)].into_iter().enumerate() {
+            g.append(&penguin(PLAYER_COLORS[k + 4]), put(x, [0.3, 0.1, -0.6][k], z, -0.8, 1.1));
+        }
+        // Boyas con cuerda alrededor.
+        for k in 0..12 {
+            let a = (k as f32 + 0.5) / 12.0 * std::f32::consts::TAU;
+            let at = Vec3::new(a.cos() * 9.2, SEA + 0.12, a.sin() * 9.2);
+            g.tex(Tex::Plain).ellipsoid(at, Vec3::new(0.3, 0.26, 0.3), if k % 2 == 0 { hex(0xff6a4a) } else { Color::WHITE });
+            g.tex(Tex::Wood).capsule(at, at + Vec3::Y * 0.7, 0.04, 0.03, CREAM);
+            g.tex(Tex::Cloth).prism(&[Vec2::new(0.0, 0.0), Vec2::new(0.0, -0.26), Vec2::new(0.4, -0.13)], 0.03, Transform::from_translation(at + Vec3::Y * 0.7), PLAYER_COLORS[k % 8]);
+        }
+        g
+    });
+    let mut kids = vec![set, water(kit, SEA, Vec2::new(120.0, 110.0), 3.0)];
     // Témpanos con pingüinos que no se pierden un golpe.
     for k in 0..11usize {
         let a = 2.95 + 3.52 * k as f32 / 10.0;

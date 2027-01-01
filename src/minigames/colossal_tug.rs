@@ -167,69 +167,72 @@ fn tent(a: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Dos plataformas de madera y el foso de barro en medio.
-    for s in [-1.0f32, 1.0] {
-        for k in 0..18 {
-            let x = s * (1.95 + 0.25 + k as f32 * 0.5);
-            g.tex(Tex::Wood).rounded_box(Vec3::new(x, DECK - 0.1, 0.0), Vec3::new(0.235, 0.1, 2.3), 0.03, mix(hex(0xb57f4c), hex(0xd6a268), dice(k + (s > 0.0) as usize * 30)));
-        }
-        for z in [-2.1f32, 2.1] {
-            g.capsule(Vec3::new(s * 1.9, -0.32, z), Vec3::new(s * 11.2, -0.32, z), 0.17, 0.17, WALNUT);
-            for k in 0..4 {
-                let x = s * (2.2 + k as f32 * 2.8);
-                g.tex(Tex::Bark).capsule(Vec3::new(x, -2.6, z), Vec3::new(x, if z < 0.0 { 1.2 } else { 0.1 }, z), 0.16, 0.14, hex(0x8a5a36));
-                if z < 0.0 && k < 3 {
-                    let q = s * 2.8;
-                    let line: Vec<Vec3> = (0..=8).map(|j| { let u = j as f32 / 8.0; Vec3::new(x + q * u, 1.0 - 0.8 * u * (1.0 - u), z) }).collect();
-                    g.tex(Tex::Cloth).tube(&line, 0.05, hex(0xe8cf9a));
+    let set = kit.scenery("colossal_tug", 0, || {
+        let mut g = Geo::new();
+        // Dos plataformas de madera y el foso de barro en medio.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..18 {
+                let x = s * (1.95 + 0.25 + k as f32 * 0.5);
+                g.tex(Tex::Wood).rounded_box(Vec3::new(x, DECK - 0.1, 0.0), Vec3::new(0.235, 0.1, 2.3), 0.03, mix(hex(0xb57f4c), hex(0xd6a268), dice(k + (s > 0.0) as usize * 30)));
+            }
+            for z in [-2.1f32, 2.1] {
+                g.capsule(Vec3::new(s * 1.9, -0.32, z), Vec3::new(s * 11.2, -0.32, z), 0.17, 0.17, WALNUT);
+                for k in 0..4 {
+                    let x = s * (2.2 + k as f32 * 2.8);
+                    g.tex(Tex::Bark).capsule(Vec3::new(x, -2.6, z), Vec3::new(x, if z < 0.0 { 1.2 } else { 0.1 }, z), 0.16, 0.14, hex(0x8a5a36));
+                    if z < 0.0 && k < 3 {
+                        let q = s * 2.8;
+                        let line: Vec<Vec3> = (0..=8).map(|j| { let u = j as f32 / 8.0; Vec3::new(x + q * u, 1.0 - 0.8 * u * (1.0 - u), z) }).collect();
+                        g.tex(Tex::Cloth).tube(&line, 0.05, hex(0xe8cf9a));
+                    }
                 }
             }
+            for k in 0..6 {
+                g.tex(Tex::Wood).block(Vec3::new(s * 1.98, DECK + 0.01, -1.9 + k as f32 * 0.76), Vec3::new(0.06, 0.02, 0.38), if k % 2 == 0 { hex(0xffd23f) } else { COAL });
+            }
         }
-        for k in 0..6 {
-            g.tex(Tex::Wood).block(Vec3::new(s * 1.98, DECK + 0.01, -1.9 + k as f32 * 0.76), Vec3::new(0.06, 0.02, 0.38), if k % 2 == 0 { hex(0xffd23f) } else { COAL });
+        // Barro con burbujas.
+        g.tex(Tex::Sand).disc(Vec3::Y * -1.5, 7.5, hex(0x8a5c3a));
+        for k in 0..16usize {
+            let a = k as f32 * 2.4;
+            let r = 5.6 * dice(k).sqrt();
+            g.ellipsoid(Vec3::new(a.cos() * r, -1.5, a.sin() * r * 0.8 + 0.5), Vec3::new(0.3 + 0.3 * dice(k + 4), 0.2, 0.3), if k % 2 == 0 { hex(0x9c6c46) } else { hex(0x7a4e30) });
         }
-    }
-    // Barro con burbujas.
-    g.tex(Tex::Sand).disc(Vec3::Y * -1.5, 7.5, hex(0x8a5c3a));
-    for k in 0..16usize {
-        let a = k as f32 * 2.4;
-        let r = 5.6 * dice(k).sqrt();
-        g.ellipsoid(Vec3::new(a.cos() * r, -1.5, a.sin() * r * 0.8 + 0.5), Vec3::new(0.3 + 0.3 * dice(k + 4), 0.2, 0.3), if k % 2 == 0 { hex(0x9c6c46) } else { hex(0x7a4e30) });
-    }
-    g.tex(Tex::Grass).surface(56, 10, true, |u, v| {
-        let a = -u * std::f32::consts::TAU;
-        let d = 6.4 + (1.0 - v) * 70.0;
-        let k = ((d - 6.4) / 3.2).min(1.0);
-        Vec3::new(a.cos() * d * 1.1, -1.7 + 1.5 * k * k * (3.0 - 2.0 * k) + if d > 14.0 { 0.5 * (a * 6.0).sin() } else { 0.0 }, a.sin() * d - 0.6)
-    }, |p, _| if p.y < -1.0 { hex(0xa5814f) } else { mix(hex(0xb0b84e), hex(0x8fae48), 0.5 + 0.5 * (p.x * 0.4).sin()) });
-    hills(&mut g, Tex::Grass, -1.0, -30.0, hex(0xc8a050));
-    grove(&mut g, 26, 9, [-26.0, 26.0, -24.0, -8.0], 1.5, false, |p| p.y > -9.0 && p.x.abs() < 8.0);
-    for (k, x) in [-8.6f32, 8.6].into_iter().enumerate() {
-        g.append(&stand(5.0, 3, 11 + k * 40), put(x * 0.72, -0.2, -5.4, 0.0, 1.0));
-        g.append(&flag([TEAM[1], hex(0xffb02e)][k], 3.0), put(x, 0.0, -2.6, 0.0, 1.0));
-        g.append(&hay(), put(x * 1.24, -0.2, 3.4, 0.4 * k as f32, 1.0));
-        g.append(&props::barrel(PLAYER_COLORS[k + 2]), put(x * 1.32, -0.2, 1.6, 0.0, 1.0));
-    }
-    bunting(&mut g, Vec3::new(-8.6, 3.4, -2.8), Vec3::new(8.6, 3.4, -2.8), 1.0);
-    // Al fondo, la feria del pueblo; en las tarimas, taller a un lado y botiquín al otro.
-    g.append(&tent(hex(0xf0605a)), put(0.0, -0.4, -9.6, 0.0, 1.0)).append(&tent(hex(0x3fa8e0)), put(-13.4, -0.4, -9.0, 0.2, 1.0)).append(&tent(hex(0xffb02e)), put(13.8, -0.4, -9.4, 0.1, 1.0));
-    g.tex(Tex::Metal).rounded_box(Vec3::new(-9.4, 0.24, -1.6), Vec3::new(0.5, 0.24, 0.26), 0.06, hex(0xe2574c)).torus_oriented(Vec3::new(-9.4, 0.5, -1.6), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.17, 0.035, COAL);
-    for (x, y, r) in [(-8.3f32, 0.42f32, 0.42f32), (-7.7, 0.27, 0.27)] {
-        g.tex(Tex::Metal).torus_oriented(Vec3::new(x, y, -1.75), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), r * 0.68, r * 0.22, hex(0xc9a35a));
-        for j in 0..8 {
-            let a = j as f32 / 8.0 * std::f32::consts::TAU;
-            g.block_q(Vec3::new(x + a.cos() * r * 0.95, y + a.sin() * r * 0.95, -1.75), Quat::from_rotation_z(a), Vec3::new(r * 0.13, r * 0.12, r * 0.18), hex(0xc9a35a));
+        g.tex(Tex::Grass).surface(56, 10, true, |u, v| {
+            let a = -u * std::f32::consts::TAU;
+            let d = 6.4 + (1.0 - v) * 70.0;
+            let k = ((d - 6.4) / 3.2).min(1.0);
+            Vec3::new(a.cos() * d * 1.1, -1.7 + 1.5 * k * k * (3.0 - 2.0 * k) + if d > 14.0 { 0.5 * (a * 6.0).sin() } else { 0.0 }, a.sin() * d - 0.6)
+        }, |p, _| if p.y < -1.0 { hex(0xa5814f) } else { mix(hex(0xb0b84e), hex(0x8fae48), 0.5 + 0.5 * (p.x * 0.4).sin()) });
+        hills(&mut g, Tex::Grass, -1.0, -30.0, hex(0xc8a050));
+        grove(&mut g, 26, 9, [-26.0, 26.0, -24.0, -8.0], 1.5, false, |p| p.y > -9.0 && p.x.abs() < 8.0);
+        for (k, x) in [-8.6f32, 8.6].into_iter().enumerate() {
+            g.append(&stand(5.0, 3, 11 + k * 40), put(x * 0.72, -0.2, -5.4, 0.0, 1.0));
+            g.append(&flag([TEAM[1], hex(0xffb02e)][k], 3.0), put(x, 0.0, -2.6, 0.0, 1.0));
+            g.append(&hay(), put(x * 1.24, -0.2, 3.4, 0.4 * k as f32, 1.0));
+            g.append(&props::barrel(PLAYER_COLORS[k + 2]), put(x * 1.32, -0.2, 1.6, 0.0, 1.0));
         }
-    }
-    g.tex(Tex::Metal).lathe(Vec3::new(8.9, 0.0, -1.6), &[(0.0, 0.0), (0.26, 0.0), (0.34, 0.5), (0.3, 0.5), (0.0, 0.4)], 20, hex(0x6fc0e8));
-    g.append(&crate_box(0.7, Some(hex(0xff7a4a))), put(9.8, 0.0, -1.5, 0.3, 1.0));
-    for s in [-1.0f32, 1.0] {
-        for k in 0..8usize {
-            g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 1) % 8], k as f32), put(s * (2.4 + 0.75 * k as f32), -0.25, -3.6 - 0.5 * dice(k), 0.0, 1.1));
+        bunting(&mut g, Vec3::new(-8.6, 3.4, -2.8), Vec3::new(8.6, 3.4, -2.8), 1.0);
+        // Al fondo, la feria del pueblo; en las tarimas, taller a un lado y botiquín al otro.
+        g.append(&tent(hex(0xf0605a)), put(0.0, -0.4, -9.6, 0.0, 1.0)).append(&tent(hex(0x3fa8e0)), put(-13.4, -0.4, -9.0, 0.2, 1.0)).append(&tent(hex(0xffb02e)), put(13.8, -0.4, -9.4, 0.1, 1.0));
+        g.tex(Tex::Metal).rounded_box(Vec3::new(-9.4, 0.24, -1.6), Vec3::new(0.5, 0.24, 0.26), 0.06, hex(0xe2574c)).torus_oriented(Vec3::new(-9.4, 0.5, -1.6), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.17, 0.035, COAL);
+        for (x, y, r) in [(-8.3f32, 0.42f32, 0.42f32), (-7.7, 0.27, 0.27)] {
+            g.tex(Tex::Metal).torus_oriented(Vec3::new(x, y, -1.75), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), r * 0.68, r * 0.22, hex(0xc9a35a));
+            for j in 0..8 {
+                let a = j as f32 / 8.0 * std::f32::consts::TAU;
+                g.block_q(Vec3::new(x + a.cos() * r * 0.95, y + a.sin() * r * 0.95, -1.75), Quat::from_rotation_z(a), Vec3::new(r * 0.13, r * 0.12, r * 0.18), hex(0xc9a35a));
+            }
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g.tex(Tex::Metal).lathe(Vec3::new(8.9, 0.0, -1.6), &[(0.0, 0.0), (0.26, 0.0), (0.34, 0.5), (0.3, 0.5), (0.0, 0.4)], 20, hex(0x6fc0e8));
+        g.append(&crate_box(0.7, Some(hex(0xff7a4a))), put(9.8, 0.0, -1.5, 0.3, 1.0));
+        for s in [-1.0f32, 1.0] {
+            for k in 0..8usize {
+                g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 1) % 8], k as f32), put(s * (2.4 + 0.75 * k as f32), -0.25, -3.6 - 0.5 * dice(k), 0.0, 1.1));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set];
     // Barro que borbotea y dos cerdos con entrada de primera fila.
     let bubble = kit.cached("burbuja de barro", || { let mut g = Geo::new(); g.tex(Tex::Sand).ellipsoid_res(Vec3::ZERO, Vec3::new(0.26, 0.2, 0.26), hex(0x9c6c46), 16, 10); g });
     for k in 0..9usize {

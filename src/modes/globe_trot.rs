@@ -1398,7 +1398,7 @@ fn setup(mut s: Stage, mut g: ResMut<Game>, mut mood: ResMut<Mood>) {
         // Los dibujos se guardan de una partida a otra.
         let (art, rose) = (std::mem::take(&mut g.art), g.rose.take());
         let order: Vec<usize> = (0..n).collect();
-        *g = Game { tour: Tour::new(n, &mut rand::rng()), order, art, rose, motion: vec![None; n], ..default() };
+        *g = Game { tour: Tour::new(n, &mut s.party.dice()), order, art, rose, motion: vec![None; n], ..default() };
     }
     if g.art.is_empty() {
         let images: Vec<(Place, Image)> = std::thread::scope(|t| {
@@ -1500,18 +1500,20 @@ pub fn world(kit: &mut Kit) -> Vec<Entity> {
     ];
     let mut kids = vec![];
     for (name, make, shadow) in parts {
-        let mesh = kit.cached(name, make);
-        let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::IDENTITY));
-        if !shadow {
-            e.insert(NotShadowCaster);
+        for mesh in kit.cached_parts(name, 0, make) {
+            let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::IDENTITY));
+            if !shadow {
+                e.insert(NotShadowCaster);
+            }
+            if name == "gira: rutas" {
+                e.insert(Lines);
+            }
+            kids.push(e.id());
         }
-        if name == "gira: rutas" {
-            e.insert(Lines);
-        }
-        kids.push(e.id());
     }
-    let mesh = kit.cached("gira: mar", atlas::sea);
-    kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea), Transform::IDENTITY, NotShadowCaster)).id());
+    for mesh in kit.cached_parts("gira: mar", 0, atlas::sea) {
+        kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea.clone()), Transform::IDENTITY, NotShadowCaster)).id());
+    }
     for c in 0..COUNTRIES {
         let mesh = kit.cached_kind("gira: monumento", c, || sights::monument(c));
         let p = globe::monument_at(c);
@@ -1556,11 +1558,13 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
         g
     })];
     for (name, make) in parts {
-        let mesh = kit.cached(name, make);
-        kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::IDENTITY)).id());
+        for mesh in kit.cached_parts(name, 0, make) {
+            kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(toy.clone()), Transform::IDENTITY)).id());
+        }
     }
-    let mesh = kit.cached("gira: mar", atlas::sea);
-    kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea), Transform::IDENTITY, NotShadowCaster)).id());
+    for mesh in kit.cached_parts("gira: mar", 0, atlas::sea) {
+        kids.push(kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(sea.clone()), Transform::IDENTITY, NotShadowCaster)).id());
+    }
     // La avioneta, en primer plano, con su estela y quien la pilota.
     let at = Transform::from_xyz(-6.0, 9.0, 14.0).with_rotation(Quat::from_rotation_y(1.0) * Quat::from_rotation_x(-0.16) * Quat::from_rotation_z(-0.62));
     let e = vehicle(kit, Ride::Plane, at);
@@ -1894,6 +1898,7 @@ fn phones(g: Res<Game>, party: Res<Party>, session: Res<Session>, seats: Res<Sea
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Game>();
+    crate::rehearsal::prop::<Game>(app);
     install(app, Mode::WorldTour, setup, play, (alive, grow, live, hud, phones).chain());
 }
 

@@ -152,59 +152,62 @@ fn bandstand(g: &mut Geo) {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Tarima de tablas, canto dorado y candilejas.
-    for k in 0..19 {
-        let x = -8.55 + k as f32 * 0.95;
-        g.tex(Tex::Wood).block(Vec3::new(x, -0.1, -2.0), Vec3::new(0.465, 0.1, 6.8), mix(hex(0xa06a42), hex(0xc58c5a), dice(k)));
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, -0.75, 4.75), Vec3::new(9.2, 0.72, 0.14), 0.06, hex(0x7a3a2a));
-    for k in 0..15 {
-        let x = -8.4 + k as f32 * 1.2;
-        g.tex(Tex::Plain).ball(Vec3::new(x, -0.62, 4.9), 0.13, GOLD);
-        g.tex(Tex::Metal).lathe(Vec3::new(x, 0.0, 4.55), &[(0.2, 0.0), (0.2, 0.08), (0.14, 0.2), (0.0, 0.2)], 14, hex(0xc99a3a));
-        g.tex(Tex::Lamp).ball(Vec3::new(x, 0.16, 4.5), 0.09, hex(0xffe9b0));
-    }
-    // El sello de la compañía, pintado en las tablas.
-    g.tex(Tex::Wood).lathe(Vec3::Y * 0.004, &[(2.75, 0.0), (2.55, 0.0)], 56, hex(0x7a3a2a)).lathe(Vec3::Y * 0.005, &[(2.42, 0.0), (2.36, 0.0)], 56, hex(0xe0b050));
-    g.prism(&star_outline(5, 1.9, 0.86), 0.008, xyz(0.0, 0.002, 0.0).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)), hex(0xc98a3e));
-    // El telón de boca, abierto: detrás hay una ciudad de cartón piedra y una orquesta.
-    for s in [-1.0f32, 1.0] {
-        g.append(&curtain(4.0, 9.0, hex(0xb3222f)), xyz(s * 7.9, -0.1, -5.2));
-        g.append(&curtain(2.2, 9.0, hex(0x8f1a2a)), xyz(s * 6.4, -0.1, -5.7));
-        g.tex(Tex::Cloth).torus_oriented(Vec3::new(s * 7.6, 2.3, -5.2), Quat::from_rotation_z(s * 0.12), 1.7, 0.09, GOLD);
-    }
-    skyline(&mut g);
-    bandstand(&mut g);
-    // Bambalina y laterales recogidos.
-    for s in [-1.0f32, 1.0] {
-        for (z, w) in [(-3.4f32, 2.6f32), (-0.6, 2.4), (2.4, 2.2)] {
-            g.append(&curtain(w, 8.6, hex(0xd0313f)), put(s * (9.6 + 0.35 * z.abs() * 0.3), -0.1, z, -s * 0.5, 1.0));
-            g.tex(Tex::Cloth).torus_oriented(Vec3::new(s * 9.5, 2.6, z), Quat::IDENTITY, 0.62, 0.07, GOLD);
+    let set = kit.scenery("spotlight_fight", 0, || {
+        let mut g = Geo::new();
+        // Tarima de tablas, canto dorado y candilejas.
+        for k in 0..19 {
+            let x = -8.55 + k as f32 * 0.95;
+            g.tex(Tex::Wood).block(Vec3::new(x, -0.1, -2.0), Vec3::new(0.465, 0.1, 6.8), mix(hex(0xa06a42), hex(0xc58c5a), dice(k)));
         }
-        g.append(&column(9.0, 0.62, hex(0xf0d8a8)), xyz(s * 11.0, -0.8, 4.3));
-    }
-    g.append(&curtain(23.0, 1.9, hex(0xd0313f)), xyz(0.0, 7.4, 2.6));
-    for k in 0..12 {
-        g.tex(Tex::Plain).ball(Vec3::new(-10.5 + k as f32 * 1.9, 7.3, 2.75), 0.17, GOLD);
-    }
-    // Barra de focos y bobinas de atrezo.
-    g.tex(Tex::Metal).capsule(Vec3::new(-9.0, 7.0, -2.0), Vec3::new(9.0, 7.0, -2.0), 0.07, 0.07, COAL);
-    for (k, x) in [-7.2, -4.4, 4.4, 7.2].into_iter().enumerate() {
-        g.append(&spotlight(four(k)), put(x, 6.9, -2.0, 0.0, 1.0));
-    }
-    for (k, (x, z)) in [(-8.0, -4.4), (8.0, -4.4)].into_iter().enumerate() {
-        g.append(&if k == 0 { props::chest() } else { gift(Vec3::new(0.5, 0.42, 0.5), hex(0x7a5cf0), GOLD) }, put(x, 0.0, z, -0.4 * x.signum(), 1.0));
-    }
-    // Patio de butacas, a oscuras.
-    for r in 0..2 {
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, -0.75, 4.75), Vec3::new(9.2, 0.72, 0.14), 0.06, hex(0x7a3a2a));
         for k in 0..15 {
-            let (x, z) = (-9.1 + k as f32 * 1.3 + 0.6 * r as f32, 7.4 + r as f32 * 1.3);
-            g.tex(Tex::Velvet).rounded_box(Vec3::new(x, -1.7, z), Vec3::new(0.5, 0.6, 0.16), 0.14, hex(0x8a2230));
+            let x = -8.4 + k as f32 * 1.2;
+            g.tex(Tex::Plain).ball(Vec3::new(x, -0.62, 4.9), 0.13, GOLD);
+            g.tex(Tex::Metal).lathe(Vec3::new(x, 0.0, 4.55), &[(0.2, 0.0), (0.2, 0.08), (0.14, 0.2), (0.0, 0.2)], 14, hex(0xc99a3a));
+            g.tex(Tex::Lamp).ball(Vec3::new(x, 0.16, 4.5), 0.09, hex(0xffe9b0));
         }
-    }
-    g.tex(Tex::Velvet).disc(Vec3::Y * -2.6, 60.0, hex(0x3a1a2e));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // El sello de la compañía, pintado en las tablas.
+        g.tex(Tex::Wood).lathe(Vec3::Y * 0.004, &[(2.75, 0.0), (2.55, 0.0)], 56, hex(0x7a3a2a)).lathe(Vec3::Y * 0.005, &[(2.42, 0.0), (2.36, 0.0)], 56, hex(0xe0b050));
+        g.prism(&star_outline(5, 1.9, 0.86), 0.008, xyz(0.0, 0.002, 0.0).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)), hex(0xc98a3e));
+        // El telón de boca, abierto: detrás hay una ciudad de cartón piedra y una orquesta.
+        for s in [-1.0f32, 1.0] {
+            g.append(&curtain(4.0, 9.0, hex(0xb3222f)), xyz(s * 7.9, -0.1, -5.2));
+            g.append(&curtain(2.2, 9.0, hex(0x8f1a2a)), xyz(s * 6.4, -0.1, -5.7));
+            g.tex(Tex::Cloth).torus_oriented(Vec3::new(s * 7.6, 2.3, -5.2), Quat::from_rotation_z(s * 0.12), 1.7, 0.09, GOLD);
+        }
+        skyline(&mut g);
+        bandstand(&mut g);
+        // Bambalina y laterales recogidos.
+        for s in [-1.0f32, 1.0] {
+            for (z, w) in [(-3.4f32, 2.6f32), (-0.6, 2.4), (2.4, 2.2)] {
+                g.append(&curtain(w, 8.6, hex(0xd0313f)), put(s * (9.6 + 0.35 * z.abs() * 0.3), -0.1, z, -s * 0.5, 1.0));
+                g.tex(Tex::Cloth).torus_oriented(Vec3::new(s * 9.5, 2.6, z), Quat::IDENTITY, 0.62, 0.07, GOLD);
+            }
+            g.append(&column(9.0, 0.62, hex(0xf0d8a8)), xyz(s * 11.0, -0.8, 4.3));
+        }
+        g.append(&curtain(23.0, 1.9, hex(0xd0313f)), xyz(0.0, 7.4, 2.6));
+        for k in 0..12 {
+            g.tex(Tex::Plain).ball(Vec3::new(-10.5 + k as f32 * 1.9, 7.3, 2.75), 0.17, GOLD);
+        }
+        // Barra de focos y bobinas de atrezo.
+        g.tex(Tex::Metal).capsule(Vec3::new(-9.0, 7.0, -2.0), Vec3::new(9.0, 7.0, -2.0), 0.07, 0.07, COAL);
+        for (k, x) in [-7.2, -4.4, 4.4, 7.2].into_iter().enumerate() {
+            g.append(&spotlight(four(k)), put(x, 6.9, -2.0, 0.0, 1.0));
+        }
+        for (k, (x, z)) in [(-8.0, -4.4), (8.0, -4.4)].into_iter().enumerate() {
+            g.append(&if k == 0 { props::chest() } else { gift(Vec3::new(0.5, 0.42, 0.5), hex(0x7a5cf0), GOLD) }, put(x, 0.0, z, -0.4 * x.signum(), 1.0));
+        }
+        // Patio de butacas, a oscuras.
+        for r in 0..2 {
+            for k in 0..15 {
+                let (x, z) = (-9.1 + k as f32 * 1.3 + 0.6 * r as f32, 7.4 + r as f32 * 1.3);
+                g.tex(Tex::Velvet).rounded_box(Vec3::new(x, -1.7, z), Vec3::new(0.5, 0.6, 0.16), 0.14, hex(0x8a2230));
+            }
+        }
+        g.tex(Tex::Velvet).disc(Vec3::Y * -2.6, 60.0, hex(0x3a1a2e));
+        g
+    });
+    let mut kids = vec![set];
     kids.push(kit.gradient_backdrop(Vec2::new(24.0, 11.0), &[(0.0, hex(0xe0609a)), (0.18, hex(0xa045a8)), (0.42, hex(0x4a2f94)), (1.0, hex(0x1a1a58))], 0.75, xyz(0.0, 5.3, -8.75)));
     // La luna y las estrellas cuelgan de sus cuerdas.
     let mut hung = |kit: &mut Kit, g: Geo, at: Vec3, k: usize| {

@@ -344,79 +344,82 @@ fn gun(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit, c: [Color; 2]) -> Vec<Entity> {
-    let mut g = Geo::new();
-    for (k, c) in c.into_iter().enumerate() {
-        let x = if k == 0 { -MID } else { MID };
-        let h = SIDE as f32 * STEP / 2.0;
-        // Marco de madera flotante del color de su dueño, con farolas en las esquinas.
-        for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.1, SEA_Z + s * (h + 0.13)), Vec3::new(h + 0.26, 0.13, 0.13), 0.05, c);
-            g.rounded_box(Vec3::new(x + s * (h + 0.13), 0.1, SEA_Z), Vec3::new(0.13, 0.13, h + 0.1), 0.05, c);
-            for z in [-1.0f32, 1.0] {
-                let at = Vec3::new(x + s * (h + 0.13), 0.0, SEA_Z + z * (h + 0.13));
-                g.tex(Tex::Wood).cylinder(at + Vec3::Y * 0.3, 0.17, 0.36, 0.05, CREAM);
-                g.tex(Tex::Lamp).ball(at + Vec3::Y * 0.78, 0.15, hex(0xffd35a));
+    let set = kit.scenery("mini_battleship", tint(&c), || {
+        let mut g = Geo::new();
+        for (k, c) in c.into_iter().enumerate() {
+            let x = if k == 0 { -MID } else { MID };
+            let h = SIDE as f32 * STEP / 2.0;
+            // Marco de madera flotante del color de su dueño, con farolas en las esquinas.
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.1, SEA_Z + s * (h + 0.13)), Vec3::new(h + 0.26, 0.13, 0.13), 0.05, c);
+                g.rounded_box(Vec3::new(x + s * (h + 0.13), 0.1, SEA_Z), Vec3::new(0.13, 0.13, h + 0.1), 0.05, c);
+                for z in [-1.0f32, 1.0] {
+                    let at = Vec3::new(x + s * (h + 0.13), 0.0, SEA_Z + z * (h + 0.13));
+                    g.tex(Tex::Wood).cylinder(at + Vec3::Y * 0.3, 0.17, 0.36, 0.05, CREAM);
+                    g.tex(Tex::Lamp).ball(at + Vec3::Y * 0.78, 0.15, hex(0xffd35a));
+                }
+            }
+            // Corcheras: cuerda con boyas blancas y rojas.
+            for j in 1..SIDE {
+                let o = j as f32 * STEP - h;
+                for q in 0..13 {
+                    let p = -h + 2.0 * h * (q as f32 + 0.5) / 13.0;
+                    let tint = if q % 2 == 0 { Color::WHITE } else { lighten(c, 0.25) };
+                    g.tex(Tex::Plain).ellipsoid_res(Vec3::new(x + p, 0.05, SEA_Z + o), Vec3::new(0.15, 0.055, 0.055), tint, 10, 6);
+                    g.ellipsoid_res(Vec3::new(x + o, 0.05, SEA_Z + p), Vec3::new(0.055, 0.055, 0.15), tint, 10, 6);
+                }
+            }
+            // Islote con su fuerte, su bandera y su palmera.
+            let at = islet(k);
+            let s = if k == 0 { -1.0f32 } else { 1.0 };
+            g.tex(Tex::Sand).ellipsoid(at + Vec3::new(s * 0.3, -0.62, 0.0), Vec3::new(1.55, 0.62, 2.7), hex(0xf4d9a0));
+            g.tex(Tex::Masonry).rounded_box(muzzle(k) + Vec3::new(s * 0.1, -0.85, 0.0), Vec3::new(0.62, 0.42, 0.6), 0.08, hex(0xd8c8b0));
+            for q in 0..3 {
+                g.rounded_box(muzzle(k) + Vec3::new(s * (0.6 - 0.5 * q as f32), -0.36, 0.52), Vec3::new(0.14, 0.12, 0.1), 0.03, hex(0xe8dac4));
+            }
+            g.append(&props::palm(0.35 * s), put(at.x + s * 0.8, -0.1, -0.9, 0.4 * s, 0.95));
+            g.append(&props::palm(-0.2 * s), put(at.x + s * 1.3, -0.2, -0.3, 1.8 * s, 0.75));
+            g.append(&props::barrel(c), put(at.x + s * 0.95, 0.0, 1.9, 0.4, 0.62));
+            g.append(&flag(c, 2.6), put(at.x - s * 0.1, -0.05, -1.3, if k == 0 { 0.0 } else { PI }, 1.0));
+            // Balas apiladas.
+            for (dx, dy, dz) in [(0.0f32, 0.0f32, 0.0f32), (0.32, 0.0, 0.0), (0.16, 0.0, 0.28), (0.16, 0.26, 0.1)] {
+                g.tex(Tex::Metal).ball(Vec3::new(at.x - s * (0.5 - dx), 0.05 + dy, 2.35 + dz), 0.16, COAL);
+            }
+            g.append(&props::rock(hex(0xa8a4a0), k as f32), put(at.x - s * 0.9, -0.1, 3.3, 0.0, 0.7));
+        }
+        // Muelle de la grada, al fondo.
+        for k in 0..15 {
+            g.tex(Tex::Wood).block(Vec3::new(-4.9 + 0.7 * k as f32, 0.5, PIER), Vec3::new(0.33, 0.07, 0.95), mix(hex(0xb8804c), hex(0xdca868), dice(k)));
+        }
+        for k in 0..6 {
+            for z in [-0.8f32, 0.8] {
+                let x = -4.9 + 1.96 * k as f32;
+                g.tex(Tex::Bark).capsule(Vec3::new(x, -0.4, PIER + z), Vec3::new(x, 0.75 + if z < 0.0 { 1.5 } else { 0.0 }, PIER + z), 0.12, 0.11, WALNUT);
             }
         }
-        // Corcheras: cuerda con boyas blancas y rojas.
-        for j in 1..SIDE {
-            let o = j as f32 * STEP - h;
-            for q in 0..13 {
-                let p = -h + 2.0 * h * (q as f32 + 0.5) / 13.0;
-                let tint = if q % 2 == 0 { Color::WHITE } else { lighten(c, 0.25) };
-                g.tex(Tex::Plain).ellipsoid_res(Vec3::new(x + p, 0.05, SEA_Z + o), Vec3::new(0.15, 0.055, 0.055), tint, 10, 6);
-                g.ellipsoid_res(Vec3::new(x + o, 0.05, SEA_Z + p), Vec3::new(0.055, 0.055, 0.15), tint, 10, 6);
+        bunting(&mut g, Vec3::new(-4.9, 2.2, PIER - 0.8), Vec3::new(0.0, 2.2, PIER - 0.8), 0.45);
+        bunting(&mut g, Vec3::new(0.0, 2.2, PIER - 0.8), Vec3::new(4.9, 2.2, PIER - 0.8), 0.45);
+        // Islas del horizonte: faro, volcán dormido y pueblito.
+        for (x, z, r, h) in [(-11.0f32, -11.0f32, 3.6f32, 1.5f32), (10.5, -12.5, 4.4, 2.0), (0.8, -21.0, 6.0, 2.6), (-22.0, -20.0, 6.5, 3.4), (22.0, -22.0, 7.0, 3.8)] {
+            g.tex(Tex::Sand).ellipsoid(Vec3::new(x, -0.25, z), Vec3::new(r * 1.18, 0.5, r * 0.85), hex(0xf4d9a0));
+            g.tex(Tex::Grass).ellipsoid(Vec3::new(x, -0.1, z), Vec3::new(r, h, r * 0.7), hex(0x7ccb55));
+            for k in 0..5usize {
+                let a = k as f32 * 1.3 + x;
+                let d = 0.62 * r;
+                g.append(&if k % 2 == 0 { props::palm(0.3 * a.sin()) } else { props::tree(hex(0x5fb84c), k as f32) }, put(x + a.cos() * d, h * 0.6, z + a.sin() * d * 0.6, a, 1.0 + 0.3 * dice(k)));
             }
         }
-        // Islote con su fuerte, su bandera y su palmera.
-        let at = islet(k);
-        let s = if k == 0 { -1.0f32 } else { 1.0 };
-        g.tex(Tex::Sand).ellipsoid(at + Vec3::new(s * 0.3, -0.62, 0.0), Vec3::new(1.55, 0.62, 2.7), hex(0xf4d9a0));
-        g.tex(Tex::Masonry).rounded_box(muzzle(k) + Vec3::new(s * 0.1, -0.85, 0.0), Vec3::new(0.62, 0.42, 0.6), 0.08, hex(0xd8c8b0));
-        for q in 0..3 {
-            g.rounded_box(muzzle(k) + Vec3::new(s * (0.6 - 0.5 * q as f32), -0.36, 0.52), Vec3::new(0.14, 0.12, 0.1), 0.03, hex(0xe8dac4));
+        g.append(&lighthouse(), put(-11.4, 1.0, -10.6, 0.3, 1.15));
+        for k in 0..3usize {
+            g.append(&house(1.3, 1.2, [CORAL, hex(0xffd36b), SKY][k], k), put(9.0 + 1.7 * k as f32, 1.45, -11.2 - 0.4 * k as f32, -0.2, 0.9));
         }
-        g.append(&props::palm(0.35 * s), put(at.x + s * 0.8, -0.1, -0.9, 0.4 * s, 0.95));
-        g.append(&props::palm(-0.2 * s), put(at.x + s * 1.3, -0.2, -0.3, 1.8 * s, 0.75));
-        g.append(&props::barrel(c), put(at.x + s * 0.95, 0.0, 1.9, 0.4, 0.62));
-        g.append(&flag(c, 2.6), put(at.x - s * 0.1, -0.05, -1.3, if k == 0 { 0.0 } else { PI }, 1.0));
-        // Balas apiladas.
-        for (dx, dy, dz) in [(0.0f32, 0.0f32, 0.0f32), (0.32, 0.0, 0.0), (0.16, 0.0, 0.28), (0.16, 0.26, 0.1)] {
-            g.tex(Tex::Metal).ball(Vec3::new(at.x - s * (0.5 - dx), 0.05 + dy, 2.35 + dz), 0.16, COAL);
+        for k in 0..8usize {
+            let s = if k % 2 == 0 { 1.0f32 } else { -1.0 };
+            g.append(&props::rock(hex(0x9a9690), k as f32), put(s * (10.5 + 3.0 * dice(k)), -0.15, -6.5 + 1.6 * k as f32, k as f32, 0.6 + 0.4 * dice(k + 3)));
         }
-        g.append(&props::rock(hex(0xa8a4a0), k as f32), put(at.x - s * 0.9, -0.1, 3.3, 0.0, 0.7));
-    }
-    // Muelle de la grada, al fondo.
-    for k in 0..15 {
-        g.tex(Tex::Wood).block(Vec3::new(-4.9 + 0.7 * k as f32, 0.5, PIER), Vec3::new(0.33, 0.07, 0.95), mix(hex(0xb8804c), hex(0xdca868), dice(k)));
-    }
-    for k in 0..6 {
-        for z in [-0.8f32, 0.8] {
-            let x = -4.9 + 1.96 * k as f32;
-            g.tex(Tex::Bark).capsule(Vec3::new(x, -0.4, PIER + z), Vec3::new(x, 0.75 + if z < 0.0 { 1.5 } else { 0.0 }, PIER + z), 0.12, 0.11, WALNUT);
-        }
-    }
-    bunting(&mut g, Vec3::new(-4.9, 2.2, PIER - 0.8), Vec3::new(0.0, 2.2, PIER - 0.8), 0.45);
-    bunting(&mut g, Vec3::new(0.0, 2.2, PIER - 0.8), Vec3::new(4.9, 2.2, PIER - 0.8), 0.45);
-    // Islas del horizonte: faro, volcán dormido y pueblito.
-    for (x, z, r, h) in [(-11.0f32, -11.0f32, 3.6f32, 1.5f32), (10.5, -12.5, 4.4, 2.0), (0.8, -21.0, 6.0, 2.6), (-22.0, -20.0, 6.5, 3.4), (22.0, -22.0, 7.0, 3.8)] {
-        g.tex(Tex::Sand).ellipsoid(Vec3::new(x, -0.25, z), Vec3::new(r * 1.18, 0.5, r * 0.85), hex(0xf4d9a0));
-        g.tex(Tex::Grass).ellipsoid(Vec3::new(x, -0.1, z), Vec3::new(r, h, r * 0.7), hex(0x7ccb55));
-        for k in 0..5usize {
-            let a = k as f32 * 1.3 + x;
-            let d = 0.62 * r;
-            g.append(&if k % 2 == 0 { props::palm(0.3 * a.sin()) } else { props::tree(hex(0x5fb84c), k as f32) }, put(x + a.cos() * d, h * 0.6, z + a.sin() * d * 0.6, a, 1.0 + 0.3 * dice(k)));
-        }
-    }
-    g.append(&lighthouse(), put(-11.4, 1.0, -10.6, 0.3, 1.15));
-    for k in 0..3usize {
-        g.append(&house(1.3, 1.2, [CORAL, hex(0xffd36b), SKY][k], k), put(9.0 + 1.7 * k as f32, 1.45, -11.2 - 0.4 * k as f32, -0.2, 0.9));
-    }
-    for k in 0..8usize {
-        let s = if k % 2 == 0 { 1.0f32 } else { -1.0 };
-        g.append(&props::rock(hex(0x9a9690), k as f32), put(s * (10.5 + 3.0 * dice(k)), -0.15, -6.5 + 1.6 * k as f32, k as f32, 0.6 + 0.4 * dice(k + 3)));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g
+    });
+    let mut kids = vec![set];
     kids.push(water(kit, -0.02, Vec2::new(80.0, 60.0), 1.0));
     // Fondo de cada mar: un azul más claro, para que la cuadrícula se lea de lejos.
     for k in 0..2 {

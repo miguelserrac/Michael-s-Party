@@ -23,8 +23,9 @@ use std::f32::consts::TAU;
 use bevy::ecs::system::{ScheduleSystem, SystemParam};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use rand::Rng;
+use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use rand::{Rng, SeedableRng};
 
 use crate::ask::{Ask, Question};
 use crate::audio::{Sfx, sfx};
@@ -52,6 +53,8 @@ pub struct Party {
     pub mode: Mode,
     /// Aún no ha empezado: el modo reparte al montar su escena.
     pub fresh: bool,
+    /// El azar del reparto (`Lobby::luck`).
+    luck: u64,
     pub tune: Tune,
     recent: Vec<MinigameId>,
     back: Option<Vec<Outcome>>,
@@ -64,7 +67,7 @@ pub struct Party {
 
 impl Default for Party {
     fn default() -> Self {
-        Self::new(Mode::Bingo)
+        Self::new(Mode::Bingo, 0)
     }
 }
 
@@ -99,7 +102,7 @@ impl Finale {
 }
 
 impl Party {
-    pub fn new(mode: Mode) -> Self {
+    pub fn new(mode: Mode, luck: u64) -> Self {
         let tune = match mode {
             Mode::WorldTour => Tune::WorldTour,
             Mode::ColorTrio => Tune::ColorTrio,
@@ -109,7 +112,12 @@ impl Party {
             Mode::Pairs => Tune::Pairs,
             _ => Tune::Bingo,
         };
-        Self { mode, fresh: true, tune, recent: vec![], back: None, coop: None, notice: None, finale: None, finale_tune: (mode == Mode::LuckyWheel).then_some(Tune::WheelResults) }
+        Self { mode, fresh: true, luck, tune, recent: vec![], back: None, coop: None, notice: None, finale: None, finale_tune: (mode == Mode::LuckyWheel).then_some(Tune::WheelResults) }
+    }
+
+    /// Con qué se reparte al empezar: igual en el ensayo que de verdad.
+    pub fn dice(&self) -> StdRng {
+        StdRng::seed_from_u64(self.luck)
     }
 
     /// El minijuego que se acaba de jugar deja aquí su resultado.
@@ -521,8 +529,9 @@ pub enum PartySet {
 }
 
 /// Registra un modo: montar su escena, avanzar la partida y enseñarla.
-pub fn install<A, B, C>(app: &mut App, mode: Mode, setup: impl IntoScheduleConfigs<ScheduleSystem, A>, play: impl IntoScheduleConfigs<ScheduleSystem, B>, show: impl IntoScheduleConfigs<ScheduleSystem, C>) {
+pub fn install<A: 'static, B, C>(app: &mut App, mode: Mode, setup: impl IntoSystem<(), (), A> + Clone + Send + Sync + 'static, play: impl IntoScheduleConfigs<ScheduleSystem, B>, show: impl IntoScheduleConfigs<ScheduleSystem, C>) {
     let on = move |p: Res<Party>| p.mode == mode;
+    crate::rehearsal::learn(app, Game::Mode(mode), setup.clone());
     app.add_systems(OnEnter(Screen::Party), setup.in_set(PartySet::Setup).run_if(on))
         .add_systems(Update, play.in_set(PartySet::Play).run_if(on))
         .add_systems(Update, show.in_set(PartySet::Show).run_if(on));
@@ -569,7 +578,7 @@ mod tests {
 
     #[test]
     fn offered_minigames_are_different_and_avoid_the_recent_ones() {
-        let mut p = Party::new(Mode::Bingo);
+        let mut p = Party::new(Mode::Bingo, 0);
         for _ in 0..60 {
             let list = p.offer(Filter::Everyone, 6);
             let mut unique = list.clone();

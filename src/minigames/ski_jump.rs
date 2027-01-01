@@ -101,102 +101,105 @@ pub fn plugin(app: &mut App) {
 
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     let half = n as f32 * LANE / 2.0 + 0.6;
-    let mut g = Geo::new();
-    // Rampa de nieve con surcos, en un andamio de madera.
-    g.tex(Tex::Snow).surface(70, 6, false, |u, v| {
-        let d = u * RAMP;
-        Vec3::new(x_of(d), ramp(d), half - v * 2.0 * half)
-    }, |p, _| if ((p.z + 50.0 * LANE) / LANE * 2.0).fract() < 0.5 { hex(0xf7fcff) } else { hex(0xe3f0fb) });
-    for z in row(n, LANE) {
-        for s in [-0.16f32, 0.16] {
-            g.tex(Tex::Ice).tube(&(0..=30).map(|k| { let d = k as f32 / 30.0 * RAMP; Vec3::new(x_of(d), ramp(d) + 0.005, z + s) }).collect::<Vec<_>>(), 0.035, hex(0xa9d4f0));
-        }
-    }
-    for s in [-1.0f32, 1.0] {
-        let side = |lift: f32| (0..=30).map(|k| { let d = k as f32 / 30.0 * RAMP; Vec3::new(x_of(d), ramp(d) + lift, s * (half + 0.08)) }).collect::<Vec<_>>();
-        g.tex(Tex::Wood).tube(&side(0.12), 0.12, hex(0xe0524c));
-        g.tube(&side(-0.3), 0.16, WALNUT);
-        g.tube(&side(0.62), 0.05, Color::WHITE);
-        for k in 0..=14 {
-            let d = k as f32 / 14.0 * RAMP;
-            let top = Vec3::new(x_of(d), ramp(d), s * (half + 0.08));
-            g.tex(Tex::Wood).capsule(Vec3::new(top.x, hill(0.0) - 3.0, top.z), top, 0.13, 0.11, WALNUT);
-            g.capsule(top, top + Vec3::Y * 0.62, 0.05, 0.05, Color::WHITE);
-            if k % 2 == 0 {
-                g.append(&flag(PLAYER_COLORS[(k / 2) % 8], 1.9), put(top.x, top.y, top.z + s * 0.1, 0.0, 1.0));
+    let set = kit.scenery("ski_jump", n, || {
+        let mut g = Geo::new();
+        // Rampa de nieve con surcos, en un andamio de madera.
+        g.tex(Tex::Snow).surface(70, 6, false, |u, v| {
+            let d = u * RAMP;
+            Vec3::new(x_of(d), ramp(d), half - v * 2.0 * half)
+        }, |p, _| if ((p.z + 50.0 * LANE) / LANE * 2.0).fract() < 0.5 { hex(0xf7fcff) } else { hex(0xe3f0fb) });
+        for z in row(n, LANE) {
+            for s in [-0.16f32, 0.16] {
+                g.tex(Tex::Ice).tube(&(0..=30).map(|k| { let d = k as f32 / 30.0 * RAMP; Vec3::new(x_of(d), ramp(d) + 0.005, z + s) }).collect::<Vec<_>>(), 0.035, hex(0xa9d4f0));
             }
         }
-    }
-    // El borde: franja roja y zona de despegue en verde.
-    for (a, b, c) in [(RAMP - ZONE, RAMP - 6.0, hex(0xbdf0c8)), (RAMP - 6.0, RAMP - 1.5, hex(0x5fd47c)), (RAMP - 1.5, RAMP, hex(0xff4f4a))] {
-        g.tex(Tex::Snow).surface(8, 2, false, |u, v| { let d = a + (b - a) * u; Vec3::new(x_of(d), ramp(d) + 0.012, half - 0.05 - v * (2.0 * half - 0.1)) }, |_, _| c);
-    }
-    // Caseta de salida.
-    g.append(&house(half * 1.3, 2.6, hex(0xffb35a), 3), put(x_of(0.0) - 2.6, TOP - 0.1, 0.0, std::f32::consts::FRAC_PI_2, 1.0));
-    // Ladera de aterrizaje, con marcas cada 10 metros.
-    let wide = half + 3.0;
-    g.tex(Tex::Snow).surface(80, 24, false, |u, v| {
-        let (m, z) = (-90.0 + u * 330.0, wide + 14.0 - v * (2.0 * wide + 50.0));
-        let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
-        let up = if z < 0.0 { 3.4 } else { 0.5 };
-        Vec3::new(m * M, hill(m) + bank * bank * up + 0.3 * bank * (m * 0.12 + z * 0.5).sin() - if m < 0.0 { 2.4 * (-m / 60.0).min(1.0) } else { 0.0 }, z)
-    }, |_, _| Color::WHITE);
-    for m in (20..=170).step_by(10) {
-        let (x, y) = (m as f32 * M, hill(m as f32) + 0.02);
-        let main = m % 50 == 0;
-        let c = if main { hex(0xff5a4a) } else if m % 20 == 0 { hex(0x4aa8f0) } else { hex(0xaacbe6) };
-        g.tex(Tex::Snow).block_q(Vec3::new(x, y, 0.0), Quat::from_rotation_z(((hill(m as f32 + 2.0) - hill(m as f32 - 2.0)) / (4.0 * M)).atan()), Vec3::new(if main { 0.16 } else { 0.08 }, 0.02, wide), c);
         for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Wood).capsule(Vec3::new(x, y, s * wide), Vec3::new(x, y + 1.0, s * wide), 0.05, 0.05, CREAM);
-            g.tex(Tex::Cloth).prism(&[Vec2::ZERO, Vec2::new(0.0, -0.42), Vec2::new(0.62, -0.21)], 0.03, xyz(x, y + 1.0, s * wide), c);
+            let side = |lift: f32| (0..=30).map(|k| { let d = k as f32 / 30.0 * RAMP; Vec3::new(x_of(d), ramp(d) + lift, s * (half + 0.08)) }).collect::<Vec<_>>();
+            g.tex(Tex::Wood).tube(&side(0.12), 0.12, hex(0xe0524c));
+            g.tube(&side(-0.3), 0.16, WALNUT);
+            g.tube(&side(0.62), 0.05, Color::WHITE);
+            for k in 0..=14 {
+                let d = k as f32 / 14.0 * RAMP;
+                let top = Vec3::new(x_of(d), ramp(d), s * (half + 0.08));
+                g.tex(Tex::Wood).capsule(Vec3::new(top.x, hill(0.0) - 3.0, top.z), top, 0.13, 0.11, WALNUT);
+                g.capsule(top, top + Vec3::Y * 0.62, 0.05, 0.05, Color::WHITE);
+                if k % 2 == 0 {
+                    g.append(&flag(PLAYER_COLORS[(k / 2) % 8], 1.9), put(top.x, top.y, top.z + s * 0.1, 0.0, 1.0));
+                }
+            }
         }
-    }
-    // Gradas con público y pinos nevados por toda la ladera.
-    for m in [48.0f32, 74.0, 100.0, 126.0] {
-        g.append(&stand(7.0, 3, m as usize), put(m * M, hill(m) + 0.4, -wide - 1.4, 0.0, 1.0));
-    }
-    for k in 0..60usize {
-        let m = -85.0 + 310.0 * dice(k + 11);
-        let z = -wide - 7.0 - 24.0 * dice(k + 90);
-        let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
-        g.append(&snowy_pine(k), put(m * M, hill(m) + bank * bank * 3.4 - 0.5, z, k as f32, 1.4 + 1.1 * dice(k + 5)));
-        if k % 5 == 0 {
-            g.append(&snowy_pine(k + 3), put(m * M, hill(m) + 0.3, wide + 6.0 + 3.0 * dice(k), k as f32, 1.0));
+        // El borde: franja roja y zona de despegue en verde.
+        for (a, b, c) in [(RAMP - ZONE, RAMP - 6.0, hex(0xbdf0c8)), (RAMP - 6.0, RAMP - 1.5, hex(0x5fd47c)), (RAMP - 1.5, RAMP, hex(0xff4f4a))] {
+            g.tex(Tex::Snow).surface(8, 2, false, |u, v| { let d = a + (b - a) * u; Vec3::new(x_of(d), ramp(d) + 0.012, half - 0.05 - v * (2.0 * half - 0.1)) }, |_, _| c);
         }
-    }
-    // Público junto al trampolín, arco de meta en la zona de despegue y pueblo iluminado.
-    for (m, k) in [(-62.0f32, 0usize), (-34.0, 1), (-6.0, 2), (22.0, 3)] {
-        g.append(&stand(7.5, 4, 300 + k * 40), put(m * M, hill(m) + 0.3, -wide - 3.4, 0.0, 1.0));
-    }
-    g.append(&finish_arch(half * 2.0 + 0.9, 3.4), put(x_of(RAMP - ZONE), ramp(RAMP - ZONE) - 0.1, 0.0, std::f32::consts::FRAC_PI_2, 1.0));
-    for k in 0..9usize {
-        let m = 40.0 + 22.0 * k as f32;
-        let z = -wide - 14.0 - 6.0 * dice(k + 70);
-        let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
-        let (w, h) = (3.0 + dice(k), 2.2);
-        let y = hill(m) + bank * bank * 3.4 - 0.2;
-        g.append(&house(w, h, [hex(0xd98a5a), hex(0xb8604a), hex(0xe0b070)][k % 3], k + 20), xyz(m * M, y, z));
-        g.tex(Tex::Snow).ellipsoid(Vec3::new(m * M, y + h + 1.15, z), Vec3::new(w * 0.36, 0.28, 0.9), Color::WHITE);
-    }
-    for s in [-1.0f32, 1.0] {
-        let edge = |d: f32| Vec3::new(x_of(d), ramp(d) + 0.95, s * (half + 0.08));
-        for k in 0..6 {
-            string_lights(&mut g, edge(k as f32 * RAMP / 6.0), edge((k + 1) as f32 * RAMP / 6.0), 0.18);
+        // Caseta de salida.
+        g.append(&house(half * 1.3, 2.6, hex(0xffb35a), 3), put(x_of(0.0) - 2.6, TOP - 0.1, 0.0, std::f32::consts::FRAC_PI_2, 1.0));
+        // Ladera de aterrizaje, con marcas cada 10 metros.
+        let wide = half + 3.0;
+        g.tex(Tex::Snow).surface(80, 24, false, |u, v| {
+            let (m, z) = (-90.0 + u * 330.0, wide + 14.0 - v * (2.0 * wide + 50.0));
+            let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
+            let up = if z < 0.0 { 3.4 } else { 0.5 };
+            Vec3::new(m * M, hill(m) + bank * bank * up + 0.3 * bank * (m * 0.12 + z * 0.5).sin() - if m < 0.0 { 2.4 * (-m / 60.0).min(1.0) } else { 0.0 }, z)
+        }, |_, _| Color::WHITE);
+        for m in (20..=170).step_by(10) {
+            let (x, y) = (m as f32 * M, hill(m as f32) + 0.02);
+            let main = m % 50 == 0;
+            let c = if main { hex(0xff5a4a) } else if m % 20 == 0 { hex(0x4aa8f0) } else { hex(0xaacbe6) };
+            g.tex(Tex::Snow).block_q(Vec3::new(x, y, 0.0), Quat::from_rotation_z(((hill(m as f32 + 2.0) - hill(m as f32 - 2.0)) / (4.0 * M)).atan()), Vec3::new(if main { 0.16 } else { 0.08 }, 0.02, wide), c);
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Wood).capsule(Vec3::new(x, y, s * wide), Vec3::new(x, y + 1.0, s * wide), 0.05, 0.05, CREAM);
+                g.tex(Tex::Cloth).prism(&[Vec2::ZERO, Vec2::new(0.0, -0.42), Vec2::new(0.62, -0.21)], 0.03, xyz(x, y + 1.0, s * wide), c);
+            }
         }
-    }
-    // Montañas.
-    for k in 0..14usize {
-        let x = -70.0 + k as f32 * 15.0;
-        let (h, r) = (22.0 + 20.0 * dice(k + 5), 17.0 + 9.0 * dice(k + 6));
-        let mut m = Geo::new();
-        m.tex(Tex::Snow).surface(22, 9, true, |u, v| {
-            let a = -u * std::f32::consts::TAU;
-            let rr = (1.0 - v) * (1.0 + 0.2 * (a * 3.0 + k as f32).sin() + 0.12 * (a * 7.0).cos());
-            Vec3::new(a.cos() * rr, v.powf(1.15), a.sin() * rr)
-        }, |p, nn| if nn.y > 0.35 || p.y > 0.6 { Color::WHITE } else { hex(0x8fb3d6) });
-        g.append(&m, Transform::from_xyz(x, -14.0, -70.0 - 16.0 * dice(k)).with_scale(Vec3::new(r, h, r)));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Gradas con público y pinos nevados por toda la ladera.
+        for m in [48.0f32, 74.0, 100.0, 126.0] {
+            g.append(&stand(7.0, 3, m as usize), put(m * M, hill(m) + 0.4, -wide - 1.4, 0.0, 1.0));
+        }
+        for k in 0..60usize {
+            let m = -85.0 + 310.0 * dice(k + 11);
+            let z = -wide - 7.0 - 24.0 * dice(k + 90);
+            let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
+            g.append(&snowy_pine(k), put(m * M, hill(m) + bank * bank * 3.4 - 0.5, z, k as f32, 1.4 + 1.1 * dice(k + 5)));
+            if k % 5 == 0 {
+                g.append(&snowy_pine(k + 3), put(m * M, hill(m) + 0.3, wide + 6.0 + 3.0 * dice(k), k as f32, 1.0));
+            }
+        }
+        // Público junto al trampolín, arco de meta en la zona de despegue y pueblo iluminado.
+        for (m, k) in [(-62.0f32, 0usize), (-34.0, 1), (-6.0, 2), (22.0, 3)] {
+            g.append(&stand(7.5, 4, 300 + k * 40), put(m * M, hill(m) + 0.3, -wide - 3.4, 0.0, 1.0));
+        }
+        g.append(&finish_arch(half * 2.0 + 0.9, 3.4), put(x_of(RAMP - ZONE), ramp(RAMP - ZONE) - 0.1, 0.0, std::f32::consts::FRAC_PI_2, 1.0));
+        for k in 0..9usize {
+            let m = 40.0 + 22.0 * k as f32;
+            let z = -wide - 14.0 - 6.0 * dice(k + 70);
+            let bank = ((z.abs() - wide) / 9.0).clamp(0.0, 1.6);
+            let (w, h) = (3.0 + dice(k), 2.2);
+            let y = hill(m) + bank * bank * 3.4 - 0.2;
+            g.append(&house(w, h, [hex(0xd98a5a), hex(0xb8604a), hex(0xe0b070)][k % 3], k + 20), xyz(m * M, y, z));
+            g.tex(Tex::Snow).ellipsoid(Vec3::new(m * M, y + h + 1.15, z), Vec3::new(w * 0.36, 0.28, 0.9), Color::WHITE);
+        }
+        for s in [-1.0f32, 1.0] {
+            let edge = |d: f32| Vec3::new(x_of(d), ramp(d) + 0.95, s * (half + 0.08));
+            for k in 0..6 {
+                string_lights(&mut g, edge(k as f32 * RAMP / 6.0), edge((k + 1) as f32 * RAMP / 6.0), 0.18);
+            }
+        }
+        // Montañas.
+        for k in 0..14usize {
+            let x = -70.0 + k as f32 * 15.0;
+            let (h, r) = (22.0 + 20.0 * dice(k + 5), 17.0 + 9.0 * dice(k + 6));
+            let mut m = Geo::new();
+            m.tex(Tex::Snow).surface(22, 9, true, |u, v| {
+                let a = -u * std::f32::consts::TAU;
+                let rr = (1.0 - v) * (1.0 + 0.2 * (a * 3.0 + k as f32).sin() + 0.12 * (a * 7.0).cos());
+                Vec3::new(a.cos() * rr, v.powf(1.15), a.sin() * rr)
+            }, |p, nn| if nn.y > 0.35 || p.y > 0.6 { Color::WHITE } else { hex(0x8fb3d6) });
+            g.append(&m, Transform::from_xyz(x, -14.0, -70.0 - 16.0 * dice(k)).with_scale(Vec3::new(r, h, r)));
+        }
+        g
+    });
+    let mut kids = vec![set];
     kids.extend(flurry(kit, 90, Color::WHITE, Vec3::new(50.0, 24.0, 12.0), 1.1, 0.06));
     kids.extend(crate::sky::spawn(kit, hex(0xd8ecff), hex(0x3f88e4)));
     let z = kit.toy(blimp(hex(0xff8a5a)), xyz(6.0, 9.0, -20.0).with_scale(Vec3::splat(1.5)));

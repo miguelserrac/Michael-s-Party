@@ -153,80 +153,83 @@ fn panel(k: usize) -> Vec3 {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Concrete, -0.42, 50.0, hex(0x4a2f6e));
-    // Escenario de baldosas de los cuatro colores.
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, -0.22, -0.6), Vec3::new(7.6, 0.2, 4.6), 0.06, hex(0x7a4a2a));
-    for x in 0..13 {
-        for z in 0..7 {
-            let k = (x * 3 + z * 2 + (x / 2) * z) % 4;
-            let c = mix(four(k), hex(0xfff2e2), 0.34);
-            g.tex(Tex::Tiles).rounded_box(Vec3::new((x as f32 - 6.0) * 1.14, 0.0, 3.2 - z as f32 * 1.14), Vec3::new(0.53, 0.03, 0.53), 0.025, c);
+    let set = kit.scenery("simon_says", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Concrete, -0.42, 50.0, hex(0x4a2f6e));
+        // Escenario de baldosas de los cuatro colores.
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, -0.22, -0.6), Vec3::new(7.6, 0.2, 4.6), 0.06, hex(0x7a4a2a));
+        for x in 0..13 {
+            for z in 0..7 {
+                let k = (x * 3 + z * 2 + (x / 2) * z) % 4;
+                let c = mix(four(k), hex(0xfff2e2), 0.34);
+                g.tex(Tex::Tiles).rounded_box(Vec3::new((x as f32 - 6.0) * 1.14, 0.0, 3.2 - z as f32 * 1.14), Vec3::new(0.53, 0.03, 0.53), 0.025, c);
+            }
         }
-    }
-    for k in 0..38 {
-        g.tex(Tex::Lamp).ball(Vec3::new(-7.4 + k as f32 * 0.4, -0.16, 4.02), 0.07, if k % 2 == 0 { hex(0xffe39a) } else { hex(0xff9ac8) });
-    }
-    // Podio de Michael, por pisos y con bombillas.
-    for (r, y, c) in [(1.75, 0.0, hex(0xb8304a)), (1.4, 0.65, hex(0xffc93a)), (1.05, 1.3, hex(0xb8304a))] {
-        g.tex(Tex::Velvet).cylinder(Vec3::new(0.0, y, HOST.z), r, 0.6, 0.05, c);
-        for k in 0..18 {
-            let a = k as f32 / 18.0 * std::f32::consts::TAU;
-            g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * r, y + 0.5, HOST.z + a.sin() * r), 0.05, hex(0xffeab0));
+        for k in 0..38 {
+            g.tex(Tex::Lamp).ball(Vec3::new(-7.4 + k as f32 * 0.4, -0.16, 4.02), 0.07, if k % 2 == 0 { hex(0xffe39a) } else { hex(0xff9ac8) });
         }
-    }
-    g.append(&star(0.42, hex(0xffe14a)), xyz(0.0, 0.32, HOST.z + 1.78));
-    // Sol de rayos dorados detrás de Michael.
-    for k in 0..16 {
-        let q = Quat::from_rotation_z(k as f32 / 16.0 * std::f32::consts::TAU);
-        let far = if k % 2 == 0 { 3.5 } else { 2.9 };
-        g.tex(Tex::Metal).prism(&[Vec2::new(-0.1, 1.5), Vec2::new(0.1, 1.5), Vec2::new(0.24, far), Vec2::new(-0.24, far)], 0.06, Transform::from_xyz(0.0, 3.3, -5.75).with_rotation(q), if k % 2 == 0 { hex(0xffcf4a) } else { hex(0xe08a2e) });
-    }
-    g.tex(Tex::Metal).torus_oriented(Vec3::new(0.0, 3.3, -5.7), Quat::from_rotation_x(1.571), 1.42, 0.09, hex(0xffcf4a));
-    for k in 0..24 {
-        let a = Vec2::from_angle(k as f32 / 24.0 * std::f32::consts::TAU) * 1.42;
-        g.tex(Tex::Lamp).ball(Vec3::new(a.x, 3.3 + a.y, -5.6), 0.06, hex(0xfff0b8));
-    }
-    // Candilejas al borde del escenario.
-    for k in 0..9 {
-        let at = Vec3::new((k as f32 - 4.0) * 1.7, 0.0, 3.95);
-        g.tex(Tex::Metal).lathe(at + Vec3::Z * 0.1, &[(0.3, 0.0), (0.26, 0.24), (0.0, 0.3)], 18, hex(0xe0a83a));
-        g.tex(Tex::Lamp).ellipsoid_res(at + Vec3::new(0.0, 0.14, -0.12), Vec3::new(0.2, 0.12, 0.06), hex(0xffe6a8), 14, 7);
-    }
-    // Telones, bambalina y arco del escenario.
-    for k in 0..4 {
-        g.append(&curtain(4.3, 8.6, hex(0xc02a3e)), xyz((k as f32 - 1.5) * 4.2, 0.0, -6.4));
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&curtain(2.4, 8.4, hex(0xe0354a)), put(s * 7.2, 0.0, -4.2, -s * 0.5, 1.0));
-        g.tex(Tex::Velvet).torus(Vec3::new(s * 7.2, 3.0, -4.1), 0.75, 0.1, hex(0xffc93a));
-        g.tex(Tex::Wood).rounded_box(Vec3::new(s * 8.8, 4.2, -3.4), Vec3::new(0.5, 4.4, 0.4), 0.1, hex(0xf2c14e));
-        for k in 0..13 {
-            g.tex(Tex::Lamp).ball(Vec3::new(s * 8.8, 0.3 + k as f32 * 0.62, -2.96), 0.1, four(k));
+        // Podio de Michael, por pisos y con bombillas.
+        for (r, y, c) in [(1.75, 0.0, hex(0xb8304a)), (1.4, 0.65, hex(0xffc93a)), (1.05, 1.3, hex(0xb8304a))] {
+            g.tex(Tex::Velvet).cylinder(Vec3::new(0.0, y, HOST.z), r, 0.6, 0.05, c);
+            for k in 0..18 {
+                let a = k as f32 / 18.0 * std::f32::consts::TAU;
+                g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * r, y + 0.5, HOST.z + a.sin() * r), 0.05, hex(0xffeab0));
+            }
         }
-        // Orquesta de cartón: altavoces, notas y público en los palcos.
-        for k in 0..3 {
-            let at = Vec3::new(s * 6.5, 0.45 + k as f32 * 0.98, -2.9);
-            g.tex(Tex::Wood).rounded_box(at, Vec3::new(0.55, 0.47, 0.42), 0.06, hex(0x4a3358));
-            g.tex(Tex::Velvet).ellipsoid_res(at + Vec3::Z * 0.42, Vec3::new(0.34, 0.34, 0.07), hex(0x241a30), 22, 9);
-            g.tex(Tex::Lamp).torus_oriented(at + Vec3::Z * 0.45, Quat::from_rotation_x(1.571), 0.37, 0.022, four(k + 1));
+        g.append(&star(0.42, hex(0xffe14a)), xyz(0.0, 0.32, HOST.z + 1.78));
+        // Sol de rayos dorados detrás de Michael.
+        for k in 0..16 {
+            let q = Quat::from_rotation_z(k as f32 / 16.0 * std::f32::consts::TAU);
+            let far = if k % 2 == 0 { 3.5 } else { 2.9 };
+            g.tex(Tex::Metal).prism(&[Vec2::new(-0.1, 1.5), Vec2::new(0.1, 1.5), Vec2::new(0.24, far), Vec2::new(-0.24, far)], 0.06, Transform::from_xyz(0.0, 3.3, -5.75).with_rotation(q), if k % 2 == 0 { hex(0xffcf4a) } else { hex(0xe08a2e) });
         }
-        g.append(&stand(8.0, 4, 90), put(s * 11.2, 0.1, 0.2, -s * 1.1, 1.0));
-    }
-    for k in 0..12 {
-        let x = -8.25 + k as f32 * 1.5;
-        let swag: Vec<Vec2> = (0..=12).map(|i| { let a = std::f32::consts::PI * (1.0 + i as f32 / 12.0); Vec2::new(a.cos() * 0.75, a.sin() * 0.7) }).collect();
-        g.tex(Tex::Velvet).prism(&swag, 0.2, xyz(x, 7.9, -4.3), if k % 2 == 0 { hex(0xe0354a) } else { hex(0xffc93a) });
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 8.3, -4.3), Vec3::new(9.3, 0.45, 0.4), 0.1, hex(0xf2c14e));
-    // Paneles de los cuatro colores, apagados.
-    for k in 0..4 {
-        let p = panel(k);
-        g.tex(Tex::Wood).rounded_box(p, Vec3::new(0.62, 0.62, 0.1), 0.12, hex(0xf2c14e));
-        g.tex(Tex::Plain).rounded_box(p + Vec3::Z * 0.08, Vec3::new(0.53, 0.53, 0.06), 0.1, darken(four(k), 0.42));
-        g.prism(&emblem(k, 0.33), 0.05, Transform::from_translation(p + Vec3::Z * 0.16), darken(four(k), 0.12));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x7a3fa8), hex(0x1c0f3c))];
+        g.tex(Tex::Metal).torus_oriented(Vec3::new(0.0, 3.3, -5.7), Quat::from_rotation_x(1.571), 1.42, 0.09, hex(0xffcf4a));
+        for k in 0..24 {
+            let a = Vec2::from_angle(k as f32 / 24.0 * std::f32::consts::TAU) * 1.42;
+            g.tex(Tex::Lamp).ball(Vec3::new(a.x, 3.3 + a.y, -5.6), 0.06, hex(0xfff0b8));
+        }
+        // Candilejas al borde del escenario.
+        for k in 0..9 {
+            let at = Vec3::new((k as f32 - 4.0) * 1.7, 0.0, 3.95);
+            g.tex(Tex::Metal).lathe(at + Vec3::Z * 0.1, &[(0.3, 0.0), (0.26, 0.24), (0.0, 0.3)], 18, hex(0xe0a83a));
+            g.tex(Tex::Lamp).ellipsoid_res(at + Vec3::new(0.0, 0.14, -0.12), Vec3::new(0.2, 0.12, 0.06), hex(0xffe6a8), 14, 7);
+        }
+        // Telones, bambalina y arco del escenario.
+        for k in 0..4 {
+            g.append(&curtain(4.3, 8.6, hex(0xc02a3e)), xyz((k as f32 - 1.5) * 4.2, 0.0, -6.4));
+        }
+        for s in [-1.0f32, 1.0] {
+            g.append(&curtain(2.4, 8.4, hex(0xe0354a)), put(s * 7.2, 0.0, -4.2, -s * 0.5, 1.0));
+            g.tex(Tex::Velvet).torus(Vec3::new(s * 7.2, 3.0, -4.1), 0.75, 0.1, hex(0xffc93a));
+            g.tex(Tex::Wood).rounded_box(Vec3::new(s * 8.8, 4.2, -3.4), Vec3::new(0.5, 4.4, 0.4), 0.1, hex(0xf2c14e));
+            for k in 0..13 {
+                g.tex(Tex::Lamp).ball(Vec3::new(s * 8.8, 0.3 + k as f32 * 0.62, -2.96), 0.1, four(k));
+            }
+            // Orquesta de cartón: altavoces, notas y público en los palcos.
+            for k in 0..3 {
+                let at = Vec3::new(s * 6.5, 0.45 + k as f32 * 0.98, -2.9);
+                g.tex(Tex::Wood).rounded_box(at, Vec3::new(0.55, 0.47, 0.42), 0.06, hex(0x4a3358));
+                g.tex(Tex::Velvet).ellipsoid_res(at + Vec3::Z * 0.42, Vec3::new(0.34, 0.34, 0.07), hex(0x241a30), 22, 9);
+                g.tex(Tex::Lamp).torus_oriented(at + Vec3::Z * 0.45, Quat::from_rotation_x(1.571), 0.37, 0.022, four(k + 1));
+            }
+            g.append(&stand(8.0, 4, 90), put(s * 11.2, 0.1, 0.2, -s * 1.1, 1.0));
+        }
+        for k in 0..12 {
+            let x = -8.25 + k as f32 * 1.5;
+            let swag: Vec<Vec2> = (0..=12).map(|i| { let a = std::f32::consts::PI * (1.0 + i as f32 / 12.0); Vec2::new(a.cos() * 0.75, a.sin() * 0.7) }).collect();
+            g.tex(Tex::Velvet).prism(&swag, 0.2, xyz(x, 7.9, -4.3), if k % 2 == 0 { hex(0xe0354a) } else { hex(0xffc93a) });
+        }
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 8.3, -4.3), Vec3::new(9.3, 0.45, 0.4), 0.1, hex(0xf2c14e));
+        // Paneles de los cuatro colores, apagados.
+        for k in 0..4 {
+            let p = panel(k);
+            g.tex(Tex::Wood).rounded_box(p, Vec3::new(0.62, 0.62, 0.1), 0.12, hex(0xf2c14e));
+            g.tex(Tex::Plain).rounded_box(p + Vec3::Z * 0.08, Vec3::new(0.53, 0.53, 0.06), 0.1, darken(four(k), 0.42));
+            g.prism(&emblem(k, 0.33), 0.05, Transform::from_translation(p + Vec3::Z * 0.16), darken(four(k), 0.12));
+        }
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, hex(0x7a3fa8), hex(0x1c0f3c))];
     let light = light_material(kit);
     for k in 0..6usize {
         let x = (k as f32 - 2.5) * 2.9;

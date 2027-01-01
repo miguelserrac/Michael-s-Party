@@ -603,63 +603,66 @@ fn caustics() -> Image {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Sand).surface(110, 80, false, |u, v| {
-        let p = Vec2::new((u * 2.0 - 1.0) * 36.0, 16.0 - v * 52.0);
-        Vec3::new(p.x, seabed(p), p.y)
-    }, |p, n| {
-        // Arena en lo llano; en las cuestas, roca forrada de vida.
-        let k = ((p.y - 0.5) / 1.8).clamp(0.0, 1.0);
-        let rock = mix(mix(hex(0x7a86b8), hex(0xc88aa8), 0.5 + 0.5 * (p.x * 0.7 + p.z * 0.4).sin()), hex(0x6fb8a0), 0.5 + 0.5 * (p.z * 0.9 - p.x * 0.3).cos());
-        darken(mix(mix(hex(0xf4ecc4), hex(0x8fd8cc), ((4.0 - p.z) / 14.0).clamp(0.1, 0.8)), rock, k), 0.25 * (1.0 - n.y))
-    });
-    let hues = [hex(0xff6a7a), hex(0xffa23e), hex(0xf07ac8), hex(0x9a7af0), hex(0xffd24a), hex(0x4ad0c0)];
     let floor = |x: f32, z: f32| seabed(Vec2::new(x, z)) - 0.05;
-    // Coral por las laderas, cuanto más atrás más grande.
-    for k in 0..95usize {
-        let (x, z) = if k % 3 == 0 {
-            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-            (s * (10.6 + 8.0 * dice(k + 11)), 7.0 - 17.0 * dice(k + 51))
-        } else {
-            (-19.0 + 38.0 * dice(k + 11), -7.0 - 9.0 * dice(k + 51))
-        };
-        let c = hues[(dice(k + 91) * 6.0) as usize % 6];
-        let s = 0.9 + 1.0 * dice(k + 7);
-        let piece = match k % 5 {
-            0 => branches(c, k),
-            1 => sea_fan(c, k),
-            2 => sponges(c, k),
-            3 => brain(c),
-            _ => branches(lighten(c, 0.15), k + 200),
-        };
-        g.append(&piece, put(x, floor(x, z), z, (dice(k) - 0.5) * 1.6, s));
-    }
-    // Entre almeja y almeja, detalles pequeños que no estorban.
-    for k in 0..26usize {
-        let (x, z) = (-9.0 + 18.0 * dice(k + 210), -5.6 + 11.5 * dice(k + 260));
-        if SPOTS.iter().any(|s| s.distance(Vec2::new(x, z)) < 1.35) {
-            continue;
+    let set = kit.scenery("pearl_plunder", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Sand).surface(110, 80, false, |u, v| {
+            let p = Vec2::new((u * 2.0 - 1.0) * 36.0, 16.0 - v * 52.0);
+            Vec3::new(p.x, seabed(p), p.y)
+        }, |p, n| {
+            // Arena en lo llano; en las cuestas, roca forrada de vida.
+            let k = ((p.y - 0.5) / 1.8).clamp(0.0, 1.0);
+            let rock = mix(mix(hex(0x7a86b8), hex(0xc88aa8), 0.5 + 0.5 * (p.x * 0.7 + p.z * 0.4).sin()), hex(0x6fb8a0), 0.5 + 0.5 * (p.z * 0.9 - p.x * 0.3).cos());
+            darken(mix(mix(hex(0xf4ecc4), hex(0x8fd8cc), ((4.0 - p.z) / 14.0).clamp(0.1, 0.8)), rock, k), 0.25 * (1.0 - n.y))
+        });
+        let hues = [hex(0xff6a7a), hex(0xffa23e), hex(0xf07ac8), hex(0x9a7af0), hex(0xffd24a), hex(0x4ad0c0)];
+        // Coral por las laderas, cuanto más atrás más grande.
+        for k in 0..95usize {
+            let (x, z) = if k % 3 == 0 {
+                let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+                (s * (10.6 + 8.0 * dice(k + 11)), 7.0 - 17.0 * dice(k + 51))
+            } else {
+                (-19.0 + 38.0 * dice(k + 11), -7.0 - 9.0 * dice(k + 51))
+            };
+            let c = hues[(dice(k + 91) * 6.0) as usize % 6];
+            let s = 0.9 + 1.0 * dice(k + 7);
+            let piece = match k % 5 {
+                0 => branches(c, k),
+                1 => sea_fan(c, k),
+                2 => sponges(c, k),
+                3 => brain(c),
+                _ => branches(lighten(c, 0.15), k + 200),
+            };
+            g.append(&piece, put(x, floor(x, z), z, (dice(k) - 0.5) * 1.6, s));
         }
-        let c = hues[k % 6];
-        match k % 4 {
-            0 => { g.append(&starfish(c), put(x, 0.0, z, k as f32, 0.9)); }
-            1 => { g.append(&props::rock(hex(0xb8c4d0), k as f32), put(x, 0.05, z, k as f32, 0.6 + 0.5 * dice(k))); }
-            2 => { g.append(&brain(c), put(x, -0.08, z, 0.0, 0.34)); }
-            _ => { g.append(&sponges(c, k), put(x, 0.0, z, 0.0, 0.42)); }
+        // Entre almeja y almeja, detalles pequeños que no estorban.
+        for k in 0..26usize {
+            let (x, z) = (-9.0 + 18.0 * dice(k + 210), -5.6 + 11.5 * dice(k + 260));
+            if SPOTS.iter().any(|s| s.distance(Vec2::new(x, z)) < 1.35) {
+                continue;
+            }
+            let c = hues[k % 6];
+            match k % 4 {
+                0 => { g.append(&starfish(c), put(x, 0.0, z, k as f32, 0.9)); }
+                1 => { g.append(&props::rock(hex(0xb8c4d0), k as f32), put(x, 0.05, z, k as f32, 0.6 + 0.5 * dice(k))); }
+                2 => { g.append(&brain(c), put(x, -0.08, z, 0.0, 0.34)); }
+                _ => { g.append(&sponges(c, k), put(x, 0.0, z, 0.0, 0.42)); }
+            }
         }
-    }
-    // Ruinas, un cofre reventón y el barco.
-    for (x, z, h, tilt) in [(-12.4f32, -5.2f32, 3.6f32, 0.1f32), (-10.6, -7.6, 2.3, -0.12), (-14.6, -7.2, 4.4, 0.05)] {
-        g.append(&column(h, 0.5, hex(0xd8e0d8)), xyz(x, floor(x, z) - 0.3, z).with_rotation(Quat::from_rotation_z(tilt)));
-    }
-    g.append(&column(3.2, 0.45, hex(0xc8d4d0)), xyz(-10.9, 0.45, -1.6).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(PI / 2.0 - 0.08)));
-    g.append(&wreckage(), xyz(12.4, floor(12.4, -11.0) - 0.7, -11.0).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(0.16) * Quat::from_rotation_x(-0.22)).with_scale(Vec3::splat(1.35)));
-    g.append(&props::chest(), put(10.4, floor(10.4, -1.6), -1.6, -0.7, 1.3));
-    for k in 0..16usize {
-        let p = Vec3::new(9.5 + 1.6 * dice(k + 1), 0.05, -0.9 + 1.3 * dice(k + 31));
-        g.tex(Tex::Metal).cylinder(p, 0.12, 0.04, 0.01, GOLD);
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, WATER, hex(0x86ecff))];
+        // Ruinas, un cofre reventón y el barco.
+        for (x, z, h, tilt) in [(-12.4f32, -5.2f32, 3.6f32, 0.1f32), (-10.6, -7.6, 2.3, -0.12), (-14.6, -7.2, 4.4, 0.05)] {
+            g.append(&column(h, 0.5, hex(0xd8e0d8)), xyz(x, floor(x, z) - 0.3, z).with_rotation(Quat::from_rotation_z(tilt)));
+        }
+        g.append(&column(3.2, 0.45, hex(0xc8d4d0)), xyz(-10.9, 0.45, -1.6).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(PI / 2.0 - 0.08)));
+        g.append(&wreckage(), xyz(12.4, floor(12.4, -11.0) - 0.7, -11.0).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_z(0.16) * Quat::from_rotation_x(-0.22)).with_scale(Vec3::splat(1.35)));
+        g.append(&props::chest(), put(10.4, floor(10.4, -1.6), -1.6, -0.7, 1.3));
+        for k in 0..16usize {
+            let p = Vec3::new(9.5 + 1.6 * dice(k + 1), 0.05, -0.9 + 1.3 * dice(k + 31));
+            g.tex(Tex::Metal).cylinder(p, 0.12, 0.04, 0.01, GOLD);
+        }
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, WATER, hex(0x86ecff))];
     // Reflejos del sol, dos capas que se cruzan.
     let image = kit.images.add(caustics());
     let sheet = kit.meshes.add(Rectangle::new(44.0, 28.0));

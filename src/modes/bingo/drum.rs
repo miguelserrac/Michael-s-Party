@@ -260,7 +260,7 @@ fn shell(c: Color, prize: bool) -> Geo {
 
 /// La lámina de las bolas de minijuego: estallido rosa, estrella y su letrero.
 pub fn prize(kit: &mut Kit) -> Handle<StandardMaterial> {
-    if !kit.materials.contains(&PRIZE) {
+    if !kit.printed(&PRIZE_IMAGE, 0) {
         let (word, star) = (Word::new("¡JUEGO!"), star_outline(5, 0.5, 0.23));
         let image = shaded(512, false, |uv| {
             let p = (uv * 2.0 - 1.0) * Vec2::new(1.0, -1.0);
@@ -275,7 +275,7 @@ pub fn prize(kit: &mut Kit) -> Handle<StandardMaterial> {
             c = c.lerp(rgb(hex(0x5a083f)), smooth(0.075, 0.05, d));
             c.lerp(Vec3::ONE, smooth(0.008, -0.008, d)).extend(1.0)
         });
-        kit.images.insert(&PRIZE_IMAGE, image).ok();
+        kit.print(&PRIZE_IMAGE, 0, image);
         let m = StandardMaterial { base_color_texture: Some(PRIZE_IMAGE), emissive_texture: Some(PRIZE_IMAGE), emissive: LinearRgba::rgb(0.5, 0.5, 0.5), perceptual_roughness: 0.75, reflectance: 0.2, ..default() };
         kit.materials.insert(&PRIZE, m).ok();
     }

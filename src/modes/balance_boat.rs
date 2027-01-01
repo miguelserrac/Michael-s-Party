@@ -72,8 +72,7 @@ pub struct Sailing {
 }
 
 impl Sailing {
-    fn new(voyage: Voyage, players: &[AvatarSpec]) -> Self {
-        let mut rng = rand::rng();
+    fn new(voyage: Voyage, players: &[AvatarSpec], mut rng: impl Rng) -> Self {
         let Plan { boat, yards, sizes } = prepare(voyage, &mut rng);
         let mut crew = crowd(players, players.len() + CREW, &mut rng).split_off(players.len());
         // Cada cual, con la camiseta de su verga y todos de la misma altura: el tamaño es el peso.
@@ -213,9 +212,10 @@ struct Rope;
 fn setup(mut s: Stage, mut g: ResMut<Sailing>, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
         let players: Vec<AvatarSpec> = s.session.players.iter().map(|p| p.spec.clone()).collect();
-        *g = Sailing::new(s.lobby.voyage, &players);
+        *g = Sailing::new(s.lobby.voyage, &players, s.party.dice());
         s.party.tune = Tune::Boat(g.voyage as u8);
     }
+    s.kit.backstage(g.crew.iter().cloned());
     let root = s.root();
     mood.cut(if g.home() { sea::harbour_look() } else { sea::look(g.voyage) });
     let mut kids = if g.home() { sea::harbour(&mut s.kit) } else { sea::spawn(&mut s.kit, g.voyage, g.next() as f32 / CREW as f32) };
@@ -723,6 +723,7 @@ fn hands(
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Sailing>();
+    crate::rehearsal::prop::<Sailing>(app);
     install(app, Mode::BalanceBoat, setup, play, (rock, hands, sea::alive, ship::breeze, hud::draw, hud::live, hud::phones).chain());
 }
 
@@ -755,7 +756,7 @@ impl Sailing {
     /// o de llegar a puerto.
     pub fn show(&mut self, voyage: Voyage, aboard: usize, end: &str) {
         let players = self.crew[..2].to_vec();
-        *self = Self::new(voyage, &players);
+        *self = Self::new(voyage, &players, rand::rng());
         for i in 0..aboard {
             if i % 2 == 0 && voyage != Voyage::TimeTrial {
                 self.deal(i % 4 == 0);
@@ -792,7 +793,7 @@ mod tests {
     use crate::network::PhoneViews;
 
     fn sailing(v: Voyage) -> Sailing {
-        Sailing::new(v, &spec::presets()[..2])
+        Sailing::new(v, &spec::presets()[..2], rand::rng())
     }
 
     #[test]

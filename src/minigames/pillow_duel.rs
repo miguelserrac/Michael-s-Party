@@ -1391,17 +1391,20 @@ fn plush(k: usize) -> Geo {
 /// Decorado entero. `crowd` son los sitios de la grada con dueño; en los demás, peluches. Devuelve
 /// también los colchones y los cojines de cada montón.
 fn scenery(kit: &mut Kit, tint: [Color; 2], crowd: usize) -> (Vec<Entity>, [Entity; 2], [Vec<Entity>; 2]) {
-    let mut g = room();
-    for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
-        g.append(&bedstead(tint[k]), xyz(s * BED, 0.0, 0.0).with_scale(Vec3::new(WIDE, 1.0, 1.0)));
-        g.append(&bunk(s, [hex(0x43b59b), hex(0xf0835f)][k]), Transform::from_translation(Vec3::new(s * BUNK.x, 0.0, BUNK.z)));
-    }
-    for k in crowd..6 {
-        let at = seat(k);
-        let y = at.translation.y - 0.1 + HIP * 1.12;
-        g.append(&plush(k), Transform { translation: Vec3::new(at.translation.x, y, BUNK.z + 0.35), rotation: at.rotation, scale: Vec3::splat(1.25) });
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+    let look = crate::geo::tint(&tint).wrapping_mul(7).wrapping_add(crowd);
+    let mut kids = vec![kit.scenery("dormitorio de almohadas", look, || {
+        let mut g = room();
+        for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+            g.append(&bedstead(tint[k]), xyz(s * BED, 0.0, 0.0).with_scale(Vec3::new(WIDE, 1.0, 1.0)));
+            g.append(&bunk(s, [hex(0x43b59b), hex(0xf0835f)][k]), Transform::from_translation(Vec3::new(s * BUNK.x, 0.0, BUNK.z)));
+        }
+        for k in crowd..6 {
+            let at = seat(k);
+            let y = at.translation.y - 0.1 + HIP * 1.12;
+            g.append(&plush(k), Transform { translation: Vec3::new(at.translation.x, y, BUNK.z + 0.35), rotation: at.rotation, scale: Vec3::splat(1.25) });
+        }
+        g
+    })];
     let beds = [0, 1].map(|k| {
         let e = kit.toy(mattress(tint[k], k * 2), xyz([-BED, BED][k], 0.6, 0.0).with_scale(Vec3::new(WIDE, 1.0, 1.0)));
         kids.push(e);

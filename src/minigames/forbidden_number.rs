@@ -253,29 +253,32 @@ fn stage_set(m: usize) -> Geo {
 }
 
 fn scenery(kit: &mut Kit, m: usize) -> Vec<Entity> {
-    let mut g = stage_set(m);
-    // Pórtico superior, con focos.
-    g.tex(Tex::Metal);
-    for y in [8.0, 8.5] {
-        g.capsule(Vec3::new(-13.0, y, -3.6), Vec3::new(13.0, y, -3.6), 0.06, 0.06, hex(0x8c90c0));
-    }
-    for k in 0..26 {
-        let x = -13.0 + k as f32;
-        g.capsule(Vec3::new(x, 8.0, -3.6), Vec3::new(x + 0.5, 8.5, -3.6), 0.03, 0.03, hex(0x8c90c0));
-    }
-    // Cámaras de televisión a los lados.
-    for s in [-1.0f32, 1.0] {
-        let mut c = Geo::new();
-        for a in 0..3 {
-            let q = Vec2::from_angle(a as f32 * 2.094 + 0.5);
-            c.tex(Tex::Metal).capsule(Vec3::new(q.x * 0.55, 0.0, q.y * 0.55), Vec3::Y * 1.25, 0.05, 0.05, hex(0x4a4f86));
+    let set = kit.scenery("forbidden_number", m, || {
+        let mut g = stage_set(m);
+        // Pórtico superior, con focos.
+        g.tex(Tex::Metal);
+        for y in [8.0, 8.5] {
+            g.capsule(Vec3::new(-13.0, y, -3.6), Vec3::new(13.0, y, -3.6), 0.06, 0.06, hex(0x8c90c0));
         }
-        c.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 1.55, 0.0), Vec3::new(0.3, 0.3, 0.55), 0.08, hex(0x5a5f96));
-        c.append(&{ let mut l = Geo::new(); l.tex(Tex::Metal).cylinder(Vec3::ZERO, 0.2, 0.42, 0.03, hex(0x2f3358)); l.tex(Tex::Lamp).disc(Vec3::Y * 0.425, 0.15, hex(0x7fe8ff)); l }, Transform::from_xyz(0.0, 1.55, 0.5).with_rotation(Quat::from_rotation_x(1.571)));
-        c.tex(Tex::Lamp).ball(Vec3::new(0.18, 1.92, -0.3), 0.07, hex(0xff3f5f));
-        g.append(&c, put(s * 5.95, 0.0, 0.3, std::f32::consts::PI + s * 0.95, 0.95));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x5a3fc0), hex(0x0f0c34))];
+        for k in 0..26 {
+            let x = -13.0 + k as f32;
+            g.capsule(Vec3::new(x, 8.0, -3.6), Vec3::new(x + 0.5, 8.5, -3.6), 0.03, 0.03, hex(0x8c90c0));
+        }
+        // Cámaras de televisión a los lados.
+        for s in [-1.0f32, 1.0] {
+            let mut c = Geo::new();
+            for a in 0..3 {
+                let q = Vec2::from_angle(a as f32 * 2.094 + 0.5);
+                c.tex(Tex::Metal).capsule(Vec3::new(q.x * 0.55, 0.0, q.y * 0.55), Vec3::Y * 1.25, 0.05, 0.05, hex(0x4a4f86));
+            }
+            c.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 1.55, 0.0), Vec3::new(0.3, 0.3, 0.55), 0.08, hex(0x5a5f96));
+            c.append(&{ let mut l = Geo::new(); l.tex(Tex::Metal).cylinder(Vec3::ZERO, 0.2, 0.42, 0.03, hex(0x2f3358)); l.tex(Tex::Lamp).disc(Vec3::Y * 0.425, 0.15, hex(0x7fe8ff)); l }, Transform::from_xyz(0.0, 1.55, 0.5).with_rotation(Quat::from_rotation_x(1.571)));
+            c.tex(Tex::Lamp).ball(Vec3::new(0.18, 1.92, -0.3), 0.07, hex(0xff3f5f));
+            g.append(&c, put(s * 5.95, 0.0, 0.3, std::f32::consts::PI + s * 0.95, 0.95));
+        }
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, hex(0x5a3fc0), hex(0x0f0c34))];
     // Suelo pulido: debajo está el decorado del revés y encima una lámina traslúcida.
     let mirror = kit.mats.mirror.clone();
     let e = kit.geo(stage_set(m), &mirror, Transform::from_scale(Vec3::new(1.0, -1.0, 1.0)));

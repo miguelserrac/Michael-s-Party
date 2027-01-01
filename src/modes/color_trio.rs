@@ -288,8 +288,7 @@ pub struct Trio {
 }
 
 impl Trio {
-    fn new(players: &[AvatarSpec], of: usize) -> Self {
-        let mut rng = rand::rng();
+    fn new(players: &[AvatarSpec], of: usize, mut rng: impl Rng) -> Self {
         let n = players.len();
         let mut g = Self { cast: crowd(players, 40, &mut rng), points: vec![0; n], of, series: 1, ..default() };
         g.deal(n, &mut rng);
@@ -414,6 +413,11 @@ impl Trio {
         AvatarSpec { outfit: p.shirt.outfit(), height: 2, hat: 0, ..self.cast[p.look as usize].clone() }
     }
 
+    /// Lo que lleva puesto quien se ve en la plaza, con el color tapado o sin tapar.
+    fn worn(&self, (look, shirt, hidden): (u8, Shirt, bool)) -> AvatarSpec {
+        if hidden { AvatarSpec { outfit: 8, hat: 0, height: 2, ..self.cast[look as usize].clone() } } else { self.dressed(Person { shirt, girl: false, look }) }
+    }
+
     /// Celda de un personaje, para las preguntas y el móvil.
     fn cell(&self, p: Person) -> Cell {
         Cell::face(&self.dressed(p)).label(p.shirt.label()).sub(if p.girl { "Chica" } else { "Chico" }).color(p.shirt.color())
@@ -481,7 +485,7 @@ fn spot_at(s: Spot, n: usize) -> Transform {
 fn setup(mut s: Stage, mut g: ResMut<Trio>, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
         let players: Vec<AvatarSpec> = s.session.players.iter().map(|p| p.spec.clone()).collect();
-        *g = Trio::new(&players, s.lobby.series);
+        *g = Trio::new(&players, s.lobby.series, s.party.dice());
     }
     mood.cut(Look::DAY);
     let root = s.root();
@@ -490,6 +494,7 @@ fn setup(mut s: Stage, mut g: ResMut<Trio>, mut mood: ResMut<Mood>) {
     let mut kids = crate::sky::spawn(kit, hex(0xd8f0ff), hex(0x5aa8f0));
     // Con dos filas, la guirnalda de delante cruzaría a los de atrás.
     kids.extend(plaza(kit, if n > 4 { 2 } else { 3 }));
+    kit.backstage(wanted(&g).into_iter().filter_map(|w| w.1).map(|p| g.worn(p)));
     let scale = grid(n).1;
     for i in 0..n {
         let c = zone_at(i, n);
@@ -527,37 +532,39 @@ fn view(n: usize) -> (Vec3, Vec3) {
 /// Plaza mayor en fiestas: adoquines, casas de colores, árboles, guirnaldas y tarima.
 fn plaza(kit: &mut Kit, garlands: usize) -> Vec<Entity> {
     use crate::minigames::decor::*;
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Cobble, 0.0, 17.0, hex(0xe6d6bd));
-    ground(&mut g, Tex::Grass, -0.06, 90.0, hex(0x86c95a));
-    let walls = [0xffb3a0, 0xffe0a0, 0xa8dcc0, 0xb0c8f8, 0xf6b8d8, 0xffd0a0, 0xc8e8a0, 0xd8c0f8];
-    for k in 0..15 {
-        let a = -1.42 + k as f32 * 0.203;
-        let r = 17.0 + (k % 3) as f32 * 0.7;
-        let h = 4.2 + 1.6 * dice(k + 40);
-        g.append(&house(3.4, h, hex(walls[k % 8]), k), Transform::from_xyz(a.sin() * r, 0.0, -a.cos() * r + 1.0).with_rotation(Quat::from_rotation_y(-a)));
-    }
-    for (x, z) in [(-9.6f32, -5.0f32), (9.6, -5.0), (-11.5, 0.5), (11.5, 0.5), (-8.6, 5.6), (8.6, 5.6)] {
-        g.tex(Tex::Masonry).cylinder(Vec3::new(x, 0.0, z), 0.85, 0.4, 0.06, hex(0xd9c8ae));
-        g.append(&crate::props::tree(hex(0x5dbb4a), x + z), put(x, 0.32, z, x, 0.82));
-        g.append(&crate::props::flowers(hex(0xff7fb5), x), put(x + 0.4, 0.38, z + 0.5, 0.0, 0.7));
-    }
-    for x in [-6.6f32, 6.6] {
-        g.append(&lamp_post(), put(x, 0.0, 1.6, 0.0, 1.0));
-        g.append(&bench(), put(x * 1.18, 0.0, 3.2, -x.signum() * 1.1, 1.0));
-    }
-    for k in 0..garlands {
-        let z = -7.4 + k as f32 * 3.4;
-        bunting(&mut g, Vec3::new(-10.5, 6.2, z), Vec3::new(0.0, 6.6, z - 0.8), 0.9);
-        bunting(&mut g, Vec3::new(0.0, 6.6, z - 0.8), Vec3::new(10.5, 6.2, z), 0.9);
-    }
-    // La tarima, con su alfombra y su borde de bombillas.
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.26, 3.3), Vec3::new(4.5, 0.26, 1.35), 0.16, hex(0xb9743f));
-    g.tex(Tex::Velvet).rounded_box(Vec3::new(0.0, 0.55, 3.3), Vec3::new(4.25, 0.05, 1.12), 0.04, hex(0xb8264f));
-    for k in 0..19 {
-        g.tex(Tex::Lamp).sphere(Vec3::new(-4.32 + k as f32 * 0.48, 0.3, 4.66), 0.075, [hex(0xffe27a), hex(0xff9ac8), hex(0x9ae0ff)][k % 3]);
-    }
-    vec![kit.toy(g, Transform::IDENTITY)]
+    vec![kit.scenery("trío: plaza", garlands, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Cobble, 0.0, 17.0, hex(0xe6d6bd));
+        ground(&mut g, Tex::Grass, -0.06, 90.0, hex(0x86c95a));
+        let walls = [0xffb3a0, 0xffe0a0, 0xa8dcc0, 0xb0c8f8, 0xf6b8d8, 0xffd0a0, 0xc8e8a0, 0xd8c0f8];
+        for k in 0..15 {
+            let a = -1.42 + k as f32 * 0.203;
+            let r = 17.0 + (k % 3) as f32 * 0.7;
+            let h = 4.2 + 1.6 * dice(k + 40);
+            g.append(&house(3.4, h, hex(walls[k % 8]), k), Transform::from_xyz(a.sin() * r, 0.0, -a.cos() * r + 1.0).with_rotation(Quat::from_rotation_y(-a)));
+        }
+        for (x, z) in [(-9.6f32, -5.0f32), (9.6, -5.0), (-11.5, 0.5), (11.5, 0.5), (-8.6, 5.6), (8.6, 5.6)] {
+            g.tex(Tex::Masonry).cylinder(Vec3::new(x, 0.0, z), 0.85, 0.4, 0.06, hex(0xd9c8ae));
+            g.append(&crate::props::tree(hex(0x5dbb4a), x + z), put(x, 0.32, z, x, 0.82));
+            g.append(&crate::props::flowers(hex(0xff7fb5), x), put(x + 0.4, 0.38, z + 0.5, 0.0, 0.7));
+        }
+        for x in [-6.6f32, 6.6] {
+            g.append(&lamp_post(), put(x, 0.0, 1.6, 0.0, 1.0));
+            g.append(&bench(), put(x * 1.18, 0.0, 3.2, -x.signum() * 1.1, 1.0));
+        }
+        for k in 0..garlands {
+            let z = -7.4 + k as f32 * 3.4;
+            bunting(&mut g, Vec3::new(-10.5, 6.2, z), Vec3::new(0.0, 6.6, z - 0.8), 0.9);
+            bunting(&mut g, Vec3::new(0.0, 6.6, z - 0.8), Vec3::new(10.5, 6.2, z), 0.9);
+        }
+        // La tarima, con su alfombra y su borde de bombillas.
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.26, 3.3), Vec3::new(4.5, 0.26, 1.35), 0.16, hex(0xb9743f));
+        g.tex(Tex::Velvet).rounded_box(Vec3::new(0.0, 0.55, 3.3), Vec3::new(4.25, 0.05, 1.12), 0.04, hex(0xb8264f));
+        for k in 0..19 {
+            g.tex(Tex::Lamp).sphere(Vec3::new(-4.32 + k as f32 * 0.48, 0.3, 4.66), 0.075, [hex(0xffe27a), hex(0xff9ac8), hex(0x9ae0ff)][k % 3]);
+        }
+        g
+    })]
 }
 
 /// Lo que debería verse en cada sitio.
@@ -627,8 +634,7 @@ fn dolls(mut kit: Kit, mut g: ResMut<Trio>, session: Res<Session>, mut q: Query<
         let to = spot_at(spot, n);
         let e = match (look, special) {
             (Some((l, shirt, hidden)), _) => {
-                let p = Person { shirt, girl: false, look: l };
-                let spec = if hidden { AvatarSpec { outfit: 8, hat: 0, height: 2, ..g.cast[l as usize].clone() } } else { g.dressed(p) };
+                let spec = g.worn((l, shirt, hidden));
                 let e = kit.avatar_playing(&spec, to, Anim::Idle, k as f32 * 0.37);
                 if hidden {
                     let c = kit.toy(cloak(), Transform::IDENTITY);
@@ -1110,6 +1116,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Trio>();
+    crate::rehearsal::prop::<Trio>(app);
     install(app, Mode::ColorTrio, setup, play, (dolls, hud, phones).chain());
 }
 
@@ -1197,7 +1204,7 @@ mod tests {
     fn deals_have_no_trios_and_half_the_newcomers_are_hidden() {
         let mut rng = rand::rng();
         for n in 2..=8 {
-            let mut g = Trio::new(&spec::presets()[..n], 3);
+            let mut g = Trio::new(&spec::presets()[..n], 3, rand::rng());
             for _ in 0..30 {
                 g.deal(n, &mut rng);
                 assert!(g.zones.iter().all(|z| trio(z, 0).is_none() && trio(z, 1).is_none()));
@@ -1221,7 +1228,7 @@ mod tests {
     #[test]
     fn specials_do_their_job() {
         let mut rng = rand::rng();
-        let mut g = Trio::new(&spec::presets()[..3], 3);
+        let mut g = Trio::new(&spec::presets()[..3], 3, rand::rng());
         g.zones[0] = zone([Red, Red, Green, Blue, Blue, Blue], MIXED);
         let before = g.zones[0];
         g.clean(0, 0, &mut rng);
@@ -1244,7 +1251,7 @@ mod tests {
 
     #[test]
     fn discarding_changes_nothing_and_bots_complete_rows() {
-        let mut g = Trio::new(&spec::presets()[..2], 3);
+        let mut g = Trio::new(&spec::presets()[..2], 3, rand::rng());
         let before = g.zones[0];
         g.hand = Some((before[1], Spot::Centre(0)));
         g.settle(0, ZONE);

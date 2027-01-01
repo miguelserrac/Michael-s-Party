@@ -358,96 +358,99 @@ fn arc_line(g: &mut Geo, c: Vec2, r: f32, w: f32, a: [f32; 2], y: f32, color: Co
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Acera, calzada y pista pintada de colores.
-    ground(&mut g, Tex::Concrete, -0.12, 90.0, hex(0xc9bfae));
-    g.tex(Tex::Concrete).block(Vec3::new(0.0, -0.06, 1.8), Vec3::new(8.4, 0.06, 8.6), hex(0x2fb3a6));
-    let circle = |c: Vec2, r: f32| (0..48).map(|k| c + Vec2::from_angle(k as f32 / 48.0 * TAU) * r).collect::<Vec<_>>();
-    let square = |x: f32, z0: f32, z1: f32| vec![Vec2::new(-x, z0), Vec2::new(x, z0), Vec2::new(x, z1), Vec2::new(-x, z1)];
-    let (white, coral, sun) = (hex(0xfffaf0), hex(0xff7a5c), hex(0xffc94a));
-    paint_flat(&mut g, 0.004, &circle(Vec2::new(0.0, RIM_Z), 6.0).into_iter().filter(|p| p.y > RIM_Z - 0.9).collect::<Vec<_>>(), hex(0x3a78d8));
-    paint_flat(&mut g, 0.008, &square(1.75, RIM_Z - 0.9, 1.4), coral);
-    paint_flat(&mut g, 0.012, &circle(Vec2::new(0.0, 1.4), 1.3), sun);
-    arc_line(&mut g, Vec2::new(0.0, RIM_Z), 6.0, 0.1, [PI, 0.0], 0.016, white);
-    arc_line(&mut g, Vec2::new(0.0, 1.4), 1.3, 0.09, [PI, -PI], 0.016, white);
-    for (x, z, hx, hz) in [(-8.2, 1.8, 0.05, 8.4), (8.2, 1.8, 0.05, 8.4), (0.0, RIM_Z - 0.95, 8.2, 0.05), (-1.75, -1.05, 0.05, 2.45), (1.75, -1.05, 0.05, 2.45), (0.0, 1.4, 1.75, 0.05)] {
-        g.tex(Tex::Concrete).block(Vec3::new(x, 0.004, z), Vec3::new(hx, 0.014, hz), white);
-    }
-    // Raíles por los que se pasea la canasta.
-    let rail = RIM_Z - RIM_R - 1.07;
-    for z in [-0.4f32, 0.4] {
-        g.tex(Tex::Metal).block(Vec3::new(0.0, 0.02, rail + z), Vec3::new(3.7, 0.035, 0.05), hex(0x7a8496));
-    }
-    for k in 0..15 {
-        g.tex(Tex::Wood).block(Vec3::new(-3.5 + 0.5 * k as f32, -0.005, rail), Vec3::new(0.1, 0.03, 0.62), WALNUT);
-    }
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Stripes).rounded_box(Vec3::new(s * 3.95, 0.35, rail), Vec3::new(0.16, 0.35, 0.6), 0.08, Color::WHITE);
-    }
-    // Muro con mural y, encima, la valla de rombos.
-    let wall_z = -6.6;
-    g.tex(Tex::Brick).block(Vec3::new(0.0, 0.75, wall_z), Vec3::new(9.4, 0.85, 0.16), hex(0xf2d9c4));
-    for k in 0..9usize {
-        let (x, c) = (-8.2 + 2.05 * k as f32, PLAYER_COLORS[(k * 3 + 1) % 8]);
-        let at = xyz(x, 0.8, wall_z + 0.17);
-        match k % 4 {
-            0 => { g.tex(Tex::Cloth).prism(&star_outline(5, 0.62, 0.3), 0.03, at, c); }
-            1 => { g.tex(Tex::Cloth).append(Geo::new().disc_z(Vec3::ZERO, 0.6, c).disc_z(Vec3::Z * 0.015, 0.42, lighten(c, 0.5)).disc_z(Vec3::Z * 0.03, 0.22, c), at); }
-            2 => { g.tex(Tex::Cloth).prism(&heart_outline(0.6), 0.03, at, c); }
-            _ => { g.tex(Tex::Cloth).prism(&[Vec2::new(-0.35, 0.62), Vec2::new(0.25, 0.62), Vec2::new(0.02, 0.12), Vec2::new(0.4, 0.12), Vec2::new(-0.25, -0.65), Vec2::new(-0.05, -0.08), Vec2::new(-0.42, -0.08)], 0.03, at, c); }
+    let set = kit.scenery("coop_triple_shots", 0, || {
+        let mut g = Geo::new();
+        // Acera, calzada y pista pintada de colores.
+        ground(&mut g, Tex::Concrete, -0.12, 90.0, hex(0xc9bfae));
+        g.tex(Tex::Concrete).block(Vec3::new(0.0, -0.06, 1.8), Vec3::new(8.4, 0.06, 8.6), hex(0x2fb3a6));
+        let circle = |c: Vec2, r: f32| (0..48).map(|k| c + Vec2::from_angle(k as f32 / 48.0 * TAU) * r).collect::<Vec<_>>();
+        let square = |x: f32, z0: f32, z1: f32| vec![Vec2::new(-x, z0), Vec2::new(x, z0), Vec2::new(x, z1), Vec2::new(-x, z1)];
+        let (white, coral, sun) = (hex(0xfffaf0), hex(0xff7a5c), hex(0xffc94a));
+        paint_flat(&mut g, 0.004, &circle(Vec2::new(0.0, RIM_Z), 6.0).into_iter().filter(|p| p.y > RIM_Z - 0.9).collect::<Vec<_>>(), hex(0x3a78d8));
+        paint_flat(&mut g, 0.008, &square(1.75, RIM_Z - 0.9, 1.4), coral);
+        paint_flat(&mut g, 0.012, &circle(Vec2::new(0.0, 1.4), 1.3), sun);
+        arc_line(&mut g, Vec2::new(0.0, RIM_Z), 6.0, 0.1, [PI, 0.0], 0.016, white);
+        arc_line(&mut g, Vec2::new(0.0, 1.4), 1.3, 0.09, [PI, -PI], 0.016, white);
+        for (x, z, hx, hz) in [(-8.2, 1.8, 0.05, 8.4), (8.2, 1.8, 0.05, 8.4), (0.0, RIM_Z - 0.95, 8.2, 0.05), (-1.75, -1.05, 0.05, 2.45), (1.75, -1.05, 0.05, 2.45), (0.0, 1.4, 1.75, 0.05)] {
+            g.tex(Tex::Concrete).block(Vec3::new(x, 0.004, z), Vec3::new(hx, 0.014, hz), white);
         }
-    }
-    let steel = hex(0x8d99a8);
-    for k in 0..=8 {
-        let x = -9.2 + 2.3 * k as f32;
-        g.tex(Tex::Metal).capsule(Vec3::new(x, 1.5, wall_z), Vec3::new(x, 4.9, wall_z), 0.06, 0.06, steel);
-    }
-    for y in [1.65f32, 4.85] {
-        g.capsule(Vec3::new(-9.2, y, wall_z), Vec3::new(9.2, y, wall_z), 0.045, 0.045, steel);
-    }
-    for k in 0..52 {
-        for way in [-1.0f32, 1.0] {
-            let mid = Vec3::new(-9.2 + 0.36 * k as f32, 3.25, wall_z);
-            g.tex(Tex::Metal).block_q(mid, Quat::from_rotation_z(way * 0.5), Vec3::new(0.012, 1.8, 0.012), lighten(steel, 0.25));
+        // Raíles por los que se pasea la canasta.
+        let rail = RIM_Z - RIM_R - 1.07;
+        for z in [-0.4f32, 0.4] {
+            g.tex(Tex::Metal).block(Vec3::new(0.0, 0.02, rail + z), Vec3::new(3.7, 0.035, 0.05), hex(0x7a8496));
         }
-    }
-    // El barrio: bloques de ladrillo, árboles y ropa tendida.
-    for (k, (x, w, floors, c)) in [(-19.5f32, 7.4f32, 4usize, 0xffd7bcu32), (-11.4, 7.6, 3, 0xffc9a8), (-3.4, 7.2, 4, 0xfff0d8), (4.6, 7.6, 3, 0xffd0c8), (12.4, 7.2, 4, 0xf6e4c8), (20.4, 7.6, 3, 0xffd7bc)].into_iter().enumerate() {
-        g.append(&tenement(w, floors, hex(c), k), xyz(x, -0.1, -13.0 - 1.2 * dice(k)));
-        // Toldos de los comercios.
-        g.tex(Tex::Stripes).surface(16, 4, false, |u, v| Vec3::new(x + (u - 0.5) * w * 0.7, 3.0 - 0.75 * v, -12.6 + 1.3 * v), |_, _| [Color::WHITE, hex(0xd8ffe0), hex(0xd8ecff)][k % 3]);
-    }
-    for (a, b, y) in [(-15.0f32, -7.2f32, 7.4f32), (0.6, 8.2, 8.0)] {
-        let (p, q) = (Vec3::new(a, y, -11.4), Vec3::new(b, y - 0.3, -11.4));
-        let line: Vec<Vec3> = (0..=12).map(|k| p.lerp(q, k as f32 / 12.0) - Vec3::Y * 2.0 * (k as f32 / 12.0) * (1.0 - k as f32 / 12.0)).collect();
-        for (k, at) in line.iter().enumerate().skip(1).take(11) {
-            g.tex(Tex::Cloth).rounded_box(*at - Vec3::Y * 0.42, Vec3::new(0.25, 0.4 - 0.12 * (k % 3) as f32, 0.02), 0.02, PLAYER_COLORS[(k * 3) % 8]);
+        for k in 0..15 {
+            g.tex(Tex::Wood).block(Vec3::new(-3.5 + 0.5 * k as f32, -0.005, rail), Vec3::new(0.1, 0.03, 0.62), WALNUT);
         }
-        g.tex(Tex::Plain).tube(&line, 0.02, CREAM);
-    }
-    for (k, x) in [-13.5f32, -8.8, 8.6, 13.8, 17.5, -17.0].into_iter().enumerate() {
-        g.append(&props::tree(mix(hex(0x55b04a), hex(0x9bd04e), dice(k)), k as f32), put(x, -0.1, -8.6 - 1.2 * dice(k + 3), k as f32, 2.9 + 0.7 * dice(k)));
-    }
-    // Público, puestos y trastos a los lados.
-    for s in [-1.0f32, 1.0] {
-        g.append(&stand(6.4, 3, if s < 0.0 { 11 } else { 140 }), put(s * 10.6, 0.0, 0.2, -s * 1.25, 1.0));
-        g.append(&lamp_post(), put(s * 8.9, 0.0, -5.2, 0.0, 1.4));
-        bunting(&mut g, Vec3::new(s * 8.9, 4.7, -5.2), Vec3::new(s * 9.6, 4.4, 5.0), 0.7);
-        g.append(&bench(), put(s * 5.6, 0.0, -5.6, 0.0, 1.0));
-    }
-    string_lights(&mut g, Vec3::new(-8.9, 4.75, -5.2), Vec3::new(8.9, 4.75, -5.2), 0.55);
-    g.append(&ice_cream_van(), put(7.4, 0.0, -9.6, 0.12, 1.15));
-    g.append(&boombox(), put(-5.0, 0.0, -4.6, 0.35, 1.25));
-    g.append(&crate_box(0.9, Some(hex(0xf08030))), put(4.6, 0.0, -4.7, 0.3, 1.0));
-    for (k, (x, z)) in [(-6.0f32, -3.9f32), (5.9, -4.1), (6.4, -3.5)].into_iter().enumerate() {
-        g.append(&basketball(), put(x, BALL, z, k as f32, 1.0));
-    }
-    let bike = put(-7.2, 0.0, -5.7, 0.15, 1.15);
-    g.append(&bicycle(), bike);
-    for x in [-0.55, 0.55] {
-        g.append(&wheel(), bike * xyz(x, 0.36, 0.0));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Stripes).rounded_box(Vec3::new(s * 3.95, 0.35, rail), Vec3::new(0.16, 0.35, 0.6), 0.08, Color::WHITE);
+        }
+        // Muro con mural y, encima, la valla de rombos.
+        let wall_z = -6.6;
+        g.tex(Tex::Brick).block(Vec3::new(0.0, 0.75, wall_z), Vec3::new(9.4, 0.85, 0.16), hex(0xf2d9c4));
+        for k in 0..9usize {
+            let (x, c) = (-8.2 + 2.05 * k as f32, PLAYER_COLORS[(k * 3 + 1) % 8]);
+            let at = xyz(x, 0.8, wall_z + 0.17);
+            match k % 4 {
+                0 => { g.tex(Tex::Cloth).prism(&star_outline(5, 0.62, 0.3), 0.03, at, c); }
+                1 => { g.tex(Tex::Cloth).append(Geo::new().disc_z(Vec3::ZERO, 0.6, c).disc_z(Vec3::Z * 0.015, 0.42, lighten(c, 0.5)).disc_z(Vec3::Z * 0.03, 0.22, c), at); }
+                2 => { g.tex(Tex::Cloth).prism(&heart_outline(0.6), 0.03, at, c); }
+                _ => { g.tex(Tex::Cloth).prism(&[Vec2::new(-0.35, 0.62), Vec2::new(0.25, 0.62), Vec2::new(0.02, 0.12), Vec2::new(0.4, 0.12), Vec2::new(-0.25, -0.65), Vec2::new(-0.05, -0.08), Vec2::new(-0.42, -0.08)], 0.03, at, c); }
+            }
+        }
+        let steel = hex(0x8d99a8);
+        for k in 0..=8 {
+            let x = -9.2 + 2.3 * k as f32;
+            g.tex(Tex::Metal).capsule(Vec3::new(x, 1.5, wall_z), Vec3::new(x, 4.9, wall_z), 0.06, 0.06, steel);
+        }
+        for y in [1.65f32, 4.85] {
+            g.capsule(Vec3::new(-9.2, y, wall_z), Vec3::new(9.2, y, wall_z), 0.045, 0.045, steel);
+        }
+        for k in 0..52 {
+            for way in [-1.0f32, 1.0] {
+                let mid = Vec3::new(-9.2 + 0.36 * k as f32, 3.25, wall_z);
+                g.tex(Tex::Metal).block_q(mid, Quat::from_rotation_z(way * 0.5), Vec3::new(0.012, 1.8, 0.012), lighten(steel, 0.25));
+            }
+        }
+        // El barrio: bloques de ladrillo, árboles y ropa tendida.
+        for (k, (x, w, floors, c)) in [(-19.5f32, 7.4f32, 4usize, 0xffd7bcu32), (-11.4, 7.6, 3, 0xffc9a8), (-3.4, 7.2, 4, 0xfff0d8), (4.6, 7.6, 3, 0xffd0c8), (12.4, 7.2, 4, 0xf6e4c8), (20.4, 7.6, 3, 0xffd7bc)].into_iter().enumerate() {
+            g.append(&tenement(w, floors, hex(c), k), xyz(x, -0.1, -13.0 - 1.2 * dice(k)));
+            // Toldos de los comercios.
+            g.tex(Tex::Stripes).surface(16, 4, false, |u, v| Vec3::new(x + (u - 0.5) * w * 0.7, 3.0 - 0.75 * v, -12.6 + 1.3 * v), |_, _| [Color::WHITE, hex(0xd8ffe0), hex(0xd8ecff)][k % 3]);
+        }
+        for (a, b, y) in [(-15.0f32, -7.2f32, 7.4f32), (0.6, 8.2, 8.0)] {
+            let (p, q) = (Vec3::new(a, y, -11.4), Vec3::new(b, y - 0.3, -11.4));
+            let line: Vec<Vec3> = (0..=12).map(|k| p.lerp(q, k as f32 / 12.0) - Vec3::Y * 2.0 * (k as f32 / 12.0) * (1.0 - k as f32 / 12.0)).collect();
+            for (k, at) in line.iter().enumerate().skip(1).take(11) {
+                g.tex(Tex::Cloth).rounded_box(*at - Vec3::Y * 0.42, Vec3::new(0.25, 0.4 - 0.12 * (k % 3) as f32, 0.02), 0.02, PLAYER_COLORS[(k * 3) % 8]);
+            }
+            g.tex(Tex::Plain).tube(&line, 0.02, CREAM);
+        }
+        for (k, x) in [-13.5f32, -8.8, 8.6, 13.8, 17.5, -17.0].into_iter().enumerate() {
+            g.append(&props::tree(mix(hex(0x55b04a), hex(0x9bd04e), dice(k)), k as f32), put(x, -0.1, -8.6 - 1.2 * dice(k + 3), k as f32, 2.9 + 0.7 * dice(k)));
+        }
+        // Público, puestos y trastos a los lados.
+        for s in [-1.0f32, 1.0] {
+            g.append(&stand(6.4, 3, if s < 0.0 { 11 } else { 140 }), put(s * 10.6, 0.0, 0.2, -s * 1.25, 1.0));
+            g.append(&lamp_post(), put(s * 8.9, 0.0, -5.2, 0.0, 1.4));
+            bunting(&mut g, Vec3::new(s * 8.9, 4.7, -5.2), Vec3::new(s * 9.6, 4.4, 5.0), 0.7);
+            g.append(&bench(), put(s * 5.6, 0.0, -5.6, 0.0, 1.0));
+        }
+        string_lights(&mut g, Vec3::new(-8.9, 4.75, -5.2), Vec3::new(8.9, 4.75, -5.2), 0.55);
+        g.append(&ice_cream_van(), put(7.4, 0.0, -9.6, 0.12, 1.15));
+        g.append(&boombox(), put(-5.0, 0.0, -4.6, 0.35, 1.25));
+        g.append(&crate_box(0.9, Some(hex(0xf08030))), put(4.6, 0.0, -4.7, 0.3, 1.0));
+        for (k, (x, z)) in [(-6.0f32, -3.9f32), (5.9, -4.1), (6.4, -3.5)].into_iter().enumerate() {
+            g.append(&basketball(), put(x, BALL, z, k as f32, 1.0));
+        }
+        let bike = put(-7.2, 0.0, -5.7, 0.15, 1.15);
+        g.append(&bicycle(), bike);
+        for x in [-0.55, 0.55] {
+            g.append(&wheel(), bike * xyz(x, 0.36, 0.0));
+        }
+        g
+    });
+    let mut kids = vec![set];
     // Palomas que picotean y amigos que animan de pie.
     for k in 0..6usize {
         let at = Vec3::new(-7.4 + 0.7 * (k % 3) as f32 + if k > 2 { 12.6 } else { 0.0 }, 0.0, 3.1 + 0.8 * dice(k));

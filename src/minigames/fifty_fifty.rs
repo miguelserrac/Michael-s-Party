@@ -186,27 +186,30 @@ fn puff() -> Geo {
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut kids = crate::sky::spawn(kit, hex(0x9fd6ff), hex(0x3f82f0));
     // Mar de nubes, islotes con cascadas de estrellas y arcos lejanos.
-    let mut g = Geo::new();
-    for k in 0..46usize {
-        let f = k % 4;
-        let side = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        let at = Vec3::new(side * (9.0 + 14.0 * dice(k)), level(f) - 3.4 + 5.0 * dice(k + 9), -4.0 - 16.0 * dice(k + 3));
-        g.append(&props::cloud(k), Transform::from_translation(at).with_scale(Vec3::splat(1.5 + 1.9 * dice(k + 5))));
-    }
-    for k in 0..9usize {
-        let at = Vec3::new((dice(k + 40) - 0.5) * 54.0, level(k % 4) - 2.0, -26.0 - 8.0 * dice(k));
-        g.append(&props::cloud(k + 3), Transform::from_translation(at).with_scale(Vec3::splat(4.4)));
-    }
-    for (k, f) in (0..5).map(|k| (k, k as f32 * 0.8)) {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        let at = Vec3::new(s * (10.8 + k as f32 * 0.7), -f * STORY + 0.4, -7.0 - k as f32);
-        g.tex(Tex::Rock).lathe(at, &[(0.0, -3.0), (0.9, -2.0), (2.0, -0.6), (2.3, 0.0)], 22, hex(0xd8b89a));
-        g.tex(Tex::Grass).lathe(at, &[(2.35, -0.05), (2.3, 0.16), (0.0, 0.26)], 24, hex(0xb8e08a));
-        g.append(&props::tree(hex(0xff9ac0), k as f32), put(at.x - 0.5, at.y + 0.2, at.z, 0.0, 1.0));
-        g.append(&column(2.0 + 0.5 * dice(k as usize), 0.2, hex(0xf3e8d4)), xyz(at.x + 1.0, at.y + 0.2, at.z + 0.4));
-        g.append(&props::flowers(hex(0xffd23a), k as f32), put(at.x + 0.4, at.y + 0.2, at.z + 1.2, 0.0, 1.0));
-    }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    let set = kit.scenery("fifty_fifty", 0, || {
+        let mut g = Geo::new();
+        for k in 0..46usize {
+            let f = k % 4;
+            let side = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            let at = Vec3::new(side * (9.0 + 14.0 * dice(k)), level(f) - 3.4 + 5.0 * dice(k + 9), -4.0 - 16.0 * dice(k + 3));
+            g.append(&props::cloud(k), Transform::from_translation(at).with_scale(Vec3::splat(1.5 + 1.9 * dice(k + 5))));
+        }
+        for k in 0..9usize {
+            let at = Vec3::new((dice(k + 40) - 0.5) * 54.0, level(k % 4) - 2.0, -26.0 - 8.0 * dice(k));
+            g.append(&props::cloud(k + 3), Transform::from_translation(at).with_scale(Vec3::splat(4.4)));
+        }
+        for (k, f) in (0..5).map(|k| (k, k as f32 * 0.8)) {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            let at = Vec3::new(s * (10.8 + k as f32 * 0.7), -f * STORY + 0.4, -7.0 - k as f32);
+            g.tex(Tex::Rock).lathe(at, &[(0.0, -3.0), (0.9, -2.0), (2.0, -0.6), (2.3, 0.0)], 22, hex(0xd8b89a));
+            g.tex(Tex::Grass).lathe(at, &[(2.35, -0.05), (2.3, 0.16), (0.0, 0.26)], 24, hex(0xb8e08a));
+            g.append(&props::tree(hex(0xff9ac0), k as f32), put(at.x - 0.5, at.y + 0.2, at.z, 0.0, 1.0));
+            g.append(&column(2.0 + 0.5 * dice(k as usize), 0.2, hex(0xf3e8d4)), xyz(at.x + 1.0, at.y + 0.2, at.z + 0.4));
+            g.append(&props::flowers(hex(0xffd23a), k as f32), put(at.x + 0.4, at.y + 0.2, at.z + 1.2, 0.0, 1.0));
+        }
+        g
+    });
+    kids.push(set);
     // Globos aerostáticos que suben y bajan, gaviotas y pétalos.
     for k in 0..6usize {
         let s = if k % 2 == 0 { 1.0f32 } else { -1.0 };

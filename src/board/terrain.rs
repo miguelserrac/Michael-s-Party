@@ -478,6 +478,28 @@ pub fn grove(p: Vec2) -> f32 {
     smooth(-0.3, 0.25, wobble(p * 0.8, 77))
 }
 
+/// El punto más bajo del relieve en todo lo que ocupa, visto desde arriba, un triángulo. Mira los
+/// vértices de la propia malla, así que no se equivoca: el suelo no baja de ahí.
+fn lowest_over(t: [Vec3; 3]) -> f32 {
+    let of = |p: Vec3| (p.xz() - LO) / SIZE * Vec2::new(NX as f32, NZ as f32);
+    let (lo, hi) = (t.map(of).into_iter().fold(Vec2::MAX, Vec2::min).floor(), t.map(of).into_iter().fold(Vec2::MIN, Vec2::max).ceil());
+    if lo.x < 0.0 || lo.y < 0.0 || hi.x > NX as f32 || hi.y > NZ as f32 {
+        return f32::MIN;
+    }
+    (lo.y as usize..=hi.y as usize).flat_map(|j| (lo.x as usize..=hi.x as usize).map(move |i| LAND.height[j * (NX + 1) + i])).fold(f32::MAX, f32::min)
+}
+
+/// ¿Queda un triángulo enterrado del todo? Entonces no se ve ni da sombra que no dé ya el suelo.
+pub fn buried(t: [Vec3; 3]) -> bool {
+    let top = t[0].y.max(t[1].y).max(t[2].y);
+    lowest_over(t) > top + 0.01
+}
+
+/// ¿Queda bajo el mar, que es opaco?
+pub fn sunk(t: [Vec3; 3]) -> bool {
+    t.iter().all(|p| p.y < -0.01)
+}
+
 pub fn ground() -> Geo {
     let mut g = Geo::new();
     let at = |u: f32, v: f32| LO + SIZE * Vec2::new(u, 1.0 - v);
@@ -492,6 +514,7 @@ pub fn ground() -> Geo {
     });
     // En U, lo pisada que está la tierra junto al camino; en V, lo cerrada que es la espesura.
     g.map_uv(|p| Vec2::new(smooth(2.5, 1.0, clearance(p.xz()) + 0.5 * wobble(p.xz() * 0.9, 79)), grove(p.xz())));
+    g.cull(|t| !sunk(t));
     g
 }
 
@@ -517,6 +540,8 @@ pub fn sea() -> Geo {
         let reef = smooth(0.02, 0.3, wobble(q * 1.2, 14) + 0.5 * wobble(q * 3.6, 15)) * smooth(0.14, 0.3, depth) * smooth(0.92, 0.6, depth);
         Vec4::new(depth, reef, surf, 1.0)
     });
+    // Bajo la isla no hay mar que ver.
+    g.cull(|t| !buried(t));
     g
 }
 

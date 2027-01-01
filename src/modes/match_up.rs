@@ -440,70 +440,72 @@ fn stall(c: Color, seed: usize) -> Geo {
 
 /// Plaza del pueblo un domingo al sol: casas, fuente, mercado, terrazas y las dos gradas.
 fn plaza(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Grass, -0.06, 90.0, hex(0x86c95a));
-    ground(&mut g, Tex::Cobble, 0.0, 18.5, hex(0xe9d3b0));
-    // Dibujo del suelo donde se pasea: baldosas claras con su cenefa.
-    for (half, c) in [(Vec2::new(7.05, 3.95), hex(0xc9795a)), (Vec2::new(6.85, 3.75), hex(0xf6e6cb))] {
-        let y = if half.x > 7.0 { 0.012 } else { 0.02 };
-        g.tex(Tex::Tiles).rounded_box(Vec3::Y * (y - 0.03), Vec3::new(half.x, 0.03, half.y), 0.02, c);
-    }
-    let walls = [0xffb39a, 0xffe2a4, 0xa9dcc4, 0xb4cbf6, 0xf7bcd6, 0xffd1a0, 0xcbe6a6, 0xdac6f6];
-    for k in 0..15 {
-        let a = -1.42 + k as f32 * 0.203;
-        let r = 17.2 + (k % 3) as f32 * 0.7;
-        let h = 4.4 + 1.9 * dice(k + 90);
-        g.append(&house(3.4, h, hex(walls[(k * 3 + 1) % 8]), k + 2), Transform::from_xyz(a.sin() * r, 0.0, -a.cos() * r + 1.0).with_rotation(Quat::from_rotation_y(-a)));
-    }
-    fountain(&mut g, Vec3::new(0.0, 0.0, -7.2));
-    for (k, (x, z, yaw)) in [(-4.4f32, -8.4f32, 0.35f32), (4.4, -8.4, -0.35), (-7.6, -9.4, 0.5), (7.6, -9.4, -0.5)].into_iter().enumerate() {
-        g.append(&stall([hex(0xe8504f), hex(0x3f9fe0), hex(0x3fae68), hex(0xf09a2c)][k], k), put(x, 0.0, z, yaw, 1.15));
-    }
-    for (x, z) in [(-12.0f32, -5.6f32), (12.0, -5.6), (-11.6, 1.4), (11.6, 1.4), (-9.4, 6.2), (9.4, 6.2)] {
-        g.tex(Tex::Masonry).cylinder(Vec3::new(x, 0.0, z), 0.9, 0.4, 0.06, hex(0xe0cdb0));
-        g.append(&crate::props::tree(hex(0x66bf4a), x + z), put(x, 0.32, z, x, 1.7));
-        for k in 0..5 {
-            let a = k as f32 * 1.26;
-            g.append(&crate::props::flowers([hex(0xff7fb5), hex(0xffd257), Color::WHITE][k % 3], x + k as f32), put(x + a.cos() * 0.62, 0.38, z + a.sin() * 0.62, 0.0, 1.1));
+    vec![kit.scenery("emparejados: plaza", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Grass, -0.06, 90.0, hex(0x86c95a));
+        ground(&mut g, Tex::Cobble, 0.0, 18.5, hex(0xe9d3b0));
+        // Dibujo del suelo donde se pasea: baldosas claras con su cenefa.
+        for (half, c) in [(Vec2::new(7.05, 3.95), hex(0xc9795a)), (Vec2::new(6.85, 3.75), hex(0xf6e6cb))] {
+            let y = if half.x > 7.0 { 0.012 } else { 0.02 };
+            g.tex(Tex::Tiles).rounded_box(Vec3::Y * (y - 0.03), Vec3::new(half.x, 0.03, half.y), 0.02, c);
         }
-    }
-    for x in [-1.0f32, 1.0] {
-        g.append(&lamp_post(), put(x * 7.5, 0.0, 3.6, 0.0, 1.0));
-        g.append(&bench(), put(x * 9.0, 0.0, 3.4, -x * 0.9, 1.1));
-        // Macetones delante: el primer plano.
-        for k in 0..3 {
-            let at = Vec3::new(x * (4.4 + 1.7 * k as f32), 0.0, 5.5 - 0.35 * k as f32);
-            g.tex(Tex::Brick).lathe(at, &[(0.3, 0.0), (0.42, 0.42), (0.47, 0.44), (0.47, 0.52), (0.0, 0.5)], 20, hex(0xe08a60));
-            g.append(&crate::props::bush(hex(0x5aa848), at.x), Transform::from_translation(at + Vec3::Y * 0.42).with_scale(Vec3::splat(1.25)));
-            for j in 0..4 {
-                g.append(&crate::props::flowers([hex(0xff6f8f), hex(0xffc93a), hex(0xb48aff)][k], j as f32 + at.x), Transform::from_translation(at + Vec3::new((j as f32 - 1.5) * 0.2, 0.68, 0.16)).with_scale(Vec3::splat(1.3)));
+        let walls = [0xffb39a, 0xffe2a4, 0xa9dcc4, 0xb4cbf6, 0xf7bcd6, 0xffd1a0, 0xcbe6a6, 0xdac6f6];
+        for k in 0..15 {
+            let a = -1.42 + k as f32 * 0.203;
+            let r = 17.2 + (k % 3) as f32 * 0.7;
+            let h = 4.4 + 1.9 * dice(k + 90);
+            g.append(&house(3.4, h, hex(walls[(k * 3 + 1) % 8]), k + 2), Transform::from_xyz(a.sin() * r, 0.0, -a.cos() * r + 1.0).with_rotation(Quat::from_rotation_y(-a)));
+        }
+        fountain(&mut g, Vec3::new(0.0, 0.0, -7.2));
+        for (k, (x, z, yaw)) in [(-4.4f32, -8.4f32, 0.35f32), (4.4, -8.4, -0.35), (-7.6, -9.4, 0.5), (7.6, -9.4, -0.5)].into_iter().enumerate() {
+            g.append(&stall([hex(0xe8504f), hex(0x3f9fe0), hex(0x3fae68), hex(0xf09a2c)][k], k), put(x, 0.0, z, yaw, 1.15));
+        }
+        for (x, z) in [(-12.0f32, -5.6f32), (12.0, -5.6), (-11.6, 1.4), (11.6, 1.4), (-9.4, 6.2), (9.4, 6.2)] {
+            g.tex(Tex::Masonry).cylinder(Vec3::new(x, 0.0, z), 0.9, 0.4, 0.06, hex(0xe0cdb0));
+            g.append(&crate::props::tree(hex(0x66bf4a), x + z), put(x, 0.32, z, x, 1.7));
+            for k in 0..5 {
+                let a = k as f32 * 1.26;
+                g.append(&crate::props::flowers([hex(0xff7fb5), hex(0xffd257), Color::WHITE][k % 3], x + k as f32), put(x + a.cos() * 0.62, 0.38, z + a.sin() * 0.62, 0.0, 1.1));
             }
         }
-        for k in 0..2 {
-            let z = -9.6 + 4.4 * k as f32;
-            bunting(&mut g, Vec3::new(x * 11.5, 6.4, z), Vec3::new(0.0, 7.0, z - 0.6), 1.0);
+        for x in [-1.0f32, 1.0] {
+            g.append(&lamp_post(), put(x * 7.5, 0.0, 3.6, 0.0, 1.0));
+            g.append(&bench(), put(x * 9.0, 0.0, 3.4, -x * 0.9, 1.1));
+            // Macetones delante: el primer plano.
+            for k in 0..3 {
+                let at = Vec3::new(x * (4.4 + 1.7 * k as f32), 0.0, 5.5 - 0.35 * k as f32);
+                g.tex(Tex::Brick).lathe(at, &[(0.3, 0.0), (0.42, 0.42), (0.47, 0.44), (0.47, 0.52), (0.0, 0.5)], 20, hex(0xe08a60));
+                g.append(&crate::props::bush(hex(0x5aa848), at.x), Transform::from_translation(at + Vec3::Y * 0.42).with_scale(Vec3::splat(1.25)));
+                for j in 0..4 {
+                    g.append(&crate::props::flowers([hex(0xff6f8f), hex(0xffc93a), hex(0xb48aff)][k], j as f32 + at.x), Transform::from_translation(at + Vec3::new((j as f32 - 1.5) * 0.2, 0.68, 0.16)).with_scale(Vec3::splat(1.3)));
+                }
+            }
+            for k in 0..2 {
+                let z = -9.6 + 4.4 * k as f32;
+                bunting(&mut g, Vec3::new(x * 11.5, 6.4, z), Vec3::new(0.0, 7.0, z - 0.6), 1.0);
+            }
         }
-    }
-    // Gradas: seis peldaños con la alfombra de cada jugador.
-    for who in 0..2 {
-        let c = PLAYER_COLORS[who];
-        let mut s = Geo::new();
-        for r in 0..6 {
-            let (y, z) = (0.34 + 0.34 * r as f32, 1.55 - 0.68 * r as f32);
-            s.tex(Tex::Wood).block(Vec3::new(0.0, y / 2.0 - 0.02, z), Vec3::new(1.62, y / 2.0 - 0.02, 0.34), if r % 2 == 0 { hex(0xe2b27c) } else { hex(0xd9a468) });
-            s.tex(Tex::Velvet).block(Vec3::new(0.0, y - 0.02, z), Vec3::new(1.48, 0.022, 0.33), if r % 2 == 0 { c } else { lighten(c, 0.18) });
+        // Gradas: seis peldaños con la alfombra de cada jugador.
+        for who in 0..2 {
+            let c = PLAYER_COLORS[who];
+            let mut s = Geo::new();
+            for r in 0..6 {
+                let (y, z) = (0.34 + 0.34 * r as f32, 1.55 - 0.68 * r as f32);
+                s.tex(Tex::Wood).block(Vec3::new(0.0, y / 2.0 - 0.02, z), Vec3::new(1.62, y / 2.0 - 0.02, 0.34), if r % 2 == 0 { hex(0xe2b27c) } else { hex(0xd9a468) });
+                s.tex(Tex::Velvet).block(Vec3::new(0.0, y - 0.02, z), Vec3::new(1.48, 0.022, 0.33), if r % 2 == 0 { c } else { lighten(c, 0.18) });
+            }
+            for x in [-1.72f32, 1.72] {
+                s.tex(Tex::Wood).capsule(Vec3::new(x, 0.0, 1.9), Vec3::new(x, 1.1, 1.9), 0.07, 0.07, Color::WHITE);
+                s.capsule(Vec3::new(x, 0.0, -2.1), Vec3::new(x, 3.1, -2.1), 0.07, 0.07, Color::WHITE);
+                s.capsule(Vec3::new(x, 1.05, 1.9), Vec3::new(x, 3.0, -2.1), 0.055, 0.055, Color::WHITE);
+                let mut b = Geo::new();
+                swell_heart(&mut b, c);
+                s.append(&b, Transform::from_xyz(x, 1.42, 1.9).with_scale(Vec3::splat(0.9)));
+            }
+            g.append(&s, stand_at(who));
         }
-        for x in [-1.72f32, 1.72] {
-            s.tex(Tex::Wood).capsule(Vec3::new(x, 0.0, 1.9), Vec3::new(x, 1.1, 1.9), 0.07, 0.07, Color::WHITE);
-            s.capsule(Vec3::new(x, 0.0, -2.1), Vec3::new(x, 3.1, -2.1), 0.07, 0.07, Color::WHITE);
-            s.capsule(Vec3::new(x, 1.05, 1.9), Vec3::new(x, 3.0, -2.1), 0.055, 0.055, Color::WHITE);
-            let mut b = Geo::new();
-            swell_heart(&mut b, c);
-            s.append(&b, Transform::from_xyz(x, 1.42, 1.9).with_scale(Vec3::splat(0.9)));
-        }
-        g.append(&s, stand_at(who));
-    }
-    vec![kit.toy(g, Transform::IDENTITY)]
+        g
+    })]
 }
 
 fn swell_heart(g: &mut Geo, c: Color) {
@@ -526,11 +528,12 @@ fn dove() -> Geo {
 fn setup(mut s: Stage, mut g: ResMut<Plaza>, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
         let players: Vec<AvatarSpec> = s.session.players.iter().map(|p| p.spec.clone()).collect();
-        *g = Plaza::new(&players, &mut rand::rng());
+        *g = Plaza::new(&players, &mut s.party.dice());
     }
     mood.cut(Look::DAY);
     let root = s.root();
     let kit = &mut s.kit;
+    kit.backstage((0..CARDS).map(|k| g.look(k)));
     let mut kids = crate::sky::spawn(kit, hex(0xdcf1ff), hex(0x4fa8f4));
     kids.extend(plaza(kit));
     let toy = kit.mats.toy.clone();
@@ -1174,6 +1177,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Plaza>();
+    crate::rehearsal::prop::<Plaza>(app);
     install(app, Mode::Pairs, setup, play, (dolls, hud, phones).chain());
 }
 

@@ -103,7 +103,7 @@ fn leave(
     presses.clear();
     if actions.read().any(|a| a.0 == UiAction::Again) {
         if party.finale.is_some() {
-            *party = Party::new(party.mode);
+            *party = Party::new(party.mode, rand::random());
             next.set(Screen::Party);
         } else {
             *board = Board::new(session.len());

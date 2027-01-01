@@ -96,6 +96,7 @@ Si prefieres no hacerlo, no te pierdes nada: todos esos minijuegos tienen un man
 | Volumen | Botón de la esquina; por separado, en **Música / Ajustes** |
 | Ver toda la isla | Botón **Ver isla** |
 | Pantalla completa | F11 |
+| Medidor de rendimiento (FPS y memoria) | F3 |
 
 Quien no tenga móvil puede jugar con el teclado: pulsa tu tecla en la sala o en plena partida y el sitio es tuyo. Mientras nadie lo ocupe, lo juega la CPU. Cada jugador tiene su botón:
 

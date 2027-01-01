@@ -139,62 +139,77 @@ fn foam(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Pista partida en dos colores, con su círculo central y su red.
-    for (k, c) in TEAM.into_iter().enumerate() {
-        let s = k as f32 * 2.0 - 1.0;
-        for j in 0..6 {
-            g.tex(Tex::Parquet).block(Vec3::new(s * (0.75 + 1.5 * j as f32), -0.1, 0.0), Vec3::new(0.75, 0.1, 4.0), mix(c, Color::WHITE, if j % 2 == 0 { 0.36 } else { 0.22 }));
+    // Focos del arco.
+    let lamp_at = |k: usize| {
+        let a = (k as f32 + 0.5) / 7.0 * PI;
+        Vec3::new(a.cos() * 9.2, 1.3 + a.sin() * 6.3, -5.0)
+    };
+    let set = kit.scenery("patata: pista", 0, || {
+        let mut g = Geo::new();
+        // Pista partida en dos colores, con su círculo central y su red.
+        for (k, c) in TEAM.into_iter().enumerate() {
+            let s = k as f32 * 2.0 - 1.0;
+            for j in 0..6 {
+                g.tex(Tex::Parquet).block(Vec3::new(s * (0.75 + 1.5 * j as f32), -0.1, 0.0), Vec3::new(0.75, 0.1, 4.0), mix(c, Color::WHITE, if j % 2 == 0 { 0.36 } else { 0.22 }));
+            }
+            g.tex(Tex::Plain).lathe(Vec3::new(s * POST, 0.012, 0.0), &[(1.5, 0.0), (1.36, 0.0)], 44, Color::WHITE);
+            g.tex(Tex::Lamp).lathe(Vec3::new(s * POST, 0.014, 0.0), &[(1.3, 0.0), (0.0, 0.0)], 40, hex(0x8fe6a0));
+            g.append(&stand(8.2, 5, k * 71 + 5), xyz(s * 4.5, 0.2, -5.6));
+            g.append(&stand(6.0, 4, k * 31 + 8), put(s * 11.4, 0.2, -1.6, -s * 1.35, 1.0));
+            for j in 0..3 {
+                g.append(&flag(c, 2.2), put(s * (2.2 + 2.9 * j as f32), 0.0, -4.4, 0.0, 1.0));
+            }
+            g.append(&curtain(4.6, 6.6, darken(c, 0.15)), put(s * 9.8, -0.1, -6.0, -s * 0.6, 1.0));
         }
-        g.tex(Tex::Plain).lathe(Vec3::new(s * POST, 0.012, 0.0), &[(1.5, 0.0), (1.36, 0.0)], 44, Color::WHITE);
-        g.tex(Tex::Lamp).lathe(Vec3::new(s * POST, 0.014, 0.0), &[(1.3, 0.0), (0.0, 0.0)], 40, hex(0x8fe6a0));
-        g.append(&stand(8.2, 5, k * 71 + 5), xyz(s * 4.5, 0.2, -5.6));
-        g.append(&stand(6.0, 4, k * 31 + 8), put(s * 11.4, 0.2, -1.6, -s * 1.35, 1.0));
-        for j in 0..3 {
-            g.append(&flag(c, 2.2), put(s * (2.2 + 2.9 * j as f32), 0.0, -4.4, 0.0, 1.0));
+        g.tex(Tex::Plain).block(Vec3::new(0.0, 0.012, 0.0), Vec3::new(0.07, 0.01, 4.0), Color::WHITE);
+        g.lathe(Vec3::Y * 0.015, &[(1.05, 0.0), (0.93, 0.0)], 44, Color::WHITE);
+        for z in [-3.7f32, 3.7] {
+            g.tex(Tex::Metal).capsule(Vec3::new(0.0, 0.0, z), Vec3::new(0.0, 1.15, z), 0.09, 0.08, GOLD).ball(Vec3::new(0.0, 1.24, z), 0.15, GOLD);
         }
-        g.append(&curtain(4.6, 6.6, darken(c, 0.15)), put(s * 9.8, -0.1, -6.0, -s * 0.6, 1.0));
-    }
-    g.tex(Tex::Plain).block(Vec3::new(0.0, 0.012, 0.0), Vec3::new(0.07, 0.01, 4.0), Color::WHITE);
-    g.lathe(Vec3::Y * 0.015, &[(1.05, 0.0), (0.93, 0.0)], 44, Color::WHITE);
-    for z in [-3.7f32, 3.7] {
-        g.tex(Tex::Metal).capsule(Vec3::new(0.0, 0.0, z), Vec3::new(0.0, 1.15, z), 0.09, 0.08, GOLD).ball(Vec3::new(0.0, 1.24, z), 0.15, GOLD);
-    }
-    g.tex(Tex::Cloth);
-    for k in 0..=24 {
-        let z = -3.7 + k as f32 * 7.4 / 24.0;
-        g.capsule(Vec3::new(0.0, 0.3, z), Vec3::new(0.0, 1.05, z), 0.014, 0.014, Color::WHITE);
-    }
-    for y in [0.3f32, 0.55, 0.8, 1.05] {
-        g.capsule(Vec3::new(0.0, y, -3.7), Vec3::new(0.0, y, 3.7), if y > 1.0 { 0.05 } else { 0.014 }, if y > 1.0 { 0.05 } else { 0.014 }, Color::WHITE);
-    }
-    // La mascota preside la pista desde su pedestal, entre las dos aficiones.
-    g.tex(Tex::Velvet).cylinder(Vec3::new(0.0, 0.0, -6.0), 1.25, 0.7, 0.08, hex(0x5a3a9c)).cylinder(Vec3::new(0.0, 0.7, -6.0), 0.95, 0.5, 0.08, hex(0x7a54c8));
-    for k in 0..16 {
-        let a = k as f32 / 16.0 * PI;
-        g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * 1.27, 0.58, -6.0 + a.sin() * 1.27), 0.07, hex(0xffe9a0));
-    }
-    // Bordillo de bombillas en primer plano y rayas de peligro.
-    for k in 0..25 {
-        let x = -8.9 + 0.74 * k as f32;
-        g.tex(Tex::Lamp).ball(Vec3::new(x, 0.1, 4.15), 0.09, if k % 2 == 0 { hex(0xffe9a0) } else { hex(0xff9ad0) });
-        g.tex(Tex::Plain).prism(&[Vec2::new(-0.37, -0.12), Vec2::new(0.0, -0.12), Vec2::new(0.2, 0.12), Vec2::new(-0.17, 0.12)], 0.02, xyz(x, -0.02, 4.02), if k % 2 == 0 { hex(0xffc93a) } else { COAL });
-    }
-    string_lights(&mut g, Vec3::new(-9.0, 5.4, -4.6), Vec3::new(0.0, 6.2, -5.0), 0.8);
-    string_lights(&mut g, Vec3::new(9.0, 5.4, -4.6), Vec3::new(0.0, 6.2, -5.0), 0.8);
-    // Vallas acolchadas y arco de focos.
-    for k in 0..14 {
-        let x = -8.45 + k as f32 * 1.3;
-        g.tex(Tex::Velvet).rounded_box(Vec3::new(x, 0.36, -4.15), Vec3::new(0.62, 0.36, 0.14), 0.1, if x < 0.0 { TEAM[0] } else { TEAM[1] });
-    }
-    let arc: Vec<Vec3> = (0..=26).map(|k| { let a = k as f32 / 26.0 * PI; Vec3::new(a.cos() * 9.4, 1.4 + a.sin() * 6.4, -5.2) }).collect();
-    g.tex(Tex::Metal).tube(&arc, 0.17, hex(0x6a5a9c));
+        g.tex(Tex::Cloth);
+        for k in 0..=24 {
+            let z = -3.7 + k as f32 * 7.4 / 24.0;
+            g.capsule(Vec3::new(0.0, 0.3, z), Vec3::new(0.0, 1.05, z), 0.014, 0.014, Color::WHITE);
+        }
+        for y in [0.3f32, 0.55, 0.8, 1.05] {
+            g.capsule(Vec3::new(0.0, y, -3.7), Vec3::new(0.0, y, 3.7), if y > 1.0 { 0.05 } else { 0.014 }, if y > 1.0 { 0.05 } else { 0.014 }, Color::WHITE);
+        }
+        // La mascota preside la pista desde su pedestal, entre las dos aficiones.
+        g.tex(Tex::Velvet).cylinder(Vec3::new(0.0, 0.0, -6.0), 1.25, 0.7, 0.08, hex(0x5a3a9c)).cylinder(Vec3::new(0.0, 0.7, -6.0), 0.95, 0.5, 0.08, hex(0x7a54c8));
+        for k in 0..16 {
+            let a = k as f32 / 16.0 * PI;
+            g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * 1.27, 0.58, -6.0 + a.sin() * 1.27), 0.07, hex(0xffe9a0));
+        }
+        // Bordillo de bombillas en primer plano y rayas de peligro.
+        for k in 0..25 {
+            let x = -8.9 + 0.74 * k as f32;
+            g.tex(Tex::Lamp).ball(Vec3::new(x, 0.1, 4.15), 0.09, if k % 2 == 0 { hex(0xffe9a0) } else { hex(0xff9ad0) });
+            g.tex(Tex::Plain).prism(&[Vec2::new(-0.37, -0.12), Vec2::new(0.0, -0.12), Vec2::new(0.2, 0.12), Vec2::new(-0.17, 0.12)], 0.02, xyz(x, -0.02, 4.02), if k % 2 == 0 { hex(0xffc93a) } else { COAL });
+        }
+        string_lights(&mut g, Vec3::new(-9.0, 5.4, -4.6), Vec3::new(0.0, 6.2, -5.0), 0.8);
+        string_lights(&mut g, Vec3::new(9.0, 5.4, -4.6), Vec3::new(0.0, 6.2, -5.0), 0.8);
+        // Vallas acolchadas y arco de focos.
+        for k in 0..14 {
+            let x = -8.45 + k as f32 * 1.3;
+            g.tex(Tex::Velvet).rounded_box(Vec3::new(x, 0.36, -4.15), Vec3::new(0.62, 0.36, 0.14), 0.1, if x < 0.0 { TEAM[0] } else { TEAM[1] });
+        }
+        let arc: Vec<Vec3> = (0..=26).map(|k| { let a = k as f32 / 26.0 * PI; Vec3::new(a.cos() * 9.4, 1.4 + a.sin() * 6.4, -5.2) }).collect();
+        g.tex(Tex::Metal).tube(&arc, 0.17, hex(0x6a5a9c));
+        for (k, c) in PLAYER_COLORS.iter().enumerate().take(7) {
+            g.append(&spotlight(*c), Transform::from_translation(lamp_at(k)));
+        }
+        for s in [-1.0f32, 1.0] {
+            let at = Vec3::new(s * 8.7, 0.0, -3.4);
+            g.tex(Tex::Metal).lathe(at, &[(0.5, 0.0), (0.42, 0.2), (0.24, 0.5), (0.36, 0.95), (0.28, 0.95), (0.0, 0.8)], 20, hex(0x6a5a9c)).torus(at + Vec3::Y * 0.95, 0.33, 0.05, GOLD);
+        }
+        g.tex(Tex::Velvet).disc(Vec3::Y * -0.3, 60.0, hex(0x3a2c5c));
+        g
+    });
     let mut kids = vec![];
     let m = light_material(kit);
     for k in 0..7usize {
         let a = (k as f32 + 0.5) / 7.0 * PI;
-        let at = Vec3::new(a.cos() * 9.2, 1.3 + a.sin() * 6.3, -5.0);
-        g.append(&spotlight(PLAYER_COLORS[k]), Transform::from_translation(at));
+        let at = lamp_at(k);
         let e = kit.geo(beam(darken(PLAYER_COLORS[k], 0.55), 7.0, 1.0), &m, Transform::from_translation(at));
         kit.commands.entity(e).insert((NotShadowCaster, Sway { base: Quat::from_rotation_x(-0.6) * Quat::from_rotation_z(-a.cos() * 0.5), axis: Vec3::Z, amp: 0.22, speed: 0.9, phase: k as f32 }));
         kids.push(e);
@@ -216,12 +231,10 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         }
         // Lanzallamas de feria en las esquinas de la pista.
         let at = Vec3::new(s * 8.7, 0.0, -3.4);
-        g.tex(Tex::Metal).lathe(at, &[(0.5, 0.0), (0.42, 0.2), (0.24, 0.5), (0.36, 0.95), (0.28, 0.95), (0.0, 0.8)], 20, hex(0x6a5a9c)).torus(at + Vec3::Y * 0.95, 0.33, 0.05, GOLD);
         flame(kit, at + Vec3::Y * 0.9, 2.6, 1_100_000.0, &mut kids);
     }
     kids.extend(flurry(kit, 40, hex(0xffc46a), Vec3::new(9.0, 6.0, 5.0), -0.35, 0.035));
-    g.tex(Tex::Velvet).disc(Vec3::Y * -0.3, 60.0, hex(0x3a2c5c));
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     kids.push(crate::sky::dome(kit, hex(0x4a3488), hex(0x1a1440)));
     kids
 }

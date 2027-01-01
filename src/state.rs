@@ -402,6 +402,9 @@ pub struct Lobby {
     pub series: usize,
     /// Travesía de Barco balancín.
     pub voyage: Voyage,
+    /// El azar con el que se repartirá la próxima partida. Se decide al prepararla, y así el
+    /// ensayo monta justo lo que va a salir.
+    pub luck: u64,
 }
 
 impl Default for Lobby {
@@ -413,6 +416,7 @@ impl Default for Lobby {
             movement: None,
             series: 3,
             voyage: Voyage::Calm,
+            luck: 0,
         }
     }
 }

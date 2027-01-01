@@ -138,85 +138,92 @@ fn lines(g: &mut Geo, y: f32, z: f32) {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // El libro abierto: tapas, lomo y dos bloques de hojas con su curva.
-    let (hx, hz) = (COLS as f32 / 2.0, ROWS as f32 / 2.0);
-    g.tex(Tex::Cloth).rounded_box(Vec3::Y * -0.62, Vec3::new(hx + 0.6, 0.14, hz + 0.55), 0.1, hex(0xa8323c));
-    for s in [-1.0f32, 1.0] {
-        for (x, z) in [(hx + 0.35, hz + 0.3), (hx + 0.35, -hz - 0.3)] {
-            g.tex(Tex::Plain).rounded_box(Vec3::new(s * x, -0.6, z), Vec3::new(0.32, 0.18, 0.32), 0.08, GOLD);
-        }
-    }
-    for k in 0..7 {
-        let y = -0.48 + k as f32 * 0.07;
-        g.tex(Tex::Plain).rounded_box(Vec3::new(0.0, y, 0.0), Vec3::new(hx + 0.12 - 0.02 * (k % 3) as f32, 0.034, hz + 0.1 - 0.015 * (k % 2) as f32), 0.02, if k % 2 == 0 { hex(0xfff4d8) } else { hex(0xead9b2) });
-    }
-    g.tex(Tex::Cloth).block(Vec3::Y * -0.012, Vec3::new(hx + 0.08, 0.012, hz + 0.06), hex(0xfff6de));
-    lines(&mut g, 0.004, 0.0);
-    // Orla miniada y dibujos entintados: es un libro de cuentos.
-    let flat = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
-    for s in [-1.0f32, 1.0] {
-        for (r, c) in [(0.0f32, hex(0xd8a23a)), (0.16, hex(0x3f7fb8)), (0.27, hex(0xc8504a))] {
-            let (a, b, w) = (3.42 - r, hz - 0.12 - r, if r == 0.0 { 0.05 } else { 0.028 });
-            for d in [-1.0f32, 1.0] {
-                g.tex(Tex::Plain).block(Vec3::new(s * 3.55, 0.006, d * b), Vec3::new(a, 0.004, w), c);
-                g.block(Vec3::new(s * 3.55 + d * a, 0.006, 0.0), Vec3::new(w, 0.004, b), c);
+    let set = kit.scenery("book_squirm", 0, || {
+        let mut g = Geo::new();
+        // El libro abierto: tapas, lomo y dos bloques de hojas con su curva.
+        let (hx, hz) = (COLS as f32 / 2.0, ROWS as f32 / 2.0);
+        g.tex(Tex::Cloth).rounded_box(Vec3::Y * -0.62, Vec3::new(hx + 0.6, 0.14, hz + 0.55), 0.1, hex(0xa8323c));
+        for s in [-1.0f32, 1.0] {
+            for (x, z) in [(hx + 0.35, hz + 0.3), (hx + 0.35, -hz - 0.3)] {
+                g.tex(Tex::Plain).rounded_box(Vec3::new(s * x, -0.6, z), Vec3::new(0.32, 0.18, 0.32), 0.08, GOLD);
             }
         }
-        for (x, z, k) in [(0.75f32, -1.0f32, 0usize), (6.35, 1.0, 1), (0.75, 1.0, 2), (6.35, -1.0, 3)] {
-            let at = Transform::from_xyz(s * x, 0.012, z * (hz - 0.75)).with_rotation(flat);
-            let c = [hex(0x4f9b6a), hex(0xd8703a), hex(0x8a5fb8), hex(0xd8a23a)][(k + (s > 0.0) as usize) % 4];
-            match k {
-                0 | 3 => g.prism(&star_outline(5, 0.42, 0.18), 0.006, at, c),
-                1 => g.prism(&heart_outline(0.36), 0.006, at, c),
-                _ => g.prism(&star_outline(8, 0.42, 0.28), 0.006, at, c),
-            };
+        for k in 0..7 {
+            let y = -0.48 + k as f32 * 0.07;
+            g.tex(Tex::Plain).rounded_box(Vec3::new(0.0, y, 0.0), Vec3::new(hx + 0.12 - 0.02 * (k % 3) as f32, 0.034, hz + 0.1 - 0.015 * (k % 2) as f32), 0.02, if k % 2 == 0 { hex(0xfff4d8) } else { hex(0xead9b2) });
         }
-    }
-    g.tex(Tex::Plain).block(Vec3::Y * 0.003, Vec3::new(0.05, 0.004, hz), hex(0xd8c49a));
-    g.tex(Tex::Cloth).tube(&[Vec3::new(0.3, 0.0, hz), Vec3::new(0.5, -0.4, hz + 0.8), Vec3::new(0.3, -1.2, hz + 1.3)], 0.12, hex(0xd8434c));
-    // Mesa y suelo de la biblioteca.
-    g.tex(Tex::Wood).rounded_box(Vec3::Y * -1.0, Vec3::new(15.0, 0.24, 8.4), 0.12, WALNUT);
-    g.tex(Tex::Parquet).disc(Vec3::Y * -5.0, 60.0, hex(0xc9986a));
-    for k in 0..7 {
-        let x = (k as f32 - 3.0) * 6.2;
-        g.append(&bookcase(5.6, k), put(x, -4.8, -13.0, 0.0, 1.75));
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&bookcase(5.6, 11 + s as i32 as usize % 5), put(s * 20.0, -4.8, -6.0, -s * 1.1, 1.75));
-    }
-    // Sobre la mesa: pilas de libros, tintero con pluma, velas y unas gafas.
-    for (k, (x, z)) in [(-11.2, -4.6), (11.4, -4.8), (12.2, 3.0), (-12.0, 2.6)].into_iter().enumerate() {
-        for j in 0..3 + k % 2 {
-            let c = [hex(0x2f6fb0), hex(0x3a8f5c), hex(0xd99a2b), hex(0x7a4ba8)][(j + k) % 4];
-            let mut b = Geo::new();
-            b.tex(Tex::Cloth).rounded_box(Vec3::ZERO, Vec3::new(1.5, 0.26, 1.05), 0.08, c);
-            b.tex(Tex::Plain).block(Vec3::new(0.06, 0.0, 0.02), Vec3::new(1.46, 0.19, 1.06), hex(0xfff1d0));
-            g.append(&b, put(x, -0.5 + j as f32 * 0.53, z, 0.35 * j as f32 - 0.2 * k as f32, 1.0));
+        g.tex(Tex::Cloth).block(Vec3::Y * -0.012, Vec3::new(hx + 0.08, 0.012, hz + 0.06), hex(0xfff6de));
+        lines(&mut g, 0.004, 0.0);
+        // Orla miniada y dibujos entintados: es un libro de cuentos.
+        let flat = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        for s in [-1.0f32, 1.0] {
+            for (r, c) in [(0.0f32, hex(0xd8a23a)), (0.16, hex(0x3f7fb8)), (0.27, hex(0xc8504a))] {
+                let (a, b, w) = (3.42 - r, hz - 0.12 - r, if r == 0.0 { 0.05 } else { 0.028 });
+                for d in [-1.0f32, 1.0] {
+                    g.tex(Tex::Plain).block(Vec3::new(s * 3.55, 0.006, d * b), Vec3::new(a, 0.004, w), c);
+                    g.block(Vec3::new(s * 3.55 + d * a, 0.006, 0.0), Vec3::new(w, 0.004, b), c);
+                }
+            }
+            for (x, z, k) in [(0.75f32, -1.0f32, 0usize), (6.35, 1.0, 1), (0.75, 1.0, 2), (6.35, -1.0, 3)] {
+                let at = Transform::from_xyz(s * x, 0.012, z * (hz - 0.75)).with_rotation(flat);
+                let c = [hex(0x4f9b6a), hex(0xd8703a), hex(0x8a5fb8), hex(0xd8a23a)][(k + (s > 0.0) as usize) % 4];
+                match k {
+                    0 | 3 => g.prism(&star_outline(5, 0.42, 0.18), 0.006, at, c),
+                    1 => g.prism(&heart_outline(0.36), 0.006, at, c),
+                    _ => g.prism(&star_outline(8, 0.42, 0.28), 0.006, at, c),
+                };
+            }
         }
-    }
-    // Lupa y gafas de leer, en primer término.
-    g.tex(Tex::Metal).torus(Vec3::new(-9.3, -0.62, 6.0), 1.15, 0.13, GOLD);
-    g.tex(Tex::Wood).capsule(Vec3::new(-10.3, -0.62, 6.75), Vec3::new(-12.1, -0.62, 7.9), 0.17, 0.22, hex(0x8a3a2a));
-    for x in [7.2f32, 9.3] {
-        g.tex(Tex::Metal).torus(Vec3::new(x, -0.6, 6.7), 0.85, 0.08, COAL);
-    }
-    g.tube(&[Vec3::new(8.0, -0.6, 6.6), Vec3::new(8.25, -0.45, 6.5), Vec3::new(8.5, -0.6, 6.6)], 0.07, COAL);
-    g.tex(Tex::Plain).lathe(Vec3::new(9.4, -0.76, 4.6), &[(0.0, 0.0), (0.75, 0.0), (0.8, 0.5), (0.35, 0.85), (0.35, 1.05), (0.24, 1.05)], 22, hex(0x3a4a7a));
-    g.tex(Tex::Hair).tube_tapered(&[Vec3::new(9.4, 0.1, 4.6), Vec3::new(9.9, 1.8, 4.5), Vec3::new(10.9, 3.2, 4.3)], |k| 0.04 + 0.26 * (k * 3.1).sin().max(0.0), Color::WHITE);
+        g.tex(Tex::Plain).block(Vec3::Y * 0.003, Vec3::new(0.05, 0.004, hz), hex(0xd8c49a));
+        g.tex(Tex::Cloth).tube(&[Vec3::new(0.3, 0.0, hz), Vec3::new(0.5, -0.4, hz + 0.8), Vec3::new(0.3, -1.2, hz + 1.3)], 0.12, hex(0xd8434c));
+        // Mesa y suelo de la biblioteca.
+        g.tex(Tex::Wood).rounded_box(Vec3::Y * -1.0, Vec3::new(15.0, 0.24, 8.4), 0.12, WALNUT);
+        g.tex(Tex::Parquet).disc(Vec3::Y * -5.0, 60.0, hex(0xc9986a));
+        for k in 0..7 {
+            let x = (k as f32 - 3.0) * 6.2;
+            g.append(&bookcase(5.6, k), put(x, -4.8, -13.0, 0.0, 1.75));
+        }
+        for s in [-1.0f32, 1.0] {
+            g.append(&bookcase(5.6, 11 + s as i32 as usize % 5), put(s * 20.0, -4.8, -6.0, -s * 1.1, 1.75));
+        }
+        // Sobre la mesa: pilas de libros, tintero con pluma, velas y unas gafas.
+        for (k, (x, z)) in [(-11.2, -4.6), (11.4, -4.8), (12.2, 3.0), (-12.0, 2.6)].into_iter().enumerate() {
+            for j in 0..3 + k % 2 {
+                let c = [hex(0x2f6fb0), hex(0x3a8f5c), hex(0xd99a2b), hex(0x7a4ba8)][(j + k) % 4];
+                let mut b = Geo::new();
+                b.tex(Tex::Cloth).rounded_box(Vec3::ZERO, Vec3::new(1.5, 0.26, 1.05), 0.08, c);
+                b.tex(Tex::Plain).block(Vec3::new(0.06, 0.0, 0.02), Vec3::new(1.46, 0.19, 1.06), hex(0xfff1d0));
+                g.append(&b, put(x, -0.5 + j as f32 * 0.53, z, 0.35 * j as f32 - 0.2 * k as f32, 1.0));
+            }
+        }
+        // Lupa y gafas de leer, en primer término.
+        g.tex(Tex::Metal).torus(Vec3::new(-9.3, -0.62, 6.0), 1.15, 0.13, GOLD);
+        g.tex(Tex::Wood).capsule(Vec3::new(-10.3, -0.62, 6.75), Vec3::new(-12.1, -0.62, 7.9), 0.17, 0.22, hex(0x8a3a2a));
+        for x in [7.2f32, 9.3] {
+            g.tex(Tex::Metal).torus(Vec3::new(x, -0.6, 6.7), 0.85, 0.08, COAL);
+        }
+        g.tube(&[Vec3::new(8.0, -0.6, 6.6), Vec3::new(8.25, -0.45, 6.5), Vec3::new(8.5, -0.6, 6.6)], 0.07, COAL);
+        g.tex(Tex::Plain).lathe(Vec3::new(9.4, -0.76, 4.6), &[(0.0, 0.0), (0.75, 0.0), (0.8, 0.5), (0.35, 0.85), (0.35, 1.05), (0.24, 1.05)], 22, hex(0x3a4a7a));
+        g.tex(Tex::Hair).tube_tapered(&[Vec3::new(9.4, 0.1, 4.6), Vec3::new(9.9, 1.8, 4.5), Vec3::new(10.9, 3.2, 4.3)], |k| 0.04 + 0.26 * (k * 3.1).sin().max(0.0), Color::WHITE);
+        for (x, z) in [(-9.6, -5.6), (9.6, -5.6), (-10.0, 5.2)] {
+            g.tex(Tex::Plain).cylinder(Vec3::new(x, -0.76, z), 0.55, 0.16, 0.05, GOLD).cylinder(Vec3::new(x, -0.62, z), 0.24, 1.3, 0.05, hex(0xfff3dc));
+        }
+        // Lámparas colgantes.
+        for x in [-7.0f32, 7.0] {
+            g.tex(Tex::Metal).capsule(Vec3::new(x, 9.0, -7.6), Vec3::new(x, 16.0, -7.6), 0.05, 0.05, COAL);
+            g.tex(Tex::Metal).lathe(Vec3::new(x, 8.0, -7.6), &[(1.3, 0.0), (0.9, 0.6), (0.2, 1.05), (0.0, 1.1)], 24, hex(0x2f7a5c));
+            g.tex(Tex::Lamp).ball(Vec3::new(x, 8.05, -7.6), 0.42, hex(0xffe2a0));
+        }
+        g
+    });
     let mut kids = vec![];
     for (x, z) in [(-9.6, -5.6), (9.6, -5.6), (-10.0, 5.2)] {
-        g.tex(Tex::Plain).cylinder(Vec3::new(x, -0.76, z), 0.55, 0.16, 0.05, GOLD).cylinder(Vec3::new(x, -0.62, z), 0.24, 1.3, 0.05, hex(0xfff3dc));
         flame(kit, Vec3::new(x, 0.72, z), 1.3, 120_000.0, &mut kids);
     }
-    // Lámparas colgantes.
     for x in [-7.0f32, 7.0] {
-        g.tex(Tex::Metal).capsule(Vec3::new(x, 9.0, -7.6), Vec3::new(x, 16.0, -7.6), 0.05, 0.05, COAL);
-        g.tex(Tex::Metal).lathe(Vec3::new(x, 8.0, -7.6), &[(1.3, 0.0), (0.9, 0.6), (0.2, 1.05), (0.0, 1.1)], 24, hex(0x2f7a5c));
-        g.tex(Tex::Lamp).ball(Vec3::new(x, 8.05, -7.6), 0.42, hex(0xffe2a0));
         kids.push(lamp(kit, Vec3::new(x, 7.0, -6.4), hex(0xffd08a), 500_000.0, 18.0));
     }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     kids.push(crate::sky::dome(kit, hex(0x7a4a34), hex(0x3a2230)));
     kids.extend(flurry(kit, 80, hex(0xffd87a), Vec3::new(12.0, 8.0, 7.0), -0.4, 0.055));
     kids

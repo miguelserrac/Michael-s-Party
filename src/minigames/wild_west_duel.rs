@@ -230,63 +230,66 @@ fn skull() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // La calle: tierra pisada en el centro, más roja y ondulada a los lados.
-    g.tex(Tex::Sand).surface(70, 70, false, |u, v| {
-        let (x, z) = ((u * 2.0 - 1.0) * 60.0, 16.0 - 86.0 * v);
-        let off = ((x.abs() - 7.0) / 10.0).clamp(0.0, 1.0);
-        Vec3::new(x, off * 0.5 * ((x * 0.4).sin() + (z * 0.33).cos()), z)
-    }, |p, _| mix(hex(0xf6bd80), hex(0xe08a54), ((p.x.abs() - 2.5) / 9.0).clamp(0.0, 1.0)));
-    for s in [-1.0f32, 1.0] {
-        // Rodadas que se pierden en el horizonte.
-        for k in 0..16 {
-            let z = 7.0 - 3.6 * k as f32;
-            g.tex(Tex::Sand).ellipsoid(Vec3::new(s * (0.75 + 0.05 * (k as f32).sin()), -0.03, z), Vec3::new(0.12, 0.045, 3.6), hex(0xd88f58));
-        }
-        for (k, (z, w, h)) in [(-3.4f32, 5.0f32, 5.2f32), (-9.2, 5.4, 6.4), (-15.2, 5.0, 4.8), (-21.2, 5.6, 6.0), (-27.6, 5.4, 5.0)].into_iter().enumerate() {
-            let c = [hex(0xc98a5c), hex(0x8fb8b0), hex(0xe0bc66), hex(0xc4705a), hex(0x8aa4c8)][(k * 2 + (s > 0.0) as usize) % 5];
-            g.append(&storefront(w, h, c, k + (s > 0.0) as usize), put(s * (8.7 - 0.25 * k as f32), 0.0, z, -s * (1.02 + 0.09 * k as f32), 1.0));
-        }
-        for z in [-6.4f32, -12.4, -18.4] {
-            g.append(&lamp_post(), xyz(s * 5.2, 0.0, z));
-        }
-        // Amarradero y abrevadero.
-        g.tex(Tex::Wood).capsule(Vec3::new(s * 5.0, 0.95, -3.0), Vec3::new(s * 5.0, 0.95, -5.0), 0.06, 0.06, WALNUT);
-        for z in [-3.1f32, -4.9] {
-            g.capsule(Vec3::new(s * 5.0, 0.0, z), Vec3::new(s * 5.0, 1.05, z), 0.08, 0.07, WALNUT);
-        }
-        for (k, (x, z)) in [(9.8f32, 2.6f32), (13.0, 4.5), (16.0, -2.0), (19.0, -14.0), (15.0, -34.0)].into_iter().enumerate() {
-            g.append(&cactus(k as f32 + s), put(s * x, 0.0, z, k as f32, 1.1 + 0.5 * dice(k)));
-        }
-        for (x, z, c) in [(4.2f32, -7.6f32, GOLD), (4.9, -7.9, SKY), (4.4, -13.8, hex(0xd9543a))] {
-            g.append(&props::barrel(c), put(s * x, 0.0, z, x, 0.9));
-        }
-        for (k, (x, z)) in [(5.0f32, 3.9f32), (7.6, 3.3), (6.4, 4.4)].into_iter().enumerate() {
-            g.append(&props::rock(hex(0xd98a5c), k as f32 + s), put(s * x, -0.08, z, k as f32, 0.3 + 0.25 * dice(k)));
-            // Matojos secos en primer plano.
-            for j in 0..6 {
-                let a = j as f32 * 1.05;
-                let at = Vec3::new(s * (x - 0.7), 0.0, z + 0.2);
-                g.tex(Tex::Hair).capsule(at, at + Vec3::new(a.cos() * 0.22, 0.42 + 0.15 * dice(j), a.sin() * 0.18), 0.025, 0.008, hex(0xd9b060));
+    let set = kit.scenery("wild_west_duel", 0, || {
+        let mut g = Geo::new();
+        // La calle: tierra pisada en el centro, más roja y ondulada a los lados.
+        g.tex(Tex::Sand).surface(70, 70, false, |u, v| {
+            let (x, z) = ((u * 2.0 - 1.0) * 60.0, 16.0 - 86.0 * v);
+            let off = ((x.abs() - 7.0) / 10.0).clamp(0.0, 1.0);
+            Vec3::new(x, off * 0.5 * ((x * 0.4).sin() + (z * 0.33).cos()), z)
+        }, |p, _| mix(hex(0xf6bd80), hex(0xe08a54), ((p.x.abs() - 2.5) / 9.0).clamp(0.0, 1.0)));
+        for s in [-1.0f32, 1.0] {
+            // Rodadas que se pierden en el horizonte.
+            for k in 0..16 {
+                let z = 7.0 - 3.6 * k as f32;
+                g.tex(Tex::Sand).ellipsoid(Vec3::new(s * (0.75 + 0.05 * (k as f32).sin()), -0.03, z), Vec3::new(0.12, 0.045, 3.6), hex(0xd88f58));
+            }
+            for (k, (z, w, h)) in [(-3.4f32, 5.0f32, 5.2f32), (-9.2, 5.4, 6.4), (-15.2, 5.0, 4.8), (-21.2, 5.6, 6.0), (-27.6, 5.4, 5.0)].into_iter().enumerate() {
+                let c = [hex(0xc98a5c), hex(0x8fb8b0), hex(0xe0bc66), hex(0xc4705a), hex(0x8aa4c8)][(k * 2 + (s > 0.0) as usize) % 5];
+                g.append(&storefront(w, h, c, k + (s > 0.0) as usize), put(s * (8.7 - 0.25 * k as f32), 0.0, z, -s * (1.02 + 0.09 * k as f32), 1.0));
+            }
+            for z in [-6.4f32, -12.4, -18.4] {
+                g.append(&lamp_post(), xyz(s * 5.2, 0.0, z));
+            }
+            // Amarradero y abrevadero.
+            g.tex(Tex::Wood).capsule(Vec3::new(s * 5.0, 0.95, -3.0), Vec3::new(s * 5.0, 0.95, -5.0), 0.06, 0.06, WALNUT);
+            for z in [-3.1f32, -4.9] {
+                g.capsule(Vec3::new(s * 5.0, 0.0, z), Vec3::new(s * 5.0, 1.05, z), 0.08, 0.07, WALNUT);
+            }
+            for (k, (x, z)) in [(9.8f32, 2.6f32), (13.0, 4.5), (16.0, -2.0), (19.0, -14.0), (15.0, -34.0)].into_iter().enumerate() {
+                g.append(&cactus(k as f32 + s), put(s * x, 0.0, z, k as f32, 1.1 + 0.5 * dice(k)));
+            }
+            for (x, z, c) in [(4.2f32, -7.6f32, GOLD), (4.9, -7.9, SKY), (4.4, -13.8, hex(0xd9543a))] {
+                g.append(&props::barrel(c), put(s * x, 0.0, z, x, 0.9));
+            }
+            for (k, (x, z)) in [(5.0f32, 3.9f32), (7.6, 3.3), (6.4, 4.4)].into_iter().enumerate() {
+                g.append(&props::rock(hex(0xd98a5c), k as f32 + s), put(s * x, -0.08, z, k as f32, 0.3 + 0.25 * dice(k)));
+                // Matojos secos en primer plano.
+                for j in 0..6 {
+                    let a = j as f32 * 1.05;
+                    let at = Vec3::new(s * (x - 0.7), 0.0, z + 0.2);
+                    g.tex(Tex::Hair).capsule(at, at + Vec3::new(a.cos() * 0.22, 0.42 + 0.15 * dice(j), a.sin() * 0.18), 0.025, 0.008, hex(0xd9b060));
+                }
             }
         }
-    }
-    g.append(&hay(), put(-4.5, 0.0, -9.9, 0.2, 1.0));
-    g.append(&skull(), put(4.0, -0.03, 3.9, -0.5, 1.1));
-    g.append(&wheel(), Transform::from_xyz(-5.4, 0.62, 3.2).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_x(-0.25)).with_scale(Vec3::splat(1.9)));
-    // Mesetas al fondo, a los lados del sol.
-    for (k, (x, r, h)) in [(-40.0f32, 9.0f32, 15.0f32), (-22.0, 5.0, 10.0), (21.0, 6.0, 12.0), (39.0, 10.0, 16.0), (-10.5, 2.6, 6.5), (11.5, 2.2, 7.5)].into_iter().enumerate() {
-        g.tex(Tex::Rock).lathe(Vec3::new(x, -0.5, -56.0 - 4.0 * dice(k)), &[(r * 1.5, 0.0), (r * 1.05, h * 0.35), (r, h * 0.92), (r * 0.9, h), (0.0, h * 1.02)], 15, mix(hex(0xc9603f), hex(0xe88a50), dice(k + 3)));
-    }
-    bunting(&mut g, Vec3::new(-6.6, 5.0, -6.4), Vec3::new(6.6, 5.0, -6.4), 0.9);
-    bunting(&mut g, Vec3::new(-6.2, 5.0, -13.4), Vec3::new(6.2, 5.0, -13.4), 0.9);
-    // Marco del gong.
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).capsule(Vec3::new(s * 1.1, 0.0, -2.7), Vec3::new(s * 1.1, 2.9, -2.7), 0.1, 0.1, hex(0xa83a2c));
-        g.capsule(Vec3::new(s * 1.1, 0.7, -2.7), Vec3::new(s * 1.45, 0.0, -2.3), 0.07, 0.07, hex(0xa83a2c));
-    }
-    g.capsule(Vec3::new(-1.35, 2.85, -2.7), Vec3::new(1.35, 2.85, -2.7), 0.1, 0.1, hex(0xa83a2c));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g.append(&hay(), put(-4.5, 0.0, -9.9, 0.2, 1.0));
+        g.append(&skull(), put(4.0, -0.03, 3.9, -0.5, 1.1));
+        g.append(&wheel(), Transform::from_xyz(-5.4, 0.62, 3.2).with_rotation(Quat::from_rotation_y(0.5) * Quat::from_rotation_x(-0.25)).with_scale(Vec3::splat(1.9)));
+        // Mesetas al fondo, a los lados del sol.
+        for (k, (x, r, h)) in [(-40.0f32, 9.0f32, 15.0f32), (-22.0, 5.0, 10.0), (21.0, 6.0, 12.0), (39.0, 10.0, 16.0), (-10.5, 2.6, 6.5), (11.5, 2.2, 7.5)].into_iter().enumerate() {
+            g.tex(Tex::Rock).lathe(Vec3::new(x, -0.5, -56.0 - 4.0 * dice(k)), &[(r * 1.5, 0.0), (r * 1.05, h * 0.35), (r, h * 0.92), (r * 0.9, h), (0.0, h * 1.02)], 15, mix(hex(0xc9603f), hex(0xe88a50), dice(k + 3)));
+        }
+        bunting(&mut g, Vec3::new(-6.6, 5.0, -6.4), Vec3::new(6.6, 5.0, -6.4), 0.9);
+        bunting(&mut g, Vec3::new(-6.2, 5.0, -13.4), Vec3::new(6.2, 5.0, -13.4), 0.9);
+        // Marco del gong.
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Wood).capsule(Vec3::new(s * 1.1, 0.0, -2.7), Vec3::new(s * 1.1, 2.9, -2.7), 0.1, 0.1, hex(0xa83a2c));
+            g.capsule(Vec3::new(s * 1.1, 0.7, -2.7), Vec3::new(s * 1.45, 0.0, -2.3), 0.07, 0.07, hex(0xa83a2c));
+        }
+        g.capsule(Vec3::new(-1.35, 2.85, -2.7), Vec3::new(1.35, 2.85, -2.7), 0.1, 0.1, hex(0xa83a2c));
+        g
+    });
+    let mut kids = vec![set];
     // El sol, enorme, justo detrás del gong.
     let glow = kit.material("sol poniente", Color::WHITE, |c| StandardMaterial { base_color: c, unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Blend, ..default() });
     let mut sun = Geo::new();

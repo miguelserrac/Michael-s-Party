@@ -86,114 +86,120 @@ fn gap(n: usize) -> f32 {
 
 /// Templo antiguo en la jungla: escalinata, columnas, antorchas, enredaderas y trofeo.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Grass, -0.02, 60.0, hex(0xc9dc8a));
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, 0.0, 2.6), Vec3::new(7.4, 0.03, 2.9), hex(0xf0e2c4));
-    let w = 6.1;
-    for s in 1..=TOP {
-        let y = s as f32 * RISE;
-        let z = -(s as f32) * DEEP + 0.24;
-        let c = if s == TOP { hex(0xffe08a) } else if s % 5 == 0 { hex(0xf6d8a6) } else if s % 2 == 0 { hex(0xe9d9ba) } else { hex(0xdcc9a6) };
-        g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, y / 2.0, z), Vec3::new(w, y / 2.0, DEEP / 2.0 + 0.02), 0.03, c);
-        // Greca tallada en cada contrahuella.
-        for k in 0..13 {
-            g.tex(Tex::Concrete).block(Vec3::new((k as f32 - 6.0) * 0.9, y - RISE * 0.5, z + DEEP / 2.0 + 0.025), Vec3::new(0.27, 0.05, 0.012), lighten(c, 0.3));
-        }
-        // Alfombra de gala por el centro.
-        g.tex(Tex::Velvet).block(Vec3::new(0.0, y + 0.012, z), Vec3::new(1.25, 0.012, DEEP / 2.0 + 0.045), hex(0xc23a4a));
-        g.block(Vec3::new(0.0, y - RISE * 0.5, z + DEEP / 2.0 + 0.035), Vec3::new(1.25, RISE * 0.5, 0.012), hex(0xb03044));
-        for d in [-1.0f32, 1.0] {
-            g.tex(Tex::Metal).block(Vec3::new(d * 1.25, y + 0.016, z), Vec3::new(0.06, 0.016, DEEP / 2.0 + 0.05), hex(0xf2c14e));
-            g.block(Vec3::new(d * 1.25, y - RISE * 0.5, z + DEEP / 2.0 + 0.04), Vec3::new(0.06, RISE * 0.5, 0.014), hex(0xf2c14e));
-        }
-        // Marcas cada cinco escalones.
-        if s % 5 == 0 || s == TOP {
+    // Lo alto de cada pretil: uno de cada dos lleva columna y antorcha.
+    let parapet = |s: f32, k: usize| {
+        let step = 1.5 + k as f32 * 3.6;
+        Vec3::new(s * 6.75, step * RISE + 0.6, 0.3 - step * DEEP - 0.4)
+    };
+    let set = kit.scenery("strategy_steps", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Grass, -0.02, 60.0, hex(0xc9dc8a));
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, 0.0, 2.6), Vec3::new(7.4, 0.03, 2.9), hex(0xf0e2c4));
+        let w = 6.1;
+        for s in 1..=TOP {
+            let y = s as f32 * RISE;
+            let z = -(s as f32) * DEEP + 0.24;
+            let c = if s == TOP { hex(0xffe08a) } else if s % 5 == 0 { hex(0xf6d8a6) } else if s % 2 == 0 { hex(0xe9d9ba) } else { hex(0xdcc9a6) };
+            g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, y / 2.0, z), Vec3::new(w, y / 2.0, DEEP / 2.0 + 0.02), 0.03, c);
+            // Greca tallada en cada contrahuella.
+            for k in 0..13 {
+                g.tex(Tex::Concrete).block(Vec3::new((k as f32 - 6.0) * 0.9, y - RISE * 0.5, z + DEEP / 2.0 + 0.025), Vec3::new(0.27, 0.05, 0.012), lighten(c, 0.3));
+            }
+            // Alfombra de gala por el centro.
+            g.tex(Tex::Velvet).block(Vec3::new(0.0, y + 0.012, z), Vec3::new(1.25, 0.012, DEEP / 2.0 + 0.045), hex(0xc23a4a));
+            g.block(Vec3::new(0.0, y - RISE * 0.5, z + DEEP / 2.0 + 0.035), Vec3::new(1.25, RISE * 0.5, 0.012), hex(0xb03044));
             for d in [-1.0f32, 1.0] {
-                g.append(&star(0.16, hex(0xffc93a)), xyz(d * (w - 0.3), y - RISE * 0.45, z + DEEP / 2.0 + 0.05));
+                g.tex(Tex::Metal).block(Vec3::new(d * 1.25, y + 0.016, z), Vec3::new(0.06, 0.016, DEEP / 2.0 + 0.05), hex(0xf2c14e));
+                g.block(Vec3::new(d * 1.25, y - RISE * 0.5, z + DEEP / 2.0 + 0.04), Vec3::new(0.06, RISE * 0.5, 0.014), hex(0xf2c14e));
             }
-        }
-    }
-    let (ty, tz) = (TOP as f32 * RISE, -(TOP as f32) * DEEP);
-    // Terraza de arriba, con el trofeo en su pedestal y el frontón detrás.
-    g.tex(Tex::Masonry).block(Vec3::new(0.0, ty / 2.0, tz - 3.0), Vec3::new(8.6, ty / 2.0, 3.0), hex(0xe2cfac));
-    g.tex(Tex::Masonry).lathe(Vec3::new(0.0, ty, tz - 1.9), &[(1.1, 0.0), (1.1, 0.2), (0.75, 0.3), (0.62, 0.9), (0.85, 1.05), (0.85, 1.2), (0.0, 1.2)], 32, hex(0xffcf5a));
-    g.append(&trophy(), Transform::from_xyz(0.0, ty + 1.2, tz - 1.9).with_scale(Vec3::splat(1.15)));
-    for x in [-7.2f32, -4.6, 4.6, 7.2] {
-        g.append(&column(5.0, 0.42, hex(0xefdfbf)), xyz(x, ty, tz - 3.6));
-    }
-    g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, ty + 5.2, tz - 3.6), Vec3::new(8.3, 0.25, 0.75), 0.05, hex(0xefdfbf));
-    g.prism(&[Vec2::new(-8.3, 0.0), Vec2::new(8.3, 0.0), Vec2::new(0.0, 2.5)], 1.2, xyz(0.0, ty + 5.45, tz - 3.6), hex(0xe6d3ae));
-    g.append(&star(0.75, hex(0xffc93a)), xyz(0.0, ty + 6.35, tz - 2.95));
-    // Pretiles escalonados con columnas, antorchas y enredaderas.
-    let mut fires = vec![];
-    for s in [-1.0f32, 1.0] {
-        for k in 0..5 {
-            let step = 1.5 + k as f32 * 3.6;
-            let (y, z) = (step * RISE, 0.3 - step * DEEP);
-            g.tex(Tex::Masonry).rounded_box(Vec3::new(s * 6.75, (y + 0.6) / 2.0, z - 0.7), Vec3::new(0.6, (y + 0.6) / 2.0, 1.12), 0.06, hex(0xd6c19c));
-            let at = Vec3::new(s * 6.75, y + 0.6, z - 0.4);
-            if k % 2 == 0 {
-                g.append(&column(2.3, 0.3, hex(0xefdfbf)), Transform::from_translation(at));
-                g.append(&props::torch(), Transform::from_translation(at + Vec3::Y * 2.35).with_scale(Vec3::splat(1.15)));
-                fires.push(at + Vec3::Y * 3.55);
-            } else {
-                // Ídolo sonriente de piedra.
-                g.tex(Tex::Rock).rounded_box(at + Vec3::Y * 0.6, Vec3::new(0.42, 0.6, 0.38), 0.16, hex(0xc9c0a4));
-                for e in [-1.0f32, 1.0] {
-                    g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(e * 0.16, 0.78, 0.37), Vec3::new(0.08, 0.1, 0.05), hex(0x4f8f7a), 14, 8);
-                }
-                g.tex(Tex::Rock).rounded_box(at + Vec3::new(0.0, 0.42, 0.39), Vec3::new(0.24, 0.07, 0.04), 0.03, hex(0x7a7260));
-                g.rounded_box(at + Vec3::Y * 1.24, Vec3::new(0.5, 0.09, 0.46), 0.04, hex(0xd8a84a));
-            }
-            for v in 0..4 {
-                let x = s * (6.2 + 0.36 * v as f32);
-                let hang = 0.5 + 0.9 * dice(k * 5 + v);
-                let top = Vec3::new(x, y + 0.62, z + 0.44);
-                g.tex(Tex::Bark).tube(&[top, top - Vec3::Y * hang * 0.5 + Vec3::X * 0.05, top - Vec3::Y * hang], 0.025, hex(0x6fa048));
-                for l in 0..4 {
-                    g.tex(Tex::Leaf).ellipsoid_res(top - Vec3::Y * hang * (l as f32 + 0.5) / 4.0 + Vec3::new(0.07 * if l % 2 == 0 { 1.0 } else { -1.0 }, 0.0, 0.03), Vec3::new(0.12, 0.08, 0.03), mix(hex(0x4f9b45), hex(0x9bd65a), dice(l + v)), 10, 6);
+            // Marcas cada cinco escalones.
+            if s % 5 == 0 || s == TOP {
+                for d in [-1.0f32, 1.0] {
+                    g.append(&star(0.16, hex(0xffc93a)), xyz(d * (w - 0.3), y - RISE * 0.45, z + DEEP / 2.0 + 0.05));
                 }
             }
         }
-    }
-    // Dos cabezotas de piedra guardan la entrada, con musgo por sombrero.
-    for s in [-1.0f32, 1.0] {
-        let mut h = Geo::new();
-        let stone = hex(0xe6dcc0);
-        h.tex(Tex::Concrete).rounded_box(Vec3::Y * 1.35, Vec3::new(0.95, 1.35, 0.8), 0.32, stone);
-        h.rounded_box(Vec3::new(0.0, 1.95, 0.72), Vec3::new(0.86, 0.16, 0.22), 0.12, lighten(stone, 0.15));
-        h.rounded_box(Vec3::new(0.0, 1.35, 0.86), Vec3::new(0.2, 0.42, 0.24), 0.14, lighten(stone, 0.1));
-        h.rounded_box(Vec3::new(0.0, 0.62, 0.8), Vec3::new(0.52, 0.16, 0.1), 0.08, hex(0x5a5244));
-        for e in [-1.0f32, 1.0] {
-            h.tex(Tex::Lamp).ellipsoid_res(Vec3::new(e * 0.44, 1.62, 0.78), Vec3::new(0.17, 0.13, 0.08), hex(0x6affc8), 16, 9);
-            h.tex(Tex::Concrete).rounded_box(Vec3::new(e * 1.0, 1.4, 0.0), Vec3::new(0.14, 0.62, 0.3), 0.1, stone);
+        let (ty, tz) = (TOP as f32 * RISE, -(TOP as f32) * DEEP);
+        // Terraza de arriba, con el trofeo en su pedestal y el frontón detrás.
+        g.tex(Tex::Masonry).block(Vec3::new(0.0, ty / 2.0, tz - 3.0), Vec3::new(8.6, ty / 2.0, 3.0), hex(0xe2cfac));
+        g.tex(Tex::Masonry).lathe(Vec3::new(0.0, ty, tz - 1.9), &[(1.1, 0.0), (1.1, 0.2), (0.75, 0.3), (0.62, 0.9), (0.85, 1.05), (0.85, 1.2), (0.0, 1.2)], 32, hex(0xffcf5a));
+        g.append(&trophy(), Transform::from_xyz(0.0, ty + 1.2, tz - 1.9).with_scale(Vec3::splat(1.15)));
+        for x in [-7.2f32, -4.6, 4.6, 7.2] {
+            g.append(&column(5.0, 0.42, hex(0xefdfbf)), xyz(x, ty, tz - 3.6));
         }
-        h.tex(Tex::Leaf).ellipsoid(Vec3::Y * 2.68, Vec3::new(1.02, 0.24, 0.86), hex(0x6fae48));
-        g.append(&h, put(s * 5.55, 0.0, 1.5, -s * 0.35, 0.62));
-    }
-    // Muro de selva: copas grandes que cierran el fondo.
-    for k in 0..26usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        let at = Vec3::new(s * (11.0 + 0.9 * (k / 2) as f32 + 3.0 * dice(k + 60)), 0.0, -6.0 - 1.4 * (k / 2) as f32);
-        g.append(&props::tree(mix(hex(0x2f7a3c), hex(0x5fa844), dice(k + 8)), k as f32 + 0.5), put(at.x, 0.0, at.z, k as f32, 2.9 + 1.2 * dice(k + 13)));
-    }
-    // Selva y ruinas alrededor.
-    for k in 0..30usize {
-        let s = if k % 2 == 0 { -1.0 } else { 1.0 };
-        let at = Vec3::new(s * (8.6 + 9.0 * dice(k)), 0.0, 3.0 - 18.0 * dice(k + 40));
-        match k % 5 {
-            0 | 1 => g.append(&props::tree(mix(hex(0x4f9b3c), hex(0x8fca4e), dice(k)), k as f32), put(at.x, 0.0, at.z, k as f32, 1.4 + 0.6 * dice(k + 3))),
-            2 => g.append(&props::palm(s * 0.6), put(at.x, 0.0, at.z, 0.0, 1.2)),
-            3 => g.append(&column(1.2 + 1.6 * dice(k), 0.36, hex(0xe0cfae)), Transform::from_translation(at)),
-            _ => g.append(&props::bush(hex(0x6ab04a), k as f32), put(at.x, 0.0, at.z, 0.0, 1.7)),
-        };
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&props::flowers(hex(0xff8ac0), s), put(s * 6.4, 0.0, 3.8, 0.0, 1.5));
-        g.append(&props::flowers(hex(0xffd23a), s + 3.0), put(s * 7.9, 0.0, 2.6, 0.0, 1.4));
-    }
-    hills(&mut g, Tex::Grass, 0.0, -46.0, hex(0xa8c86a));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, ty + 5.2, tz - 3.6), Vec3::new(8.3, 0.25, 0.75), 0.05, hex(0xefdfbf));
+        g.prism(&[Vec2::new(-8.3, 0.0), Vec2::new(8.3, 0.0), Vec2::new(0.0, 2.5)], 1.2, xyz(0.0, ty + 5.45, tz - 3.6), hex(0xe6d3ae));
+        g.append(&star(0.75, hex(0xffc93a)), xyz(0.0, ty + 6.35, tz - 2.95));
+        // Pretiles escalonados con columnas, antorchas y enredaderas.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..5 {
+                let step = 1.5 + k as f32 * 3.6;
+                let (y, z) = (step * RISE, 0.3 - step * DEEP);
+                g.tex(Tex::Masonry).rounded_box(Vec3::new(s * 6.75, (y + 0.6) / 2.0, z - 0.7), Vec3::new(0.6, (y + 0.6) / 2.0, 1.12), 0.06, hex(0xd6c19c));
+                let at = parapet(s, k);
+                if k % 2 == 0 {
+                    g.append(&column(2.3, 0.3, hex(0xefdfbf)), Transform::from_translation(at));
+                    g.append(&props::torch(), Transform::from_translation(at + Vec3::Y * 2.35).with_scale(Vec3::splat(1.15)));
+                } else {
+                    // Ídolo sonriente de piedra.
+                    g.tex(Tex::Rock).rounded_box(at + Vec3::Y * 0.6, Vec3::new(0.42, 0.6, 0.38), 0.16, hex(0xc9c0a4));
+                    for e in [-1.0f32, 1.0] {
+                        g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(e * 0.16, 0.78, 0.37), Vec3::new(0.08, 0.1, 0.05), hex(0x4f8f7a), 14, 8);
+                    }
+                    g.tex(Tex::Rock).rounded_box(at + Vec3::new(0.0, 0.42, 0.39), Vec3::new(0.24, 0.07, 0.04), 0.03, hex(0x7a7260));
+                    g.rounded_box(at + Vec3::Y * 1.24, Vec3::new(0.5, 0.09, 0.46), 0.04, hex(0xd8a84a));
+                }
+                for v in 0..4 {
+                    let x = s * (6.2 + 0.36 * v as f32);
+                    let hang = 0.5 + 0.9 * dice(k * 5 + v);
+                    let top = Vec3::new(x, y + 0.62, z + 0.44);
+                    g.tex(Tex::Bark).tube(&[top, top - Vec3::Y * hang * 0.5 + Vec3::X * 0.05, top - Vec3::Y * hang], 0.025, hex(0x6fa048));
+                    for l in 0..4 {
+                        g.tex(Tex::Leaf).ellipsoid_res(top - Vec3::Y * hang * (l as f32 + 0.5) / 4.0 + Vec3::new(0.07 * if l % 2 == 0 { 1.0 } else { -1.0 }, 0.0, 0.03), Vec3::new(0.12, 0.08, 0.03), mix(hex(0x4f9b45), hex(0x9bd65a), dice(l + v)), 10, 6);
+                    }
+                }
+            }
+        }
+        // Dos cabezotas de piedra guardan la entrada, con musgo por sombrero.
+        for s in [-1.0f32, 1.0] {
+            let mut h = Geo::new();
+            let stone = hex(0xe6dcc0);
+            h.tex(Tex::Concrete).rounded_box(Vec3::Y * 1.35, Vec3::new(0.95, 1.35, 0.8), 0.32, stone);
+            h.rounded_box(Vec3::new(0.0, 1.95, 0.72), Vec3::new(0.86, 0.16, 0.22), 0.12, lighten(stone, 0.15));
+            h.rounded_box(Vec3::new(0.0, 1.35, 0.86), Vec3::new(0.2, 0.42, 0.24), 0.14, lighten(stone, 0.1));
+            h.rounded_box(Vec3::new(0.0, 0.62, 0.8), Vec3::new(0.52, 0.16, 0.1), 0.08, hex(0x5a5244));
+            for e in [-1.0f32, 1.0] {
+                h.tex(Tex::Lamp).ellipsoid_res(Vec3::new(e * 0.44, 1.62, 0.78), Vec3::new(0.17, 0.13, 0.08), hex(0x6affc8), 16, 9);
+                h.tex(Tex::Concrete).rounded_box(Vec3::new(e * 1.0, 1.4, 0.0), Vec3::new(0.14, 0.62, 0.3), 0.1, stone);
+            }
+            h.tex(Tex::Leaf).ellipsoid(Vec3::Y * 2.68, Vec3::new(1.02, 0.24, 0.86), hex(0x6fae48));
+            g.append(&h, put(s * 5.55, 0.0, 1.5, -s * 0.35, 0.62));
+        }
+        // Muro de selva: copas grandes que cierran el fondo.
+        for k in 0..26usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            let at = Vec3::new(s * (11.0 + 0.9 * (k / 2) as f32 + 3.0 * dice(k + 60)), 0.0, -6.0 - 1.4 * (k / 2) as f32);
+            g.append(&props::tree(mix(hex(0x2f7a3c), hex(0x5fa844), dice(k + 8)), k as f32 + 0.5), put(at.x, 0.0, at.z, k as f32, 2.9 + 1.2 * dice(k + 13)));
+        }
+        // Selva y ruinas alrededor.
+        for k in 0..30usize {
+            let s = if k % 2 == 0 { -1.0 } else { 1.0 };
+            let at = Vec3::new(s * (8.6 + 9.0 * dice(k)), 0.0, 3.0 - 18.0 * dice(k + 40));
+            match k % 5 {
+                0 | 1 => g.append(&props::tree(mix(hex(0x4f9b3c), hex(0x8fca4e), dice(k)), k as f32), put(at.x, 0.0, at.z, k as f32, 1.4 + 0.6 * dice(k + 3))),
+                2 => g.append(&props::palm(s * 0.6), put(at.x, 0.0, at.z, 0.0, 1.2)),
+                3 => g.append(&column(1.2 + 1.6 * dice(k), 0.36, hex(0xe0cfae)), Transform::from_translation(at)),
+                _ => g.append(&props::bush(hex(0x6ab04a), k as f32), put(at.x, 0.0, at.z, 0.0, 1.7)),
+            };
+        }
+        for s in [-1.0f32, 1.0] {
+            g.append(&props::flowers(hex(0xff8ac0), s), put(s * 6.4, 0.0, 3.8, 0.0, 1.5));
+            g.append(&props::flowers(hex(0xffd23a), s + 3.0), put(s * 7.9, 0.0, 2.6, 0.0, 1.4));
+        }
+        hills(&mut g, Tex::Grass, 0.0, -46.0, hex(0xa8c86a));
+        g
+    });
+    let mut kids = vec![set];
     kids.extend(crate::sky::spawn(kit, hex(0xffd2a0), hex(0x5a86dc)));
     // Rayos de sol entre las copas y polen dorado.
     let light = light_material(kit);
@@ -205,7 +211,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     }
     kids.extend(flurry(kit, 60, hex(0xffe88a), Vec3::new(8.0, 9.0, 7.0), -0.16, 0.035));
     let glow = kit.mats.glow.clone();
-    for (k, f) in fires.into_iter().enumerate() {
+    for k in 0..6usize {
+        let f = parapet(if k < 3 { -1.0 } else { 1.0 }, 2 * (k % 3)) + Vec3::Y * 3.55;
         let e = kit.geo(props::flame(), &glow, Transform::from_translation(f - Vec3::Y * 0.12).with_scale(Vec3::splat(1.3)));
         kit.commands.entity(e).insert((NotShadowCaster, Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.13, speed: 7.0, phase: k as f32 }));
         kids.push(e);

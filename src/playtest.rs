@@ -15,21 +15,22 @@ use crate::board::rules::{GOAL, Place};
 use crate::catalog::Mode;
 use crate::input::Press;
 use crate::minigames::{MinigameId, Phase, Run};
+use crate::rehearsal::Rehearsal;
 use crate::state::*;
 use crate::storage::Records;
 use crate::transition::Transit;
 use crate::ui::world::WorldLabel;
 use crate::ui::{Activate, Keyed, UiAction};
 
-struct Playtest {
-    app: App,
+pub struct Playtest {
+    pub app: App,
     seconds: f32,
     /// Segundos por fotograma.
     dt: f32,
 }
 
 impl Playtest {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let mut app = App::new();
         app.add_plugins(
             DefaultPlugins
@@ -403,6 +404,8 @@ fn bots_keep_the_board_moving() {
     let mut last = String::new();
     while rounds < 6 && g.screen() != Screen::Ceremony {
         g.step_and_begin();
+        // Jugando de verdad, el ensayo de un reto acaba antes de que se cierre el telón.
+        g.app.world().resource::<Rehearsal>().settle();
         if g.screen() == Screen::Board {
             time += 1.0 / 30.0;
             let b = g.app.world().resource::<Board>();
@@ -873,4 +876,114 @@ fn curtains_cover_every_change_of_screen() {
         g.act(UiAction::ExitToMenu);
         assert!(!busy(&g) && g.screen() == Screen::MainMenu);
     }
+}
+
+/// Lo que pesa todo lo que hay guardado, en mallas y en texturas. Sin tarjeta gráfica no se sube
+/// nada, así que sigue todo a la vista.
+fn held(g: &Playtest) -> u64 {
+    let w = g.app.world();
+    let meshes: usize = w.resource::<Assets<Mesh>>().iter().map(|(_, m)| m.get_vertex_buffer_size() + m.get_index_buffer_bytes().map_or(0, <[u8]>::len)).sum();
+    let images: usize = w.resource::<Assets<Image>>().iter().map(|(_, i)| i.data.as_ref().map_or(0, Vec::len)).sum();
+    (meshes + images) as u64 >> 20
+}
+
+/// Lo mismo, desglosado por tamaños: para saber qué se ha quedado.
+fn inventory(g: &Playtest) -> String {
+    let w = g.app.world();
+    let mut kinds: std::collections::BTreeMap<String, (usize, usize)> = default();
+    for (_, i) in w.resource::<Assets<Image>>().iter() {
+        let k = kinds.entry(format!("{}x{}x{}", i.width(), i.height(), i.texture_descriptor.size.depth_or_array_layers)).or_default();
+        *k = (k.0 + 1, k.1 + i.data.as_ref().map_or(0, Vec::len));
+    }
+    for (_, m) in w.resource::<Assets<Mesh>>().iter() {
+        let k = kinds.entry("mallas".into()).or_default();
+        *k = (k.0 + 1, k.1 + m.get_vertex_buffer_size() + m.get_index_buffer_bytes().map_or(0, <[u8]>::len));
+    }
+    let mut kinds: Vec<_> = kinds.into_iter().collect();
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.1.1));
+    kinds.iter().take(9).map(|(name, (n, bytes))| format!("{name}: {n} en {} MB", bytes >> 20)).collect::<Vec<_>>().join(" · ")
+}
+
+/// Quien entra al bingo nada más abrir el juego, con las fotos de la casa a medio hacer, ve todas
+/// las caras de los cartones enseguida.
+#[test]
+fn bingo_faces_arrive_even_right_after_boot() {
+    let mut g = Playtest::new();
+    g.act(UiAction::AcceptGame(Game::Mode(Mode::Bingo)));
+    g.act(UiAction::SetPlayers(8));
+    g.act(UiAction::Start);
+    g.until(4.0, "el bingo", |g| g.screen() == Screen::Party);
+    assert!(crate::booth::faces_due(g.app.world()) > 0, "ya estaban todas: esto no prueba nada");
+    // Se hacen en otro hilo, así que aquí se va al paso del reloj.
+    let end = g.seconds + 20.0;
+    while crate::booth::faces_due(g.app.world()) > 0 {
+        assert!(g.seconds < end, "faltan {} caras", crate::booth::faces_due(g.app.world()));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        g.step();
+    }
+    println!("caras listas a los {:.1} s", g.seconds + 20.0 - end);
+    assert_eq!(g.screen(), Screen::Party);
+}
+
+/// Encadena partidas de modos distintos, cada una con dos minijuegos, sus idas y vueltas y caras
+/// nuevas, y vuelve siempre al menú: lo que se usó en una no se puede quedar para siempre.
+#[test]
+fn memory_does_not_grow_party_after_party() {
+    use crate::minigames::Outcome;
+    let mut g = Playtest::new().coarse(10.0);
+    g.act(UiAction::Goto(Screen::MainMenu));
+    // Hasta que todas las tarjetas del menú tienen su foto. El reloj de la prueba corre mucho más
+    // que los hilos que las preparan: se les espera.
+    let (mut after, mut peak, mut steps) = (vec![], (0, String::new()), 0);
+    while !crate::booth::all_taken(g.app.world()) {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        g.step();
+        steps += 1;
+        if steps % 20 == 0 && held(&g) > peak.0 {
+            peak = (held(&g), format!("las fotos: {}", inventory(&g)));
+        }
+    }
+    println!("con las fotos de las tarjetas, como mucho {} MB", peak.0);
+    for mode in [Mode::Bingo, Mode::Island, Mode::ColorTrio, Mode::WorldTour, Mode::LuckyWheel, Mode::Pairs, Mode::ColorTrio] {
+        g.act(UiAction::AcceptGame(Game::Mode(mode)));
+        let people = if mode == Mode::Pairs { 2 } else { 8 };
+        g.act(UiAction::SetPlayers(people));
+        g.act(UiAction::Start);
+        let end = g.seconds + 1500.0;
+        let (mut played, mut before) = (0, Screen::MainMenu);
+        // Un bingo con suerte puede acabar antes.
+        while g.screen() != Screen::Ceremony && (played < 2 || g.screen() == Screen::Minigame || !g.app.world().resource::<Transit>().idle()) {
+            assert!(g.seconds < end, "{mode:?}: no llegan los minijuegos ({played})");
+            g.step_and_begin();
+            if ((g.seconds * 10.0) as usize).is_multiple_of(31) {
+                g.app.world_mut().write_message(Press(0));
+            }
+            let now = g.screen();
+            if now != before {
+                played += usize::from(now == Screen::Minigame);
+                if held(&g) > peak.0 {
+                    peak = (held(&g), format!("{mode:?}, {now:?}: {}", inventory(&g)));
+                }
+            }
+            before = now;
+            // Con un rato de juego basta.
+            let mut run = g.app.world_mut().resource_mut::<Run>();
+            if now == Screen::Minigame && run.phase == Phase::Play && run.t > 3.0 {
+                run.finish((0..people).map(|i| Outcome { place: i + 1, detail: String::new() }).collect());
+            }
+        }
+        g.act(UiAction::ExitToMenu);
+        // También se espera a los ensayos que hayan quedado a medias.
+        while g.app.world().resource::<Rehearsal>().rehearsing() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            g.step();
+        }
+        g.run(12.0);
+        assert_eq!(g.screen(), Screen::MainMenu);
+        after.push(held(&g));
+        println!("{mode:?}: {} MB · {}", held(&g), inventory(&g));
+    }
+    println!("en el menú, tras cada partida: {after:?} MB; como mucho: {} MB · {}", peak.0, peak.1);
+    assert!(after.iter().all(|a| *a <= after[0] + 30), "{after:?}");
+    assert!(peak.0 < 700, "como mucho: {} MB · {}", peak.0, peak.1);
 }

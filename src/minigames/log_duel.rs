@@ -196,110 +196,113 @@ fn idol() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Paredes del cañón, en capas, y la pradera de arriba con su borde descolgado.
-    let strata = [hex(0xa07a5c), hex(0xc79a70), hex(0x8e6e58), hex(0xd8b184), hex(0xb08564)];
-    let wall = |u: f32, h: f32| {
-        let (p, out) = rim(u);
-        let b = 0.32 * (h * 2.3 + (u * 21.0).sin()).sin() + 0.3 * (u * 57.0 + h * 0.7).sin() * (h * 0.9 + u * 13.0).cos() + 0.16 * (u * 131.0 + h * 3.0).sin();
-        p + out * (b + 0.11 * h - 0.3)
-    };
-    g.tex(Tex::Rock).surface(150, 26, false, |u, v| {
-        let h = -0.6 + (crest(rim(u).0) + 0.6) * v;
-        let p = wall(u, h);
-        Vec3::new(p.x, SEA + h, p.y)
-    }, |p, _| {
-        let band = (p.y + 0.25 * (p.x * 0.8 + p.z * 0.6).sin()) * 1.15 + 20.0;
-        let (i, f) = (band as usize, smooth(0.35, 0.65, band.fract()));
-        let c = mix(strata[i % 5], strata[(i + 1) % 5], f);
-        // Húmeda y verdosa al pie; dorada arriba.
-        mix(mix(c, hex(0x5f7d58), 0.75 * smooth(SEA + 0.9, SEA + 0.1, p.y)), lighten(c, 0.2), smooth(SEA + 3.0, SEA + 7.0, p.y))
-    });
-    g.tex(Tex::Grass).surface(150, 14, false, |u, v| {
-        let (p, out) = rim(u);
-        let h = crest(p);
-        let drip = 0.32 + 0.28 * (u * 173.0).sin().abs();
-        if v < 0.16 {
-            // El borde, que cuelga un poco.
-            let k = v / 0.16;
-            let q = p + out * (0.11 * h - 0.85 + 0.35 * k * k);
-            return Vec3::new(q.x, SEA + h + 0.12 - drip * (1.0 - k) * (1.0 - k), q.y);
-        }
-        let d = ((v - 0.16) / 0.84).powi(2) * 34.0;
-        let q = p + out * (0.11 * h - 0.5 + d);
-        Vec3::new(q.x, SEA + h + 0.12 + 0.05 * d + 0.3 * (d * 0.5 + u * 40.0).sin() * smooth(1.5, 5.0, d), q.y)
-    }, |p, _| mix(hex(0x9cc454), hex(0xdcec86), 0.5 + 0.5 * (p.x * 0.7 + (p.z * 0.6).sin() * 2.0).sin()));
-    let ledge = |u: f32, d: f32| {
-        let (p, out) = rim(u);
-        let (h, q) = (crest(p), p + out * (0.11 * crest(p) + d));
-        Vec3::new(q.x, SEA + h + 0.12 + 0.05 * d, q.y)
-    };
-    // Selva: árboles y palmeras detrás, matas y flores asomadas al borde, lianas por la pared.
-    for k in 0..46usize {
-        let u = 0.05 + 0.9 * (k as f32 + 0.6 * dice(k)) / 46.0;
-        if (u - 0.5).abs() < 0.035 {
-            continue;
-        }
-        let at = |d: f32, yaw: f32, s: f32| Transform::from_translation(ledge(u, d)).with_rotation(Quat::from_rotation_y(yaw)).with_scale(Vec3::splat(s));
-        let s = 1.5 + 0.9 * dice(k + 8);
-        match k % 4 {
-            0 => { g.append(&props::palm(0.35 * (0.5 - u).signum()), at(2.3 + 1.6 * dice(k + 3), k as f32, s * 0.9)); }
-            _ => { g.append(&props::tree(mix(hex(0x3a9448), hex(0xa4d64e), dice(k + 2)), k as f32), at(2.8 + 4.5 * dice(k + 5), k as f32, s)); }
-        }
-        g.append(&props::bush(mix(hex(0x449a42), hex(0x86c84c), dice(k + 12)), k as f32), at(1.7 + 0.5 * dice(k), k as f32, 0.75));
-        if k % 2 == 0 {
-            g.append(&props::flowers([hex(0xff6fa5), hex(0xffd23a), hex(0xff8a3c), hex(0xc58cff)][k / 2 % 4], k as f32), at(0.25, 0.0, 1.3));
-        }
-        // Liana: cuelga del borde pegada a la roca.
-        let (p, out) = rim(u);
-        let h = crest(p);
-        let l = 1.2 + 2.4 * dice(k + 31);
-        let line = |t: f32| {
-            let q = wall(u, h - l * t) - out * 0.16;
-            Vec3::new(q.x, SEA + h - l * t, q.y)
+    let set = kit.scenery("log_duel", 0, || {
+        let mut g = Geo::new();
+        // Paredes del cañón, en capas, y la pradera de arriba con su borde descolgado.
+        let strata = [hex(0xa07a5c), hex(0xc79a70), hex(0x8e6e58), hex(0xd8b184), hex(0xb08564)];
+        let wall = |u: f32, h: f32| {
+            let (p, out) = rim(u);
+            let b = 0.32 * (h * 2.3 + (u * 21.0).sin()).sin() + 0.3 * (u * 57.0 + h * 0.7).sin() * (h * 0.9 + u * 13.0).cos() + 0.16 * (u * 131.0 + h * 3.0).sin();
+            p + out * (b + 0.11 * h - 0.3)
         };
-        g.tex(Tex::Leaf).tube(&(0..=6).map(|j| line(j as f32 / 6.0)).collect::<Vec<_>>(), 0.035, hex(0x4a8436));
-        for j in 1..7usize {
-            g.ellipsoid_res(line(j as f32 / 6.2) - (out * 0.06).extend(0.0).xzy(), Vec3::new(0.19, 0.11, 0.19), mix(hex(0x4f9e3e), hex(0x9edb58), dice(k * 7 + j)), 9, 6);
-        }
-    }
-    for k in 0..26usize {
-        let u = 0.06 + 0.88 * k as f32 / 25.0;
-        let (p, out) = rim(u);
-        let q = p - out * (0.15 + 0.5 * dice(k + 6));
-        g.append(&props::rock(mix(hex(0x8f8574), hex(0xc4b59c), dice(k)), k as f32), put(q.x, SEA - 0.15, q.y, k as f32, 0.45 + 0.6 * dice(k + 2)));
-    }
-    // Dos cabezones de piedra flanquean la cascada.
-    for s in [-1.0f32, 1.0] {
-        g.append(&idol(), put(s * 3.25, SEA - 0.15, -9.4, -s * 0.42, 1.05));
-        // Postes que aguantan las sogas.
-        for z in [-0.9f32, 0.9] {
-            g.tex(Tex::Bark).capsule(Vec3::new(s * 5.7, SEA - 0.5, z), Vec3::new(s * 5.6, TOP + 4.7, z), 0.24, 0.18, hex(0xa87446));
-            for y in [-1.6f32, 0.9, 3.4] {
-                g.tex(Tex::Cloth).torus(Vec3::new(s * 5.65, TOP + y, z), 0.21, 0.05, hex(0xe2c088));
+        g.tex(Tex::Rock).surface(150, 26, false, |u, v| {
+            let h = -0.6 + (crest(rim(u).0) + 0.6) * v;
+            let p = wall(u, h);
+            Vec3::new(p.x, SEA + h, p.y)
+        }, |p, _| {
+            let band = (p.y + 0.25 * (p.x * 0.8 + p.z * 0.6).sin()) * 1.15 + 20.0;
+            let (i, f) = (band as usize, smooth(0.35, 0.65, band.fract()));
+            let c = mix(strata[i % 5], strata[(i + 1) % 5], f);
+            // Húmeda y verdosa al pie; dorada arriba.
+            mix(mix(c, hex(0x5f7d58), 0.75 * smooth(SEA + 0.9, SEA + 0.1, p.y)), lighten(c, 0.2), smooth(SEA + 3.0, SEA + 7.0, p.y))
+        });
+        g.tex(Tex::Grass).surface(150, 14, false, |u, v| {
+            let (p, out) = rim(u);
+            let h = crest(p);
+            let drip = 0.32 + 0.28 * (u * 173.0).sin().abs();
+            if v < 0.16 {
+                // El borde, que cuelga un poco.
+                let k = v / 0.16;
+                let q = p + out * (0.11 * h - 0.85 + 0.35 * k * k);
+                return Vec3::new(q.x, SEA + h + 0.12 - drip * (1.0 - k) * (1.0 - k), q.y);
+            }
+            let d = ((v - 0.16) / 0.84).powi(2) * 34.0;
+            let q = p + out * (0.11 * h - 0.5 + d);
+            Vec3::new(q.x, SEA + h + 0.12 + 0.05 * d + 0.3 * (d * 0.5 + u * 40.0).sin() * smooth(1.5, 5.0, d), q.y)
+        }, |p, _| mix(hex(0x9cc454), hex(0xdcec86), 0.5 + 0.5 * (p.x * 0.7 + (p.z * 0.6).sin() * 2.0).sin()));
+        let ledge = |u: f32, d: f32| {
+            let (p, out) = rim(u);
+            let (h, q) = (crest(p), p + out * (0.11 * crest(p) + d));
+            Vec3::new(q.x, SEA + h + 0.12 + 0.05 * d, q.y)
+        };
+        // Selva: árboles y palmeras detrás, matas y flores asomadas al borde, lianas por la pared.
+        for k in 0..46usize {
+            let u = 0.05 + 0.9 * (k as f32 + 0.6 * dice(k)) / 46.0;
+            if (u - 0.5).abs() < 0.035 {
+                continue;
+            }
+            let at = |d: f32, yaw: f32, s: f32| Transform::from_translation(ledge(u, d)).with_rotation(Quat::from_rotation_y(yaw)).with_scale(Vec3::splat(s));
+            let s = 1.5 + 0.9 * dice(k + 8);
+            match k % 4 {
+                0 => { g.append(&props::palm(0.35 * (0.5 - u).signum()), at(2.3 + 1.6 * dice(k + 3), k as f32, s * 0.9)); }
+                _ => { g.append(&props::tree(mix(hex(0x3a9448), hex(0xa4d64e), dice(k + 2)), k as f32), at(2.8 + 4.5 * dice(k + 5), k as f32, s)); }
+            }
+            g.append(&props::bush(mix(hex(0x449a42), hex(0x86c84c), dice(k + 12)), k as f32), at(1.7 + 0.5 * dice(k), k as f32, 0.75));
+            if k % 2 == 0 {
+                g.append(&props::flowers([hex(0xff6fa5), hex(0xffd23a), hex(0xff8a3c), hex(0xc58cff)][k / 2 % 4], k as f32), at(0.25, 0.0, 1.3));
+            }
+            // Liana: cuelga del borde pegada a la roca.
+            let (p, out) = rim(u);
+            let h = crest(p);
+            let l = 1.2 + 2.4 * dice(k + 31);
+            let line = |t: f32| {
+                let q = wall(u, h - l * t) - out * 0.16;
+                Vec3::new(q.x, SEA + h - l * t, q.y)
+            };
+            g.tex(Tex::Leaf).tube(&(0..=6).map(|j| line(j as f32 / 6.0)).collect::<Vec<_>>(), 0.035, hex(0x4a8436));
+            for j in 1..7usize {
+                g.ellipsoid_res(line(j as f32 / 6.2) - (out * 0.06).extend(0.0).xzy(), Vec3::new(0.19, 0.11, 0.19), mix(hex(0x4f9e3e), hex(0x9edb58), dice(k * 7 + j)), 9, 6);
             }
         }
-        g.tex(Tex::Bark).capsule(Vec3::new(s * 5.6, TOP + 4.5, -1.2), Vec3::new(s * 5.6, TOP + 4.5, 1.2), 0.14, 0.14, hex(0xa87446));
-        g.append(&flag(if s < 0.0 { SKY } else { TEAM[0] }, 1.6), put(s * 5.6, TOP + 4.5, 0.0, if s < 0.0 { 0.0 } else { PI }, 1.0));
-        // Hojas enormes en primer plano, a los lados.
-        for k in 0..7usize {
-            let a = 0.25 + 0.36 * k as f32;
-            let root = Vec3::new(s * 4.6, -2.7, 4.6);
-            let d = Vec3::new(-s * a.cos(), a.sin() * 1.15, 0.12 * (k as f32 - 3.0));
-            let len = 1.35 + 0.35 * dice(k);
-            g.tex(Tex::Leaf).surface(7, 14, false, |u, v| {
-                let w = 0.24 * (v * PI).sin().max(0.0).powf(0.7) * (1.0 - 0.35 * (v * 26.0).sin().abs());
-                let side = Vec3::new(-d.y, d.x, 0.0).normalize();
-                root + d * len * v + side * (u * 2.0 - 1.0) * w + Vec3::new(0.0, -0.5 * v * v, 0.09 * (1.0 - (u * 2.0 - 1.0).abs()))
-            }, |_, _| mix(hex(0x2f7a3c), hex(0x5fb04a), dice(k + 3)));
-            g.surface(7, 14, false, |u, v| {
-                let w = 0.24 * (v * PI).sin().max(0.0).powf(0.7) * (1.0 - 0.35 * (v * 26.0).sin().abs());
-                let side = Vec3::new(-d.y, d.x, 0.0).normalize();
-                root + d * len * v - side * (u * 2.0 - 1.0) * w + Vec3::new(0.0, -0.5 * v * v, 0.085 * (1.0 - (u * 2.0 - 1.0).abs()))
-            }, |_, _| mix(hex(0x2f7a3c), hex(0x5fb04a), dice(k + 3)));
+        for k in 0..26usize {
+            let u = 0.06 + 0.88 * k as f32 / 25.0;
+            let (p, out) = rim(u);
+            let q = p - out * (0.15 + 0.5 * dice(k + 6));
+            g.append(&props::rock(mix(hex(0x8f8574), hex(0xc4b59c), dice(k)), k as f32), put(q.x, SEA - 0.15, q.y, k as f32, 0.45 + 0.6 * dice(k + 2)));
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Dos cabezones de piedra flanquean la cascada.
+        for s in [-1.0f32, 1.0] {
+            g.append(&idol(), put(s * 3.25, SEA - 0.15, -9.4, -s * 0.42, 1.05));
+            // Postes que aguantan las sogas.
+            for z in [-0.9f32, 0.9] {
+                g.tex(Tex::Bark).capsule(Vec3::new(s * 5.7, SEA - 0.5, z), Vec3::new(s * 5.6, TOP + 4.7, z), 0.24, 0.18, hex(0xa87446));
+                for y in [-1.6f32, 0.9, 3.4] {
+                    g.tex(Tex::Cloth).torus(Vec3::new(s * 5.65, TOP + y, z), 0.21, 0.05, hex(0xe2c088));
+                }
+            }
+            g.tex(Tex::Bark).capsule(Vec3::new(s * 5.6, TOP + 4.5, -1.2), Vec3::new(s * 5.6, TOP + 4.5, 1.2), 0.14, 0.14, hex(0xa87446));
+            g.append(&flag(if s < 0.0 { SKY } else { TEAM[0] }, 1.6), put(s * 5.6, TOP + 4.5, 0.0, if s < 0.0 { 0.0 } else { PI }, 1.0));
+            // Hojas enormes en primer plano, a los lados.
+            for k in 0..7usize {
+                let a = 0.25 + 0.36 * k as f32;
+                let root = Vec3::new(s * 4.6, -2.7, 4.6);
+                let d = Vec3::new(-s * a.cos(), a.sin() * 1.15, 0.12 * (k as f32 - 3.0));
+                let len = 1.35 + 0.35 * dice(k);
+                g.tex(Tex::Leaf).surface(7, 14, false, |u, v| {
+                    let w = 0.24 * (v * PI).sin().max(0.0).powf(0.7) * (1.0 - 0.35 * (v * 26.0).sin().abs());
+                    let side = Vec3::new(-d.y, d.x, 0.0).normalize();
+                    root + d * len * v + side * (u * 2.0 - 1.0) * w + Vec3::new(0.0, -0.5 * v * v, 0.09 * (1.0 - (u * 2.0 - 1.0).abs()))
+                }, |_, _| mix(hex(0x2f7a3c), hex(0x5fb04a), dice(k + 3)));
+                g.surface(7, 14, false, |u, v| {
+                    let w = 0.24 * (v * PI).sin().max(0.0).powf(0.7) * (1.0 - 0.35 * (v * 26.0).sin().abs());
+                    let side = Vec3::new(-d.y, d.x, 0.0).normalize();
+                    root + d * len * v - side * (u * 2.0 - 1.0) * w + Vec3::new(0.0, -0.5 * v * v, 0.085 * (1.0 - (u * 2.0 - 1.0).abs()))
+                }, |_, _| mix(hex(0x2f7a3c), hex(0x5fb04a), dice(k + 3)));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set];
     // La cascada se descuelga por la muesca, con hebras y espuma en los bordes.
     let fall = kit.mats.waterfall.clone();
     let drop = |kit: &mut Kit, at: Vec3, yaw: f32, w: f32, h: f32, bulge: f32| {

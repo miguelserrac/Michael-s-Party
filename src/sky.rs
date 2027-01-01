@@ -183,6 +183,12 @@ pub struct Mood {
     now: Look,
 }
 
+impl Default for Mood {
+    fn default() -> Self {
+        Self { want: Look::MENU, now: Look::MENU }
+    }
+}
+
 impl Mood {
     /// Cambio inmediato, para empezar una escena.
     pub fn cut(&mut self, l: Look) {
@@ -205,7 +211,7 @@ pub struct Drift {
 }
 
 pub fn plugin(app: &mut App) {
-    app.insert_resource(Mood { want: Look::MENU, now: Look::MENU })
+    app.init_resource::<Mood>()
         .insert_resource(GlobalAmbientLight::default())
         .add_systems(Startup, setup)
         .add_systems(Update, (weather, drift));

@@ -147,45 +147,48 @@ fn plane() -> Geo {
 }
 
 fn scenery(kit: &mut Kit, half: f32) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Tiles).disc(Vec3::ZERO, 16.0, hex(0xffe9c8));
-    g.tex(Tex::Sand).disc(Vec3::Y * -0.03, 70.0, hex(0xf6dda6));
-    for r in [half + 2.4, half + 3.2] {
-        g.tex(Tex::Tiles).lathe(Vec3::Y * 0.01, &[(r, 0.0), (r - 0.28, 0.0)], 64, hex(0x4fc3c9));
-    }
-    for (k, (x, z)) in [(-half - 3.2, -2.4), (half + 3.2, -2.6), (-half - 4.8, 1.4), (half + 4.8, 1.2)].into_iter().enumerate() {
-        g.append(&parasol([hex(0xff6a5a), hex(0x35b8f0), hex(0xffc22e), hex(0x4fcf7a)][k]), xyz(x, 0.0, z));
-    }
-    g.append(&stall(), put(-3.6, 0.0, -5.8, 0.15, 1.15));
-    for k in 0..5 {
-        g.append(&house(3.6, 4.2 + 1.6 * dice(k), [hex(0xffb8a8), hex(0xffe0a0), hex(0xb8e4d0), hex(0xc8d4ff), hex(0xffc8e0)][k], k), xyz(-10.0 + k as f32 * 5.2, 0.0, -12.0));
-    }
-    // Cubos con hielo, cajas de cascos vacíos y una pizarra de precios sin precios.
-    for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
-        g.append(&ice_bucket(k * 2 + 1), put(s * (half + 0.75), 0.0, 1.5, 0.0, 1.0));
-        g.append(&crate_box(0.95, Some([hex(0xff7a5a), hex(0x5ac8f0)][k])), put(s * (half + 1.9), 0.0, 0.5, 0.3 * s, 1.0));
-        g.append(&crate_box(0.95, None), put(s * (half + 1.7), 0.0, -0.7, -0.2 * s, 1.0));
-        for j in 0..4 {
-            g.append(&bottle(PLAYER_COLORS[(j + k * 4) % 8], true), xyz(s * (half + 1.7) + 0.4 * (j % 2) as f32 - 0.2, 0.06, -0.9 + 0.4 * (j / 2) as f32).with_scale(Vec3::splat(0.26)));
+    let set = kit.scenery("soda_shake", half.to_bits() as usize, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Tiles).disc(Vec3::ZERO, 16.0, hex(0xffe9c8));
+        g.tex(Tex::Sand).disc(Vec3::Y * -0.03, 70.0, hex(0xf6dda6));
+        for r in [half + 2.4, half + 3.2] {
+            g.tex(Tex::Tiles).lathe(Vec3::Y * 0.01, &[(r, 0.0), (r - 0.28, 0.0)], 64, hex(0x4fc3c9));
         }
-        string_lights(&mut g, Vec3::new(s * (half + 3.2), 2.85, -2.5), Vec3::new(s * 1.2, 4.4, -4.6), 0.5);
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(1.15, 0.75, -4.4), Vec3::new(0.5, 0.72, 0.05), 0.05, WALNUT);
-    g.tex(Tex::Plain).rounded_box(Vec3::new(1.15, 0.82, -4.33), Vec3::new(0.4, 0.56, 0.03), 0.02, hex(0x3a4a52));
-    g.append(&bottle(hex(0xffc22e), true), xyz(1.15, 0.45, -4.3).with_scale(Vec3::new(0.24, 0.24, 0.05)));
-    // Fuente a la derecha.
-    g.tex(Tex::Masonry).lathe(Vec3::new(4.4, 0.0, -5.6), &[(1.9, 0.0), (1.9, 0.6), (1.65, 0.6), (1.65, 0.3), (0.0, 0.3)], 34, hex(0xfff0dc));
-    g.tex(Tex::Plain).disc(Vec3::new(4.4, 0.46, -5.6), 1.66, hex(0x6fd3f2));
-    g.tex(Tex::Masonry).lathe(Vec3::new(4.4, 0.3, -5.6), &[(0.3, 0.0), (0.2, 1.1), (0.75, 1.35), (0.7, 1.45), (0.0, 1.3)], 26, hex(0xfff0dc));
-    for k in 0..12usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        g.append(&props::palm(s * 0.6), put(s * (half + 6.0 + 7.0 * dice(k)), 0.0, 1.0 - 14.0 * dice(k + 9), 0.0, 1.3 + 0.5 * dice(k)));
-        g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), put(s * (half + 2.6 + 3.0 * dice(k + 20)), 0.0, 2.6 - 7.0 * dice(k + 30), 0.0, 1.2));
-    }
-    for s in [-1.0f32, 1.0] {
-        bunting(&mut g, Vec3::new(s * (half + 3.4), 4.6, -3.4), Vec3::new(0.0, 5.4, -4.4), 0.7);
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        for (k, (x, z)) in [(-half - 3.2, -2.4), (half + 3.2, -2.6), (-half - 4.8, 1.4), (half + 4.8, 1.2)].into_iter().enumerate() {
+            g.append(&parasol([hex(0xff6a5a), hex(0x35b8f0), hex(0xffc22e), hex(0x4fcf7a)][k]), xyz(x, 0.0, z));
+        }
+        g.append(&stall(), put(-3.6, 0.0, -5.8, 0.15, 1.15));
+        for k in 0..5 {
+            g.append(&house(3.6, 4.2 + 1.6 * dice(k), [hex(0xffb8a8), hex(0xffe0a0), hex(0xb8e4d0), hex(0xc8d4ff), hex(0xffc8e0)][k], k), xyz(-10.0 + k as f32 * 5.2, 0.0, -12.0));
+        }
+        // Cubos con hielo, cajas de cascos vacíos y una pizarra de precios sin precios.
+        for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+            g.append(&ice_bucket(k * 2 + 1), put(s * (half + 0.75), 0.0, 1.5, 0.0, 1.0));
+            g.append(&crate_box(0.95, Some([hex(0xff7a5a), hex(0x5ac8f0)][k])), put(s * (half + 1.9), 0.0, 0.5, 0.3 * s, 1.0));
+            g.append(&crate_box(0.95, None), put(s * (half + 1.7), 0.0, -0.7, -0.2 * s, 1.0));
+            for j in 0..4 {
+                g.append(&bottle(PLAYER_COLORS[(j + k * 4) % 8], true), xyz(s * (half + 1.7) + 0.4 * (j % 2) as f32 - 0.2, 0.06, -0.9 + 0.4 * (j / 2) as f32).with_scale(Vec3::splat(0.26)));
+            }
+            string_lights(&mut g, Vec3::new(s * (half + 3.2), 2.85, -2.5), Vec3::new(s * 1.2, 4.4, -4.6), 0.5);
+        }
+        g.tex(Tex::Wood).rounded_box(Vec3::new(1.15, 0.75, -4.4), Vec3::new(0.5, 0.72, 0.05), 0.05, WALNUT);
+        g.tex(Tex::Plain).rounded_box(Vec3::new(1.15, 0.82, -4.33), Vec3::new(0.4, 0.56, 0.03), 0.02, hex(0x3a4a52));
+        g.append(&bottle(hex(0xffc22e), true), xyz(1.15, 0.45, -4.3).with_scale(Vec3::new(0.24, 0.24, 0.05)));
+        // Fuente a la derecha.
+        g.tex(Tex::Masonry).lathe(Vec3::new(4.4, 0.0, -5.6), &[(1.9, 0.0), (1.9, 0.6), (1.65, 0.6), (1.65, 0.3), (0.0, 0.3)], 34, hex(0xfff0dc));
+        g.tex(Tex::Plain).disc(Vec3::new(4.4, 0.46, -5.6), 1.66, hex(0x6fd3f2));
+        g.tex(Tex::Masonry).lathe(Vec3::new(4.4, 0.3, -5.6), &[(0.3, 0.0), (0.2, 1.1), (0.75, 1.35), (0.7, 1.45), (0.0, 1.3)], 26, hex(0xfff0dc));
+        for k in 0..12usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            g.append(&props::palm(s * 0.6), put(s * (half + 6.0 + 7.0 * dice(k)), 0.0, 1.0 - 14.0 * dice(k + 9), 0.0, 1.3 + 0.5 * dice(k)));
+            g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), put(s * (half + 2.6 + 3.0 * dice(k + 20)), 0.0, 2.6 - 7.0 * dice(k + 30), 0.0, 1.2));
+        }
+        for s in [-1.0f32, 1.0] {
+            bunting(&mut g, Vec3::new(s * (half + 3.4), 4.6, -3.4), Vec3::new(0.0, 5.4, -4.4), 0.7);
+        }
+        g
+    });
+    let mut kids = vec![set];
     // El surtidor de la fuente, gaviotas y, cielo arriba, tráfico aéreo hasta la luna.
     let e = kit.toy(fountain_jet(0.9, 0.95), xyz(4.4, 1.6, -5.6));
     kit.commands.entity(e).insert((Flicker(Vec3::ONE, 0.0), NotShadowCaster));

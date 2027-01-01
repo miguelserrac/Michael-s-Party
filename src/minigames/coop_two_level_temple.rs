@@ -654,81 +654,84 @@ fn masonry(kit: &mut Kit) -> Vec<Entity> {
 /// Muro central, columnas, selva, antorchas y todo lo que enmarca los dos pisos.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut kids = masonry(kit);
-    let mut g = Geo::new();
-    let mid = COLS as f32 / 2.0;
-    // Muro que separa los dos pisos, en hiladas, con una cenefa de jeroglíficos.
-    g.tex(Tex::Masonry).block(Vec3::new(mid, HIGH / 2.0 - 0.15, -0.4), Vec3::new(mid + 6.0, HIGH / 2.0 + 0.1, 0.3), hex(0xd6a874));
-    g.tex(Tex::Concrete).block(Vec3::new(mid, HIGH - 0.12, -0.3), Vec3::new(mid + 6.0, 0.13, 0.42), lighten(STONE, 0.15));
-    g.block(Vec3::new(mid, 0.14, -0.1), Vec3::new(mid + 6.0, 0.16, 0.12), hex(0xc4935c));
-    for k in 0..COLS {
-        let x = k as f32 + 0.5;
-        if k % 3 == 1 && ![17, 18, 19].contains(&k) {
-            g.tex(Tex::Concrete).rounded_box(Vec3::new(x, 1.62, -0.1), Vec3::new(0.52, 0.62, 0.06), 0.05, hex(0xc08a55));
-            g.append(&glyph((k / 3 * 5 + 1) % 8, [hex(0x7f4f2e), hex(0x2f8f86), hex(0xb8502e)][k / 3 % 3], Tex::Plain), xyz(x, 1.62, -0.02).with_scale(Vec3::splat(0.78)));
-        }
-        if dice(k + 500) > 0.35 {
-            vine(&mut g, Vec3::new(x + 0.4 * dice(k), HIGH + 0.05, 0.12), 0.5 + 1.6 * dice(k + 520), k);
-        }
-    }
-    // Bajos de los fosos: agua verdosa y estacas.
-    for (x0, x1, z0, z1) in [(6.0f32, 8.0f32, 0.0f32, 5.0f32), (18.0, 19.0, 2.0, 3.0)] {
-        let (a, b) = (spot(0, Vec2::new(x0, z0), -2.2), spot(0, Vec2::new(x1, z1), 0.0));
-        let c = (a + b) / 2.0;
-        let h = (b - a) / 2.0;
-        g.tex(Tex::Masonry).block(Vec3::new(c.x, c.y, a.z - 0.05), Vec3::new(h.x, h.y, 0.06), hex(0x9a7048));
-        g.block(Vec3::new(a.x - 0.05, c.y, c.z), Vec3::new(0.06, h.y, h.z), hex(0x7f5a3c)).block(Vec3::new(b.x + 0.05, c.y, c.z), Vec3::new(0.06, h.y, h.z), hex(0x7f5a3c));
-        g.tex(Tex::Plain).block(Vec3::new(c.x, a.y, c.z), Vec3::new(h.x, 0.05, h.z), hex(0x2f5f52));
-        if x1 - x0 > 1.5 {
-            for k in 0..16 {
-                let p = Vec3::new(x0 + 0.3 + (k % 4) as f32 * 0.46, a.y, a.z + 0.5 + (k / 4) as f32 * 1.25);
-                g.tex(Tex::Wood).cone(p, 0.13, 1.1 + 0.3 * dice(k), hex(0xb98352));
-            }
-        }
-    }
-    // Pared del fondo: columnas, dinteles y, entre medias, la selva.
     let back = -SET - 0.55;
-    for k in 0..13 {
-        let x = -2.5 + k as f32 * 3.8;
-        g.append(&column(4.4, 0.36, if k % 3 == 2 { hex(0xd9b684) } else { STONE }), xyz(x, HIGH - 0.1, back));
-        if k % 3 != 1 {
-            g.tex(Tex::Masonry).block(Vec3::new(x + 1.9, HIGH + 0.65, back - 0.1), Vec3::new(1.5, 0.75, 0.2), hex(0xe0bb83));
-            g.tex(Tex::Concrete).block(Vec3::new(x + 1.9, HIGH + 1.44, back - 0.05), Vec3::new(1.56, 0.07, 0.3), MOSS);
-            for s in [-0.75f32, 0.75] {
-                g.append(&glyph((k * 3 + s as i32 as usize % 5) % 8, hex(0x9a5a34), Tex::Plain), xyz(x + 1.9 + s, HIGH + 0.72, back + 0.12).with_scale(Vec3::splat(0.82)));
+    let mid = COLS as f32 / 2.0;
+    let set = kit.scenery("coop_two_level_temple", 0, || {
+        let mut g = Geo::new();
+        // Muro que separa los dos pisos, en hiladas, con una cenefa de jeroglíficos.
+        g.tex(Tex::Masonry).block(Vec3::new(mid, HIGH / 2.0 - 0.15, -0.4), Vec3::new(mid + 6.0, HIGH / 2.0 + 0.1, 0.3), hex(0xd6a874));
+        g.tex(Tex::Concrete).block(Vec3::new(mid, HIGH - 0.12, -0.3), Vec3::new(mid + 6.0, 0.13, 0.42), lighten(STONE, 0.15));
+        g.block(Vec3::new(mid, 0.14, -0.1), Vec3::new(mid + 6.0, 0.16, 0.12), hex(0xc4935c));
+        for k in 0..COLS {
+            let x = k as f32 + 0.5;
+            if k % 3 == 1 && ![17, 18, 19].contains(&k) {
+                g.tex(Tex::Concrete).rounded_box(Vec3::new(x, 1.62, -0.1), Vec3::new(0.52, 0.62, 0.06), 0.05, hex(0xc08a55));
+                g.append(&glyph((k / 3 * 5 + 1) % 8, [hex(0x7f4f2e), hex(0x2f8f86), hex(0xb8502e)][k / 3 % 3], Tex::Plain), xyz(x, 1.62, -0.02).with_scale(Vec3::splat(0.78)));
             }
-        } else {
-            g.append(&idol(hex(0xc9b294)), put(x + 1.9, HIGH, back + 0.1, 0.0, 0.92));
+            if dice(k + 500) > 0.35 {
+                vine(&mut g, Vec3::new(x + 0.4 * dice(k), HIGH + 0.05, 0.12), 0.5 + 1.6 * dice(k + 520), k);
+            }
         }
-        g.tex(Tex::Concrete).rounded_box(Vec3::new(x + 1.9, HIGH + 4.42, back), Vec3::new(1.96, 0.26, 0.5), 0.08, if k % 2 == 0 { hex(0xd9b684) } else { STONE });
-        for j in 0..3 {
-            vine(&mut g, Vec3::new(x + 0.6 + j as f32 * 1.1, HIGH + 4.2, back + 0.45), 0.8 + 1.5 * dice(k * 9 + j), k * 5 + j);
+        // Bajos de los fosos: agua verdosa y estacas.
+        for (x0, x1, z0, z1) in [(6.0f32, 8.0f32, 0.0f32, 5.0f32), (18.0, 19.0, 2.0, 3.0)] {
+            let (a, b) = (spot(0, Vec2::new(x0, z0), -2.2), spot(0, Vec2::new(x1, z1), 0.0));
+            let c = (a + b) / 2.0;
+            let h = (b - a) / 2.0;
+            g.tex(Tex::Masonry).block(Vec3::new(c.x, c.y, a.z - 0.05), Vec3::new(h.x, h.y, 0.06), hex(0x9a7048));
+            g.block(Vec3::new(a.x - 0.05, c.y, c.z), Vec3::new(0.06, h.y, h.z), hex(0x7f5a3c)).block(Vec3::new(b.x + 0.05, c.y, c.z), Vec3::new(0.06, h.y, h.z), hex(0x7f5a3c));
+            g.tex(Tex::Plain).block(Vec3::new(c.x, a.y, c.z), Vec3::new(h.x, 0.05, h.z), hex(0x2f5f52));
+            if x1 - x0 > 1.5 {
+                for k in 0..16 {
+                    let p = Vec3::new(x0 + 0.3 + (k % 4) as f32 * 0.46, a.y, a.z + 0.5 + (k / 4) as f32 * 1.25);
+                    g.tex(Tex::Wood).cone(p, 0.13, 1.1 + 0.3 * dice(k), hex(0xb98352));
+                }
+            }
         }
-        g.append(&fern(k + 60), put(x + 0.75, HIGH, back + 0.35, k as f32, 0.6));
-    }
-    // Primer término: escalones rotos, helechos, un ídolo caído y columnas tumbadas.
-    g.tex(Tex::Masonry).block(Vec3::new(mid, -0.45, 5.45), Vec3::new(mid + 6.0, 0.3, 0.45), hex(0xc79a63));
-    g.block(Vec3::new(mid, -0.95, 6.4), Vec3::new(mid + 6.0, 0.3, 0.6), hex(0xb08552));
-    for k in 0..26 {
-        let x = -3.0 + k as f32 * 1.85;
-        g.append(&fern(k), put(x, -0.35 - 0.4 * dice(k + 11), 5.9 + 0.7 * dice(k + 21), k as f32, 0.62 + 0.3 * dice(k + 31)));
-        if k % 5 == 2 {
-            g.append(&props::rock(hex(0xc7a477), k as f32), put(x + 0.8, -0.2, 5.7, k as f32, 0.9));
+        // Pared del fondo: columnas, dinteles y, entre medias, la selva.
+        for k in 0..13 {
+            let x = -2.5 + k as f32 * 3.8;
+            g.append(&column(4.4, 0.36, if k % 3 == 2 { hex(0xd9b684) } else { STONE }), xyz(x, HIGH - 0.1, back));
+            if k % 3 != 1 {
+                g.tex(Tex::Masonry).block(Vec3::new(x + 1.9, HIGH + 0.65, back - 0.1), Vec3::new(1.5, 0.75, 0.2), hex(0xe0bb83));
+                g.tex(Tex::Concrete).block(Vec3::new(x + 1.9, HIGH + 1.44, back - 0.05), Vec3::new(1.56, 0.07, 0.3), MOSS);
+                for s in [-0.75f32, 0.75] {
+                    g.append(&glyph((k * 3 + s as i32 as usize % 5) % 8, hex(0x9a5a34), Tex::Plain), xyz(x + 1.9 + s, HIGH + 0.72, back + 0.12).with_scale(Vec3::splat(0.82)));
+                }
+            } else {
+                g.append(&idol(hex(0xc9b294)), put(x + 1.9, HIGH, back + 0.1, 0.0, 0.92));
+            }
+            g.tex(Tex::Concrete).rounded_box(Vec3::new(x + 1.9, HIGH + 4.42, back), Vec3::new(1.96, 0.26, 0.5), 0.08, if k % 2 == 0 { hex(0xd9b684) } else { STONE });
+            for j in 0..3 {
+                vine(&mut g, Vec3::new(x + 0.6 + j as f32 * 1.1, HIGH + 4.2, back + 0.45), 0.8 + 1.5 * dice(k * 9 + j), k * 5 + j);
+            }
+            g.append(&fern(k + 60), put(x + 0.75, HIGH, back + 0.35, k as f32, 0.6));
         }
-        if k % 4 == 1 {
-            g.append(&props::flowers([hex(0xff6f8f), hex(0xffd24a), hex(0xff8a3a)][k / 4 % 3], k as f32), put(x + 0.6, -0.15, 5.5, 0.0, 1.0));
+        // Primer término: escalones rotos, helechos, un ídolo caído y columnas tumbadas.
+        g.tex(Tex::Masonry).block(Vec3::new(mid, -0.45, 5.45), Vec3::new(mid + 6.0, 0.3, 0.45), hex(0xc79a63));
+        g.block(Vec3::new(mid, -0.95, 6.4), Vec3::new(mid + 6.0, 0.3, 0.6), hex(0xb08552));
+        for k in 0..26 {
+            let x = -3.0 + k as f32 * 1.85;
+            g.append(&fern(k), put(x, -0.35 - 0.4 * dice(k + 11), 5.9 + 0.7 * dice(k + 21), k as f32, 0.62 + 0.3 * dice(k + 31)));
+            if k % 5 == 2 {
+                g.append(&props::rock(hex(0xc7a477), k as f32), put(x + 0.8, -0.2, 5.7, k as f32, 0.9));
+            }
+            if k % 4 == 1 {
+                g.append(&props::flowers([hex(0xff6f8f), hex(0xffd24a), hex(0xff8a3a)][k / 4 % 3], k as f32), put(x + 0.6, -0.15, 5.5, 0.0, 1.0));
+            }
         }
-    }
-    g.tex(Tex::Grass).block(Vec3::new(mid, -1.5, 10.0), Vec3::new(mid + 20.0, 0.3, 5.0), hex(0x7fae52));
-    // Cierres laterales: muros altos con su escalinata.
-    for (x, s) in [(-0.6f32, -1.0f32), (COLS as f32 + 0.6, 1.0)] {
-        g.tex(Tex::Masonry).block(Vec3::new(x, 1.2, 2.5), Vec3::new(0.5, 1.4, 2.6), hex(0xd6a874));
-        g.block(Vec3::new(x, HIGH + 1.0, 2.5 - SET), Vec3::new(0.5, 1.2, 2.6), hex(0xe0bb83));
-        g.append(&idol(hex(0xc9a87c)), put(x + s * 0.2, 2.6, 3.6, -s * 0.5, 0.9));
-        for k in 0..5 {
-            g.append(&props::tree(mix(hex(0x4f9b3c), hex(0x86c24a), dice(k)), k as f32), put(x + s * (3.0 + 2.2 * dice(k + 4)), -1.0, 4.0 - 4.0 * k as f32, k as f32, 1.7));
+        g.tex(Tex::Grass).block(Vec3::new(mid, -1.5, 10.0), Vec3::new(mid + 20.0, 0.3, 5.0), hex(0x7fae52));
+        // Cierres laterales: muros altos con su escalinata.
+        for (x, s) in [(-0.6f32, -1.0f32), (COLS as f32 + 0.6, 1.0)] {
+            g.tex(Tex::Masonry).block(Vec3::new(x, 1.2, 2.5), Vec3::new(0.5, 1.4, 2.6), hex(0xd6a874));
+            g.block(Vec3::new(x, HIGH + 1.0, 2.5 - SET), Vec3::new(0.5, 1.2, 2.6), hex(0xe0bb83));
+            g.append(&idol(hex(0xc9a87c)), put(x + s * 0.2, 2.6, 3.6, -s * 0.5, 0.9));
+            for k in 0..5 {
+                g.append(&props::tree(mix(hex(0x4f9b3c), hex(0x86c24a), dice(k)), k as f32), put(x + s * (3.0 + 2.2 * dice(k + 4)), -1.0, 4.0 - 4.0 * k as f32, k as f32, 1.7));
+            }
         }
-    }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+        g
+    });
+    kids.push(set);
     // La selva, detrás, y una pirámide escalonada entre la bruma.
     let mut j = Geo::new();
     grove(&mut j, 46, 7, [-14.0, COLS as f32 + 14.0, -22.0, -8.5], 2.6, false, |_| false);

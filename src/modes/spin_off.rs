@@ -404,7 +404,7 @@ pub fn thousands(v: i64) -> String {
 
 // ---------------------------------------------------------------- Escena
 
-fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: ResMut<Mood>, mut painted: Local<usize>) {
+fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
         *g = Wheel::new(s.n());
     }
@@ -413,8 +413,7 @@ fn setup(mut s: Stage, mut g: ResMut<Wheel>, mut show: ResMut<Show>, mut mood: R
     let n = s.n();
     *show = Show::new(stage(g.round), g.money.bank);
     (show.angle, show.small) = (g.angle, g.small);
-    let mut kids = spin_stage::build(&mut s.kit, &show, n, *painted != n, true);
-    *painted = n;
+    let mut kids = spin_stage::build(&mut s.kit, &show, n, true);
     let kit = &mut s.kit;
     let (glow, gold) = (kit.mats.glow.clone(), kit.mats.gold.clone());
     let pile = kit.cached("pila de medallas", || {
@@ -998,6 +997,8 @@ fn phones(g: Res<Wheel>, party: Res<Party>, session: Res<Session>, seats: Res<Se
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Wheel>().init_resource::<Show>();
+    crate::rehearsal::prop::<Wheel>(app);
+    crate::rehearsal::prop::<Show>(app);
     install(app, Mode::LuckyWheel, setup, play, (alive, spin_stage::animate, names, hud, phones).chain());
 }
 

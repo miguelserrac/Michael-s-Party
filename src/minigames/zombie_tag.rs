@@ -190,102 +190,107 @@ fn candles(k: usize) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, -0.2), Vec3::new(HALF.x + 0.9, 0.1, HALF.y + 1.0), hex(0x9c97b8));
-    g.tex(Tex::Grass).disc(Vec3::Y * -0.12, 70.0, hex(0x6a8a6a));
-    // Un sello en el centro del patio.
-    g.tex(Tex::Cobble).lathe(Vec3::Y * 0.012, &[(2.1, 0.0), (1.75, 0.0)], 44, hex(0xc3b6dd));
-    g.tex(Tex::Rock).prism(&star_outline(5, 1.5, 0.7), 0.012, Transform::from_xyz(0.0, 0.008, 0.0).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)), hex(0xb4a5d2));
-    // Musgo entre las losas y hojas secas que nadie barre.
-    for k in 0..16usize {
-        let (x, z) = ((dice(k) * 2.0 - 1.0) * HALF.x, (dice(k + 40) * 2.0 - 1.0) * HALF.y);
-        g.tex(Tex::Grass).ellipsoid_res(Vec3::new(x, -0.012, z), Vec3::new(0.25 + 0.45 * dice(k + 7), 0.02, 0.16 + 0.26 * dice(k + 9)), hex(0x7a9484), 16, 4);
-    }
-    for k in 0..90usize {
-        let (x, z) = ((dice(k + 100) * 2.0 - 1.0) * (HALF.x + 0.6), (dice(k + 300) * 2.0 - 1.0) * (HALF.y + 0.5));
-        let q = Quat::from_rotation_y(k as f32) * Quat::from_rotation_x(-1.45 + 0.3 * dice(k));
-        g.tex(Tex::Leaf).prism(&[Vec2::new(0.0, -0.12), Vec2::new(0.07, 0.0), Vec2::new(0.0, 0.14), Vec2::new(-0.07, 0.0)], 0.008, xyz(x, 0.02, z).with_rotation(q), [hex(0xd9772e), hex(0xc24a3a), hex(0xe0a83a), hex(0x8a4a6a)][k % 4]);
-    }
-    // Verja de hierro con huecos por donde entran.
-    let mut post = |x: f32, z: f32| {
-        if DOORS.iter().any(|d| (d.x - x).abs() < 1.3 && (d.y - z).abs() < 1.6) {
-            return;
+    let set = kit.scenery("zombie_tag", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, -0.2), Vec3::new(HALF.x + 0.9, 0.1, HALF.y + 1.0), hex(0x9c97b8));
+        g.tex(Tex::Grass).disc(Vec3::Y * -0.12, 70.0, hex(0x6a8a6a));
+        // Un sello en el centro del patio.
+        g.tex(Tex::Cobble).lathe(Vec3::Y * 0.012, &[(2.1, 0.0), (1.75, 0.0)], 44, hex(0xc3b6dd));
+        g.tex(Tex::Rock).prism(&star_outline(5, 1.5, 0.7), 0.012, Transform::from_xyz(0.0, 0.008, 0.0).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)), hex(0xb4a5d2));
+        // Musgo entre las losas y hojas secas que nadie barre.
+        for k in 0..16usize {
+            let (x, z) = ((dice(k) * 2.0 - 1.0) * HALF.x, (dice(k + 40) * 2.0 - 1.0) * HALF.y);
+            g.tex(Tex::Grass).ellipsoid_res(Vec3::new(x, -0.012, z), Vec3::new(0.25 + 0.45 * dice(k + 7), 0.02, 0.16 + 0.26 * dice(k + 9)), hex(0x7a9484), 16, 4);
         }
-        g.tex(Tex::Metal).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, 1.35, z), 0.045, 0.045, hex(0x3a3450)).cone(Vec3::new(x, 1.38, z), 0.09, 0.22, hex(0x3a3450));
-    };
-    for k in 0..36 {
-        post(-8.4 + k as f32 * 0.48, -5.4);
-    }
-    for k in 0..18 {
-        for x in [-8.6, 8.6] {
-            post(x, -5.0 + k as f32 * 0.55);
+        for k in 0..90usize {
+            let (x, z) = ((dice(k + 100) * 2.0 - 1.0) * (HALF.x + 0.6), (dice(k + 300) * 2.0 - 1.0) * (HALF.y + 0.5));
+            let q = Quat::from_rotation_y(k as f32) * Quat::from_rotation_x(-1.45 + 0.3 * dice(k));
+            g.tex(Tex::Leaf).prism(&[Vec2::new(0.0, -0.12), Vec2::new(0.07, 0.0), Vec2::new(0.0, 0.14), Vec2::new(-0.07, 0.0)], 0.008, xyz(x, 0.02, z).with_rotation(q), [hex(0xd9772e), hex(0xc24a3a), hex(0xe0a83a), hex(0x8a4a6a)][k % 4]);
         }
-    }
-    for d in DOORS {
-        let across = if d.y == 0.0 { Vec2::Y } else { Vec2::X };
-        for s in [-1.0f32, 1.0] {
-            let p = d * Vec2::new(0.935, 0.87) + across * s * 1.35;
-            g.tex(Tex::Masonry).rounded_box(Vec3::new(p.x, 0.85, p.y), Vec3::new(0.28, 0.85, 0.28), 0.05, hex(0xa79fc4));
-            g.append(&candles((d.x * 3.0 + s) as i32 as usize & 15), xyz(p.x - 0.42 * p.x.signum() * (d.y == 0.0) as i32 as f32, 0.0, p.y + 0.42));
-            g.append(&pumpkin(s as i32 as usize), put(p.x, 1.7, p.y, if d.y == 0.0 { -d.x.signum() * 1.2 } else { 0.0 }, 0.62));
+        // Verja de hierro con huecos por donde entran.
+        let mut post = |x: f32, z: f32| {
+            if DOORS.iter().any(|d| (d.x - x).abs() < 1.3 && (d.y - z).abs() < 1.6) {
+                return;
+            }
+            g.tex(Tex::Metal).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, 1.35, z), 0.045, 0.045, hex(0x3a3450)).cone(Vec3::new(x, 1.38, z), 0.09, 0.22, hex(0x3a3450));
+        };
+        for k in 0..36 {
+            post(-8.4 + k as f32 * 0.48, -5.4);
         }
-    }
-    // La mansión del fondo, con ventanas encendidas y torreones torcidos.
-    let wall_c = hex(0x7a6a96);
-    g.tex(Tex::Masonry).block(Vec3::new(0.0, 3.0, -13.0), Vec3::new(8.0, 3.2, 1.6), wall_c);
-    for (x, h, r) in [(-8.2f32, 8.4, 1.5f32), (8.2, 7.4, 1.6), (0.0, 9.6, 1.3)] {
-        g.tex(Tex::Masonry).cylinder(Vec3::new(x, 0.0, -12.4), r, h, 0.05, lighten(wall_c, 0.08));
-        g.tex(Tex::Tiles).lathe(Vec3::new(x, h, -12.4), &[(r + 0.5, 0.0), (r * 0.5, 1.6), (0.12, 3.4), (0.0, 3.5)], 24, hex(0x4a3a6c));
-        for y in [2.2, 4.6, 6.6] {
-            if y + 1.0 < h {
-                g.tex(Tex::Lamp).rounded_box(Vec3::new(x, y, -12.4 + r), Vec3::new(0.34, 0.6, 0.06), 0.05, hex(0xffcf5a));
-                g.tex(Tex::Wood).block(Vec3::new(x, y, -12.32 + r), Vec3::new(0.04, 0.6, 0.03), COAL).block(Vec3::new(x, y, -12.32 + r), Vec3::new(0.34, 0.04, 0.03), COAL);
+        for k in 0..18 {
+            for x in [-8.6, 8.6] {
+                post(x, -5.0 + k as f32 * 0.55);
             }
         }
-    }
-    for x in [-5.0f32, -2.7, 2.7, 5.0] {
-        for y in [1.9, 4.4] {
-            g.tex(Tex::Lamp).rounded_box(Vec3::new(x, y, -11.38), Vec3::new(0.5, 0.72, 0.05), 0.05, if dice((x * 3.0 + y) as i32 as usize & 63) < 0.75 { hex(0xffcf5a) } else { hex(0x4a4a72) });
-            g.tex(Tex::Wood).block(Vec3::new(x, y, -11.32), Vec3::new(0.05, 0.72, 0.03), COAL).block(Vec3::new(x, y, -11.32), Vec3::new(0.5, 0.05, 0.03), COAL);
+        for d in DOORS {
+            let across = if d.y == 0.0 { Vec2::Y } else { Vec2::X };
+            for s in [-1.0f32, 1.0] {
+                let p = d * Vec2::new(0.935, 0.87) + across * s * 1.35;
+                g.tex(Tex::Masonry).rounded_box(Vec3::new(p.x, 0.85, p.y), Vec3::new(0.28, 0.85, 0.28), 0.05, hex(0xa79fc4));
+                g.append(&candles((d.x * 3.0 + s) as i32 as usize & 15), xyz(p.x - 0.42 * p.x.signum() * (d.y == 0.0) as i32 as f32, 0.0, p.y + 0.42));
+                g.append(&pumpkin(s as i32 as usize), put(p.x, 1.7, p.y, if d.y == 0.0 { -d.x.signum() * 1.2 } else { 0.0 }, 0.62));
+            }
         }
-    }
-    // Portón entre columnas, con su escalinata y luz dentro.
-    for k in 0..3 {
-        g.tex(Tex::Masonry).block(Vec3::new(0.0, 0.12 + 0.2 * k as f32, -9.6 - 0.45 * k as f32), Vec3::new(2.2 - 0.3 * k as f32, 0.12, 0.5), hex(0xa79fc4));
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.75, -11.0), Vec3::new(0.95, 1.35, 0.1), 0.08, hex(0x5a3448));
-    g.tex(Tex::Lamp).prism(&[Vec2::new(-0.95, 0.0), Vec2::new(0.95, 0.0), Vec2::new(0.6, 0.55), Vec2::new(0.0, 0.78), Vec2::new(-0.6, 0.55)], 0.12, xyz(0.0, 3.1, -11.0), hex(0xffb84a));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 0.25, 1.7, -10.88), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.12, 0.03, GOLD);
-        g.append(&column(3.3, 0.26, hex(0xb4abcf)), xyz(s * 1.55, 0.4, -10.4));
-        g.append(&pumpkin(1), put(s * 1.75, 0.2, -9.5, -s * 0.4, 0.8));
-        // Hiedra que trepa por la fachada.
-        for k in 0..22usize {
-            let (x, y) = (s * (6.6 - 1.1 * dice(k) - 0.6 * dice(k + 3)), 0.3 + 5.2 * dice(k + 60));
-            g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x, y, -11.36), Vec3::new(0.42, 0.32, 0.12), mix(hex(0x3f6a52), hex(0x5f8f5a), dice(k + 80)), 10, 6);
+        // La mansión del fondo, con ventanas encendidas y torreones torcidos.
+        let wall_c = hex(0x7a6a96);
+        g.tex(Tex::Masonry).block(Vec3::new(0.0, 3.0, -13.0), Vec3::new(8.0, 3.2, 1.6), wall_c);
+        for (x, h, r) in [(-8.2f32, 8.4, 1.5f32), (8.2, 7.4, 1.6), (0.0, 9.6, 1.3)] {
+            g.tex(Tex::Masonry).cylinder(Vec3::new(x, 0.0, -12.4), r, h, 0.05, lighten(wall_c, 0.08));
+            g.tex(Tex::Tiles).lathe(Vec3::new(x, h, -12.4), &[(r + 0.5, 0.0), (r * 0.5, 1.6), (0.12, 3.4), (0.0, 3.5)], 24, hex(0x4a3a6c));
+            for y in [2.2, 4.6, 6.6] {
+                if y + 1.0 < h {
+                    g.tex(Tex::Lamp).rounded_box(Vec3::new(x, y, -12.4 + r), Vec3::new(0.34, 0.6, 0.06), 0.05, hex(0xffcf5a));
+                    g.tex(Tex::Wood).block(Vec3::new(x, y, -12.32 + r), Vec3::new(0.04, 0.6, 0.03), COAL).block(Vec3::new(x, y, -12.32 + r), Vec3::new(0.34, 0.04, 0.03), COAL);
+                }
+            }
         }
-    }
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, -7.6), Vec3::new(1.5, 0.06, 2.0), hex(0x8f89ac));
-    let roof = [Vec2::new(-8.6, 0.0), Vec2::new(8.6, 0.0), Vec2::new(5.6, 2.6), Vec2::new(-5.6, 2.6)];
-    g.tex(Tex::Tiles).prism(&roof, 4.0, xyz(0.0, 6.1, -13.0), hex(0x4a3a6c));
-    for k in 0..15usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        g.append(&twisted(k), put(s * (10.6 + 7.0 * dice(k)), -0.1, 2.0 - 13.0 * dice(k + 31), k as f32, 1.1 + 0.6 * dice(k + 4)));
-        g.append(&tomb(k), put(s * (10.2 + 3.6 * dice(k + 50)), -0.1, 4.0 - 8.0 * dice(k + 60), -s * 0.5 + dice(k) * 0.4, 1.0));
-        if k % 2 == 0 {
-            g.append(&pumpkin(k), put(s * (9.8 + 2.0 * dice(k + 70)), -0.1, 5.2 - 9.0 * dice(k + 80), -s * 0.6, 0.6 + 0.5 * dice(k + 90)));
+        for x in [-5.0f32, -2.7, 2.7, 5.0] {
+            for y in [1.9, 4.4] {
+                g.tex(Tex::Lamp).rounded_box(Vec3::new(x, y, -11.38), Vec3::new(0.5, 0.72, 0.05), 0.05, if dice((x * 3.0 + y) as i32 as usize & 63) < 0.75 { hex(0xffcf5a) } else { hex(0x4a4a72) });
+                g.tex(Tex::Wood).block(Vec3::new(x, y, -11.32), Vec3::new(0.05, 0.72, 0.03), COAL).block(Vec3::new(x, y, -11.32), Vec3::new(0.5, 0.05, 0.03), COAL);
+            }
         }
-    }
-    g.append(&moon(hex(0xfff0c0)), put(9.5, 15.5, -30.0, 0.0, 3.0));
+        // Portón entre columnas, con su escalinata y luz dentro.
+        for k in 0..3 {
+            g.tex(Tex::Masonry).block(Vec3::new(0.0, 0.12 + 0.2 * k as f32, -9.6 - 0.45 * k as f32), Vec3::new(2.2 - 0.3 * k as f32, 0.12, 0.5), hex(0xa79fc4));
+        }
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.75, -11.0), Vec3::new(0.95, 1.35, 0.1), 0.08, hex(0x5a3448));
+        g.tex(Tex::Lamp).prism(&[Vec2::new(-0.95, 0.0), Vec2::new(0.95, 0.0), Vec2::new(0.6, 0.55), Vec2::new(0.0, 0.78), Vec2::new(-0.6, 0.55)], 0.12, xyz(0.0, 3.1, -11.0), hex(0xffb84a));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 0.25, 1.7, -10.88), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.12, 0.03, GOLD);
+            g.append(&column(3.3, 0.26, hex(0xb4abcf)), xyz(s * 1.55, 0.4, -10.4));
+            g.append(&pumpkin(1), put(s * 1.75, 0.2, -9.5, -s * 0.4, 0.8));
+            // Hiedra que trepa por la fachada.
+            for k in 0..22usize {
+                let (x, y) = (s * (6.6 - 1.1 * dice(k) - 0.6 * dice(k + 3)), 0.3 + 5.2 * dice(k + 60));
+                g.tex(Tex::Leaf).ellipsoid_res(Vec3::new(x, y, -11.36), Vec3::new(0.42, 0.32, 0.12), mix(hex(0x3f6a52), hex(0x5f8f5a), dice(k + 80)), 10, 6);
+            }
+        }
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, -7.6), Vec3::new(1.5, 0.06, 2.0), hex(0x8f89ac));
+        let roof = [Vec2::new(-8.6, 0.0), Vec2::new(8.6, 0.0), Vec2::new(5.6, 2.6), Vec2::new(-5.6, 2.6)];
+        g.tex(Tex::Tiles).prism(&roof, 4.0, xyz(0.0, 6.1, -13.0), hex(0x4a3a6c));
+        for k in 0..15usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            g.append(&twisted(k), put(s * (10.6 + 7.0 * dice(k)), -0.1, 2.0 - 13.0 * dice(k + 31), k as f32, 1.1 + 0.6 * dice(k + 4)));
+            g.append(&tomb(k), put(s * (10.2 + 3.6 * dice(k + 50)), -0.1, 4.0 - 8.0 * dice(k + 60), -s * 0.5 + dice(k) * 0.4, 1.0));
+            if k % 2 == 0 {
+                g.append(&pumpkin(k), put(s * (9.8 + 2.0 * dice(k + 70)), -0.1, 5.2 - 9.0 * dice(k + 80), -s * 0.6, 0.6 + 0.5 * dice(k + 90)));
+            }
+        }
+        g.append(&moon(hex(0xfff0c0)), put(9.5, 15.5, -30.0, 0.0, 3.0));
+        for (x, z) in [(-8.2f32, 4.9f32), (8.2, 4.9), (-6.6, -5.6), (6.6, -5.6), (0.0, -5.8)] {
+            // La del centro es la luz del porche: una farola ahí taparía la puerta.
+            if x != 0.0 {
+                g.append(&lamp_post(), xyz(x, -0.1, z));
+            }
+        }
+        g
+    });
     let mut kids = vec![];
     for (x, z) in [(-8.2f32, 4.9f32), (8.2, 4.9), (-6.6, -5.6), (6.6, -5.6), (0.0, -5.8)] {
-        // La del centro es la luz del porche: una farola ahí taparía la puerta.
-        if x != 0.0 {
-            g.append(&lamp_post(), xyz(x, -0.1, z));
-        }
         kids.push(lamp(kit, Vec3::new(x, 3.0, z), hex(0xffc070), 700_000.0, 13.0));
     }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     kids.push(crate::sky::dome(kit, hex(0x6a5aa8), hex(0x1c1744)));
     // Murciélagos y luciérnagas.
     let mut bat = Geo::new();

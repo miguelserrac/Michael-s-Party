@@ -185,93 +185,96 @@ fn train(kit: &mut Kit, c: &Consist, x: f32) -> Entity {
 
 /// Estación de pueblo al atardecer, con su túnel.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Grass, -0.06, 80.0, hex(0xd8d88a));
-    // Vías.
-    g.tex(Tex::Rock).block(Vec3::new(4.0, -0.02, TRACK), Vec3::new(34.0, 0.07, 1.5), hex(0xb8a898));
-    for k in 0..62 {
-        g.tex(Tex::Wood).block(Vec3::new(-28.0 + k as f32, 0.07, TRACK), Vec3::new(0.17, 0.05, 1.15), WALNUT);
-    }
-    for z in [-0.75, 0.75] {
-        g.tex(Tex::Metal).block(Vec3::new(4.0, 0.15, TRACK + z), Vec3::new(34.0, 0.05, 0.05), hex(0xb8bcc8));
-    }
-    // Andén de ladrillo y piedra.
-    g.tex(Tex::Brick).block(Vec3::new(2.0, 0.24, 2.6), Vec3::new(17.0, 0.24, 3.1), hex(0xffe0d0));
-    g.tex(Tex::Masonry).block(Vec3::new(2.0, 0.5, 2.6), Vec3::new(17.05, 0.05, 3.15), hex(0xf0e2cc));
-    g.tex(Tex::Plain).block(Vec3::new(2.0, 0.556, -0.15), Vec3::new(17.0, 0.006, 0.09), hex(0xffd23a));
-    // Edificio de la estación, al otro lado de las vías.
-    g.append(&house(4.6, 4.4, hex(0xffd9b0), 1), xyz(-2.6, 0.0, -6.8));
-    g.append(&house(3.4, 3.4, hex(0xf6b8b0), 2), xyz(2.2, 0.0, -7.0));
-    g.append(&house(3.8, 5.0, hex(0xb8d8e0), 3), xyz(6.6, 0.0, -7.4));
-    g.append(&house(3.4, 3.6, hex(0xffe6a8), 4), xyz(11.0, 0.0, -7.2));
-    // Reloj de torre.
-    g.tex(Tex::Brick).block(Vec3::new(-0.2, 3.4, -7.6), Vec3::new(0.85, 3.4, 0.85), hex(0xffe0d0));
-    g.tex(Tex::Plain).cylinder_z(Vec3::new(-0.2, 6.0, -6.72), 0.62, 0.06, CREAM);
-    g.tex(Tex::Wood).torus_oriented(Vec3::new(-0.2, 6.0, -6.66), Quat::from_rotation_x(1.571), 0.62, 0.07, WALNUT);
-    g.capsule(Vec3::new(-0.2, 6.0, -6.62), Vec3::new(-0.2, 6.42, -6.62), 0.035, 0.03, COAL).capsule(Vec3::new(-0.2, 6.0, -6.62), Vec3::new(0.08, 5.86, -6.62), 0.04, 0.035, COAL);
-    g.tex(Tex::Brick).lathe(Vec3::new(-0.2, 6.8, -7.6), &[(1.35, 0.0), (0.0, 1.6)], 4, hex(0xd8694a));
-    // Mobiliario del andén.
-    for x in [-5.6, 9.4] {
-        g.append(&bench(), put(x, 0.55, 4.0, 2.9, 1.1));
-    }
-    for x in [-7.4, 7.4, 13.0] {
-        g.append(&lamp_post(), xyz(x, 0.55, 0.9));
-    }
-    for (x, z, s, c) in [(7.0, 3.6, 0.8, hex(0x9a5f30)), (7.9, 3.9, 0.6, hex(0xc8443c)), (-7.4, 3.5, 0.7, hex(0x3f78b8))] {
-        // Maletas con sus correas.
-        g.tex(Tex::Bark).rounded_box(Vec3::new(x, 0.55 + 0.36 * s, z), Vec3::new(0.55, 0.36, 0.22) * s, 0.07, c);
-        for k in [-0.28, 0.28] {
-            g.tex(Tex::Cloth).block(Vec3::new(x + k * s, 0.55 + 0.36 * s, z), Vec3::new(0.05, 0.37, 0.23) * s, CREAM);
+    let set = kit.scenery("train_count", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Grass, -0.06, 80.0, hex(0xd8d88a));
+        // Vías.
+        g.tex(Tex::Rock).block(Vec3::new(4.0, -0.02, TRACK), Vec3::new(34.0, 0.07, 1.5), hex(0xb8a898));
+        for k in 0..62 {
+            g.tex(Tex::Wood).block(Vec3::new(-28.0 + k as f32, 0.07, TRACK), Vec3::new(0.17, 0.05, 1.15), WALNUT);
         }
-        g.tube(&(0..=6).map(|i| { let a = i as f32 / 6.0 * std::f32::consts::PI; Vec3::new(x + a.cos() * 0.16 * s, 0.55 + 0.72 * s + a.sin() * 0.12 * s, z) }).collect::<Vec<_>>(), 0.03 * s, WALNUT);
-    }
-    for x in [-3.4, 4.6] {
-        g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.55, 4.6), &[(0.0, 0.0), (0.4, 0.0), (0.55, 0.5), (0.45, 0.5), (0.0, 0.42)], 22, hex(0xe0b08a));
-        g.append(&props::flowers(hex(0xff7ab0), x), put(x, 0.95, 4.6, 0.0, 1.4));
-    }
-    // Guirnalda de farola a farola, por detrás de la vía, y carrito de equipajes.
-    for x in [-7.4f32, 0.0, 7.4] {
-        g.append(&lamp_post(), xyz(x, 0.0, -4.4).with_scale(Vec3::splat(1.35)));
-    }
-    string_lights(&mut g, Vec3::new(-7.4, 4.5, -4.4), Vec3::new(0.0, 4.5, -4.4), 0.45);
-    string_lights(&mut g, Vec3::new(0.0, 4.5, -4.4), Vec3::new(7.4, 4.5, -4.4), 0.45);
-    let mut cart = Geo::new();
-    cart.tex(Tex::Wood).rounded_box(Vec3::Y * 0.42, Vec3::new(0.95, 0.07, 0.5), 0.03, OAK);
-    cart.tex(Tex::Metal).tube(&[Vec3::new(0.95, 0.42, -0.4), Vec3::new(1.25, 1.35, -0.4), Vec3::new(1.25, 1.35, 0.4), Vec3::new(0.95, 0.42, 0.4)], 0.045, hex(0xe8c65a));
-    for x in [-0.6f32, 0.6] {
-        cart.cylinder_z(Vec3::new(x, 0.2, 0.5), 0.2, 0.05, COAL).cylinder_z(Vec3::new(x, 0.2, -0.5), 0.2, 0.05, COAL);
-    }
-    for (x, y, w, h, c) in [(-0.35f32, 0.77f32, 0.5f32, 0.28f32, hex(0x3f8f6a)), (0.5, 0.71, 0.32, 0.22, hex(0xd9983a)), (-0.2, 1.24, 0.36, 0.19, hex(0xb8463c))] {
-        cart.tex(Tex::Bark).rounded_box(Vec3::new(x, y, 0.0), Vec3::new(w, h, 0.32), 0.07, c);
-        for s in [-0.55f32, 0.55] {
-            cart.tex(Tex::Cloth).block(Vec3::new(x + s * w, y, 0.0), Vec3::new(0.045, h + 0.012, 0.332), CREAM);
+        for z in [-0.75, 0.75] {
+            g.tex(Tex::Metal).block(Vec3::new(4.0, 0.15, TRACK + z), Vec3::new(34.0, 0.05, 0.05), hex(0xb8bcc8));
         }
-    }
-    g.append(&cart, put(-5.9, 0.55, 2.2, 0.45, 1.0));
-    // Túnel en la montaña.
-    g.tex(Tex::Grass).ellipsoid(Vec3::new(TUNNEL - 12.6, -1.0, TRACK - 2.0), Vec3::new(13.5, 9.6, 10.0), hex(0xc4d07a));
-    let ring = |r: f32, z: f32| (0..=20).map(|k| { let a = std::f32::consts::PI * k as f32 / 20.0; Vec3::new(TUNNEL + z, 1.95 + a.sin() * r, TRACK + a.cos() * r) }).collect::<Vec<_>>();
-    let face: Vec<Vec2> = [Vec2::new(-3.0, -0.2)].into_iter().chain([Vec2::new(3.0, -0.2), Vec2::new(3.0, 4.3), Vec2::new(1.6, 5.2), Vec2::new(-1.6, 5.2), Vec2::new(-3.0, 4.3)]).collect();
-    g.tex(Tex::Masonry).prism(&face, 2.2, Transform::from_xyz(TUNNEL - 1.3, 0.0, TRACK).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), hex(0xe0cdb4));
-    let dark: Vec<Vec2> = [Vec2::new(-1.75, 0.0), Vec2::new(1.75, 0.0)].into_iter().chain((0..=16).map(|k| { let a = std::f32::consts::PI * k as f32 / 16.0; Vec2::new(a.cos() * 1.75, 1.95 + a.sin() * 1.75) })).collect();
-    g.tex(Tex::Plain).prism(&dark, 0.06, Transform::from_xyz(TUNNEL - 0.17, 0.08, TRACK).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), hex(0x1a1520));
-    g.tex(Tex::Brick).tube(&ring(1.92, -0.1), 0.22, hex(0xffd8c4));
-    for s in [-1.0f32, 1.0] {
-        g.block(Vec3::new(TUNNEL - 0.1, 0.98, TRACK + s * 1.92), Vec3::new(0.2, 0.98, 0.2), hex(0xffd8c4));
-    }
-    // Árboles, vallas y colinas.
-    grove(&mut g, 26, 20, [-24.0, 34.0, -24.0, -11.0], 1.25, false, |p| p.x < -9.0);
-    grove(&mut g, 8, 70, [13.0, 24.0, -9.0, -5.0], 1.1, false, |_| false);
-    grove(&mut g, 7, 90, [-20.0, -11.0, 4.0, 8.0], 1.0, false, |_| false);
-    hills(&mut g, Tex::Grass, 0.0, -36.0, hex(0xc9c878));
-    for k in 0..30 {
-        let x = -8.0 + k as f32 * 0.95;
-        g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.42, -4.7), Vec3::new(0.07, 0.46, 0.04), 0.03, CREAM);
-    }
-    for y in [0.32, 0.66] {
-        g.block(Vec3::new(5.8, y, -4.75), Vec3::new(14.0, 0.045, 0.03), CREAM);
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Andén de ladrillo y piedra.
+        g.tex(Tex::Brick).block(Vec3::new(2.0, 0.24, 2.6), Vec3::new(17.0, 0.24, 3.1), hex(0xffe0d0));
+        g.tex(Tex::Masonry).block(Vec3::new(2.0, 0.5, 2.6), Vec3::new(17.05, 0.05, 3.15), hex(0xf0e2cc));
+        g.tex(Tex::Plain).block(Vec3::new(2.0, 0.556, -0.15), Vec3::new(17.0, 0.006, 0.09), hex(0xffd23a));
+        // Edificio de la estación, al otro lado de las vías.
+        g.append(&house(4.6, 4.4, hex(0xffd9b0), 1), xyz(-2.6, 0.0, -6.8));
+        g.append(&house(3.4, 3.4, hex(0xf6b8b0), 2), xyz(2.2, 0.0, -7.0));
+        g.append(&house(3.8, 5.0, hex(0xb8d8e0), 3), xyz(6.6, 0.0, -7.4));
+        g.append(&house(3.4, 3.6, hex(0xffe6a8), 4), xyz(11.0, 0.0, -7.2));
+        // Reloj de torre.
+        g.tex(Tex::Brick).block(Vec3::new(-0.2, 3.4, -7.6), Vec3::new(0.85, 3.4, 0.85), hex(0xffe0d0));
+        g.tex(Tex::Plain).cylinder_z(Vec3::new(-0.2, 6.0, -6.72), 0.62, 0.06, CREAM);
+        g.tex(Tex::Wood).torus_oriented(Vec3::new(-0.2, 6.0, -6.66), Quat::from_rotation_x(1.571), 0.62, 0.07, WALNUT);
+        g.capsule(Vec3::new(-0.2, 6.0, -6.62), Vec3::new(-0.2, 6.42, -6.62), 0.035, 0.03, COAL).capsule(Vec3::new(-0.2, 6.0, -6.62), Vec3::new(0.08, 5.86, -6.62), 0.04, 0.035, COAL);
+        g.tex(Tex::Brick).lathe(Vec3::new(-0.2, 6.8, -7.6), &[(1.35, 0.0), (0.0, 1.6)], 4, hex(0xd8694a));
+        // Mobiliario del andén.
+        for x in [-5.6, 9.4] {
+            g.append(&bench(), put(x, 0.55, 4.0, 2.9, 1.1));
+        }
+        for x in [-7.4, 7.4, 13.0] {
+            g.append(&lamp_post(), xyz(x, 0.55, 0.9));
+        }
+        for (x, z, s, c) in [(7.0, 3.6, 0.8, hex(0x9a5f30)), (7.9, 3.9, 0.6, hex(0xc8443c)), (-7.4, 3.5, 0.7, hex(0x3f78b8))] {
+            // Maletas con sus correas.
+            g.tex(Tex::Bark).rounded_box(Vec3::new(x, 0.55 + 0.36 * s, z), Vec3::new(0.55, 0.36, 0.22) * s, 0.07, c);
+            for k in [-0.28, 0.28] {
+                g.tex(Tex::Cloth).block(Vec3::new(x + k * s, 0.55 + 0.36 * s, z), Vec3::new(0.05, 0.37, 0.23) * s, CREAM);
+            }
+            g.tube(&(0..=6).map(|i| { let a = i as f32 / 6.0 * std::f32::consts::PI; Vec3::new(x + a.cos() * 0.16 * s, 0.55 + 0.72 * s + a.sin() * 0.12 * s, z) }).collect::<Vec<_>>(), 0.03 * s, WALNUT);
+        }
+        for x in [-3.4, 4.6] {
+            g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.55, 4.6), &[(0.0, 0.0), (0.4, 0.0), (0.55, 0.5), (0.45, 0.5), (0.0, 0.42)], 22, hex(0xe0b08a));
+            g.append(&props::flowers(hex(0xff7ab0), x), put(x, 0.95, 4.6, 0.0, 1.4));
+        }
+        // Guirnalda de farola a farola, por detrás de la vía, y carrito de equipajes.
+        for x in [-7.4f32, 0.0, 7.4] {
+            g.append(&lamp_post(), xyz(x, 0.0, -4.4).with_scale(Vec3::splat(1.35)));
+        }
+        string_lights(&mut g, Vec3::new(-7.4, 4.5, -4.4), Vec3::new(0.0, 4.5, -4.4), 0.45);
+        string_lights(&mut g, Vec3::new(0.0, 4.5, -4.4), Vec3::new(7.4, 4.5, -4.4), 0.45);
+        let mut cart = Geo::new();
+        cart.tex(Tex::Wood).rounded_box(Vec3::Y * 0.42, Vec3::new(0.95, 0.07, 0.5), 0.03, OAK);
+        cart.tex(Tex::Metal).tube(&[Vec3::new(0.95, 0.42, -0.4), Vec3::new(1.25, 1.35, -0.4), Vec3::new(1.25, 1.35, 0.4), Vec3::new(0.95, 0.42, 0.4)], 0.045, hex(0xe8c65a));
+        for x in [-0.6f32, 0.6] {
+            cart.cylinder_z(Vec3::new(x, 0.2, 0.5), 0.2, 0.05, COAL).cylinder_z(Vec3::new(x, 0.2, -0.5), 0.2, 0.05, COAL);
+        }
+        for (x, y, w, h, c) in [(-0.35f32, 0.77f32, 0.5f32, 0.28f32, hex(0x3f8f6a)), (0.5, 0.71, 0.32, 0.22, hex(0xd9983a)), (-0.2, 1.24, 0.36, 0.19, hex(0xb8463c))] {
+            cart.tex(Tex::Bark).rounded_box(Vec3::new(x, y, 0.0), Vec3::new(w, h, 0.32), 0.07, c);
+            for s in [-0.55f32, 0.55] {
+                cart.tex(Tex::Cloth).block(Vec3::new(x + s * w, y, 0.0), Vec3::new(0.045, h + 0.012, 0.332), CREAM);
+            }
+        }
+        g.append(&cart, put(-5.9, 0.55, 2.2, 0.45, 1.0));
+        // Túnel en la montaña.
+        g.tex(Tex::Grass).ellipsoid(Vec3::new(TUNNEL - 12.6, -1.0, TRACK - 2.0), Vec3::new(13.5, 9.6, 10.0), hex(0xc4d07a));
+        let ring = |r: f32, z: f32| (0..=20).map(|k| { let a = std::f32::consts::PI * k as f32 / 20.0; Vec3::new(TUNNEL + z, 1.95 + a.sin() * r, TRACK + a.cos() * r) }).collect::<Vec<_>>();
+        let face: Vec<Vec2> = [Vec2::new(-3.0, -0.2)].into_iter().chain([Vec2::new(3.0, -0.2), Vec2::new(3.0, 4.3), Vec2::new(1.6, 5.2), Vec2::new(-1.6, 5.2), Vec2::new(-3.0, 4.3)]).collect();
+        g.tex(Tex::Masonry).prism(&face, 2.2, Transform::from_xyz(TUNNEL - 1.3, 0.0, TRACK).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), hex(0xe0cdb4));
+        let dark: Vec<Vec2> = [Vec2::new(-1.75, 0.0), Vec2::new(1.75, 0.0)].into_iter().chain((0..=16).map(|k| { let a = std::f32::consts::PI * k as f32 / 16.0; Vec2::new(a.cos() * 1.75, 1.95 + a.sin() * 1.75) })).collect();
+        g.tex(Tex::Plain).prism(&dark, 0.06, Transform::from_xyz(TUNNEL - 0.17, 0.08, TRACK).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), hex(0x1a1520));
+        g.tex(Tex::Brick).tube(&ring(1.92, -0.1), 0.22, hex(0xffd8c4));
+        for s in [-1.0f32, 1.0] {
+            g.block(Vec3::new(TUNNEL - 0.1, 0.98, TRACK + s * 1.92), Vec3::new(0.2, 0.98, 0.2), hex(0xffd8c4));
+        }
+        // Árboles, vallas y colinas.
+        grove(&mut g, 26, 20, [-24.0, 34.0, -24.0, -11.0], 1.25, false, |p| p.x < -9.0);
+        grove(&mut g, 8, 70, [13.0, 24.0, -9.0, -5.0], 1.1, false, |_| false);
+        grove(&mut g, 7, 90, [-20.0, -11.0, 4.0, 8.0], 1.0, false, |_| false);
+        hills(&mut g, Tex::Grass, 0.0, -36.0, hex(0xc9c878));
+        for k in 0..30 {
+            let x = -8.0 + k as f32 * 0.95;
+            g.tex(Tex::Wood).rounded_box(Vec3::new(x, 0.42, -4.7), Vec3::new(0.07, 0.46, 0.04), 0.03, CREAM);
+        }
+        for y in [0.32, 0.66] {
+            g.block(Vec3::new(5.8, y, -4.75), Vec3::new(14.0, 0.045, 0.03), CREAM);
+        }
+        g
+    });
+    let mut kids = vec![set];
     kids.extend(crate::sky::spawn(kit, hex(0xffd0a0), hex(0x8a78d0)));
     kids.extend(great_sun(kit, Vec3::new(16.0, 15.0, -120.0), 13.0, hex(0xffc46a)));
     kids.extend(flurry(kit, 40, hex(0xffe0a0), Vec3::new(9.0, 6.0, 4.0), -0.15, 0.03));

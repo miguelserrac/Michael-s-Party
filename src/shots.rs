@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::ecs::schedule::ExecutorKind;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use bevy::render::RenderPlugin;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
@@ -19,6 +19,7 @@ use crate::avatar::{AvatarSpec, spec};
 use crate::catalog::Filter;
 use crate::geo::Geo;
 use crate::kit::Kit;
+use crate::meter::{Gauge, memory};
 use crate::state::*;
 use crate::textures::Tex;
 use crate::transition::Transit;
@@ -40,17 +41,27 @@ pub struct Studio {
 
 impl Studio {
     pub fn new() -> Self {
+        Self::with(|_| {})
+    }
+
+    /// `extra` añade lo que haga falta antes de arrancar el motor gráfico.
+    pub fn with(extra: impl FnOnce(&mut App)) -> Self {
         let mut app = App::new();
         app.add_plugins(
             DefaultPlugins
                 .build()
                 .disable::<bevy::winit::WinitPlugin>()
-                .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() }),
+                .set(crate::graphics()),
         )
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 20.0)));
         crate::build(&mut app, None);
+        // Los sistemas, uno detrás de otro: así, con el azar fijado desde fuera, dos versiones del
+        // juego dan exactamente la misma foto y se pueden comparar.
+        app.world_mut().resource_mut::<Schedules>().iter_mut().for_each(|s| { s.1.set_executor_kind(ExecutorKind::SingleThreaded); });
+        app.world().resource::<Gauge>().switch(true);
         // Cada captura va a lo suyo, sin telones: los suyos los enciende `transitions`.
         app.world_mut().resource_mut::<Transit>().on = false;
+        extra(&mut app);
         app.finish();
         app.cleanup();
         // `SIZE=640` saca las capturas más pequeñas y mucho más deprisa: para secuencias largas.
@@ -84,7 +95,7 @@ impl Studio {
         self.frames((seconds * 20.0) as usize, false);
     }
 
-    fn frames(&mut self, n: usize, on: bool) {
+    pub fn frames(&mut self, n: usize, on: bool) {
         for _ in 0..n {
             self.app.world_mut().run_system_once(move |mut q: Query<&mut Camera, Without<Off>>| q.iter_mut().filter(|c| c.order >= 0).for_each(|mut c| c.is_active = on)).unwrap();
             self.app.update();
@@ -92,7 +103,7 @@ impl Studio {
     }
 
     /// Lo que avanza el reloj en cada fotograma.
-    fn pace(&mut self, dt: f32) {
+    pub fn pace(&mut self, dt: f32) {
         self.app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(dt)));
     }
 
@@ -107,16 +118,24 @@ impl Studio {
         if self.still {
             self.pace(0.0);
         }
-        // En pequeño, para secuencias, basta con un fotograma.
-        self.frames(if std::env::var("SIZE").is_ok() { 1 } else { 3 }, true);
+        // Lo justo para que todo esté subido. En pequeño, para secuencias, basta con un fotograma.
+        self.frames(if std::env::var("SIZE").is_ok() { 1 } else { 2 }, true);
+        let g = self.app.world().resource::<Gauge>().read();
+        let mb = |b: u64| b >> 20;
+        println!("{name}: {} triángulos, {} de sombras, {} objetos, mallas {} MB, texturas {} MB, RAM {} MB", g.triangles, g.shadows, g.objects, mb(g.meshes), mb(g.images), mb(memory().unwrap_or(0)));
         self.app.world_mut().spawn(Screenshot::image(self.target.clone())).observe(save_to_disk(path.clone()));
-        for _ in 0..200 {
-            self.app.update();
-            if path.exists() {
-                self.pace(1.0 / 20.0);
-                return;
+        // Siempre los mismos fotogramas; si la foto tarda más en llegar, se la espera sin que corra el reloj.
+        for k in 0..200 {
+            // La foto es la del primero: los demás no hace falta dibujarlos.
+            self.frames(1, k == 0);
+            if k >= 5 {
+                if path.exists() {
+                    self.pace(1.0 / 20.0);
+                    return;
+                }
+                self.pace(0.0);
+                std::thread::sleep(Duration::from_millis(5));
             }
-            std::thread::sleep(Duration::from_millis(5));
         }
         panic!("sin captura de {name}");
     }

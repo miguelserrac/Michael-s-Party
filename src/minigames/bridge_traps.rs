@@ -433,49 +433,52 @@ fn gate(g: &mut Geo) {
 const PERCH: Vec3 = Vec3::new(-5.3, 1.1, -GOAL * 0.58);
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    bridge(&mut g);
-    gate(&mut g);
-    // La otra orilla: farallón de estratos y meseta por arriba.
-    cliff(&mut g, (-46.0, 46.0), (RIVER - 1.0, -0.12), -GOAL - 0.35);
-    g.tex(Tex::Sand).surface(40, 16, false, |u, v| {
-        let (x, z) = (-46.0 + 92.0 * u, -GOAL - 0.1 - 34.0 * v);
-        let flat = ((x.abs() - 7.0) / 9.0).clamp(0.0, 1.0);
-        Vec3::new(x, -0.05 + flat * (0.5 + 0.7 * (x * 0.35).sin() * (z * 0.3).cos()), z)
-    }, |p, _| mix(hex(0xf6d6a0), hex(0xe9b478), 0.5 + 0.5 * (p.x * 0.4 + p.z * 0.6).sin()));
-    // La orilla de salida.
-    g.tex(Tex::Sand).block(Vec3::new(0.0, -0.75, 9.0), Vec3::new(30.0, 0.72, 8.75), hex(0xf0c88c));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Rock).rounded_box(Vec3::new(s * 12.0, -2.0, 0.6), Vec3::new(8.0, 2.1, 1.5), 0.6, hex(0xcf7a4c));
-        g.append(&props::barrel(hex(0xd8443c)), put(s * 3.4, 0.0, 1.5, s, 0.8));
-        g.append(&cactus(s * 2.0), put(s * 4.8, 0.0, 0.9, s, 0.9));
-        g.append(&props::flowers(hex(0xff7aa8), s), put(s * 2.9, 0.0, 0.7, 0.0, 1.0));
-        // Agujas del cañón, de cerca a lejos.
-        for (k, (x, z, r, h)) in [(8.4f32, -5.0f32, 1.5f32, 14.6f32), (13.5, -10.5, 2.3, 16.4), (20.0, -5.5, 2.8, 17.6), (28.0, -11.0, 3.6, 18.6)].into_iter().enumerate() {
-            let x = x + if s > 0.0 { 1.3 } else { 0.0 };
-            butte(&mut g, Vec3::new(s * x, RIVER, z), r, h, k as f32 * 1.7 + s);
-            if k < 3 {
-                g.append(&if k % 2 == 0 { props::bush(hex(0x7fa84e), k as f32) } else { cactus(k as f32) }, put(s * x, RIVER + h + 0.15, z, k as f32, 0.9));
+    let set = kit.scenery("bridge_traps", 0, || {
+        let mut g = Geo::new();
+        bridge(&mut g);
+        gate(&mut g);
+        // La otra orilla: farallón de estratos y meseta por arriba.
+        cliff(&mut g, (-46.0, 46.0), (RIVER - 1.0, -0.12), -GOAL - 0.35);
+        g.tex(Tex::Sand).surface(40, 16, false, |u, v| {
+            let (x, z) = (-46.0 + 92.0 * u, -GOAL - 0.1 - 34.0 * v);
+            let flat = ((x.abs() - 7.0) / 9.0).clamp(0.0, 1.0);
+            Vec3::new(x, -0.05 + flat * (0.5 + 0.7 * (x * 0.35).sin() * (z * 0.3).cos()), z)
+        }, |p, _| mix(hex(0xf6d6a0), hex(0xe9b478), 0.5 + 0.5 * (p.x * 0.4 + p.z * 0.6).sin()));
+        // La orilla de salida.
+        g.tex(Tex::Sand).block(Vec3::new(0.0, -0.75, 9.0), Vec3::new(30.0, 0.72, 8.75), hex(0xf0c88c));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Rock).rounded_box(Vec3::new(s * 12.0, -2.0, 0.6), Vec3::new(8.0, 2.1, 1.5), 0.6, hex(0xcf7a4c));
+            g.append(&props::barrel(hex(0xd8443c)), put(s * 3.4, 0.0, 1.5, s, 0.8));
+            g.append(&cactus(s * 2.0), put(s * 4.8, 0.0, 0.9, s, 0.9));
+            g.append(&props::flowers(hex(0xff7aa8), s), put(s * 2.9, 0.0, 0.7, 0.0, 1.0));
+            // Agujas del cañón, de cerca a lejos.
+            for (k, (x, z, r, h)) in [(8.4f32, -5.0f32, 1.5f32, 14.6f32), (13.5, -10.5, 2.3, 16.4), (20.0, -5.5, 2.8, 17.6), (28.0, -11.0, 3.6, 18.6)].into_iter().enumerate() {
+                let x = x + if s > 0.0 { 1.3 } else { 0.0 };
+                butte(&mut g, Vec3::new(s * x, RIVER, z), r, h, k as f32 * 1.7 + s);
+                if k < 3 {
+                    g.append(&if k % 2 == 0 { props::bush(hex(0x7fa84e), k as f32) } else { cactus(k as f32) }, put(s * x, RIVER + h + 0.15, z, k as f32, 0.9));
+                }
+            }
+            // Mesas en el horizonte.
+            for (k, (x, z, r, h)) in [(17.0f32, -34.0f32, 5.0f32, 9.0f32), (31.0, -40.0, 7.0, 12.0), (9.5, -47.0, 4.2, 7.5)].into_iter().enumerate() {
+                butte(&mut g, Vec3::new(s * x + 2.0 * s.min(0.0), -1.0, z), r, h * (1.0 + 0.12 * s), k as f32 + s * 3.0);
             }
         }
-        // Mesas en el horizonte.
-        for (k, (x, z, r, h)) in [(17.0f32, -34.0f32, 5.0f32, 9.0f32), (31.0, -40.0, 7.0, 12.0), (9.5, -47.0, 4.2, 7.5)].into_iter().enumerate() {
-            butte(&mut g, Vec3::new(s * x + 2.0 * s.min(0.0), -1.0, z), r, h * (1.0 + 0.12 * s), k as f32 + s * 3.0);
+        // Balcón de madera sobre un peñasco.
+        butte(&mut g, Vec3::new(PERCH.x, RIVER, PERCH.z - 0.2), 1.5, PERCH.y - RIVER - 0.35, 4.0);
+        g.tex(Tex::Wood).rounded_box(PERCH - Vec3::Y * 0.1, Vec3::new(1.35, 0.1, 1.05), 0.05, OAK);
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Bark).capsule(PERCH + Vec3::new(s * 1.2, -0.1, -0.9), PERCH + Vec3::new(s * 1.2, 2.5, -0.9), 0.08, 0.07, WALNUT);
         }
-    }
-    // Balcón de madera sobre un peñasco.
-    butte(&mut g, Vec3::new(PERCH.x, RIVER, PERCH.z - 0.2), 1.5, PERCH.y - RIVER - 0.35, 4.0);
-    g.tex(Tex::Wood).rounded_box(PERCH - Vec3::Y * 0.1, Vec3::new(1.35, 0.1, 1.05), 0.05, OAK);
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Bark).capsule(PERCH + Vec3::new(s * 1.2, -0.1, -0.9), PERCH + Vec3::new(s * 1.2, 2.5, -0.9), 0.08, 0.07, WALNUT);
-    }
-    g.tex(Tex::Stripes).block_q(PERCH + Vec3::new(0.0, 2.6, -0.3), Quat::from_rotation_x(0.22), Vec3::new(1.5, 0.05, 1.0), Color::WHITE);
-    // Pupitre de mandos con sus diez luces.
-    g.tex(Tex::Metal).rounded_box(PERCH + Vec3::new(0.25, 0.32, 0.72), Vec3::new(0.62, 0.32, 0.2), 0.06, hex(0x4c5a6a));
-    for k in 0..10usize {
-        g.tex(Tex::Lamp).ball(PERCH + Vec3::new(-0.12 + 0.18 * (k % 5) as f32, 0.6 - 0.14 * (k / 5) as f32, 0.9), 0.05, [hex(0xff4a4a), hex(0x59e07a)][(k * 7 / 3) % 2]);
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g.tex(Tex::Stripes).block_q(PERCH + Vec3::new(0.0, 2.6, -0.3), Quat::from_rotation_x(0.22), Vec3::new(1.5, 0.05, 1.0), Color::WHITE);
+        // Pupitre de mandos con sus diez luces.
+        g.tex(Tex::Metal).rounded_box(PERCH + Vec3::new(0.25, 0.32, 0.72), Vec3::new(0.62, 0.32, 0.2), 0.06, hex(0x4c5a6a));
+        for k in 0..10usize {
+            g.tex(Tex::Lamp).ball(PERCH + Vec3::new(-0.12 + 0.18 * (k % 5) as f32, 0.6 - 0.14 * (k / 5) as f32, 0.9), 0.05, [hex(0xff4a4a), hex(0x59e07a)][(k * 7 / 3) % 2]);
+        }
+        g
+    });
+    let mut kids = vec![set];
     // Cascadas por el farallón, y el río.
     let fall = kit.mats.waterfall.clone();
     for (x, w) in [(9.6f32, 1.7f32), (-13.0, 2.3), (21.0, 1.6)] {

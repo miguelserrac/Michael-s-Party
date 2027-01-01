@@ -306,8 +306,8 @@ impl Drawn {
 }
 
 /// Material de los paneles, con los rótulos para una partida de `n`.
-fn sheet(kit: &mut Kit, n: usize, repaint: bool) {
-    if kit.materials.contains(&SHEET) && !repaint {
+fn sheet(kit: &mut Kit, n: usize) {
+    if kit.printed(&SHEET_IMAGE, n) {
         return;
     }
     let plates = plates(n);
@@ -322,7 +322,7 @@ fn sheet(kit: &mut Kit, n: usize, repaint: bool) {
         let d = &drawn[top as usize];
         d[((y % (ROWS / 2)) * COLS + x) % d.len()].paint(at.fract(), 0.006).extend(1.0)
     });
-    kit.images.insert(&SHEET_IMAGE, image).ok();
+    kit.print(&SHEET_IMAGE, n, image);
     for (id, side, glow) in [(&SHEET, Face::Back, 0.42), (&SHEET_MIRROR, Face::Front, 0.3)] {
         let m = StandardMaterial { base_color_texture: Some(SHEET_IMAGE), emissive_texture: Some(SHEET_IMAGE), emissive: LinearRgba::rgb(glow, glow, glow), perceptual_roughness: 0.74, reflectance: 0.2, cull_mode: Some(side), ..default() };
         kit.materials.insert(id, m).ok();
@@ -342,7 +342,7 @@ fn dots(uv: Vec2, n: Vec2) -> (f32, Vec2) {
 
 /// Cifras y «Bote:» en puntos de luz, en una lámina de 4×4.
 fn glyphs(kit: &mut Kit) {
-    if kit.materials.contains(&GLYPHS) {
+    if kit.printed(&GLYPHS_IMAGE, 0) {
         return;
     }
     let digits: Vec<Word> = (0..10).map(|d| Word::new(&d.to_string())).collect();
@@ -365,14 +365,14 @@ fn glyphs(kit: &mut Kit) {
         let on = 1.0 - smooth(-0.02, 0.05, d);
         (tint[0].lerp(tint[1], tone.clamp(0.0, 1.0)) * on * (0.35 + 0.65 * smooth(0.52, 0.34, r))).extend(1.0)
     });
-    kit.images.insert(&GLYPHS_IMAGE, image).ok();
+    kit.print(&GLYPHS_IMAGE, 0, image);
     let m = StandardMaterial { base_color: Color::LinearRgba(LinearRgba::rgb(4.2, 4.2, 4.2)), base_color_texture: Some(GLYPHS_IMAGE), unlit: true, fog_enabled: false, alpha_mode: AlphaMode::Add, depth_bias: 60.0, ..default() };
     kit.materials.insert(&GLYPHS, m).ok();
 }
 
 /// Dibujo que corre por la pantalla del fondo: rombos y destellos en puntos de luz.
 fn screen(kit: &mut Kit) {
-    if kit.materials.contains(&SCREEN) {
+    if kit.printed(&SCREEN_IMAGE, 0) {
         return;
     }
     let image = shaded(1024, true, |uv| {
@@ -389,13 +389,13 @@ fn screen(kit: &mut Kit) {
             + Vec3::new(0.7, 0.8, 1.0) * spark;
         (c * (0.16 + 0.84 * smooth(0.5, 0.3, r))).extend(1.0)
     });
-    kit.images.insert(&SCREEN_IMAGE, image).ok();
+    kit.print(&SCREEN_IMAGE, 0, image);
     kit.materials.insert(&SCREEN, StandardMaterial { base_color_texture: Some(SCREEN_IMAGE), unlit: true, fog_enabled: false, ..default() }).ok();
 }
 
 /// Suelo de cuadros morados, pulido y algo translúcido para que asome el reflejo.
 fn tiles(kit: &mut Kit) {
-    if kit.materials.contains(&TILES) {
+    if kit.printed(&TILES_IMAGE, 0) {
         return;
     }
     let image = shaded(512, true, |uv| {
@@ -407,7 +407,7 @@ fn tiles(kit: &mut Kit) {
         let c = (base * glow).lerp(Vec3::new(0.88, 0.55, 1.0), 0.6 * smooth(0.955, 0.985, e));
         c.extend(0.84)
     });
-    kit.images.insert(&TILES_IMAGE, image).ok();
+    kit.print(&TILES_IMAGE, 0, image);
     let m = StandardMaterial { base_color_texture: Some(TILES_IMAGE), emissive_texture: Some(TILES_IMAGE), emissive: LinearRgba::rgb(0.13, 0.13, 0.13), perceptual_roughness: 0.42, reflectance: 0.35, alpha_mode: AlphaMode::Blend, ..default() };
     kit.materials.insert(&TILES, m).ok();
 }
@@ -419,7 +419,7 @@ fn crown_outline(s: f32) -> Vec<Vec2> {
 
 /// Suelo de la tarima: aros rosas y blancos con una corona en el centro.
 fn emblem(kit: &mut Kit) {
-    if kit.materials.contains(&EMBLEM) {
+    if kit.printed(&EMBLEM_IMAGE, 0) {
         return;
     }
     let image = shaded(1024, false, |uv| {
@@ -444,7 +444,7 @@ fn emblem(kit: &mut Kit) {
         c = c.lerp(night, 0.9 * smooth(0.003, -0.003, (rounded_rect(q - Vec2::new(0.0, -0.085), Vec2::new(0.15, 0.004), 0.004)) - 0.002));
         c.extend(1.0)
     });
-    kit.images.insert(&EMBLEM_IMAGE, image).ok();
+    kit.print(&EMBLEM_IMAGE, 0, image);
     let m = StandardMaterial { base_color_texture: Some(EMBLEM_IMAGE), emissive_texture: Some(EMBLEM_IMAGE), emissive: LinearRgba::rgb(0.2, 0.17, 0.2), perceptual_roughness: 0.72, reflectance: 0.2, ..default() };
     kit.materials.insert(&EMBLEM, m).ok();
 }
@@ -453,7 +453,7 @@ const PANES: usize = 32;
 
 /// Ventanas de los rascacielos: unas encendidas y otras no.
 fn windows(kit: &mut Kit) {
-    if kit.materials.contains(&WINDOWS) {
+    if kit.printed(&WINDOWS_IMAGE, 0) {
         return;
     }
     let image = shaded(1024, true, |uv| {
@@ -468,7 +468,7 @@ fn windows(kit: &mut Kit) {
         let f = (q.fract() - 0.5).abs() - Vec2::new(0.33, 0.3);
         wall.lerp(c, smooth(0.04, -0.02, f.max_element())).extend(1.0)
     });
-    kit.images.insert(&WINDOWS_IMAGE, image).ok();
+    kit.print(&WINDOWS_IMAGE, 0, image);
     kit.materials.insert(&WINDOWS, StandardMaterial { base_color_texture: Some(WINDOWS_IMAGE), unlit: true, fog_enabled: false, ..default() }).ok();
 }
 
@@ -951,8 +951,8 @@ fn stars(part: usize) -> Geo {
 
 /// Monta el plató. `n` es cuánta gente juega (sale en el sector «1 vs N»); `far`, si se ve la
 /// ciudad entera o solo lo que cabe en una foto.
-pub fn build(kit: &mut Kit, show: &Show, n: usize, repaint: bool, far: bool) -> Vec<Entity> {
-    sheet(kit, n, repaint);
+pub fn build(kit: &mut Kit, show: &Show, n: usize, far: bool) -> Vec<Entity> {
+    sheet(kit, n);
     glyphs(kit);
     screen(kit);
     tiles(kit);
@@ -1343,7 +1343,7 @@ pub fn miniature(kit: &mut Kit) -> Vec<Entity> {
     // Con la suerte delante, que es lo que más llama.
     let k = cells(1).iter().position(|c| *c == super::spin_off::LUCKY_CELL).unwrap_or(0);
     show.angle = azimuth(k, cells(1).len());
-    build(kit, &show, 4, false, false)
+    build(kit, &show, 4, false)
 }
 
 #[cfg(test)]

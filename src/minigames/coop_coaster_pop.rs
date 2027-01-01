@@ -482,23 +482,69 @@ fn big_wheel() -> Geo {
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let track = track();
-    let mut kids = vec![];
-    let mut g = Geo::new();
-    let mid = xyz(26.0, 0.0, -6.0);
-    let mut land = Geo::new();
-    meadow(&mut land, Tex::Grass, 0.0, 86.0, 230.0, hex(0x86cf55));
-    g.append(&land, mid);
-    // Colinas en redondo.
-    for k in 0..18usize {
-        let a = k as f32 / 18.0 * TAU + 0.2 * dice(k);
-        let r = 16.0 + 14.0 * dice(k + 7);
-        g.tex(Tex::Grass).ellipsoid(Vec3::new(26.0 + a.cos() * 125.0, -r * 0.2, -6.0 + a.sin() * 125.0), Vec3::new(r * 1.7, r * 0.8, r * 1.4), mix(hex(0x5fae55), hex(0xa4d86a), dice(k + 20)));
-    }
     // Lago en el hueco de la primera curva.
     let lake = Vec3::new(25.0, 0.0, -42.0);
     let edge = |u: f32| 13.5 + 1.6 * (u * TAU * 3.0).sin() + 0.9 * (u * TAU * 5.0).cos();
     let ring = |r: f32, y: f32, u: f32| lake + Vec3::new((-u * TAU).cos() * r, y, (-u * TAU).sin() * r);
-    g.tex(Tex::Sand).surface(48, 2, true, |u, v| ring(edge(u) + 1.5 - 2.6 * v, 0.04 + 0.05 * v, u), |_, _| hex(0xffe6b0));
+    let set = kit.scenery("feria: parque", 0, || {
+        let mut g = Geo::new();
+        let mid = xyz(26.0, 0.0, -6.0);
+        let mut land = Geo::new();
+        meadow(&mut land, Tex::Grass, 0.0, 86.0, 230.0, hex(0x86cf55));
+        g.append(&land, mid);
+        // Colinas en redondo.
+        for k in 0..18usize {
+            let a = k as f32 / 18.0 * TAU + 0.2 * dice(k);
+            let r = 16.0 + 14.0 * dice(k + 7);
+            g.tex(Tex::Grass).ellipsoid(Vec3::new(26.0 + a.cos() * 125.0, -r * 0.2, -6.0 + a.sin() * 125.0), Vec3::new(r * 1.7, r * 0.8, r * 1.4), mix(hex(0x5fae55), hex(0xa4d86a), dice(k + 20)));
+        }
+        g.tex(Tex::Sand).surface(48, 2, true, |u, v| ring(edge(u) + 1.5 - 2.6 * v, 0.04 + 0.05 * v, u), |_, _| hex(0xffe6b0));
+        // El parque: castillo, carpas, casetas, público y globos aerostáticos.
+        g.append(&castle(), put(4.0, 0.0, -112.0, 0.0, 1.25));
+        for (k, (x, z, s)) in [(14.0f32, -20.0f32, 1.0f32), (12.0, 24.0, 1.2), (66.0, -66.0, 1.3), (38.0, 2.0, 0.9), (72.0, 44.0, 1.2), (28.0, 78.0, 1.3), (-22.0, 40.0, 1.2)].into_iter().enumerate() {
+            g.append(&big_top(TINTS[(k * 2 + 1) % 6]), put(x, 0.0, z, k as f32, s));
+        }
+        for (k, (x, z, a)) in [(-9.0f32, -20.0f32, 1.4f32), (-9.5, -33.0, 1.6), (-10.0, -46.0, 1.5), (-9.0, 22.0, 1.6), (38.0, 40.0, 0.4), (64.0, -20.0, -1.4), (64.0, -32.0, -1.6), (40.0, 68.0, PI), (29.0, 68.0, PI)].into_iter().enumerate() {
+            g.append(&house(4.2, 3.2, TINTS[k % 6], k), put(x, 0.0, z, a, 1.25));
+        }
+        for (k, (x, z, a)) in [(-6.4f32, -9.0f32, 1.35f32), (9.0, 8.0, -1.4), (60.0, 20.0, -1.2), (34.0, 33.0, 2.8)].into_iter().enumerate() {
+            g.append(&stand(7.0, 3, 21 + 50 * k), put(x, 0.0, z, a, 1.1));
+        }
+        // Estación: andén de tablones, marquesina a rayas y banderines.
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Wood).rounded_box(Vec3::new(s * 2.9, 0.95, 0.0), Vec3::new(1.4, 0.95, 6.5), 0.06, OAK);
+            for z in [-5.6f32, 0.0, 5.6] {
+                g.tex(Tex::Metal).capsule(Vec3::new(s * 3.9, 1.8, z), Vec3::new(s * 3.9, 6.6, z), 0.13, 0.13, hex(0xf2505a));
+            }
+            // Por dentro y por fuera.
+            for under in [false, true] {
+                g.tex(Tex::Stripes).surface(24, 6, false, |u, v| {
+                    let u = if (s > 0.0) != under { u } else { 1.0 - u };
+                    Vec3::new(s * (4.9 - 4.9 * v), 6.4 + 1.5 * (v * PI / 2.0).sin() - 0.04 * under as u8 as f32, 6.4 - 12.8 * u)
+                }, |_, _| Color::WHITE);
+            }
+            string_lights(&mut g, Vec3::new(s * 4.8, 6.4, 6.4), Vec3::new(s * 4.8, 6.4, -6.4), 0.5);
+            bunting(&mut g, Vec3::new(s * 3.9, 6.4, -6.0), Vec3::new(s * 5.2, 5.2, -22.0), 1.2);
+            g.append(&lamp_post(), put(s * 5.2, 0.0, -22.0, 0.0, 1.5));
+        }
+        // Túnel de arcos de bombillas.
+        let (from, to) = (track.tunnel[0], track.tunnel[1]);
+        let arches = ((to - from) / 2.6) as usize;
+        for k in 0..=arches {
+            let f = track.pose(from + (to - from) * k as f32 / arches as f32);
+            let q = Quat::from_rotation_y(f.rotation.to_euler(EulerRot::YXZ).0);
+            let hoop: Vec<Vec3> = (0..=20).map(|j| {
+                let a = -0.5 + (PI + 1.0) * j as f32 / 20.0;
+                f.translation + q * Vec3::new(a.cos() * 3.7, 1.7 + a.sin() * 3.7, 0.0)
+            }).collect();
+            g.tex(Tex::Metal).tube(&hoop, 0.16, TINTS[k % 6]);
+            for p in hoop.iter().step_by(2) {
+                g.tex(Tex::Lamp).ball(*p + (f.translation + Vec3::Y * 1.7 - *p) * 0.07, 0.17, hex(0xfff0a8));
+            }
+        }
+        g
+    });
+    let mut kids = vec![];
     let mut w = Geo::new();
     w.tex(Tex::Water).surface(48, 10, true, |u, v| ring(edge(u) * (1.0 - v), 0.12, u), |_, _| Color::WHITE);
     w.weigh(|p, _| Vec4::new(smooth(14.5, 8.5, p.distance(lake)) * 0.9 + 0.06, 0.0, 0.0, 1.0));
@@ -514,51 +560,8 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
         kit.commands.entity(e).insert(Bob { base: at, amp: 0.08, speed: 1.6, phase: k as f32 });
         kids.push(e);
     }
-    // El parque: castillo, carpas, casetas, público y globos aerostáticos.
-    g.append(&castle(), put(4.0, 0.0, -112.0, 0.0, 1.25));
-    for (k, (x, z, s)) in [(14.0f32, -20.0f32, 1.0f32), (12.0, 24.0, 1.2), (66.0, -66.0, 1.3), (38.0, 2.0, 0.9), (72.0, 44.0, 1.2), (28.0, 78.0, 1.3), (-22.0, 40.0, 1.2)].into_iter().enumerate() {
-        g.append(&big_top(TINTS[(k * 2 + 1) % 6]), put(x, 0.0, z, k as f32, s));
-    }
-    for (k, (x, z, a)) in [(-9.0f32, -20.0f32, 1.4f32), (-9.5, -33.0, 1.6), (-10.0, -46.0, 1.5), (-9.0, 22.0, 1.6), (38.0, 40.0, 0.4), (64.0, -20.0, -1.4), (64.0, -32.0, -1.6), (40.0, 68.0, PI), (29.0, 68.0, PI)].into_iter().enumerate() {
-        g.append(&house(4.2, 3.2, TINTS[k % 6], k), put(x, 0.0, z, a, 1.25));
-    }
-    for (k, (x, z, a)) in [(-6.4f32, -9.0f32, 1.35f32), (9.0, 8.0, -1.4), (60.0, 20.0, -1.2), (34.0, 33.0, 2.8)].into_iter().enumerate() {
-        g.append(&stand(7.0, 3, 21 + 50 * k), put(x, 0.0, z, a, 1.1));
-    }
-    // Estación: andén de tablones, marquesina a rayas y banderines.
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).rounded_box(Vec3::new(s * 2.9, 0.95, 0.0), Vec3::new(1.4, 0.95, 6.5), 0.06, OAK);
-        for z in [-5.6f32, 0.0, 5.6] {
-            g.tex(Tex::Metal).capsule(Vec3::new(s * 3.9, 1.8, z), Vec3::new(s * 3.9, 6.6, z), 0.13, 0.13, hex(0xf2505a));
-        }
-        // Por dentro y por fuera.
-        for under in [false, true] {
-            g.tex(Tex::Stripes).surface(24, 6, false, |u, v| {
-                let u = if (s > 0.0) != under { u } else { 1.0 - u };
-                Vec3::new(s * (4.9 - 4.9 * v), 6.4 + 1.5 * (v * PI / 2.0).sin() - 0.04 * under as u8 as f32, 6.4 - 12.8 * u)
-            }, |_, _| Color::WHITE);
-        }
-        string_lights(&mut g, Vec3::new(s * 4.8, 6.4, 6.4), Vec3::new(s * 4.8, 6.4, -6.4), 0.5);
-        bunting(&mut g, Vec3::new(s * 3.9, 6.4, -6.0), Vec3::new(s * 5.2, 5.2, -22.0), 1.2);
-        g.append(&lamp_post(), put(s * 5.2, 0.0, -22.0, 0.0, 1.5));
-    }
-    // Túnel de arcos de bombillas.
-    let (from, to) = (track.tunnel[0], track.tunnel[1]);
-    let arches = ((to - from) / 2.6) as usize;
-    for k in 0..=arches {
-        let f = track.pose(from + (to - from) * k as f32 / arches as f32);
-        let q = Quat::from_rotation_y(f.rotation.to_euler(EulerRot::YXZ).0);
-        let hoop: Vec<Vec3> = (0..=20).map(|j| {
-            let a = -0.5 + (PI + 1.0) * j as f32 / 20.0;
-            f.translation + q * Vec3::new(a.cos() * 3.7, 1.7 + a.sin() * 3.7, 0.0)
-        }).collect();
-        g.tex(Tex::Metal).tube(&hoop, 0.16, TINTS[k % 6]);
-        for p in hoop.iter().step_by(2) {
-            g.tex(Tex::Lamp).ball(*p + (f.translation + Vec3::Y * 1.7 - *p) * 0.07, 0.17, hex(0xfff0a8));
-        }
-    }
-    kids.push(kit.toy(g, Transform::IDENTITY));
-    kids.push(kit.toy(rails(track), Transform::IDENTITY));
+    kids.push(set);
+    kids.push(kit.scenery("feria: raíles", 0, || rails(track)));
     // Noria que gira.
     let hub = Vec3::new(76.0, 11.0, 4.0);
     let turn = Quat::from_rotation_y(-1.1);

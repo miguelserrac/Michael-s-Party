@@ -1355,80 +1355,82 @@ fn hoard(g: &mut Geo, at: Vec3, r: f32, n: usize, seed: usize) {
 
 /// Todo lo que no se mueve, más las llamas, el polvo y la gata.
 fn lair(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    cave(&mut g);
-    // Jergón relleno de paja, con almohadón de rayas.
-    g.tex(Tex::Cloth).rounded_box(Vec3::new(-0.2, 0.06, 0.0), Vec3::new(7.8, 0.22, 3.3), 0.18, hex(0xe8d3a2));
-    for k in 0..15 {
-        let x = -7.6 + 1.05 * k as f32;
-        g.capsule(Vec3::new(x, 0.265, -3.1), Vec3::new(x, 0.265, 3.12), 0.035, 0.035, hex(0x86a7c4));
-        g.capsule(Vec3::new(x, 0.2, 3.27), Vec3::new(x, 0.02, 3.3), 0.03, 0.03, hex(0x86a7c4));
-    }
-    for k in 0..46usize {
-        let (x, s) = (-7.7 + 15.0 * dice(k), if k % 5 == 0 { -1.0 } else { 1.0f32 });
-        let from = Vec3::new(x, 0.08 + 0.1 * dice(k + 9), s * 3.25);
-        g.tex(Tex::Leaf).capsule(from, from + Vec3::new(0.5 * dice(k + 3) - 0.25, 0.12 * dice(k + 5) - 0.06, s * (0.18 + 0.2 * dice(k + 7))), 0.025, 0.012, hex(0xf0c65a));
-    }
-    for (y, r, c) in [(0.62, Vec3::new(1.95, 0.62, 2.35), hex(0xf6ead2)), (1.02, Vec3::new(1.6, 0.5, 1.95), hex(0xf9f0de))] {
-        g.tex(Tex::Cloth).surface(40, 22, true, |u, v| {
-            let d = sphere_dir(u, v);
-            // Esquinas de almohada: cuadrado de cantos redondos.
-            let k = 1.0 / (d.x.abs().powi(4) + d.z.abs().powi(4) + d.y.abs().powi(4)).powf(0.25);
-            Vec3::new(-6.45, BED + y, 0.0) + d * r * (0.35 + 0.65 * k)
-        }, move |p, _| if (p.z * 5.5).sin() > 0.82 { hex(0xd8786a) } else { c });
-    }
-    // Colcha de retales, a los pies de la cama.
-    for i in 0..6usize {
-        for j in 0..5usize {
-            let (x, z) = (6.75 + 0.42 * i as f32, -3.0 + 0.62 * j as f32);
-            let y = |x: f32, z: f32| 0.36 + 0.34 * (x * 2.1 + z * 0.9).sin().powi(2) + 0.2 * (z * 2.6).cos() * (x * 1.7).sin();
-            g.tex(Tex::Cloth).surface(5, 5, false, |u, v| { let (a, b) = (x + 0.43 * u, z + 0.63 * (1.0 - v)); Vec3::new(a, y(a, b), b) }, |_, _| [PATCH[(i + 2 * j) % 4], CREAM][(i + j) % 2]);
+    let mut kids = vec![kit.scenery("guarida del gigante", 0, || {
+        let mut g = Geo::new();
+        cave(&mut g);
+        // Jergón relleno de paja, con almohadón de rayas.
+        g.tex(Tex::Cloth).rounded_box(Vec3::new(-0.2, 0.06, 0.0), Vec3::new(7.8, 0.22, 3.3), 0.18, hex(0xe8d3a2));
+        for k in 0..15 {
+            let x = -7.6 + 1.05 * k as f32;
+            g.capsule(Vec3::new(x, 0.265, -3.1), Vec3::new(x, 0.265, 3.12), 0.035, 0.035, hex(0x86a7c4));
+            g.capsule(Vec3::new(x, 0.2, 3.27), Vec3::new(x, 0.02, 3.3), 0.03, 0.03, hex(0x86a7c4));
         }
-    }
-    // Alfombra redonda bajo el saco.
-    for (k, c) in [hex(0xb5485a), CREAM, hex(0x4f8f9a), CREAM, hex(0xe0a04a)].into_iter().enumerate() {
-        g.tex(Tex::Cloth).cylinder(Vec3::new(SACK.x, 0.004, SACK.y), 1.5 - 0.27 * k as f32, 0.012 + 0.006 * k as f32, 0.004, c);
-    }
-    g.append(&porthole(), xyz(3.05, 4.25, -4.75));
-    g.append(&hearth(), xyz(7.35, 0.0, -4.35));
-    // Estante con lo que necesita un gigante a mano.
-    g.tex(Tex::Wood).rounded_box(Vec3::new(-2.2, 3.35, -4.6), Vec3::new(1.9, 0.12, 0.6), 0.05, OAK);
-    for s in [-1.0f32, 1.0] {
-        g.capsule(Vec3::new(-2.2 + s * 1.5, 3.25, -4.2), Vec3::new(-2.2 + s * 1.5, 2.6, -4.95), 0.09, 0.09, WALNUT);
-    }
-    let mut mug = Geo::new();
-    mug.tex(Tex::Wood).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.42, 0.0), (0.38, 0.95), (0.3, 0.95), (0.3, 0.8), (0.0, 0.8)], 24, OAK);
-    mug.tex(Tex::Metal).torus(Vec3::Y * 0.2, 0.41, 0.045, hex(0x8a8f9c)).torus(Vec3::Y * 0.75, 0.4, 0.045, hex(0x8a8f9c));
-    mug.tex(Tex::Wood).torus_oriented(Vec3::new(0.5, 0.48, 0.0), Quat::from_rotation_x(PI / 2.0), 0.24, 0.06, OAK);
-    mug.tex(Tex::Snow).ellipsoid(Vec3::Y * 0.93, Vec3::new(0.36, 0.16, 0.36), Color::WHITE);
-    g.append(&mug, put(-0.85, 3.47, -4.5, 0.4, 1.0));
-    // Cofre abierto, monedas por el suelo y setas en los rincones húmedos.
-    hoard(&mut g, Vec3::new(8.9, 0.0, 2.5), 0.9, 40, 3);
-    hoard(&mut g, Vec3::new(-8.9, 0.0, 1.3), 0.7, 26, 8);
-    g.append(&boot(hex(0x9a5a36)), put(9.3, 0.0, -1.5, -0.5, 0.95));
-    g.append(&boot(hex(0x9a5a36)), put(10.2, 0.0, -0.3, -0.75, 0.95));
-    for k in 0..9usize {
-        let (x, z) = ([-9.6, -9.0, -8.3, -10.2, 9.2, 10.4, 4.9, 5.4, 0.7][k], [-1.6, -2.6, -3.4, -0.6, 0.9, 1.4, -4.3, -4.5, -4.6][k]);
-        let s = 0.5 + 0.5 * dice(k + 30);
-        let mut m = Geo::new();
-        m.tex(Tex::Plain).capsule(Vec3::ZERO, Vec3::Y * 0.7, 0.16, 0.12, CREAM).lathe(Vec3::Y * 0.6, &[(0.1, 0.0), (0.48, 0.02), (0.44, 0.2), (0.24, 0.38), (0.0, 0.44)], 22, [hex(0xd8584e), hex(0x8f7ae0), hex(0xe89a4a)][k % 3]);
-        for j in 0..5 {
-            let a = j as f32 * 1.3;
-            m.ball(Vec3::new(a.cos() * 0.3, 0.9, a.sin() * 0.3), 0.06, Color::WHITE);
+        for k in 0..46usize {
+            let (x, s) = (-7.7 + 15.0 * dice(k), if k % 5 == 0 { -1.0 } else { 1.0f32 });
+            let from = Vec3::new(x, 0.08 + 0.1 * dice(k + 9), s * 3.25);
+            g.tex(Tex::Leaf).capsule(from, from + Vec3::new(0.5 * dice(k + 3) - 0.25, 0.12 * dice(k + 5) - 0.06, s * (0.18 + 0.2 * dice(k + 7))), 0.025, 0.012, hex(0xf0c65a));
         }
-        g.append(&m, put(x, 0.0, z, k as f32, s * 1.5));
-    }
-    for k in 0..10usize {
-        let (x, z, s) = (-10.5 + 21.0 * dice(k + 2), -4.7 + 0.5 * dice(k), 0.3 + 0.4 * dice(k + 60));
-        g.append(&props::rock(mix(hex(0xa8876c), hex(0xc4a488), dice(k + 8)), k as f32), put(x, 0.0, z, k as f32, s));
-    }
-    // Calcetines puestos a secar en la repisa de la chimenea.
-    for (k, x) in [5.75f32, 6.3, 8.75].into_iter().enumerate() {
-        let (p, c) = (Vec3::new(x, 2.9, -3.5), [hex(0xd8584e), hex(0x4fa99a), hex(0xe0b04c)][k]);
-        g.tex(Tex::Cloth).tube_tapered(&[p, p - Vec3::Y * 0.5, p + Vec3::new(0.08, -0.72, 0.0), p + Vec3::new(0.42, -0.78, 0.0)], |q| 0.15 + 0.03 * (q * 3.0).sin(), c).ball(p + Vec3::new(0.42, -0.78, 0.0), 0.16, lighten(c, 0.5));
-        g.torus(p - Vec3::Y * 0.02, 0.13, 0.05, lighten(c, 0.5));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        for (y, r, c) in [(0.62, Vec3::new(1.95, 0.62, 2.35), hex(0xf6ead2)), (1.02, Vec3::new(1.6, 0.5, 1.95), hex(0xf9f0de))] {
+            g.tex(Tex::Cloth).surface(40, 22, true, |u, v| {
+                let d = sphere_dir(u, v);
+                // Esquinas de almohada: cuadrado de cantos redondos.
+                let k = 1.0 / (d.x.abs().powi(4) + d.z.abs().powi(4) + d.y.abs().powi(4)).powf(0.25);
+                Vec3::new(-6.45, BED + y, 0.0) + d * r * (0.35 + 0.65 * k)
+            }, move |p, _| if (p.z * 5.5).sin() > 0.82 { hex(0xd8786a) } else { c });
+        }
+        // Colcha de retales, a los pies de la cama.
+        for i in 0..6usize {
+            for j in 0..5usize {
+                let (x, z) = (6.75 + 0.42 * i as f32, -3.0 + 0.62 * j as f32);
+                let y = |x: f32, z: f32| 0.36 + 0.34 * (x * 2.1 + z * 0.9).sin().powi(2) + 0.2 * (z * 2.6).cos() * (x * 1.7).sin();
+                g.tex(Tex::Cloth).surface(5, 5, false, |u, v| { let (a, b) = (x + 0.43 * u, z + 0.63 * (1.0 - v)); Vec3::new(a, y(a, b), b) }, |_, _| [PATCH[(i + 2 * j) % 4], CREAM][(i + j) % 2]);
+            }
+        }
+        // Alfombra redonda bajo el saco.
+        for (k, c) in [hex(0xb5485a), CREAM, hex(0x4f8f9a), CREAM, hex(0xe0a04a)].into_iter().enumerate() {
+            g.tex(Tex::Cloth).cylinder(Vec3::new(SACK.x, 0.004, SACK.y), 1.5 - 0.27 * k as f32, 0.012 + 0.006 * k as f32, 0.004, c);
+        }
+        g.append(&porthole(), xyz(3.05, 4.25, -4.75));
+        g.append(&hearth(), xyz(7.35, 0.0, -4.35));
+        // Estante con lo que necesita un gigante a mano.
+        g.tex(Tex::Wood).rounded_box(Vec3::new(-2.2, 3.35, -4.6), Vec3::new(1.9, 0.12, 0.6), 0.05, OAK);
+        for s in [-1.0f32, 1.0] {
+            g.capsule(Vec3::new(-2.2 + s * 1.5, 3.25, -4.2), Vec3::new(-2.2 + s * 1.5, 2.6, -4.95), 0.09, 0.09, WALNUT);
+        }
+        let mut mug = Geo::new();
+        mug.tex(Tex::Wood).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.42, 0.0), (0.38, 0.95), (0.3, 0.95), (0.3, 0.8), (0.0, 0.8)], 24, OAK);
+        mug.tex(Tex::Metal).torus(Vec3::Y * 0.2, 0.41, 0.045, hex(0x8a8f9c)).torus(Vec3::Y * 0.75, 0.4, 0.045, hex(0x8a8f9c));
+        mug.tex(Tex::Wood).torus_oriented(Vec3::new(0.5, 0.48, 0.0), Quat::from_rotation_x(PI / 2.0), 0.24, 0.06, OAK);
+        mug.tex(Tex::Snow).ellipsoid(Vec3::Y * 0.93, Vec3::new(0.36, 0.16, 0.36), Color::WHITE);
+        g.append(&mug, put(-0.85, 3.47, -4.5, 0.4, 1.0));
+        // Cofre abierto, monedas por el suelo y setas en los rincones húmedos.
+        hoard(&mut g, Vec3::new(8.9, 0.0, 2.5), 0.9, 40, 3);
+        hoard(&mut g, Vec3::new(-8.9, 0.0, 1.3), 0.7, 26, 8);
+        g.append(&boot(hex(0x9a5a36)), put(9.3, 0.0, -1.5, -0.5, 0.95));
+        g.append(&boot(hex(0x9a5a36)), put(10.2, 0.0, -0.3, -0.75, 0.95));
+        for k in 0..9usize {
+            let (x, z) = ([-9.6, -9.0, -8.3, -10.2, 9.2, 10.4, 4.9, 5.4, 0.7][k], [-1.6, -2.6, -3.4, -0.6, 0.9, 1.4, -4.3, -4.5, -4.6][k]);
+            let s = 0.5 + 0.5 * dice(k + 30);
+            let mut m = Geo::new();
+            m.tex(Tex::Plain).capsule(Vec3::ZERO, Vec3::Y * 0.7, 0.16, 0.12, CREAM).lathe(Vec3::Y * 0.6, &[(0.1, 0.0), (0.48, 0.02), (0.44, 0.2), (0.24, 0.38), (0.0, 0.44)], 22, [hex(0xd8584e), hex(0x8f7ae0), hex(0xe89a4a)][k % 3]);
+            for j in 0..5 {
+                let a = j as f32 * 1.3;
+                m.ball(Vec3::new(a.cos() * 0.3, 0.9, a.sin() * 0.3), 0.06, Color::WHITE);
+            }
+            g.append(&m, put(x, 0.0, z, k as f32, s * 1.5));
+        }
+        for k in 0..10usize {
+            let (x, z, s) = (-10.5 + 21.0 * dice(k + 2), -4.7 + 0.5 * dice(k), 0.3 + 0.4 * dice(k + 60));
+            g.append(&props::rock(mix(hex(0xa8876c), hex(0xc4a488), dice(k + 8)), k as f32), put(x, 0.0, z, k as f32, s));
+        }
+        // Calcetines puestos a secar en la repisa de la chimenea.
+        for (k, x) in [5.75f32, 6.3, 8.75].into_iter().enumerate() {
+            let (p, c) = (Vec3::new(x, 2.9, -3.5), [hex(0xd8584e), hex(0x4fa99a), hex(0xe0b04c)][k]);
+            g.tex(Tex::Cloth).tube_tapered(&[p, p - Vec3::Y * 0.5, p + Vec3::new(0.08, -0.72, 0.0), p + Vec3::new(0.42, -0.78, 0.0)], |q| 0.15 + 0.03 * (q * 3.0).sin(), c).ball(p + Vec3::new(0.42, -0.78, 0.0), 0.16, lighten(c, 0.5));
+            g.torus(p - Vec3::Y * 0.02, 0.13, 0.05, lighten(c, 0.5));
+        }
+        g
+    })];
     flame(kit, Vec3::new(7.35, 0.25, -4.15), 1.15, 900_000.0, &mut kids);
     flame(kit, Vec3::new(6.95, 0.2, -4.0), 0.75, 0.0, &mut kids);
     flame(kit, Vec3::new(7.8, 0.2, -4.0), 0.8, 0.0, &mut kids);

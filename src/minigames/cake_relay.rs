@@ -984,6 +984,12 @@ fn tier_mesh(kit: &mut Kit, k: usize, side: usize) -> Handle<Mesh> {
     kit.cached_kind("piso de tarta", k * 2 + side, || tier(k, side))
 }
 
+/// Pieza suelta que solo se construye la primera vez.
+fn piece(kit: &mut Kit, name: &'static str, kind: usize, at: Transform, make: impl FnOnce() -> Geo) -> Entity {
+    let (mesh, m) = (kit.cached_kind(name, kind, make), kit.mats.toy.clone());
+    kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), at)).id()
+}
+
 fn tier_toy(kit: &mut Kit, k: usize, side: usize, at: Transform) -> Entity {
     let (mesh, m) = (tier_mesh(kit, k, side), kit.mats.toy.clone());
     kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), at)).id()
@@ -1260,12 +1266,17 @@ fn counter(g: &mut Geo, side: usize, course: &[Trap; 3]) {
 }
 
 /// Vitrina de detrás, encimeras, horno, mesa de la fiesta y todo lo que cuelga.
-fn scenery(kit: &mut Kit, course: &[Trap; 3]) -> Vec<Entity> {
+/// Pared del fondo del obrador.
+const REAR: f32 = -4.6;
+/// Vitrina, tras el mostrador rojo.
+const CASE: f32 = -2.9;
+
+/// Todo lo que no se mueve ni da luz, de una pieza.
+fn bakery(course: &[Trap; 3]) -> Geo {
     let mut g = Geo::new();
-    let mut kids = vec![];
     // Suelo y pared: azulejo abajo y papel pintado arriba.
     ground(&mut g, Tex::Parquet, -4.2, 60.0, hex(0xd9a878));
-    let zw = -4.6;
+    let zw = REAR;
     wall(&mut g, Tex::Plain, hex(0x7fbcae), 0.0, 3.0, zw, 44.0, 16.0);
     wall(&mut g, Tex::Tiles, hex(0xe6d2bd), 0.0, -4.2, zw, 44.0, 7.2);
     for j in 0..38 {
@@ -1274,7 +1285,7 @@ fn scenery(kit: &mut Kit, course: &[Trap; 3]) -> Vec<Entity> {
     }
     g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 4.7, zw + 0.1), Vec3::new(22.0, 0.14, 0.14), 0.05, CREAM);
     // Vitrina iluminada, tras el mostrador rojo.
-    let zv = -2.9;
+    let zv = CASE;
     g.tex(Tex::Wood).block(Vec3::new(0.0, 1.6, zv - 0.1), Vec3::new(13.0, 2.5, 0.1), hex(0x6a4032));
     for x in [-12.0f32, -7.2, -2.4, 2.4, 7.2, 12.0] {
         g.rounded_box(Vec3::new(x, 1.8, zv + 0.45), Vec3::new(0.11, 2.2, 0.5), 0.04, hex(0x8f5c42));
@@ -1327,22 +1338,10 @@ fn scenery(kit: &mut Kit, course: &[Trap; 3]) -> Vec<Entity> {
     for side in 0..2 {
         let at = Vec3::new(0.0, LANE_Y[side], LANE_Z[side]);
         g.append(&oven([hex(0xf6d6c6), hex(0xcfe0ee)][side]), put(-10.75, at.y, at.z - 0.75, 0.0, 0.98));
-        kids.push(lamp(kit, at + Vec3::new(-8.8, 1.4, -0.4), hex(0xff9a48), 260_000.0, 5.5));
         g.append(&cake_table([hex(0xffc4d0), hex(0xc0dcff)][side]), Transform::from_translation(at + TABLE).with_scale(Vec3::splat(TABLE_TOP / 0.9)));
         for j in 0..3usize {
             let p = at + Vec3::new(10.1 + 0.55 * j as f32, 0.0, -1.35 + 0.4 * (j % 2) as f32);
             g.append(&gift(Vec3::splat(0.3 + 0.06 * dice(j + side)), PLAYER_COLORS[(j * 3 + side + 2) % 8], CREAM), Transform::from_translation(p).with_rotation(Quat::from_rotation_y(j as f32)));
-        }
-        for j in 0..5usize {
-            let e = kit.cached_kind("globo de la fiesta", j + side * 5, || {
-                let mut b = Geo::new();
-                b.append(&balloon(PLAYER_COLORS[(j * 2 + side) % 8]), Transform::from_scale(Vec3::splat(0.36)));
-                b.tex(Tex::Plain).tube(&[Vec3::ZERO, Vec3::new(0.05, -0.7, 0.0), Vec3::new(-0.04, -1.5, 0.0)], 0.012, CREAM);
-                b
-            });
-            let m = kit.mats.toy.clone();
-            let p = at + Vec3::new(9.5 + 0.55 * (j as f32 - 1.0) * 0.8, 2.3 + 0.35 * dice(j + side * 9), -1.6 - 0.25 * (j % 2) as f32);
-            kids.push(kit.commands.spawn((Mesh3d(e), MeshMaterial3d(m), Transform::from_translation(p), Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.09, speed: 1.1 + 0.3 * dice(j), phase: j as f32 })).id());
         }
         // Terrones de azúcar donde se sube el ratón.
         for (dx, dy, dz) in [(-0.22f32, 0.0f32, 0.0f32), (0.22, 0.0, 0.03), (0.0, 0.0, -0.32)] {
@@ -1360,6 +1359,36 @@ fn scenery(kit: &mut Kit, course: &[Trap; 3]) -> Vec<Entity> {
     // Barra con cacharros de cobre, por encima de todo.
     let (bar, zb) = (9.75, zw + 0.55);
     g.tex(Tex::Metal).capsule(Vec3::new(-9.6, bar, zb), Vec3::new(9.6, bar, zb), 0.06, 0.06, GOLD);
+    string_lights(&mut g, Vec3::new(-10.6, 10.0, zw + 0.9), Vec3::new(0.0, 9.6, zw + 0.9), 0.55);
+    string_lights(&mut g, Vec3::new(0.0, 9.6, zw + 0.9), Vec3::new(10.6, 10.0, zw + 0.9), 0.55);
+    // Balda de los tarros, en el centro.
+    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 7.35, zw + 0.62), Vec3::new(3.9, 0.09, 0.6), 0.04, OAK);
+    for s in [-1.0f32, 1.0] {
+        g.tex(Tex::Metal).tube(&[Vec3::new(s * 3.2, 7.3, zw + 1.1), Vec3::new(s * 3.2, 6.95, zw + 0.5), Vec3::new(s * 3.2, 6.6, zw + 0.05)], 0.05, GOLD);
+    }
+    g
+}
+
+fn scenery(kit: &mut Kit, course: &[Trap; 3]) -> Vec<Entity> {
+    let (zw, zv) = (REAR, CASE);
+    let kind = course.iter().fold(0, |k, t| k * 3 + *t as usize);
+    let mut kids = vec![kit.scenery("relevos: obrador", kind, || bakery(course))];
+    for side in 0..2 {
+        let at = Vec3::new(0.0, LANE_Y[side], LANE_Z[side]);
+        kids.push(lamp(kit, at + Vec3::new(-8.8, 1.4, -0.4), hex(0xff9a48), 260_000.0, 5.5));
+        for j in 0..5usize {
+            let e = kit.cached_kind("globo de la fiesta", j + side * 5, || {
+                let mut b = Geo::new();
+                b.append(&balloon(PLAYER_COLORS[(j * 2 + side) % 8]), Transform::from_scale(Vec3::splat(0.36)));
+                b.tex(Tex::Plain).tube(&[Vec3::ZERO, Vec3::new(0.05, -0.7, 0.0), Vec3::new(-0.04, -1.5, 0.0)], 0.012, CREAM);
+                b
+            });
+            let m = kit.mats.toy.clone();
+            let p = at + Vec3::new(9.5 + 0.55 * (j as f32 - 1.0) * 0.8, 2.3 + 0.35 * dice(j + side * 9), -1.6 - 0.25 * (j % 2) as f32);
+            kids.push(kit.commands.spawn((Mesh3d(e), MeshMaterial3d(m), Transform::from_translation(p), Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.09, speed: 1.1 + 0.3 * dice(j), phase: j as f32 })).id());
+        }
+    }
+    let (bar, zb) = (9.75, zw + 0.55);
     for (j, x) in [-8.4f32, -6.9, -5.4, 5.4, 6.9, 8.4].into_iter().enumerate() {
         let mut one = Geo::new();
         if j % 2 == 0 {
@@ -1371,17 +1400,9 @@ fn scenery(kit: &mut Kit, course: &[Trap; 3]) -> Vec<Entity> {
         kit.commands.entity(e).insert(Sway { base: Quat::IDENTITY, axis: Vec3::Z, amp: 0.05, speed: 1.2 + 0.4 * dice(j), phase: j as f32 * 1.7 });
         kids.push(e);
     }
-    string_lights(&mut g, Vec3::new(-10.6, 10.0, zw + 0.9), Vec3::new(0.0, 9.6, zw + 0.9), 0.55);
-    string_lights(&mut g, Vec3::new(0.0, 9.6, zw + 0.9), Vec3::new(10.6, 10.0, zw + 0.9), 0.55);
-    // Balda de los tarros, en el centro.
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 7.35, zw + 0.62), Vec3::new(3.9, 0.09, 0.6), 0.04, OAK);
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Metal).tube(&[Vec3::new(s * 3.2, 7.3, zw + 1.1), Vec3::new(s * 3.2, 6.95, zw + 0.5), Vec3::new(s * 3.2, 6.6, zw + 0.05)], 0.05, GOLD);
-    }
     for j in 0..4usize {
         jar(kit, j, put(-2.85 + 1.9 * j as f32, 7.44, zw + 0.62, 0.0, 0.72), &mut kids);
     }
-    kids.push(kit.toy(g, Transform::IDENTITY));
     // Luna ahumada: los dulces de dentro no compiten con la tarta que pasa por delante.
     let smoked = kit.material("luna de vitrina", hex(0x4a2a20), |c| StandardMaterial { base_color: c.with_alpha(0.42), alpha_mode: AlphaMode::Blend, perceptual_roughness: 1.0, reflectance: 0.0, ..default() });
     let mut pane = Geo::new();
@@ -1409,7 +1430,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
         v.rotate_left(first);
         v
     });
-    let race = Race::new(people, rand::random_range(0..6), [rand::random(), rand::random()]);
+    let race = Race::new(people, (run.luck % 6) as usize, [rand::random(), rand::random()]);
     let level = by_level(lobby.difficulty, [0, 1, 2]);
     let mut kids = scenery(&mut kit, &race.course);
     let mut marks = vec![];
@@ -1434,7 +1455,7 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
         kids.extend([e, mark]);
     }
     let tray_at = [0usize, 1].map(|s| Vec3::new(-HALF - REACH, LANE_Y[s], LANE_Z[s]) + bodies[race.crews[s].carrier()].grip());
-    let trays = tray_at.map(|p| kit.toy(tray(), Transform::from_translation(p)));
+    let trays = tray_at.map(|p| piece(&mut kit, "bandeja", 0, Transform::from_translation(p), tray));
     let tiers = [0usize, 1].map(|s| (0..TIERS).map(|k| tier_toy(&mut kit, k, s, Transform::IDENTITY)).collect::<Vec<_>>());
     let rest = Wobble::default().layout();
     for s in 0..2 {
@@ -1445,9 +1466,9 @@ fn setup(mut kit: Kit, session: Res<Session>, lobby: Res<Lobby>, run: Res<Run>, 
     }
     let gates = [0usize, 1].map(|s| {
         let at = race.course.iter().position(|k| *k == Trap::Wafers).map_or(0.0, |k| SPOTS[k]);
-        kit.toy(wafers(TEAM[s]), xyz(at, LANE_Y[s], LANE_Z[s]))
+        piece(&mut kit, "barquillos", s, xyz(at, LANE_Y[s], LANE_Z[s]), || wafers(TEAM[s]))
     });
-    let mice = [0usize, 1].map(|s| kit.toy(mouse(TEAM[s]), Transform::from_translation(Vec3::new(0.0, LANE_Y[s], LANE_Z[s]) + MOUSE)));
+    let mice = [0usize, 1].map(|s| piece(&mut kit, "ratón", s, Transform::from_translation(Vec3::new(0.0, LANE_Y[s], LANE_Z[s]) + MOUSE), || mouse(TEAM[s])));
     for list in [trays, gates, mice] {
         kids.extend(list);
     }

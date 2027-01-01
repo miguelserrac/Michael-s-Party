@@ -184,16 +184,18 @@ pub struct Run {
     pub coop: Option<Coop>,
     /// Se ha saltado: ya se sabe quién gana y no hay podio.
     pub skipped: bool,
+    /// El azar del que depende el decorado: el ensayo monta el mismo.
+    pub luck: u64,
 }
 
 impl Run {
     pub fn new(id: MinigameId, from_board: bool) -> Self {
-        Self { id, from_board, ..default() }
+        Self { id, from_board, luck: rand::random(), ..default() }
     }
 
     /// Reto de una casilla, con los papeles ya decididos.
     pub fn challenge(id: MinigameId, roles: (usize, usize)) -> Self {
-        Self { id, from_board: true, roles: Some(roles), challenge: true, ..default() }
+        Self { id, from_board: true, roles: Some(roles), challenge: true, luck: rand::random(), ..default() }
     }
 
     /// Quien juega contra todos.
@@ -401,7 +403,8 @@ impl Plugin for MinigamePlugin {
 }
 
 /// Registra lo que comparten todos: montar la escena al entrar y jugar cuando toca.
-pub fn install<A, B>(app: &mut App, id: MinigameId, setup: impl IntoScheduleConfigs<ScheduleSystem, A>, play: impl IntoScheduleConfigs<ScheduleSystem, B>) {
+pub fn install<A: 'static, B>(app: &mut App, id: MinigameId, setup: impl IntoSystem<(), (), A> + Clone + Send + Sync + 'static, play: impl IntoScheduleConfigs<ScheduleSystem, B>) {
+    crate::rehearsal::learn(app, Game::Minigame(id), setup.clone());
     app.add_systems(OnEnter(Screen::Minigame), setup.in_set(MinigameSet::Setup).run_if(is(id)))
         .add_systems(Update, play.in_set(MinigameSet::Play).run_if(playing(id)));
 }
@@ -565,7 +568,8 @@ fn enter(mut commands: Commands, mut run: ResMut<Run>, session: Res<Session>, se
             shared::cast(family, n, &human, |k| rand::random_range(0..k))
         }
     };
-    *run = Run { roles, challenge: run.challenge, ..Run::new(run.id, run.from_board) };
+    let luck = if run.outcomes.is_empty() { run.luck } else { rand::random() };
+    *run = Run { roles, challenge: run.challenge, luck, ..Run::new(run.id, run.from_board) };
     // Nadie empieza con la palanca o la puntería de la partida anterior.
     *motion = Motion::default();
     mood.cut(run.id.look());

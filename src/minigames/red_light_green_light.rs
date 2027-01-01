@@ -501,84 +501,87 @@ fn sails() -> Geo {
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let end = START - COURSE;
-    let mut g = Geo::new();
-    meadow(&mut g, Tex::Grass, -0.03, 26.0, 120.0, hex(0xcdf0a8));
-    // Pista segada a franjas, con su bordillo de piedra.
-    let mut z = START + 9.0;
-    let mut k = 0;
-    while z > end - 5.0 {
-        g.tex(Tex::Grass).surface(6, 2, false, |u, v| Vec3::new((u * 2.0 - 1.0) * HALF, 0.01, z - v * 3.0), |_, _| if k % 2 == 0 { hex(0xf4ffc4) } else { hex(0xb4e08a) });
-        for s in [-1.0f32, 1.0] {
-            for j in 0..3 {
-                g.tex(Tex::Plain).rounded_box(Vec3::new(s * (HALF + 0.2), 0.1, z - 0.5 - j as f32), Vec3::new(0.2, 0.14, 0.46), 0.08, if (k * 3 + j) % 2 == 0 { Color::WHITE } else { ROSE });
+    let set = kit.scenery("red_light_green_light", 0, || {
+        let mut g = Geo::new();
+        meadow(&mut g, Tex::Grass, -0.03, 26.0, 120.0, hex(0xcdf0a8));
+        // Pista segada a franjas, con su bordillo de piedra.
+        let mut z = START + 9.0;
+        let mut k = 0;
+        while z > end - 5.0 {
+            g.tex(Tex::Grass).surface(6, 2, false, |u, v| Vec3::new((u * 2.0 - 1.0) * HALF, 0.01, z - v * 3.0), |_, _| if k % 2 == 0 { hex(0xf4ffc4) } else { hex(0xb4e08a) });
+            for s in [-1.0f32, 1.0] {
+                for j in 0..3 {
+                    g.tex(Tex::Plain).rounded_box(Vec3::new(s * (HALF + 0.2), 0.1, z - 0.5 - j as f32), Vec3::new(0.2, 0.14, 0.46), 0.08, if (k * 3 + j) % 2 == 0 { Color::WHITE } else { ROSE });
+                }
             }
+            z -= 3.0;
+            k += 1;
         }
-        z -= 3.0;
-        k += 1;
-    }
-    // Salida y meta.
-    g.tex(Tex::Plain).block(Vec3::new(0.0, 0.03, START - 0.75), Vec3::new(HALF, 0.02, 0.12), Color::WHITE);
-    checkers(&mut g, Vec3::new(0.0, 0.03, end), 16, 2, HALF / 8.0);
-    // Dos torres de globos, a los lados para no tapar al guardián.
-    for s in [-1.0f32, 1.0] {
-        for k in 0..22usize {
-            let a = k as f32 * 2.4;
-            let r = 0.42 - 0.01 * k as f32;
-            g.tex(Tex::Plain).ellipsoid_res(Vec3::new(s * (HALF + 0.9) + a.cos() * r, 0.3 + 0.17 * k as f32, end + a.sin() * r), Vec3::splat(0.36), PLAYER_COLORS[(k * 3) % 8], 14, 9);
+        // Salida y meta.
+        g.tex(Tex::Plain).block(Vec3::new(0.0, 0.03, START - 0.75), Vec3::new(HALF, 0.02, 0.12), Color::WHITE);
+        checkers(&mut g, Vec3::new(0.0, 0.03, end), 16, 2, HALF / 8.0);
+        // Dos torres de globos, a los lados para no tapar al guardián.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..22usize {
+                let a = k as f32 * 2.4;
+                let r = 0.42 - 0.01 * k as f32;
+                g.tex(Tex::Plain).ellipsoid_res(Vec3::new(s * (HALF + 0.9) + a.cos() * r, 0.3 + 0.17 * k as f32, end + a.sin() * r), Vec3::splat(0.36), PLAYER_COLORS[(k * 3) % 8], 14, 9);
+            }
+            g.append(&star(0.75, GOLD), xyz(s * (HALF + 0.9), 4.7, end));
         }
-        g.append(&star(0.75, GOLD), xyz(s * (HALF + 0.9), 4.7, end));
-    }
-    // Plazoleta del guardián, con flores alrededor.
-    g.tex(Tex::Cobble).cylinder(Vec3::new(0.0, -0.1, end - 7.0), 5.6, 0.3, 0.1, hex(0xffe9d2));
-    for k in 0..30usize {
-        let a = k as f32 / 30.0 * TAU;
-        g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), put(a.cos() * 5.9, 0.0, end - 7.0 + a.sin() * 5.9, a, 1.25));
-    }
-    // El gran árbol del que cuelgan los farolillos.
-    for (x, z, s, seed) in [(-9.5f32, -16.0f32, 5.2f32, 1.0f32), (9.8, -17.0, 4.8, 4.0), (0.0, -24.0, 6.4, 7.0)] {
-        g.append(&props::tree(hex(0x5fae48), seed), put(x, -0.2, end + z + 2.0, seed, s));
-    }
-    string_lights(&mut g, Vec3::new(-HALF - 3.0, 7.0, end - 13.0), Vec3::new(HALF + 3.0, 7.0, end - 13.0), 0.9);
-    // A los lados: setos, flores enormes, setas y cubos de juguete, de cerca a lejos.
-    for k in 0..15usize {
-        let z = START + 6.0 - 3.6 * k as f32;
-        for (j, s) in [-1.0f32, 1.0].into_iter().enumerate() {
-            let q = k * 2 + j;
-            let x = s * (HALF + 1.1 + 0.5 * dice(q));
-            match (k + j) % 3 {
-                0 => { g.append(&topiary(q), put(s * (HALF + 1.7), 0.0, z, q as f32, 0.95)); }
-                1 => {
-                    for m in 0..3usize {
-                        let c = [hex(0xff6f9f), hex(0xffa53e), hex(0xb07cff), hex(0x5fb8ff), hex(0xff5f5f)][(q + m) % 5];
-                        g.append(&bloom(c, 1.3 + 0.9 * dice(q * 3 + m), q + m), put(x + s * (0.4 + 0.75 * m as f32), 0.0, z + 0.9 * (dice(q + m * 5) - 0.5), 0.5 * (dice(q) - 0.5), 1.0));
+        // Plazoleta del guardián, con flores alrededor.
+        g.tex(Tex::Cobble).cylinder(Vec3::new(0.0, -0.1, end - 7.0), 5.6, 0.3, 0.1, hex(0xffe9d2));
+        for k in 0..30usize {
+            let a = k as f32 / 30.0 * TAU;
+            g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), put(a.cos() * 5.9, 0.0, end - 7.0 + a.sin() * 5.9, a, 1.25));
+        }
+        // El gran árbol del que cuelgan los farolillos.
+        for (x, z, s, seed) in [(-9.5f32, -16.0f32, 5.2f32, 1.0f32), (9.8, -17.0, 4.8, 4.0), (0.0, -24.0, 6.4, 7.0)] {
+            g.append(&props::tree(hex(0x5fae48), seed), put(x, -0.2, end + z + 2.0, seed, s));
+        }
+        string_lights(&mut g, Vec3::new(-HALF - 3.0, 7.0, end - 13.0), Vec3::new(HALF + 3.0, 7.0, end - 13.0), 0.9);
+        // A los lados: setos, flores enormes, setas y cubos de juguete, de cerca a lejos.
+        for k in 0..15usize {
+            let z = START + 6.0 - 3.6 * k as f32;
+            for (j, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+                let q = k * 2 + j;
+                let x = s * (HALF + 1.1 + 0.5 * dice(q));
+                match (k + j) % 3 {
+                    0 => { g.append(&topiary(q), put(s * (HALF + 1.7), 0.0, z, q as f32, 0.95)); }
+                    1 => {
+                        for m in 0..3usize {
+                            let c = [hex(0xff6f9f), hex(0xffa53e), hex(0xb07cff), hex(0x5fb8ff), hex(0xff5f5f)][(q + m) % 5];
+                            g.append(&bloom(c, 1.3 + 0.9 * dice(q * 3 + m), q + m), put(x + s * (0.4 + 0.75 * m as f32), 0.0, z + 0.9 * (dice(q + m * 5) - 0.5), 0.5 * (dice(q) - 0.5), 1.0));
+                        }
+                    }
+                    _ => {
+                        g.append(&mushroom([hex(0xf0535a), hex(0xff9a3e), hex(0x9a6cf0)][q % 3]), put(x + s * 0.3, 0.0, z, 0.0, 1.15));
+                        g.append(&mushroom(hex(0xf0535a)), put(x + s * 1.3, 0.0, z + 0.7, 0.0, 0.75));
                     }
                 }
-                _ => {
-                    g.append(&mushroom([hex(0xf0535a), hex(0xff9a3e), hex(0x9a6cf0)][q % 3]), put(x + s * 0.3, 0.0, z, 0.0, 1.15));
-                    g.append(&mushroom(hex(0xf0535a)), put(x + s * 1.3, 0.0, z + 0.7, 0.0, 0.75));
-                }
-            }
-            if k % 4 == 1 {
-                // Cubos de letras, apilados.
-                for m in 0..3usize {
-                    let at = Vec3::new(s * (HALF + 5.6) + [0.0, 1.35, 0.6][m], [0.62, 0.62, 1.86][m], z - 1.2);
-                    let c = PLAYER_COLORS[(q + m) % 8];
-                    g.tex(Tex::Wood).rounded_box_q(at, Quat::from_rotation_y(0.3 * dice(q + m)), Vec3::splat(0.6), 0.1, lighten(c, 0.3));
-                    g.tex(Tex::Plain).rounded_box(at + Vec3::Z * 0.57, Vec3::new(0.4, 0.4, 0.05), 0.04, CREAM);
-                    g.append(&star(0.3, c), Transform::from_translation(at + Vec3::Z * 0.64));
+                if k % 4 == 1 {
+                    // Cubos de letras, apilados.
+                    for m in 0..3usize {
+                        let at = Vec3::new(s * (HALF + 5.6) + [0.0, 1.35, 0.6][m], [0.62, 0.62, 1.86][m], z - 1.2);
+                        let c = PLAYER_COLORS[(q + m) % 8];
+                        g.tex(Tex::Wood).rounded_box_q(at, Quat::from_rotation_y(0.3 * dice(q + m)), Vec3::splat(0.6), 0.1, lighten(c, 0.3));
+                        g.tex(Tex::Plain).rounded_box(at + Vec3::Z * 0.57, Vec3::new(0.4, 0.4, 0.05), 0.04, CREAM);
+                        g.append(&star(0.3, c), Transform::from_translation(at + Vec3::Z * 0.64));
+                    }
                 }
             }
         }
-    }
-    for s in [-1.0f32, 1.0] {
-        let x = s * (HALF + 8.0);
-        fence(&mut g, Vec3::new(x, 0.0, START + 8.0), Vec3::new(x, 0.0, end - 12.0), 1.15, Color::WHITE);
-    }
-    grove(&mut g, 46, 90, [-44.0, 44.0, end - 26.0, START + 4.0], 2.0, false, |p| p.x.abs() < HALF + 10.0);
-    hills(&mut g, Tex::Grass, -2.0, end - 46.0, hex(0xbfe88f));
-    g.append(&mill(), put(-HALF - 6.4, 0.0, end + 8.0, 0.45, 1.5));
-    g.append(&house(4.0, 4.2, hex(0xffd7e4), 3), put(HALF + 6.6, 0.0, end + 4.0, -0.5, 1.5));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        for s in [-1.0f32, 1.0] {
+            let x = s * (HALF + 8.0);
+            fence(&mut g, Vec3::new(x, 0.0, START + 8.0), Vec3::new(x, 0.0, end - 12.0), 1.15, Color::WHITE);
+        }
+        grove(&mut g, 46, 90, [-44.0, 44.0, end - 26.0, START + 4.0], 2.0, false, |p| p.x.abs() < HALF + 10.0);
+        hills(&mut g, Tex::Grass, -2.0, end - 46.0, hex(0xbfe88f));
+        g.append(&mill(), put(-HALF - 6.4, 0.0, end + 8.0, 0.45, 1.5));
+        g.append(&house(4.0, 4.2, hex(0xffd7e4), 3), put(HALF + 6.6, 0.0, end + 4.0, -0.5, 1.5));
+        g
+    });
+    let mut kids = vec![set];
     let blades = kit.toy(sails(), Transform::from_translation(Vec3::new(-HALF - 6.4, 7.0, end + 8.0) + Quat::from_rotation_y(0.45) * Vec3::Z * 2.15).with_rotation(Quat::from_rotation_y(0.45)).with_scale(Vec3::splat(1.5)));
     // Gira en su propio plano, no en el del mundo.
     kit.commands.entity(blades).insert(Spin(Quat::from_rotation_y(0.45) * Vec3::Z * 0.8));

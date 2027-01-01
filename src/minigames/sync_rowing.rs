@@ -185,118 +185,121 @@ fn fish(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    let end = -LENGTH - 26.0;
-    let edge = |z: f32| 5.0 + 0.35 * (z * 0.31).sin() + 0.22 * (z * 0.83).cos();
-    // Orillas de arena y hierba, algo onduladas, y la mediana de rocas.
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Grass).surface(110, 12, false, |u, v| {
-            let z = 16.0 + (end - 16.0) * if s > 0.0 { 1.0 - u } else { u };
-            let d = v * v * 40.0;
-            Vec3::new(s * (edge(z) + d), -0.55 + 1.05 * (d / 1.8).min(1.0) + 0.06 * d + 0.35 * (z * 0.2 + d * 0.4).sin() * (d / 5.0).min(1.0), z)
-        }, |p, _| if p.y < 0.2 { hex(0xf0d79c) } else { mix(hex(0x8fce58), hex(0xc4e070), 0.5 + 0.5 * (p.z * 0.3 + p.x).sin()) });
-    }
-    for k in 0..58usize {
-        let z = 4.0 - k as f32 * 1.75;
-        g.append(&props::rock(mix(hex(0x9a9484), hex(0xc4bca8), dice(k)), k as f32), put(0.18 * (k as f32 * 1.9).sin(), -0.3, z, k as f32, 0.34 + 0.24 * dice(k + 7)));
-        if k % 5 == 2 {
-            g.tex(Tex::Plain).cylinder(Vec3::new(0.0, -0.1, z + 0.85), 0.17, 0.5, 0.05, if k % 2 == 0 { TEAM[0] } else { TEAM[1] }).ball(Vec3::new(0.0, 0.46, z + 0.85), 0.14, Color::WHITE);
-        }
-    }
-    let ground = |x: f32| 0.5 + 0.06 * (x.abs() - 5.0);
-    for k in 0..64usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        let z = 8.0 - k as f32 * 1.75;
-        let x = s * (8.4 + 8.0 * dice(k));
-        let y = ground(x);
-        match k % 6 {
-            0 => { g.append(&props::pine(hex(0x3f9a5a), k as f32), put(x, y, z, k as f32, 1.9 + 0.8 * dice(k + 3))); }
-            // Casitas de colores asomadas al río.
-            3 | 4 if k % 12 < 6 => {
-                g.append(&house(3.4, 3.4 + 1.7 * dice(k + 2), [hex(0xffb39a), hex(0xffe08a), hex(0xaee0c8), hex(0xb8ccff), hex(0xffc2dc)][k % 5], k), put(s * 9.6, 0.5, z, -s * 1.05, 1.0));
-            }
-            // Sauces y arces: del verde al naranja.
-            _ => { g.append(&props::tree(mix(hex(0x5cb850), hex(0xf2b04a), dice(k + 9).powi(2)), k as f32), put(x, y, z, k as f32, 1.5 + 0.8 * dice(k + 3))); }
-        }
-        g.append(&props::bush(mix(hex(0x5fae4a), hex(0xa4d85c), dice(k + 14)), k as f32), put(s * (6.9 + 0.8 * dice(k + 2)), 0.45, z - 0.7, k as f32, 0.75));
-        g.append(&props::flowers(PLAYER_COLORS[(k * 3) % 8], k as f32), put(s * (6.2 + 0.3 * dice(k + 6)), 0.32, z + 0.4, 0.0, 1.35));
-        if k % 3 == 0 {
-            g.append(&props::rock(hex(0xb5ac98), k as f32), put(s * 5.2, -0.25, z + 0.8, k as f32, 0.6 + 0.4 * dice(k)));
-        }
-        // Juncos con su puro y nenúfares en flor.
-        for j in 0..4 {
-            let at = Vec3::new(s * (4.9 + 0.3 * dice(k + j)), -0.45, z + 0.3 * j as f32);
-            let top = at + Vec3::new(0.05 * j as f32, 0.9 + 0.5 * dice(k * 3 + j), 0.0);
-            g.tex(Tex::Leaf).capsule(at, top, 0.03, 0.015, hex(0x6aa84a));
-            if j % 2 == 0 {
-                g.tex(Tex::Bark).capsule(top - Vec3::Y * 0.2, top, 0.05, 0.05, hex(0x8a5a36));
-            }
-        }
-        if k % 4 == 1 {
-            for j in 0..3usize {
-                let at = Vec3::new(s * (4.35 - 0.3 * j as f32 * dice(k)), -0.09, z - 0.55 * j as f32);
-                g.tex(Tex::Leaf).cylinder(at, 0.26 + 0.08 * dice(k + j), 0.025, 0.01, hex(0x5fae4a));
-                if j == 1 {
-                    for q in 0..6 {
-                        let a = q as f32 / 6.0 * TAU;
-                        g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(a.cos() * 0.09, 0.09, a.sin() * 0.09), Vec3::new(0.06, 0.09, 0.06), hex(0xffb8d8), 7, 5);
-                    }
-                    g.ball(at + Vec3::Y * 0.12, 0.05, GOLD);
-                }
-            }
-        }
-    }
-    // Embarcaderos con su farola.
-    for (k, z) in [-9.0f32, -33.0, -43.0, -66.0].into_iter().enumerate() {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        for j in 0..7 {
-            g.tex(Tex::Wood).block(Vec3::new(s * (4.6 + 0.42 * j as f32), 0.28, z), Vec3::new(0.18, 0.05, 0.75), mix(OAK, WALNUT, dice(j + k)));
-        }
-        for (x, q) in [(4.6f32, -0.65f32), (4.6, 0.65), (6.2, -0.65), (6.2, 0.65)] {
-            g.tex(Tex::Bark).capsule(Vec3::new(s * x, -0.6, z + q), Vec3::new(s * x, 0.65, z + q), 0.09, 0.08, WALNUT);
-        }
-        g.append(&lamp_post(), put(s * 7.0, 0.3, z - 0.9, 0.0, 0.85));
-        g.append(&crate_box(0.6, Some(PLAYER_COLORS[k * 2])), put(s * 6.6, 0.33, z + 0.1, 0.4, 1.0));
-    }
-    // Puentes altos, con público asomado y faroles de papel: las canoas y la cámara pasan por debajo.
-    for (b, z) in [-22.0f32, -52.0].into_iter().enumerate() {
-        let deck = |x: f32| 5.6 + 1.0 * (1.0 - (x / 7.4).powi(2));
-        for k in 0..27 {
-            let x = -7.4 + k as f32 * 0.57;
-            g.tex(Tex::Wood).block(Vec3::new(x, deck(x), z), Vec3::new(0.25, 0.08, 1.1), mix(OAK, WALNUT, dice(k)));
-            for s in [-1.0f32, 1.0] {
-                if k % 3 == 0 {
-                    g.capsule(Vec3::new(x, deck(x), z + s), Vec3::new(x, deck(x) + 0.8, z + s), 0.06, 0.06, WALNUT);
-                }
-            }
-            if k % 3 == 1 {
-                g.tex(Tex::Lamp).ellipsoid(Vec3::new(x, deck(x) - 0.62, z + 1.0), Vec3::new(0.19, 0.24, 0.19), [hex(0xff8a5a), hex(0xffd36a), hex(0xff9ac0)][k / 3 % 3]);
-                g.tex(Tex::Cloth).capsule(Vec3::new(x, deck(x), z + 1.0), Vec3::new(x, deck(x) - 0.4, z + 1.0), 0.015, 0.015, COAL);
-            }
-        }
-        for s in [-1.0f32, 1.0] {
-            let rail: Vec<Vec3> = (0..=18).map(|k| { let x = -7.4 + k as f32 * 14.8 / 18.0; Vec3::new(x, deck(x) + 0.8, z + s) }).collect();
-            g.tex(Tex::Wood).tube(&rail, 0.06, WALNUT);
-            g.tex(Tex::Masonry).rounded_box(Vec3::new(s * 7.4, 2.7, z), Vec3::new(0.8, 3.0, 1.35), 0.12, hex(0xe0d2b8)).rounded_box(Vec3::new(s * 7.4, 5.75, z), Vec3::new(1.0, 0.16, 1.55), 0.08, hex(0xcfc0a4));
-        }
-        g.append(&stand(7.0, 1, 200 + b * 37), xyz(0.0, 5.95, z - 0.1));
-    }
     let mut kids = vec![];
-    g.append(&finish_arch(11.0, 5.0), xyz(0.0, -0.3, -LENGTH));
-    checkers(&mut g, Vec3::new(0.0, 4.9, -LENGTH + 0.3), 12, 2, 0.5);
-    for s in [-1.0f32, 1.0] {
-        g.append(&stand(6.0, 3, 21), put(s * 9.6, 0.7, -LENGTH - 1.0, -s * 1.2, 1.0));
-        g.append(&stand(6.0, 3, 91), put(s * 8.4, 0.7, -3.0, -s * 1.3, 1.0));
-        for k in 0..8 {
-            // Banderines de orilla a lo largo de todo el recorrido.
-            let z = 0.0 - 11.0 * k as f32;
-            bunting(&mut g, Vec3::new(s * 6.5, 2.8, z), Vec3::new(s * 6.5, 2.8, z - 11.0), 0.6);
-            g.tex(Tex::Wood).capsule(Vec3::new(s * 6.5, 0.2, z), Vec3::new(s * 6.5, 2.9, z), 0.07, 0.06, if k % 2 == 0 { CREAM } else { TEAM[(s > 0.0) as usize] });
+    let edge = |z: f32| 5.0 + 0.35 * (z * 0.31).sin() + 0.22 * (z * 0.83).cos();
+    let end = -LENGTH - 26.0;
+    let set = kit.scenery("sync_rowing", 0, || {
+        let mut g = Geo::new();
+        // Orillas de arena y hierba, algo onduladas, y la mediana de rocas.
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Grass).surface(110, 12, false, |u, v| {
+                let z = 16.0 + (end - 16.0) * if s > 0.0 { 1.0 - u } else { u };
+                let d = v * v * 40.0;
+                Vec3::new(s * (edge(z) + d), -0.55 + 1.05 * (d / 1.8).min(1.0) + 0.06 * d + 0.35 * (z * 0.2 + d * 0.4).sin() * (d / 5.0).min(1.0), z)
+            }, |p, _| if p.y < 0.2 { hex(0xf0d79c) } else { mix(hex(0x8fce58), hex(0xc4e070), 0.5 + 0.5 * (p.z * 0.3 + p.x).sin()) });
         }
-    }
-    hills(&mut g, Tex::Grass, 0.0, end - 8.0, hex(0xa4cc6a));
-    hills(&mut g, Tex::Rock, 6.0, end - 34.0, hex(0xb8b4d0));
-    kids.push(kit.toy(g, Transform::IDENTITY));
+        for k in 0..58usize {
+            let z = 4.0 - k as f32 * 1.75;
+            g.append(&props::rock(mix(hex(0x9a9484), hex(0xc4bca8), dice(k)), k as f32), put(0.18 * (k as f32 * 1.9).sin(), -0.3, z, k as f32, 0.34 + 0.24 * dice(k + 7)));
+            if k % 5 == 2 {
+                g.tex(Tex::Plain).cylinder(Vec3::new(0.0, -0.1, z + 0.85), 0.17, 0.5, 0.05, if k % 2 == 0 { TEAM[0] } else { TEAM[1] }).ball(Vec3::new(0.0, 0.46, z + 0.85), 0.14, Color::WHITE);
+            }
+        }
+        let ground = |x: f32| 0.5 + 0.06 * (x.abs() - 5.0);
+        for k in 0..64usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            let z = 8.0 - k as f32 * 1.75;
+            let x = s * (8.4 + 8.0 * dice(k));
+            let y = ground(x);
+            match k % 6 {
+                0 => { g.append(&props::pine(hex(0x3f9a5a), k as f32), put(x, y, z, k as f32, 1.9 + 0.8 * dice(k + 3))); }
+                // Casitas de colores asomadas al río.
+                3 | 4 if k % 12 < 6 => {
+                    g.append(&house(3.4, 3.4 + 1.7 * dice(k + 2), [hex(0xffb39a), hex(0xffe08a), hex(0xaee0c8), hex(0xb8ccff), hex(0xffc2dc)][k % 5], k), put(s * 9.6, 0.5, z, -s * 1.05, 1.0));
+                }
+                // Sauces y arces: del verde al naranja.
+                _ => { g.append(&props::tree(mix(hex(0x5cb850), hex(0xf2b04a), dice(k + 9).powi(2)), k as f32), put(x, y, z, k as f32, 1.5 + 0.8 * dice(k + 3))); }
+            }
+            g.append(&props::bush(mix(hex(0x5fae4a), hex(0xa4d85c), dice(k + 14)), k as f32), put(s * (6.9 + 0.8 * dice(k + 2)), 0.45, z - 0.7, k as f32, 0.75));
+            g.append(&props::flowers(PLAYER_COLORS[(k * 3) % 8], k as f32), put(s * (6.2 + 0.3 * dice(k + 6)), 0.32, z + 0.4, 0.0, 1.35));
+            if k % 3 == 0 {
+                g.append(&props::rock(hex(0xb5ac98), k as f32), put(s * 5.2, -0.25, z + 0.8, k as f32, 0.6 + 0.4 * dice(k)));
+            }
+            // Juncos con su puro y nenúfares en flor.
+            for j in 0..4 {
+                let at = Vec3::new(s * (4.9 + 0.3 * dice(k + j)), -0.45, z + 0.3 * j as f32);
+                let top = at + Vec3::new(0.05 * j as f32, 0.9 + 0.5 * dice(k * 3 + j), 0.0);
+                g.tex(Tex::Leaf).capsule(at, top, 0.03, 0.015, hex(0x6aa84a));
+                if j % 2 == 0 {
+                    g.tex(Tex::Bark).capsule(top - Vec3::Y * 0.2, top, 0.05, 0.05, hex(0x8a5a36));
+                }
+            }
+            if k % 4 == 1 {
+                for j in 0..3usize {
+                    let at = Vec3::new(s * (4.35 - 0.3 * j as f32 * dice(k)), -0.09, z - 0.55 * j as f32);
+                    g.tex(Tex::Leaf).cylinder(at, 0.26 + 0.08 * dice(k + j), 0.025, 0.01, hex(0x5fae4a));
+                    if j == 1 {
+                        for q in 0..6 {
+                            let a = q as f32 / 6.0 * TAU;
+                            g.tex(Tex::Plain).ellipsoid_res(at + Vec3::new(a.cos() * 0.09, 0.09, a.sin() * 0.09), Vec3::new(0.06, 0.09, 0.06), hex(0xffb8d8), 7, 5);
+                        }
+                        g.ball(at + Vec3::Y * 0.12, 0.05, GOLD);
+                    }
+                }
+            }
+        }
+        // Embarcaderos con su farola.
+        for (k, z) in [-9.0f32, -33.0, -43.0, -66.0].into_iter().enumerate() {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            for j in 0..7 {
+                g.tex(Tex::Wood).block(Vec3::new(s * (4.6 + 0.42 * j as f32), 0.28, z), Vec3::new(0.18, 0.05, 0.75), mix(OAK, WALNUT, dice(j + k)));
+            }
+            for (x, q) in [(4.6f32, -0.65f32), (4.6, 0.65), (6.2, -0.65), (6.2, 0.65)] {
+                g.tex(Tex::Bark).capsule(Vec3::new(s * x, -0.6, z + q), Vec3::new(s * x, 0.65, z + q), 0.09, 0.08, WALNUT);
+            }
+            g.append(&lamp_post(), put(s * 7.0, 0.3, z - 0.9, 0.0, 0.85));
+            g.append(&crate_box(0.6, Some(PLAYER_COLORS[k * 2])), put(s * 6.6, 0.33, z + 0.1, 0.4, 1.0));
+        }
+        // Puentes altos, con público asomado y faroles de papel: las canoas y la cámara pasan por debajo.
+        for (b, z) in [-22.0f32, -52.0].into_iter().enumerate() {
+            let deck = |x: f32| 5.6 + 1.0 * (1.0 - (x / 7.4).powi(2));
+            for k in 0..27 {
+                let x = -7.4 + k as f32 * 0.57;
+                g.tex(Tex::Wood).block(Vec3::new(x, deck(x), z), Vec3::new(0.25, 0.08, 1.1), mix(OAK, WALNUT, dice(k)));
+                for s in [-1.0f32, 1.0] {
+                    if k % 3 == 0 {
+                        g.capsule(Vec3::new(x, deck(x), z + s), Vec3::new(x, deck(x) + 0.8, z + s), 0.06, 0.06, WALNUT);
+                    }
+                }
+                if k % 3 == 1 {
+                    g.tex(Tex::Lamp).ellipsoid(Vec3::new(x, deck(x) - 0.62, z + 1.0), Vec3::new(0.19, 0.24, 0.19), [hex(0xff8a5a), hex(0xffd36a), hex(0xff9ac0)][k / 3 % 3]);
+                    g.tex(Tex::Cloth).capsule(Vec3::new(x, deck(x), z + 1.0), Vec3::new(x, deck(x) - 0.4, z + 1.0), 0.015, 0.015, COAL);
+                }
+            }
+            for s in [-1.0f32, 1.0] {
+                let rail: Vec<Vec3> = (0..=18).map(|k| { let x = -7.4 + k as f32 * 14.8 / 18.0; Vec3::new(x, deck(x) + 0.8, z + s) }).collect();
+                g.tex(Tex::Wood).tube(&rail, 0.06, WALNUT);
+                g.tex(Tex::Masonry).rounded_box(Vec3::new(s * 7.4, 2.7, z), Vec3::new(0.8, 3.0, 1.35), 0.12, hex(0xe0d2b8)).rounded_box(Vec3::new(s * 7.4, 5.75, z), Vec3::new(1.0, 0.16, 1.55), 0.08, hex(0xcfc0a4));
+            }
+            g.append(&stand(7.0, 1, 200 + b * 37), xyz(0.0, 5.95, z - 0.1));
+        }
+        g.append(&finish_arch(11.0, 5.0), xyz(0.0, -0.3, -LENGTH));
+        checkers(&mut g, Vec3::new(0.0, 4.9, -LENGTH + 0.3), 12, 2, 0.5);
+        for s in [-1.0f32, 1.0] {
+            g.append(&stand(6.0, 3, 21), put(s * 9.6, 0.7, -LENGTH - 1.0, -s * 1.2, 1.0));
+            g.append(&stand(6.0, 3, 91), put(s * 8.4, 0.7, -3.0, -s * 1.3, 1.0));
+            for k in 0..8 {
+                // Banderines de orilla a lo largo de todo el recorrido.
+                let z = 0.0 - 11.0 * k as f32;
+                bunting(&mut g, Vec3::new(s * 6.5, 2.8, z), Vec3::new(s * 6.5, 2.8, z - 11.0), 0.6);
+                g.tex(Tex::Wood).capsule(Vec3::new(s * 6.5, 0.2, z), Vec3::new(s * 6.5, 2.9, z), 0.07, 0.06, if k % 2 == 0 { CREAM } else { TEAM[(s > 0.0) as usize] });
+            }
+        }
+        hills(&mut g, Tex::Grass, 0.0, end - 8.0, hex(0xa4cc6a));
+        hills(&mut g, Tex::Rock, 6.0, end - 34.0, hex(0xb8b4d0));
+        g
+    });
+    kids.push(set);
     let mut w = Geo::new();
     w.tex(Tex::Water).surface(30, 90, false, |u, v| Vec3::new((u * 2.0 - 1.0) * 6.6, -0.12, 18.0 + (end - 18.0) * v), |_, _| Color::WHITE);
     w.weigh(|p, _| Vec4::new((((edge(p.z) - p.x.abs()) / 5.0).clamp(0.02, 1.0).sqrt() * 0.8).min(0.12 + 0.75 * p.x.abs()), 0.0, 0.0, 1.0));

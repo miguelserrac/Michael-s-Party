@@ -256,12 +256,13 @@ pub fn spawn_island(kit: &mut Kit, kids: &mut Vec<Entity>, world: Option<&Island
         ("obra", masonry, &toy, true),
     ];
     for (name, make, mat, shadow) in parts {
-        let mesh = kit.cached(name, make);
-        let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), Transform::IDENTITY));
-        if !shadow {
-            e.insert(NotShadowCaster);
+        for mesh in kit.cached_parts(name, 0, make) {
+            let mut e = kit.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), Transform::IDENTITY));
+            if !shadow {
+                e.insert(NotShadowCaster);
+            }
+            kids.push(e.id());
         }
-        kids.push(e.id());
     }
 
     stunts::spawn_idols(kit, kids);

@@ -332,99 +332,102 @@ fn valley() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    for d in DECKS {
-        let (cx, cz) = ((d.0 + d.1) / 2.0, (d.2 + d.3) / 2.0);
-        let (hx, hz) = ((d.1 - d.0) / 2.0, (d.3 - d.2) / 2.0);
-        if d.4 == Tex::Wood {
-            // Tablones atravesados, con sus largueros por debajo.
-            let k = (hx * 2.0 / 0.42).round() as usize;
-            for i in 0..k {
-                let x = d.0 + (i as f32 + 0.5) * hx * 2.0 / k as f32;
-                g.tex(Tex::Wood).block(Vec3::new(x, -0.07, cz), Vec3::new(hx / k as f32 - 0.015, 0.07, hz), mix(hex(0xd7a068), hex(0xf0c58e), dice(i * 3 + d.0 as i32 as usize % 11)));
-            }
-            for s in [-0.7, 0.7] {
-                g.block(Vec3::new(cx, -0.24, cz + s * hz), Vec3::new(hx, 0.11, 0.09), WALNUT);
-            }
-        } else {
-            g.tex(Tex::Masonry).rounded_box(Vec3::new(cx, -0.2, cz), Vec3::new(hx, 0.2, hz), 0.06, hex(0xf6ead6));
-            // Peñasco flotante debajo.
-            g.tex(Tex::Rock);
-            let mut rock = Geo::new();
-            rock.tex(Tex::Rock).surface(28, 12, true, |u, v| {
-                let a = u * std::f32::consts::TAU;
-                let r = (v.sqrt()) * (0.9 + 0.12 * (a * 5.0).sin() + 0.08 * (a * 9.0 + 1.0).cos());
-                Vec3::new(a.cos() * r, -1.0 + v * 0.85, a.sin() * r)
-            }, |p, _| mix(hex(0x9c8877), hex(0xd9c3a8), p.y + 1.0));
-            g.append(&rock, Transform::from_xyz(cx, -0.3, cz).with_scale(Vec3::new(hx * 0.98, 2.6, hz * 0.98)));
-            for (k, (x, z)) in [(d.0 + 0.35, d.2 + 0.35), (d.1 - 0.35, d.2 + 0.35)].into_iter().enumerate() {
-                g.append(&props::bush(hex(0x7cc255), k as f32 + d.0), put(x, 0.0, z, 0.0, 0.42));
-                g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 7) % 8], d.0), put(x + 0.3, 0.0, z - 0.1, 0.0, 0.8));
-            }
-        }
-        if d.5 {
-            for z in [d.2, d.3] {
-                let k = (hx * 2.0 / 1.2).ceil() as usize;
-                for i in 0..=k {
-                    let x = d.0 + i as f32 * hx * 2.0 / k as f32;
-                    g.tex(Tex::Wood).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, 0.52, z), 0.055, 0.05, Color::WHITE);
+    let set = kit.scenery("balance_ball", 0, || {
+        let mut g = Geo::new();
+        for d in DECKS {
+            let (cx, cz) = ((d.0 + d.1) / 2.0, (d.2 + d.3) / 2.0);
+            let (hx, hz) = ((d.1 - d.0) / 2.0, (d.3 - d.2) / 2.0);
+            if d.4 == Tex::Wood {
+                // Tablones atravesados, con sus largueros por debajo.
+                let k = (hx * 2.0 / 0.42).round() as usize;
+                for i in 0..k {
+                    let x = d.0 + (i as f32 + 0.5) * hx * 2.0 / k as f32;
+                    g.tex(Tex::Wood).block(Vec3::new(x, -0.07, cz), Vec3::new(hx / k as f32 - 0.015, 0.07, hz), mix(hex(0xd7a068), hex(0xf0c58e), dice(i * 3 + d.0 as i32 as usize % 11)));
                 }
-                g.tube(&[Vec3::new(d.0, 0.5, z), Vec3::new(d.1, 0.5, z)], 0.045, hex(0xff7f8d));
-                g.tube(&[Vec3::new(d.0, 0.27, z), Vec3::new(d.1, 0.27, z)], 0.03, Color::WHITE);
+                for s in [-0.7, 0.7] {
+                    g.block(Vec3::new(cx, -0.24, cz + s * hz), Vec3::new(hx, 0.11, 0.09), WALNUT);
+                }
+            } else {
+                g.tex(Tex::Masonry).rounded_box(Vec3::new(cx, -0.2, cz), Vec3::new(hx, 0.2, hz), 0.06, hex(0xf6ead6));
+                // Peñasco flotante debajo.
+                g.tex(Tex::Rock);
+                let mut rock = Geo::new();
+                rock.tex(Tex::Rock).surface(28, 12, true, |u, v| {
+                    let a = u * std::f32::consts::TAU;
+                    let r = (v.sqrt()) * (0.9 + 0.12 * (a * 5.0).sin() + 0.08 * (a * 9.0 + 1.0).cos());
+                    Vec3::new(a.cos() * r, -1.0 + v * 0.85, a.sin() * r)
+                }, |p, _| mix(hex(0x9c8877), hex(0xd9c3a8), p.y + 1.0));
+                g.append(&rock, Transform::from_xyz(cx, -0.3, cz).with_scale(Vec3::new(hx * 0.98, 2.6, hz * 0.98)));
+                for (k, (x, z)) in [(d.0 + 0.35, d.2 + 0.35), (d.1 - 0.35, d.2 + 0.35)].into_iter().enumerate() {
+                    g.append(&props::bush(hex(0x7cc255), k as f32 + d.0), put(x, 0.0, z, 0.0, 0.42));
+                    g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 7) % 8], d.0), put(x + 0.3, 0.0, z - 0.1, 0.0, 0.8));
+                }
+            }
+            if d.5 {
+                for z in [d.2, d.3] {
+                    let k = (hx * 2.0 / 1.2).ceil() as usize;
+                    for i in 0..=k {
+                        let x = d.0 + i as f32 * hx * 2.0 / k as f32;
+                        g.tex(Tex::Wood).capsule(Vec3::new(x, 0.0, z), Vec3::new(x, 0.52, z), 0.055, 0.05, Color::WHITE);
+                    }
+                    g.tube(&[Vec3::new(d.0, 0.5, z), Vec3::new(d.1, 0.5, z)], 0.045, hex(0xff7f8d));
+                    g.tube(&[Vec3::new(d.0, 0.27, z), Vec3::new(d.1, 0.27, z)], 0.03, Color::WHITE);
+                }
             }
         }
-    }
-    for x in [-11.6, 11.4] {
-        let (z0, z1) = if x < 0.0 { (3.2, 6.8) } else { (-7.0, -3.2) };
-        g.tex(Tex::Wood).tube(&[Vec3::new(x, 0.5, z0), Vec3::new(x, 0.5, z1)], 0.045, hex(0xff7f8d));
-    }
-    for c in BLOCKS {
-        g.tex(Tex::Wood).rounded_box(Vec3::new(c.x, BLOCK, c.y), Vec3::splat(BLOCK), 0.05, hex(0xe0793c));
-        for s in [-1.0f32, 1.0] {
-            g.block_q(Vec3::new(c.x, BLOCK, c.y + BLOCK), Quat::from_rotation_z(s * 0.785), Vec3::new(0.5, 0.05, 0.02), hex(0xffe0b0));
+        for x in [-11.6, 11.4] {
+            let (z0, z1) = if x < 0.0 { (3.2, 6.8) } else { (-7.0, -3.2) };
+            g.tex(Tex::Wood).tube(&[Vec3::new(x, 0.5, z0), Vec3::new(x, 0.5, z1)], 0.045, hex(0xff7f8d));
         }
-    }
-    // Arcos de control: el camino cruza a lo largo de Z en 1 y 3, y de X en 2.
-    for (k, c) in GATES.iter().enumerate().skip(1) {
-        let turn = if k == 2 { std::f32::consts::FRAC_PI_2 } else { 0.0 };
-        let w = if k == 2 { 1.2 } else { 1.5 };
+        for c in BLOCKS {
+            g.tex(Tex::Wood).rounded_box(Vec3::new(c.x, BLOCK, c.y), Vec3::splat(BLOCK), 0.05, hex(0xe0793c));
+            for s in [-1.0f32, 1.0] {
+                g.block_q(Vec3::new(c.x, BLOCK, c.y + BLOCK), Quat::from_rotation_z(s * 0.785), Vec3::new(0.5, 0.05, 0.02), hex(0xffe0b0));
+            }
+        }
+        // Arcos de control: el camino cruza a lo largo de Z en 1 y 3, y de X en 2.
+        for (k, c) in GATES.iter().enumerate().skip(1) {
+            let turn = if k == 2 { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+            let w = if k == 2 { 1.2 } else { 1.5 };
+            let mut a = Geo::new();
+            for s in [-1.0f32, 1.0] {
+                a.tex(Tex::Stripes).cylinder(Vec3::new(s * w, 0.0, 0.0), 0.1, 1.9, 0.02, Color::WHITE);
+                a.tex(Tex::Plain).ball(Vec3::new(s * w, 1.98, 0.0), 0.15, GOLD);
+            }
+            bunting(&mut a, Vec3::new(-w, 1.85, 0.0), Vec3::new(w, 1.85, 0.0), 0.12);
+            g.append(&a, put(c.x, 0.0, c.y, turn, 1.0));
+        }
+        // Meta.
         let mut a = Geo::new();
-        for s in [-1.0f32, 1.0] {
-            a.tex(Tex::Stripes).cylinder(Vec3::new(s * w, 0.0, 0.0), 0.1, 1.9, 0.02, Color::WHITE);
-            a.tex(Tex::Plain).ball(Vec3::new(s * w, 1.98, 0.0), 0.15, GOLD);
+        checkers(&mut a, Vec3::ZERO, 9, 2, 0.4);
+        g.append(&a, put(FINISH, 0.0, -5.1, std::f32::consts::FRAC_PI_2, 1.0));
+        g.append(&finish_arch(3.7, 2.9), put(FINISH, 0.0, -5.1, std::f32::consts::FRAC_PI_2, 1.0));
+        g.append(&trophy(), put(10.7, 0.0, -6.3, 0.0, 0.8));
+        // Arcos de piedra e islitas flotando al fondo.
+        for (k, (x, y, z, s)) in [(-13.5, 1.5, -13.0, 2.4), (13.0, 2.4, -15.0, 2.8), (1.0, 4.0, -21.0, 3.4), (-18.5, -1.5, 1.0, 1.7), (18.5, -2.0, 2.0, 1.7)].into_iter().enumerate() {
+            let mut isle = Geo::new();
+            isle.tex(Tex::Grass).ellipsoid(Vec3::ZERO, Vec3::new(1.5, 0.28, 1.1), hex(0xd2e6a0));
+            isle.tex(Tex::Rock).surface(24, 10, true, |u, v| {
+                let a = u * std::f32::consts::TAU;
+                let r = v.sqrt() * (0.92 + 0.12 * (a * 4.0 + k as f32).sin());
+                Vec3::new(a.cos() * r * 1.4, -1.6 + v * 1.6, a.sin() * r)
+            }, |p, _| mix(hex(0x94806f), hex(0xd2bca0), (p.y + 1.6) / 1.6));
+            if k < 3 {
+                let arc: Vec<Vec3> = (0..=14).map(|i| { let a = i as f32 / 14.0 * std::f32::consts::PI; Vec3::new(a.cos() * 0.85, a.sin() * 1.3 + 0.1, 0.0) }).collect();
+                isle.tex(Tex::Masonry).tube(&arc, 0.2, hex(0xfff0d8));
+            } else {
+                isle.append(&props::tree(hex(0x86c653), k as f32), put(0.1, 0.2, 0.0, 0.0, 0.55));
+            }
+            isle.append(&props::bush(hex(0x72b84a), k as f32), put(1.0, 0.2, 0.3, 0.0, 0.4));
+            g.append(&isle, put(x, y, z, 0.3 * k as f32, s));
         }
-        bunting(&mut a, Vec3::new(-w, 1.85, 0.0), Vec3::new(w, 1.85, 0.0), 0.12);
-        g.append(&a, put(c.x, 0.0, c.y, turn, 1.0));
-    }
-    // Meta.
-    let mut a = Geo::new();
-    checkers(&mut a, Vec3::ZERO, 9, 2, 0.4);
-    g.append(&a, put(FINISH, 0.0, -5.1, std::f32::consts::FRAC_PI_2, 1.0));
-    g.append(&finish_arch(3.7, 2.9), put(FINISH, 0.0, -5.1, std::f32::consts::FRAC_PI_2, 1.0));
-    g.append(&trophy(), put(10.7, 0.0, -6.3, 0.0, 0.8));
-    // Arcos de piedra e islitas flotando al fondo.
-    for (k, (x, y, z, s)) in [(-13.5, 1.5, -13.0, 2.4), (13.0, 2.4, -15.0, 2.8), (1.0, 4.0, -21.0, 3.4), (-18.5, -1.5, 1.0, 1.7), (18.5, -2.0, 2.0, 1.7)].into_iter().enumerate() {
-        let mut isle = Geo::new();
-        isle.tex(Tex::Grass).ellipsoid(Vec3::ZERO, Vec3::new(1.5, 0.28, 1.1), hex(0xd2e6a0));
-        isle.tex(Tex::Rock).surface(24, 10, true, |u, v| {
-            let a = u * std::f32::consts::TAU;
-            let r = v.sqrt() * (0.92 + 0.12 * (a * 4.0 + k as f32).sin());
-            Vec3::new(a.cos() * r * 1.4, -1.6 + v * 1.6, a.sin() * r)
-        }, |p, _| mix(hex(0x94806f), hex(0xd2bca0), (p.y + 1.6) / 1.6));
-        if k < 3 {
-            let arc: Vec<Vec3> = (0..=14).map(|i| { let a = i as f32 / 14.0 * std::f32::consts::PI; Vec3::new(a.cos() * 0.85, a.sin() * 1.3 + 0.1, 0.0) }).collect();
-            isle.tex(Tex::Masonry).tube(&arc, 0.2, hex(0xfff0d8));
-        } else {
-            isle.append(&props::tree(hex(0x86c653), k as f32), put(0.1, 0.2, 0.0, 0.0, 0.55));
+        // Banderas en las esquinas y tiestos en los rellanos.
+        for (k, (x, z)) in [(-11.4f32, 6.6f32), (11.2, 6.6), (-11.4, -6.8), (11.2, -3.4)].into_iter().enumerate() {
+            g.append(&flag(PLAYER_COLORS[(k * 3 + 1) % 8], 2.3), put(x, 0.0, z, if x > 0.0 { std::f32::consts::PI } else { 0.0 }, 1.0));
         }
-        isle.append(&props::bush(hex(0x72b84a), k as f32), put(1.0, 0.2, 0.3, 0.0, 0.4));
-        g.append(&isle, put(x, y, z, 0.3 * k as f32, s));
-    }
-    // Banderas en las esquinas y tiestos en los rellanos.
-    for (k, (x, z)) in [(-11.4f32, 6.6f32), (11.2, 6.6), (-11.4, -6.8), (11.2, -3.4)].into_iter().enumerate() {
-        g.append(&flag(PLAYER_COLORS[(k * 3 + 1) % 8], 2.3), put(x, 0.0, z, if x > 0.0 { std::f32::consts::PI } else { 0.0 }, 1.0));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), kit.toy(valley(), Transform::IDENTITY)];
+        g
+    });
+    let mut kids = vec![set, kit.toy(valley(), Transform::IDENTITY)];
     kids.extend(crate::sky::spawn(kit, hex(0xf6fbff), hex(0x4aa6f2)));
     // Cascadas que caen de los rellanos al valle.
     let sea = kit.mats.sea.clone();

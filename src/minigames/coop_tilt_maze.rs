@@ -457,93 +457,96 @@ fn rocking_horse(c: Color) -> Geo {
 
 /// Taller de juguetes, alrededor de la mesa.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Parquet, 0.0, 30.0, hex(0xc98f5e));
-    // Alfombra redonda bajo la mesa.
-    for (r, y, c) in [(10.6f32, 0.0f32, hex(0x9c3a3e)), (10.0, 0.012, hex(0xf0d3a0)), (9.6, 0.024, hex(0x5f9a94))] {
-        g.tex(Tex::Cloth).cylinder(Vec3::Y * y, r, 0.02, 0.005, c);
-    }
-    // Pared del fondo: tablas, zócalo, ventanas y baldas llenas.
-    let back = -10.4;
-    g.tex(Tex::Wood).block(Vec3::new(0.0, 5.0, back - 0.2), Vec3::new(18.0, 5.0, 0.2), hex(0xd9a26a));
-    for k in 0..30 {
-        g.tex(Tex::Wood).block(Vec3::new((k as f32 - 14.5) * 1.2, 5.0, back + 0.01), Vec3::new(0.03, 5.0, 0.03), hex(0xa8713f));
-    }
-    g.block(Vec3::new(0.0, 0.35, back + 0.08), Vec3::new(18.0, 0.35, 0.1), WALNUT);
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).block(Vec3::new(s * 14.0, 5.0, -3.0), Vec3::new(0.2, 5.0, 7.6), hex(0xcf965e));
-        let x = s * 3.1;
-        g.tex(Tex::Lamp).block(Vec3::new(x, 3.3, back + 0.05), Vec3::new(1.35, 1.25, 0.03), hex(0xffe3a8));
-        for (c, h) in [(Vec3::new(x, 3.3, back + 0.12), Vec3::new(0.06, 1.3, 0.07)), (Vec3::new(x, 3.3, back + 0.12), Vec3::new(1.4, 0.06, 0.07)), (Vec3::new(x, 4.6, back + 0.12), Vec3::new(1.55, 0.12, 0.12)), (Vec3::new(x, 2.0, back + 0.2), Vec3::new(1.65, 0.1, 0.24)), (Vec3::new(x - 1.4, 3.3, back + 0.12), Vec3::new(0.1, 1.3, 0.1)), (Vec3::new(x + 1.4, 3.3, back + 0.12), Vec3::new(0.1, 1.3, 0.1))] {
-            g.tex(Tex::Wood).block(c, h, hex(0xfff1da));
+    let set = kit.scenery("coop_tilt_maze", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Parquet, 0.0, 30.0, hex(0xc98f5e));
+        // Alfombra redonda bajo la mesa.
+        for (r, y, c) in [(10.6f32, 0.0f32, hex(0x9c3a3e)), (10.0, 0.012, hex(0xf0d3a0)), (9.6, 0.024, hex(0x5f9a94))] {
+            g.tex(Tex::Cloth).cylinder(Vec3::Y * y, r, 0.02, 0.005, c);
         }
-    }
-    let toy = |k: usize| -> Geo {
-        let c = [hex(0xd5453c), hex(0x3f8f9c), BRASS, hex(0x6fae5a), hex(0x8a5fb0)][k % 5];
-        let mut t = Geo::new();
-        match k % 6 {
-            0 => { t.append(&teddy(c), xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(0.7))); }
-            1 => { for j in 0..4 { t.tex(Tex::Wood).cylinder(Vec3::Y * 0.17 * j as f32, 0.34 - 0.07 * j as f32, 0.16, 0.05, [c, BRASS, hex(0x3f8f9c), hex(0xd5453c)][j]); } t.ball(Vec3::Y * 0.76, 0.11, Color::WHITE); }
-            2 => { t.tex(Tex::Wood).rounded_box(Vec3::Y * 0.3, Vec3::new(0.5, 0.17, 0.22), 0.06, c).rounded_box(Vec3::new(-0.2, 0.6, 0.0), Vec3::new(0.22, 0.2, 0.2), 0.05, lighten(c, 0.3)).cylinder(Vec3::new(0.3, 0.42, 0.0), 0.09, 0.32, 0.03, COAL); for (x, z) in [(-0.3, 0.24), (0.3, 0.24)] { t.cylinder_z(Vec3::new(x, 0.15, z), 0.15, 0.05, WALNUT); } }
-            3 => { for j in 0..3 { t.tex(Tex::Wood).rounded_box_q(Vec3::new([-0.24, 0.24, 0.0][j], [0.2, 0.2, 0.6][j], 0.0), Quat::from_rotation_y(j as f32 * 0.3), Vec3::splat(0.2), 0.04, [c, BRASS, hex(0xd5453c)][j]); } }
-            4 => { t.append(&gift(Vec3::new(0.3, 0.26, 0.26), c, BRASS), xyz(0.0, 0.26, 0.0)); }
-            _ => { t.tex(Tex::Plain).cylinder(Vec3::ZERO, 0.24, 0.46, 0.04, hex(0xe9e6e0)).cylinder(Vec3::Y * 0.44, 0.21, 0.04, 0.01, c); for a in [0.0f32, 2.0, 4.0] { t.tex(Tex::Wood).capsule(Vec3::new(a.cos() * 0.05, 0.4, a.sin() * 0.05), Vec3::new(a.cos() * 0.16, 1.0, a.sin() * 0.16), 0.022, 0.022, OAK); } }
+        // Pared del fondo: tablas, zócalo, ventanas y baldas llenas.
+        let back = -10.4;
+        g.tex(Tex::Wood).block(Vec3::new(0.0, 5.0, back - 0.2), Vec3::new(18.0, 5.0, 0.2), hex(0xd9a26a));
+        for k in 0..30 {
+            g.tex(Tex::Wood).block(Vec3::new((k as f32 - 14.5) * 1.2, 5.0, back + 0.01), Vec3::new(0.03, 5.0, 0.03), hex(0xa8713f));
         }
-        t
-    };
-    for (s, x) in [(-1.0f32, 8.2f32), (0.0, 0.0), (1.0, 8.2)] {
-        let w = if s == 0.0 { 1.35 } else { 3.2 };
-        for y in [1.5f32, 3.0, 4.5] {
-            g.tex(Tex::Wood).block(Vec3::new(s * x, y, back + 0.5), Vec3::new(w, 0.07, 0.42), WALNUT);
-            let n = (w * 1.7) as usize;
-            for k in 0..n {
-                let id = k * 5 + (y * 2.0) as usize + (s + 2.0) as usize * 3;
-                g.append(&toy(id), put(s * x - w + (k as f32 + 0.5) * 2.0 * w / n as f32, y + 0.07, back + 0.55, 0.5 * (dice(id) - 0.5), 1.0));
+        g.block(Vec3::new(0.0, 0.35, back + 0.08), Vec3::new(18.0, 0.35, 0.1), WALNUT);
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Wood).block(Vec3::new(s * 14.0, 5.0, -3.0), Vec3::new(0.2, 5.0, 7.6), hex(0xcf965e));
+            let x = s * 3.1;
+            g.tex(Tex::Lamp).block(Vec3::new(x, 3.3, back + 0.05), Vec3::new(1.35, 1.25, 0.03), hex(0xffe3a8));
+            for (c, h) in [(Vec3::new(x, 3.3, back + 0.12), Vec3::new(0.06, 1.3, 0.07)), (Vec3::new(x, 3.3, back + 0.12), Vec3::new(1.4, 0.06, 0.07)), (Vec3::new(x, 4.6, back + 0.12), Vec3::new(1.55, 0.12, 0.12)), (Vec3::new(x, 2.0, back + 0.2), Vec3::new(1.65, 0.1, 0.24)), (Vec3::new(x - 1.4, 3.3, back + 0.12), Vec3::new(0.1, 1.3, 0.1)), (Vec3::new(x + 1.4, 3.3, back + 0.12), Vec3::new(0.1, 1.3, 0.1))] {
+                g.tex(Tex::Wood).block(c, h, hex(0xfff1da));
             }
         }
-    }
-    // Mesa de trabajo y caja del juego.
-    let half = Vec2::new(COLS as f32, ROWS as f32) * CELL / 2.0;
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.3, 0.0), Vec3::new(half.x + 1.0, 0.3, half.y + 0.95), 0.12, hex(0xa86a3c));
-    g.tex(Tex::Cloth).block(Vec3::Y * 0.61, Vec3::new(half.x + 0.62, 0.012, half.y + 0.58), hex(0x2f5a62));
-    for s in [-1.0f32, 1.0] {
-        // Soportes de latón de cada volante.
-        let p = Vec3::new(s * (half.x + 0.62), 0.0, 0.0);
-        g.tex(Tex::Metal).capsule(p + Vec3::Y * 0.6, p + Vec3::Y * AXIS, 0.12, 0.1, BRASS).ball(p + Vec3::Y * AXIS, 0.19, lighten(BRASS, 0.15));
-        g.capsule(p + Vec3::Y * AXIS - Vec3::X * s * 0.2, p + Vec3::new(s * 0.55, AXIS, 0.0), 0.07, 0.07, STEEL_ROD);
-        // Banquetas de los jugadores, con el canto de su color.
-        let i = (s > 0.0) as usize;
-        let f = post(i);
-        g.tex(Tex::Wood).cylinder(Vec3::new(f.x, 0.0, f.z), 0.78, f.y - 0.06, 0.05, OAK);
-        g.tex(Tex::Lamp).cylinder(Vec3::new(f.x, f.y - 0.08, f.z), 0.82, 0.06, 0.02, PLAYER_COLORS[i]);
-        g.tex(Tex::Wood).cylinder(Vec3::new(f.x, f.y - 0.03, f.z), 0.76, 0.03, 0.01, MAPLE);
-    }
-    // Primer término: herramientas, virutas, botes, tablones y el caballito.
-    g.append(&rocking_horse(hex(0xf0dcc0)), put(-9.3, 0.0, 3.9, 0.9, 1.15));
-    g.append(&rocking_horse(hex(0xb56a3a)), put(9.5, 0.0, -5.4, -0.7, 1.2));
-    for k in 0..5usize {
-        g.append(&toy(5 + 6 * k), put(8.6 + 0.62 * (k % 3) as f32, 0.0, 3.9 + 0.7 * (k / 3) as f32, k as f32, 1.1));
-        g.append(&toy(3 + k * 7), put(-9.7 + 1.0 * k as f32, 0.0, -6.9 - 0.3 * dice(k), dice(k + 3), 1.25));
-        g.tex(Tex::Wood).block_q(Vec3::new(4.2 + 0.25 * k as f32, 0.1 + 0.16 * (k % 3) as f32, -6.9), Quat::from_rotation_y(0.05 * k as f32), Vec3::new(1.7, 0.07, 0.24), [OAK, MAPLE, CHERRY][k % 3]);
-    }
-    for k in 0..46usize {
-        // Virutas rizadas.
-        let a = dice(k) * TAU;
-        let p = Vec3::new(a.cos() * (8.7 + 1.6 * dice(k + 50)), 0.09, a.sin() * (5.9 + 1.5 * dice(k + 90)));
-        g.tex(Tex::Wood).torus_oriented(p, Quat::from_euler(EulerRot::YXZ, dice(k + 7) * TAU, 1.2, 0.0), 0.075 + 0.05 * dice(k + 13), 0.022, [MAPLE, hex(0xf0b878)][k % 2]);
-    }
-    // Martillo, escuadra y lápiz, en el borde de la mesa.
-    let y = 0.68;
-    let z = half.y + 0.74;
-    g.tex(Tex::Wood).capsule(Vec3::new(-4.4, y, z), Vec3::new(-2.9, y, z + 0.05), 0.055, 0.065, OAK);
-    g.tex(Tex::Metal).rounded_box(Vec3::new(-2.85, y + 0.02, z + 0.05), Vec3::new(0.1, 0.1, 0.27), 0.04, STEEL_ROD);
-    g.tex(Tex::Plain).capsule(Vec3::new(2.4, y - 0.02, z), Vec3::new(3.6, y - 0.02, z + 0.08), 0.05, 0.05, BRASS).ball(Vec3::new(2.36, y - 0.02, z), 0.06, hex(0xf07a90));
-    g.tex(Tex::Metal).block(Vec3::new(5.2, y - 0.04, z), Vec3::new(0.75, 0.02, 0.09), STEEL_ROD);
-    let mut bulbs = Geo::new();
-    string_lights(&mut bulbs, Vec3::new(-13.5, 6.4, -9.6), Vec3::new(0.0, 6.6, -9.6), 0.9);
-    string_lights(&mut bulbs, Vec3::new(0.0, 6.6, -9.6), Vec3::new(13.5, 6.4, -9.6), 0.9);
-    g.append(&bulbs, Transform::IDENTITY);
-    vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x7a5236), hex(0x4a3226)), lamp(kit, Vec3::new(-6.5, 6.5, 3.0), hex(0xffd09a), 700_000.0, 18.0), lamp(kit, Vec3::new(6.5, 6.5, 3.0), hex(0xffd09a), 700_000.0, 18.0)]
+        let toy = |k: usize| -> Geo {
+            let c = [hex(0xd5453c), hex(0x3f8f9c), BRASS, hex(0x6fae5a), hex(0x8a5fb0)][k % 5];
+            let mut t = Geo::new();
+            match k % 6 {
+                0 => { t.append(&teddy(c), xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(0.7))); }
+                1 => { for j in 0..4 { t.tex(Tex::Wood).cylinder(Vec3::Y * 0.17 * j as f32, 0.34 - 0.07 * j as f32, 0.16, 0.05, [c, BRASS, hex(0x3f8f9c), hex(0xd5453c)][j]); } t.ball(Vec3::Y * 0.76, 0.11, Color::WHITE); }
+                2 => { t.tex(Tex::Wood).rounded_box(Vec3::Y * 0.3, Vec3::new(0.5, 0.17, 0.22), 0.06, c).rounded_box(Vec3::new(-0.2, 0.6, 0.0), Vec3::new(0.22, 0.2, 0.2), 0.05, lighten(c, 0.3)).cylinder(Vec3::new(0.3, 0.42, 0.0), 0.09, 0.32, 0.03, COAL); for (x, z) in [(-0.3, 0.24), (0.3, 0.24)] { t.cylinder_z(Vec3::new(x, 0.15, z), 0.15, 0.05, WALNUT); } }
+                3 => { for j in 0..3 { t.tex(Tex::Wood).rounded_box_q(Vec3::new([-0.24, 0.24, 0.0][j], [0.2, 0.2, 0.6][j], 0.0), Quat::from_rotation_y(j as f32 * 0.3), Vec3::splat(0.2), 0.04, [c, BRASS, hex(0xd5453c)][j]); } }
+                4 => { t.append(&gift(Vec3::new(0.3, 0.26, 0.26), c, BRASS), xyz(0.0, 0.26, 0.0)); }
+                _ => { t.tex(Tex::Plain).cylinder(Vec3::ZERO, 0.24, 0.46, 0.04, hex(0xe9e6e0)).cylinder(Vec3::Y * 0.44, 0.21, 0.04, 0.01, c); for a in [0.0f32, 2.0, 4.0] { t.tex(Tex::Wood).capsule(Vec3::new(a.cos() * 0.05, 0.4, a.sin() * 0.05), Vec3::new(a.cos() * 0.16, 1.0, a.sin() * 0.16), 0.022, 0.022, OAK); } }
+            }
+            t
+        };
+        for (s, x) in [(-1.0f32, 8.2f32), (0.0, 0.0), (1.0, 8.2)] {
+            let w = if s == 0.0 { 1.35 } else { 3.2 };
+            for y in [1.5f32, 3.0, 4.5] {
+                g.tex(Tex::Wood).block(Vec3::new(s * x, y, back + 0.5), Vec3::new(w, 0.07, 0.42), WALNUT);
+                let n = (w * 1.7) as usize;
+                for k in 0..n {
+                    let id = k * 5 + (y * 2.0) as usize + (s + 2.0) as usize * 3;
+                    g.append(&toy(id), put(s * x - w + (k as f32 + 0.5) * 2.0 * w / n as f32, y + 0.07, back + 0.55, 0.5 * (dice(id) - 0.5), 1.0));
+                }
+            }
+        }
+        // Mesa de trabajo y caja del juego.
+        let half = Vec2::new(COLS as f32, ROWS as f32) * CELL / 2.0;
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.3, 0.0), Vec3::new(half.x + 1.0, 0.3, half.y + 0.95), 0.12, hex(0xa86a3c));
+        g.tex(Tex::Cloth).block(Vec3::Y * 0.61, Vec3::new(half.x + 0.62, 0.012, half.y + 0.58), hex(0x2f5a62));
+        for s in [-1.0f32, 1.0] {
+            // Soportes de latón de cada volante.
+            let p = Vec3::new(s * (half.x + 0.62), 0.0, 0.0);
+            g.tex(Tex::Metal).capsule(p + Vec3::Y * 0.6, p + Vec3::Y * AXIS, 0.12, 0.1, BRASS).ball(p + Vec3::Y * AXIS, 0.19, lighten(BRASS, 0.15));
+            g.capsule(p + Vec3::Y * AXIS - Vec3::X * s * 0.2, p + Vec3::new(s * 0.55, AXIS, 0.0), 0.07, 0.07, STEEL_ROD);
+            // Banquetas de los jugadores, con el canto de su color.
+            let i = (s > 0.0) as usize;
+            let f = post(i);
+            g.tex(Tex::Wood).cylinder(Vec3::new(f.x, 0.0, f.z), 0.78, f.y - 0.06, 0.05, OAK);
+            g.tex(Tex::Lamp).cylinder(Vec3::new(f.x, f.y - 0.08, f.z), 0.82, 0.06, 0.02, PLAYER_COLORS[i]);
+            g.tex(Tex::Wood).cylinder(Vec3::new(f.x, f.y - 0.03, f.z), 0.76, 0.03, 0.01, MAPLE);
+        }
+        // Primer término: herramientas, virutas, botes, tablones y el caballito.
+        g.append(&rocking_horse(hex(0xf0dcc0)), put(-9.3, 0.0, 3.9, 0.9, 1.15));
+        g.append(&rocking_horse(hex(0xb56a3a)), put(9.5, 0.0, -5.4, -0.7, 1.2));
+        for k in 0..5usize {
+            g.append(&toy(5 + 6 * k), put(8.6 + 0.62 * (k % 3) as f32, 0.0, 3.9 + 0.7 * (k / 3) as f32, k as f32, 1.1));
+            g.append(&toy(3 + k * 7), put(-9.7 + 1.0 * k as f32, 0.0, -6.9 - 0.3 * dice(k), dice(k + 3), 1.25));
+            g.tex(Tex::Wood).block_q(Vec3::new(4.2 + 0.25 * k as f32, 0.1 + 0.16 * (k % 3) as f32, -6.9), Quat::from_rotation_y(0.05 * k as f32), Vec3::new(1.7, 0.07, 0.24), [OAK, MAPLE, CHERRY][k % 3]);
+        }
+        for k in 0..46usize {
+            // Virutas rizadas.
+            let a = dice(k) * TAU;
+            let p = Vec3::new(a.cos() * (8.7 + 1.6 * dice(k + 50)), 0.09, a.sin() * (5.9 + 1.5 * dice(k + 90)));
+            g.tex(Tex::Wood).torus_oriented(p, Quat::from_euler(EulerRot::YXZ, dice(k + 7) * TAU, 1.2, 0.0), 0.075 + 0.05 * dice(k + 13), 0.022, [MAPLE, hex(0xf0b878)][k % 2]);
+        }
+        // Martillo, escuadra y lápiz, en el borde de la mesa.
+        let y = 0.68;
+        let z = half.y + 0.74;
+        g.tex(Tex::Wood).capsule(Vec3::new(-4.4, y, z), Vec3::new(-2.9, y, z + 0.05), 0.055, 0.065, OAK);
+        g.tex(Tex::Metal).rounded_box(Vec3::new(-2.85, y + 0.02, z + 0.05), Vec3::new(0.1, 0.1, 0.27), 0.04, STEEL_ROD);
+        g.tex(Tex::Plain).capsule(Vec3::new(2.4, y - 0.02, z), Vec3::new(3.6, y - 0.02, z + 0.08), 0.05, 0.05, BRASS).ball(Vec3::new(2.36, y - 0.02, z), 0.06, hex(0xf07a90));
+        g.tex(Tex::Metal).block(Vec3::new(5.2, y - 0.04, z), Vec3::new(0.75, 0.02, 0.09), STEEL_ROD);
+        let mut bulbs = Geo::new();
+        string_lights(&mut bulbs, Vec3::new(-13.5, 6.4, -9.6), Vec3::new(0.0, 6.6, -9.6), 0.9);
+        string_lights(&mut bulbs, Vec3::new(0.0, 6.6, -9.6), Vec3::new(13.5, 6.4, -9.6), 0.9);
+        g.append(&bulbs, Transform::IDENTITY);
+        g
+    });
+    vec![set, crate::sky::dome(kit, hex(0x7a5236), hex(0x4a3226)), lamp(kit, Vec3::new(-6.5, 6.5, 3.0), hex(0xffd09a), 700_000.0, 18.0), lamp(kit, Vec3::new(6.5, 6.5, 3.0), hex(0xffd09a), 700_000.0, 18.0)]
 }
 
 const STEEL_ROD: Color = hex(0xaab2c0);

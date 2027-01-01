@@ -344,66 +344,68 @@ fn stall(c: Color, seed: usize) -> Geo {
 
 /// La plaza que rodea el suelo por pintar.
 fn plaza(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Cobble, -0.26, 17.0, hex(0xe9d8bd));
-    meadow(&mut g, Tex::Grass, -0.3, 16.0, 60.0, hex(0x8fcf5e));
-    // Bordillo de piedra, con las esquinas de colores.
-    let (w, d) = (HALF.x + 0.22, HALF.y + 0.22);
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, -0.1, s * d), Vec3::new(w + 0.2, 0.17, 0.2), 0.06, hex(0xf6ead6));
-        g.rounded_box(Vec3::new(s * w, -0.1, 0.0), Vec3::new(0.2, 0.17, d + 0.2), 0.06, hex(0xf6ead6));
-        for z in [-1.0f32, 1.0] {
-            g.tex(Tex::Concrete).rounded_box(Vec3::new(s * w, 0.02, z * d), Vec3::new(0.34, 0.26, 0.34), 0.09, hex(0xff8fb0));
-            g.append(&props::bush(hex(0x5fae4a), s + z), put(s * w, 0.26, z * d, 0.0, 0.42));
+    let mut kids = vec![kit.scenery("plaza por pintar", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Cobble, -0.26, 17.0, hex(0xe9d8bd));
+        meadow(&mut g, Tex::Grass, -0.3, 16.0, 60.0, hex(0x8fcf5e));
+        // Bordillo de piedra, con las esquinas de colores.
+        let (w, d) = (HALF.x + 0.22, HALF.y + 0.22);
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, -0.1, s * d), Vec3::new(w + 0.2, 0.17, 0.2), 0.06, hex(0xf6ead6));
+            g.rounded_box(Vec3::new(s * w, -0.1, 0.0), Vec3::new(0.2, 0.17, d + 0.2), 0.06, hex(0xf6ead6));
+            for z in [-1.0f32, 1.0] {
+                g.tex(Tex::Concrete).rounded_box(Vec3::new(s * w, 0.02, z * d), Vec3::new(0.34, 0.26, 0.34), 0.09, hex(0xff8fb0));
+                g.append(&props::bush(hex(0x5fae4a), s + z), put(s * w, 0.26, z * d, 0.0, 0.42));
+            }
         }
-    }
-    // Lechada bajo las baldosas.
-    g.tex(Tex::Concrete).block(Vec3::Y * -0.24, Vec3::new(HALF.x, 0.08, HALF.y), hex(0xb9ab98));
-    // Fachadas al fondo, en curva.
-    for (k, (x, z, w, h)) in [(-13.2, -8.4, 3.4, 4.0), (-9.4, -10.0, 3.6, 5.0), (-5.6, -10.9, 3.3, 4.2), (5.6, -10.9, 3.3, 4.6), (9.4, -10.0, 3.6, 4.0), (13.2, -8.4, 3.4, 5.2)].into_iter().enumerate() {
-        let c = [hex(0xffd2a0), hex(0xffb3b8), hex(0xbfe3ff), hex(0xd9c8ff), hex(0xc8efc4), hex(0xffe08f)][k];
-        g.append(&house(w, h, c, k), put(x, -0.26, z, -x * 0.045, 1.0));
-    }
-    // Un arco de entrada con dos brochas cruzadas.
-    for s in [-1.0f32, 1.0] {
-        g.append(&column(3.6, 0.32, hex(0xfff3dc)), xyz(s * 2.6, -0.26, -10.4));
-    }
-    g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, 3.75, -10.4), Vec3::new(3.2, 0.34, 0.5), 0.1, hex(0xfff3dc));
-    for s in [-1.0f32, 1.0] {
-        let q = Quat::from_rotation_z(s * 0.8);
-        let o = Vec3::new(0.0, 4.9, -10.0 + s * 0.06);
-        g.tex(Tex::Wood).capsule(o + q * Vec3::Y * -1.1, o + q * Vec3::Y * 0.5, 0.08, 0.11, OAK);
-        g.tex(Tex::Metal).block_q(o + q * Vec3::Y * 0.65, q, Vec3::new(0.24, 0.17, 0.09), hex(0xdfe6ee));
-        g.tex(Tex::Hair).block_q(o + q * Vec3::Y * 1.0, q, Vec3::new(0.23, 0.24, 0.08), if s > 0.0 { hex(0x2f7bf0) } else { hex(0xf0434c) });
-    }
-    for (a, b) in [(Vec3::new(-9.0, 4.4, -8.6), Vec3::new(-2.6, 4.0, -10.0)), (Vec3::new(2.6, 4.0, -10.0), Vec3::new(9.0, 4.4, -8.6)), (Vec3::new(-12.0, 3.8, -5.5), Vec3::new(-9.0, 4.4, -8.6)), (Vec3::new(9.0, 4.4, -8.6), Vec3::new(12.0, 3.8, -5.5))] {
-        bunting(&mut g, a, b, 0.7);
-    }
-    for (x, z) in [(-9.0, -8.6), (9.0, -8.6), (-12.0, -5.5), (12.0, -5.5)] {
-        g.tex(Tex::Wood).capsule(Vec3::new(x, -0.26, z), Vec3::new(x, 4.5, z), 0.07, 0.06, OAK);
-    }
-    // Un bote enorme de cada color, en fila tras el bordillo.
-    for (k, x) in row(8, 1.72).into_iter().enumerate() {
-        g.append(&paint_can(PLAYER_COLORS[k], k * 13), put(x, -0.26, -6.05 - 0.25 * (k % 2) as f32, 0.2 * (dice(k) - 0.5), 0.62));
-        // Goterones por el empedrado.
-        for s in 0..3 {
-            let o = Vec2::new(dice(k * 5 + s) - 0.5, dice(k * 5 + s + 2)) * Vec2::new(1.3, 0.7);
-            g.tex(Tex::Plain).ellipsoid_res(Vec3::new(x + o.x, -0.255, -5.35 + o.y * 0.6), Vec3::new(0.1 + 0.14 * dice(k + s), 0.012, 0.09), PLAYER_COLORS[k], 12, 4);
+        // Lechada bajo las baldosas.
+        g.tex(Tex::Concrete).block(Vec3::Y * -0.24, Vec3::new(HALF.x, 0.08, HALF.y), hex(0xb9ab98));
+        // Fachadas al fondo, en curva.
+        for (k, (x, z, w, h)) in [(-13.2, -8.4, 3.4, 4.0), (-9.4, -10.0, 3.6, 5.0), (-5.6, -10.9, 3.3, 4.2), (5.6, -10.9, 3.3, 4.6), (9.4, -10.0, 3.6, 4.0), (13.2, -8.4, 3.4, 5.2)].into_iter().enumerate() {
+            let c = [hex(0xffd2a0), hex(0xffb3b8), hex(0xbfe3ff), hex(0xd9c8ff), hex(0xc8efc4), hex(0xffe08f)][k];
+            g.append(&house(w, h, c, k), put(x, -0.26, z, -x * 0.045, 1.0));
         }
-    }
-    // Público, puestos, bancos y árboles a los lados.
-    for s in [-1.0f32, 1.0] {
-        let side = |x: f32, z: f32, yaw: f32, k: f32| put(s * x, -0.26, z, -s * yaw, k);
-        g.append(&stand(5.4, 3, if s > 0.0 { 40 } else { 90 }), side(9.4, -1.2, 1.45, 0.9));
-        g.append(&stall(if s > 0.0 { hex(0xf0434c) } else { hex(0x2f7bf0) }, if s > 0.0 { 1 } else { 4 }), side(9.7, 3.4, 1.0, 0.9));
-        g.append(&lamp_post(), side(8.3, -7.0, 0.0, 0.95));
-        g.append(&props::tree(hex(0x6fbf4a), s * 3.0), side(12.6, -3.6, 0.0, 1.25));
-        g.append(&props::tree(hex(0x86c24a), s * 7.0), side(13.2, 1.8, 0.0, 1.4));
-        g.append(&props::flowers(hex(0xff6fa5), s), side(8.2, 6.4, 0.0, 1.0));
-        g.append(&props::flowers(hex(0xffc93a), s + 4.0), side(6.6, 6.1, 0.0, 0.9));
-    }
-    hills(&mut g, Tex::Grass, -1.5, -30.0, hex(0x86c868));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Un arco de entrada con dos brochas cruzadas.
+        for s in [-1.0f32, 1.0] {
+            g.append(&column(3.6, 0.32, hex(0xfff3dc)), xyz(s * 2.6, -0.26, -10.4));
+        }
+        g.tex(Tex::Masonry).rounded_box(Vec3::new(0.0, 3.75, -10.4), Vec3::new(3.2, 0.34, 0.5), 0.1, hex(0xfff3dc));
+        for s in [-1.0f32, 1.0] {
+            let q = Quat::from_rotation_z(s * 0.8);
+            let o = Vec3::new(0.0, 4.9, -10.0 + s * 0.06);
+            g.tex(Tex::Wood).capsule(o + q * Vec3::Y * -1.1, o + q * Vec3::Y * 0.5, 0.08, 0.11, OAK);
+            g.tex(Tex::Metal).block_q(o + q * Vec3::Y * 0.65, q, Vec3::new(0.24, 0.17, 0.09), hex(0xdfe6ee));
+            g.tex(Tex::Hair).block_q(o + q * Vec3::Y * 1.0, q, Vec3::new(0.23, 0.24, 0.08), if s > 0.0 { hex(0x2f7bf0) } else { hex(0xf0434c) });
+        }
+        for (a, b) in [(Vec3::new(-9.0, 4.4, -8.6), Vec3::new(-2.6, 4.0, -10.0)), (Vec3::new(2.6, 4.0, -10.0), Vec3::new(9.0, 4.4, -8.6)), (Vec3::new(-12.0, 3.8, -5.5), Vec3::new(-9.0, 4.4, -8.6)), (Vec3::new(9.0, 4.4, -8.6), Vec3::new(12.0, 3.8, -5.5))] {
+            bunting(&mut g, a, b, 0.7);
+        }
+        for (x, z) in [(-9.0, -8.6), (9.0, -8.6), (-12.0, -5.5), (12.0, -5.5)] {
+            g.tex(Tex::Wood).capsule(Vec3::new(x, -0.26, z), Vec3::new(x, 4.5, z), 0.07, 0.06, OAK);
+        }
+        // Un bote enorme de cada color, en fila tras el bordillo.
+        for (k, x) in row(8, 1.72).into_iter().enumerate() {
+            g.append(&paint_can(PLAYER_COLORS[k], k * 13), put(x, -0.26, -6.05 - 0.25 * (k % 2) as f32, 0.2 * (dice(k) - 0.5), 0.62));
+            // Goterones por el empedrado.
+            for s in 0..3 {
+                let o = Vec2::new(dice(k * 5 + s) - 0.5, dice(k * 5 + s + 2)) * Vec2::new(1.3, 0.7);
+                g.tex(Tex::Plain).ellipsoid_res(Vec3::new(x + o.x, -0.255, -5.35 + o.y * 0.6), Vec3::new(0.1 + 0.14 * dice(k + s), 0.012, 0.09), PLAYER_COLORS[k], 12, 4);
+            }
+        }
+        // Público, puestos, bancos y árboles a los lados.
+        for s in [-1.0f32, 1.0] {
+            let side = |x: f32, z: f32, yaw: f32, k: f32| put(s * x, -0.26, z, -s * yaw, k);
+            g.append(&stand(5.4, 3, if s > 0.0 { 40 } else { 90 }), side(9.4, -1.2, 1.45, 0.9));
+            g.append(&stall(if s > 0.0 { hex(0xf0434c) } else { hex(0x2f7bf0) }, if s > 0.0 { 1 } else { 4 }), side(9.7, 3.4, 1.0, 0.9));
+            g.append(&lamp_post(), side(8.3, -7.0, 0.0, 0.95));
+            g.append(&props::tree(hex(0x6fbf4a), s * 3.0), side(12.6, -3.6, 0.0, 1.25));
+            g.append(&props::tree(hex(0x86c24a), s * 7.0), side(13.2, 1.8, 0.0, 1.4));
+            g.append(&props::flowers(hex(0xff6fa5), s), side(8.2, 6.4, 0.0, 1.0));
+            g.append(&props::flowers(hex(0xffc93a), s + 4.0), side(6.6, 6.1, 0.0, 0.9));
+        }
+        hills(&mut g, Tex::Grass, -1.5, -30.0, hex(0x86c868));
+        g
+    })];
     for (k, (x, y, z)) in [(-7.6, 5.6, -7.4), (7.4, 6.0, -7.2), (-11.4, 5.4, -4.0), (11.6, 5.6, -3.6)].into_iter().enumerate() {
         let at = Vec3::new(x, y, z);
         let e = kit.toy(balloon(PLAYER_COLORS[(k * 3 + 1) % 8]), Transform::from_translation(at));

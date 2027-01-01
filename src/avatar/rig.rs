@@ -50,6 +50,34 @@ pub enum Part {
     Neck,
 }
 
+/// Bola, respecto a cada hueso, en la que cabe toda la piel y la ropa de la que tira.
+#[rustfmt::skip]
+pub const FLESH: [(Vec3, f32); BONES] = [
+    (Vec3::new(0.00, 0.79, 0.00), 0.36),
+    (Vec3::new(0.00, 0.26, -0.01), 0.39),
+    (Vec3::new(0.00, 0.03, 0.00), 0.13),
+    (Vec3::new(-0.02, -0.12, 0.00), 0.18),
+    (Vec3::new(0.02, -0.12, 0.00), 0.18),
+    (Vec3::new(-0.03, -0.03, 0.00), 0.19),
+    (Vec3::new(0.03, -0.03, 0.00), 0.19),
+    (Vec3::new(0.00, -0.17, 0.01), 0.21),
+    (Vec3::new(0.00, -0.17, 0.01), 0.21),
+    (Vec3::new(0.00, 0.00, 0.00), 0.11),
+    (Vec3::new(0.00, 0.00, 0.00), 0.11),
+    (Vec3::new(-0.01, -0.19, 0.00), 0.24),
+    (Vec3::new(0.01, -0.19, 0.00), 0.24),
+    (Vec3::new(-0.01, -0.02, 0.00), 0.19),
+    (Vec3::new(0.01, -0.02, 0.00), 0.19),
+    (Vec3::new(0.00, -0.21, 0.04), 0.27),
+    (Vec3::new(0.00, -0.21, 0.04), 0.27),
+    (Vec3::new(0.00, 0.00, 0.00), 0.13),
+    (Vec3::new(0.00, 0.00, 0.00), 0.13),
+    (Vec3::new(0.03, -0.12, 0.08), 0.36),
+    (Vec3::new(-0.03, -0.12, 0.08), 0.36),
+    (Vec3::new(0.03, -0.12, -0.08), 0.36),
+    (Vec3::new(-0.03, -0.12, -0.08), 0.36),
+];
+
 /// Medidas del esqueleto, que dependen del sexo.
 #[derive(Clone, Copy)]
 pub struct Bones {
@@ -196,6 +224,12 @@ impl Rig {
             assert!(p.is_finite());
             let sum: f32 = pull.iter().map(|w| w.1).sum();
             assert!((sum - 1.0).abs() < 1e-3 && pull.iter().all(|w| w.1 >= -1e-5 && w.0 < BONES), "{p}: {pull:?}");
+            // Las sombras cuentan con que la piel que lleva un hueso cabe en su bola.
+            for (b, w) in pull {
+                let (at, r) = FLESH[*b];
+                let far = (self.bones.at[*b].compute_affine().inverse().transform_point3(*p)).distance(at);
+                assert!(*w <= 0.0 || far < r, "{p}: a {far} del centro de la bola del hueso {b}, que mide {r}");
+            }
         }
     }
 

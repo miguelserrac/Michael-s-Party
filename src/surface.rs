@@ -52,6 +52,7 @@ impl MaterialExtension for SurfaceExt {
 }
 
 /// Crea superficies que comparten la misma textura por capas.
+#[derive(Clone)]
 pub struct Maker(pub Handle<Image>);
 
 impl Maker {

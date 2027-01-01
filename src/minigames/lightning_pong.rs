@@ -277,36 +277,39 @@ fn tower(g: &mut Geo, x: f32, z: f32, half: f32, top: f32, seed: usize) {
 }
 
 fn scenery(kit: &mut Kit, c: [Color; 2]) -> Vec<Entity> {
-    let mut g = table_geo(c);
-    // Ciudad: calles en cuadrícula muy abajo y torres que asoman a los lados.
-    g.tex(Tex::Plain).block(Vec3::new(0.0, -24.0, -10.0), Vec3::new(60.0, 0.1, 50.0), hex(0x150d38));
-    g.tex(Tex::Lamp);
-    for k in 0..15 {
-        let a = -42.0 + 6.0 * k as f32;
-        g.block(Vec3::new(a, -23.8, -10.0), Vec3::new(0.16, 0.05, 50.0), hot(k % 3));
-        g.block(Vec3::new(0.0, -23.8, a - 6.0), Vec3::new(60.0, 0.05, 0.16), hot((k + 1) % 3));
-    }
-    let mut seed = 0;
-    for row in 0..7 {
-        for col in 0..9 {
-            seed += 1;
-            let (x, z) = (-24.0 + 6.0 * col as f32, 4.0 - 6.0 * row as f32);
-            // Bajo la mesa, tejados bajos; a los lados y al fondo, cada vez más altos.
-            let side = (x.abs() - 6.0).max(0.0) * 0.42 + (-z - 9.0).max(0.0) * 0.16;
-            let top = -13.0 + side + 4.0 * dice(seed) + if x.abs() < 7.0 { -3.0 } else { 3.0 };
-            tower(&mut g, x + dice(seed + 9) - 0.5, z, 1.7 + 0.5 * dice(seed + 4), top, seed);
+    let set = kit.scenery("lightning_pong", tint(&c), || {
+        let mut g = table_geo(c);
+        // Ciudad: calles en cuadrícula muy abajo y torres que asoman a los lados.
+        g.tex(Tex::Plain).block(Vec3::new(0.0, -24.0, -10.0), Vec3::new(60.0, 0.1, 50.0), hex(0x150d38));
+        g.tex(Tex::Lamp);
+        for k in 0..15 {
+            let a = -42.0 + 6.0 * k as f32;
+            g.block(Vec3::new(a, -23.8, -10.0), Vec3::new(0.16, 0.05, 50.0), hot(k % 3));
+            g.block(Vec3::new(0.0, -23.8, a - 6.0), Vec3::new(60.0, 0.05, 0.16), hot((k + 1) % 3));
         }
-    }
-    // Gradas flotantes.
-    for s in [-1.0f32, 1.0] {
-        for k in 0..3usize {
-            deck(&mut g, seat_at(k * 2 + usize::from(s > 0.0)), 0.98, hot(k + usize::from(s > 0.0)));
+        let mut seed = 0;
+        for row in 0..7 {
+            for col in 0..9 {
+                seed += 1;
+                let (x, z) = (-24.0 + 6.0 * col as f32, 4.0 - 6.0 * row as f32);
+                // Bajo la mesa, tejados bajos; a los lados y al fondo, cada vez más altos.
+                let side = (x.abs() - 6.0).max(0.0) * 0.42 + (-z - 9.0).max(0.0) * 0.16;
+                let top = -13.0 + side + 4.0 * dice(seed) + if x.abs() < 7.0 { -3.0 } else { 3.0 };
+                tower(&mut g, x + dice(seed + 9) - 0.5, z, 1.7 + 0.5 * dice(seed + 4), top, seed);
+            }
         }
-        // Arcos de luz alrededor de la pista.
-        let arc: Vec<Vec3> = (0..=16).map(|k| { let a = PI * (0.5 + 0.5 * k as f32 / 16.0); Vec3::new(s * (7.6 + a.cos() * 1.6), -1.0 + a.sin() * 5.2, -7.2) }).collect();
-        g.tex(Tex::Lamp).tube(&arc, 0.09, hot(usize::from(s > 0.0)));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Gradas flotantes.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..3usize {
+                deck(&mut g, seat_at(k * 2 + usize::from(s > 0.0)), 0.98, hot(k + usize::from(s > 0.0)));
+            }
+            // Arcos de luz alrededor de la pista.
+            let arc: Vec<Vec3> = (0..=16).map(|k| { let a = PI * (0.5 + 0.5 * k as f32 / 16.0); Vec3::new(s * (7.6 + a.cos() * 1.6), -1.0 + a.sin() * 5.2, -7.2) }).collect();
+            g.tex(Tex::Lamp).tube(&arc, 0.09, hot(usize::from(s > 0.0)));
+        }
+        g
+    });
+    let mut kids = vec![set];
     // Tráfico aéreo entre las torres.
     for k in 0..8usize {
         let mut car = Geo::new();

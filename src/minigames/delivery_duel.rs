@@ -164,61 +164,64 @@ fn cat(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    let end = -LENGTH - 14.0;
-    let (mid, half) = ((14.0 + end) / 2.0, (14.0 - end) / 2.0);
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, mid), Vec3::new(3.9, 0.1, half), hex(0xe2cdb4));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Tiles).block(Vec3::new(s * 6.0, -0.02, mid), Vec3::new(2.1, 0.16, half), hex(0xd8c8b8));
-        g.tex(Tex::Masonry).block(Vec3::new(s * 3.95, 0.02, mid), Vec3::new(0.12, 0.14, half), CREAM);
-        for k in 0..17usize {
-            let z = 8.0 - 5.35 * k as f32;
-            g.append(&shop(k * 2 + (s > 0.0) as usize), put(s * 8.4, 0.0, z, -s * FRAC_PI_2, 1.0));
-            if k % 2 == 0 {
-                g.append(&lamp_post(), xyz(s * 4.5, 0.1, z - 2.6));
-            } else {
-                let at = Vec3::new(s * 4.6, 0.14, z - 2.6);
-                g.tex(Tex::Wood).rounded_box(at + Vec3::Y * 0.3, Vec3::new(0.34, 0.3, 0.8), 0.05, OAK);
-                g.append(&props::bush(hex(0x5fbf54), k as f32), Transform::from_translation(at + Vec3::Y * 0.5).with_scale(Vec3::splat(0.6)));
-                g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), Transform::from_translation(at + Vec3::Y * 0.75));
-            }
-            if k % 4 == 1 {
-                g.append(&cat([hex(0xf0a050), hex(0x5a5a6a), hex(0xf4e6d4)][k % 3]), put(s * 4.6, 0.72, z - 1.95, -s * 0.9, 1.1));
-            }
-            if k % 4 == 2 {
-                g.append(&bicycle(), put(s * 5.3, 0.14, z + 0.4, s * 0.25 + FRAC_PI_2, 1.0));
-            }
-            if k % 3 == 1 {
-                g.append(&bench(), put(s * 5.6, 0.12, z - 1.0, -s * FRAC_PI_2, 0.9));
-            }
-        }
-    }
-    for k in 0..15usize {
-        let z = -3.0 - 4.8 * k as f32;
-        g.append(&cone(), xyz(0.12 * (k as f32 * 2.0).sin(), 0.0, z));
-        g.tex(Tex::Plain).block(Vec3::new(0.0, 0.006, z - 2.4), Vec3::new(0.06, 0.006, 0.9), Color::WHITE);
-        if k % 3 == 0 {
-            let y = 5.9;
-            bunting(&mut g, Vec3::new(-7.8, y, z), Vec3::new(7.8, y, z), 0.9);
-        }
-        for (j, x) in [-3.4f32, 3.4].into_iter().enumerate() {
-            if (k + j) % 3 == 0 {
-                g.append(&crate_box(0.6, Some([hex(0xe8504c), hex(0xf0b040), hex(0x5aa838)][k % 3])), put(x, 0.0, z, 0.3 * k as f32, 1.0));
+    let set = kit.scenery("delivery_duel", 0, || {
+        let mut g = Geo::new();
+        let end = -LENGTH - 14.0;
+        let (mid, half) = ((14.0 + end) / 2.0, (14.0 - end) / 2.0);
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, mid), Vec3::new(3.9, 0.1, half), hex(0xe2cdb4));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Tiles).block(Vec3::new(s * 6.0, -0.02, mid), Vec3::new(2.1, 0.16, half), hex(0xd8c8b8));
+            g.tex(Tex::Masonry).block(Vec3::new(s * 3.95, 0.02, mid), Vec3::new(0.12, 0.14, half), CREAM);
+            for k in 0..17usize {
+                let z = 8.0 - 5.35 * k as f32;
+                g.append(&shop(k * 2 + (s > 0.0) as usize), put(s * 8.4, 0.0, z, -s * FRAC_PI_2, 1.0));
+                if k % 2 == 0 {
+                    g.append(&lamp_post(), xyz(s * 4.5, 0.1, z - 2.6));
+                } else {
+                    let at = Vec3::new(s * 4.6, 0.14, z - 2.6);
+                    g.tex(Tex::Wood).rounded_box(at + Vec3::Y * 0.3, Vec3::new(0.34, 0.3, 0.8), 0.05, OAK);
+                    g.append(&props::bush(hex(0x5fbf54), k as f32), Transform::from_translation(at + Vec3::Y * 0.5).with_scale(Vec3::splat(0.6)));
+                    g.append(&props::flowers(PLAYER_COLORS[k % 8], k as f32), Transform::from_translation(at + Vec3::Y * 0.75));
+                }
+                if k % 4 == 1 {
+                    g.append(&cat([hex(0xf0a050), hex(0x5a5a6a), hex(0xf4e6d4)][k % 3]), put(s * 4.6, 0.72, z - 1.95, -s * 0.9, 1.1));
+                }
+                if k % 4 == 2 {
+                    g.append(&bicycle(), put(s * 5.3, 0.14, z + 0.4, s * 0.25 + FRAC_PI_2, 1.0));
+                }
+                if k % 3 == 1 {
+                    g.append(&bench(), put(s * 5.6, 0.12, z - 1.0, -s * FRAC_PI_2, 0.9));
+                }
             }
         }
-    }
-    checkers(&mut g, Vec3::new(0.0, 0.02, -LENGTH), 12, 2, 0.6);
-    g.append(&finish_arch(8.2, 4.8), xyz(0.0, 0.0, -LENGTH));
-    g.append(&house(7.0, 8.0, hex(0xffd7a8), 8), xyz(0.0, 0.0, end));
-    // Por detrás de la salida, la plaza de la que vienen: se ve en el plano de entrada.
-    for (k, x) in [-5.4f32, 0.0, 5.4].into_iter().enumerate() {
-        g.append(&house(5.2, 6.0 + 1.6 * dice(k + 3), [hex(0xffc2dc), hex(0xffe08a), hex(0xaee0c8)][k], k + 4), put(x, 0.0, 15.0, PI, 1.0));
-        g.append(&props::tree(mix(hex(0x5cb850), hex(0xa4d85c), dice(k)), k as f32), put(x + 2.7, 0.0, 12.6, k as f32, 1.1));
-    }
-    g.append(&stand(3.2, 2, 14), put(-5.6, 0.1, -LENGTH - 2.8, 1.2, 1.0));
-    g.append(&stand(3.2, 2, 44), put(5.6, 0.1, -LENGTH - 2.8, -1.2, 1.0));
-    ground(&mut g, Tex::Grass, -0.25, 120.0, hex(0x8ad46a));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        for k in 0..15usize {
+            let z = -3.0 - 4.8 * k as f32;
+            g.append(&cone(), xyz(0.12 * (k as f32 * 2.0).sin(), 0.0, z));
+            g.tex(Tex::Plain).block(Vec3::new(0.0, 0.006, z - 2.4), Vec3::new(0.06, 0.006, 0.9), Color::WHITE);
+            if k % 3 == 0 {
+                let y = 5.9;
+                bunting(&mut g, Vec3::new(-7.8, y, z), Vec3::new(7.8, y, z), 0.9);
+            }
+            for (j, x) in [-3.4f32, 3.4].into_iter().enumerate() {
+                if (k + j) % 3 == 0 {
+                    g.append(&crate_box(0.6, Some([hex(0xe8504c), hex(0xf0b040), hex(0x5aa838)][k % 3])), put(x, 0.0, z, 0.3 * k as f32, 1.0));
+                }
+            }
+        }
+        checkers(&mut g, Vec3::new(0.0, 0.02, -LENGTH), 12, 2, 0.6);
+        g.append(&finish_arch(8.2, 4.8), xyz(0.0, 0.0, -LENGTH));
+        g.append(&house(7.0, 8.0, hex(0xffd7a8), 8), xyz(0.0, 0.0, end));
+        // Por detrás de la salida, la plaza de la que vienen: se ve en el plano de entrada.
+        for (k, x) in [-5.4f32, 0.0, 5.4].into_iter().enumerate() {
+            g.append(&house(5.2, 6.0 + 1.6 * dice(k + 3), [hex(0xffc2dc), hex(0xffe08a), hex(0xaee0c8)][k], k + 4), put(x, 0.0, 15.0, PI, 1.0));
+            g.append(&props::tree(mix(hex(0x5cb850), hex(0xa4d85c), dice(k)), k as f32), put(x + 2.7, 0.0, 12.6, k as f32, 1.1));
+        }
+        g.append(&stand(3.2, 2, 14), put(-5.6, 0.1, -LENGTH - 2.8, 1.2, 1.0));
+        g.append(&stand(3.2, 2, 44), put(5.6, 0.1, -LENGTH - 2.8, -1.2, 1.0));
+        ground(&mut g, Tex::Grass, -0.25, 120.0, hex(0x8ad46a));
+        g
+    });
+    let mut kids = vec![set];
     // Ropa tendida de lado a lado, que se mece, y palomas que cruzan la calle.
     for k in 0..6usize {
         let z = -9.0 - 11.5 * k as f32;

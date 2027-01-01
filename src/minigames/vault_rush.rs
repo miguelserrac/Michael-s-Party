@@ -229,58 +229,65 @@ fn crab() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(13.0, 0.1, 9.0), hex(0x9a86a8));
-    wall(&mut g, Tex::Masonry, hex(0x8a769c), 0.0, 0.0, -6.0, 27.0, 11.0);
-    for s in [-1.0f32, 1.0] {
-        g.append(&column(7.6, 0.5, hex(0xb09cc0)), xyz(s * 4.4, 0.0, -5.0));
-        g.append(&column(7.6, 0.5, hex(0xb09cc0)), xyz(s * 9.6, 0.0, -4.6));
-        g.tex(Tex::Rock).rounded_box(Vec3::new(s * 13.0, 4.0, -1.0), Vec3::new(1.6, 5.0, 6.0), 0.7, hex(0x7a688c));
-        coins(&mut g, Vec3::new(s * 6.9, 0.0, -3.2), 1.7, 1.4, 3 + (s > 0.0) as usize * 50);
-        coins(&mut g, Vec3::new(s * 9.6, 0.0, 0.4), 1.4, 1.0, 13 + (s > 0.0) as usize * 50);
-        coins(&mut g, Vec3::new(s * 7.4, 0.0, 2.6), 0.9, 0.5, 23 + (s > 0.0) as usize * 50);
-        g.append(&props::barrel(TEAM[(s > 0.0) as usize]), put(s * 5.6, 0.0, -4.2, 0.4, 0.9));
-        g.append(&props::chest(), put(s * 8.4, 0.0, -1.8, -s * 0.7, 1.1));
-        // Banderas piratas de calavera sonriente.
-        g.tex(Tex::Cloth).block(Vec3::new(s * 7.0, 5.4, -5.75), Vec3::new(1.25, 0.95, 0.04), hex(0x3a2f4c));
-        g.tex(Tex::Plain).ellipsoid(Vec3::new(s * 7.0, 5.55, -5.68), Vec3::new(0.42, 0.4, 0.05), CREAM).rounded_box(Vec3::new(s * 7.0, 5.12, -5.68), Vec3::new(0.22, 0.14, 0.05), 0.04, CREAM);
-        for e in [-0.16f32, 0.16] {
-            g.ball(Vec3::new(s * 7.0 + e, 5.56, -5.62), 0.085, hex(0x3a2f4c));
-        }
-    }
-    // Arco del fondo con el mar a la luz de la luna.
-    g.tex(Tex::Plain).prism(&(0..=22).map(|k| { let a = k as f32 / 22.0 * PI; Vec2::new(a.cos() * 2.5, 2.6 + a.sin() * 2.3) }).chain([Vec2::new(-2.5, 0.4), Vec2::new(2.5, 0.4)]).collect::<Vec<_>>(), 0.06, xyz(0.0, 0.6, -5.78), hex(0x3c68c8));
-    g.append(&moon(hex(0xfff2c4)), xyz(0.9, 4.4, -5.6).with_scale(Vec3::splat(0.5)));
-    for k in 0..13 {
-        let a = k as f32 / 12.0 * PI;
-        g.tex(Tex::Masonry).block_q(Vec3::new(a.cos() * 2.75, 3.2 + a.sin() * 2.55, -5.7), Quat::from_rotation_z(a), Vec3::new(0.3, 0.33, 0.25), hex(0xc4b0d0));
-    }
-    for k in 0..9 {
-        g.tex(Tex::Lamp).ball(Vec3::new(-1.9 + 0.47 * k as f32, 3.0 + 1.6 * dice(k + 3), -5.66), 0.035, Color::WHITE);
-    }
-    g.tex(Tex::Cloth).block(Vec3::new(0.0, 0.01, 1.2), Vec3::new(4.8, 0.012, 2.5), hex(0xf0b84a)).block(Vec3::new(0.0, 0.018, 1.2), Vec3::new(4.62, 0.012, 2.32), hex(0x9c2c4c)).block(Vec3::new(0.0, 0.024, 1.2), Vec3::new(4.2, 0.012, 1.9), hex(0xb83a56));
-    for k in 0..13 {
+    const TORCHES: [f32; 4] = [-11.2, -4.4, 4.4, 11.2];
+    let set = kit.scenery("cámara del tesoro", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(13.0, 0.1, 9.0), hex(0x9a86a8));
+        wall(&mut g, Tex::Masonry, hex(0x8a769c), 0.0, 0.0, -6.0, 27.0, 11.0);
         for s in [-1.0f32, 1.0] {
-            g.append(&star(0.11, hex(0xf0b84a)), Transform::from_xyz(-4.2 + 0.7 * k as f32, 0.034, 1.2 + s * 2.1).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::new(1.0, 1.0, 0.1)));
+            g.append(&column(7.6, 0.5, hex(0xb09cc0)), xyz(s * 4.4, 0.0, -5.0));
+            g.append(&column(7.6, 0.5, hex(0xb09cc0)), xyz(s * 9.6, 0.0, -4.6));
+            g.tex(Tex::Rock).rounded_box(Vec3::new(s * 13.0, 4.0, -1.0), Vec3::new(1.6, 5.0, 6.0), 0.7, hex(0x7a688c));
+            coins(&mut g, Vec3::new(s * 6.9, 0.0, -3.2), 1.7, 1.4, 3 + (s > 0.0) as usize * 50);
+            coins(&mut g, Vec3::new(s * 9.6, 0.0, 0.4), 1.4, 1.0, 13 + (s > 0.0) as usize * 50);
+            coins(&mut g, Vec3::new(s * 7.4, 0.0, 2.6), 0.9, 0.5, 23 + (s > 0.0) as usize * 50);
+            g.append(&props::barrel(TEAM[(s > 0.0) as usize]), put(s * 5.6, 0.0, -4.2, 0.4, 0.9));
+            g.append(&props::chest(), put(s * 8.4, 0.0, -1.8, -s * 0.7, 1.1));
+            // Banderas piratas de calavera sonriente.
+            g.tex(Tex::Cloth).block(Vec3::new(s * 7.0, 5.4, -5.75), Vec3::new(1.25, 0.95, 0.04), hex(0x3a2f4c));
+            g.tex(Tex::Plain).ellipsoid(Vec3::new(s * 7.0, 5.55, -5.68), Vec3::new(0.42, 0.4, 0.05), CREAM).rounded_box(Vec3::new(s * 7.0, 5.12, -5.68), Vec3::new(0.22, 0.14, 0.05), 0.04, CREAM);
+            for e in [-0.16f32, 0.16] {
+                g.ball(Vec3::new(s * 7.0 + e, 5.56, -5.62), 0.085, hex(0x3a2f4c));
+            }
         }
-    }
-    // Oro hasta las rodillas en primer plano, vigas de barco y estalactitas.
-    for s in [-1.0f32, 1.0] {
-        coins(&mut g, Vec3::new(s * 6.3, -0.05, 4.4), 1.5, 0.75, 93 + (s > 0.0) as usize * 50);
-        g.append(&{ let mut j = Geo::new(); j.tex(Tex::Metal).append(&trophy(), Transform::IDENTITY); j }, Transform::from_xyz(s * 6.9, 0.45, 3.9).with_rotation(Quat::from_rotation_z(-s * 0.35)).with_scale(Vec3::splat(0.7)));
-        g.tex(Tex::Wood).block_q(Vec3::new(s * 5.6, 7.6, -3.6), Quat::from_rotation_z(-s * 0.12), Vec3::new(5.4, 0.24, 0.24), WALNUT);
+        // Arco del fondo con el mar a la luz de la luna.
+        g.tex(Tex::Plain).prism(&(0..=22).map(|k| { let a = k as f32 / 22.0 * PI; Vec2::new(a.cos() * 2.5, 2.6 + a.sin() * 2.3) }).chain([Vec2::new(-2.5, 0.4), Vec2::new(2.5, 0.4)]).collect::<Vec<_>>(), 0.06, xyz(0.0, 0.6, -5.78), hex(0x3c68c8));
+        g.append(&moon(hex(0xfff2c4)), xyz(0.9, 4.4, -5.6).with_scale(Vec3::splat(0.5)));
+        for k in 0..13 {
+            let a = k as f32 / 12.0 * PI;
+            g.tex(Tex::Masonry).block_q(Vec3::new(a.cos() * 2.75, 3.2 + a.sin() * 2.55, -5.7), Quat::from_rotation_z(a), Vec3::new(0.3, 0.33, 0.25), hex(0xc4b0d0));
+        }
+        for k in 0..9 {
+            g.tex(Tex::Lamp).ball(Vec3::new(-1.9 + 0.47 * k as f32, 3.0 + 1.6 * dice(k + 3), -5.66), 0.035, Color::WHITE);
+        }
+        g.tex(Tex::Cloth).block(Vec3::new(0.0, 0.01, 1.2), Vec3::new(4.8, 0.012, 2.5), hex(0xf0b84a)).block(Vec3::new(0.0, 0.018, 1.2), Vec3::new(4.62, 0.012, 2.32), hex(0x9c2c4c)).block(Vec3::new(0.0, 0.024, 1.2), Vec3::new(4.2, 0.012, 1.9), hex(0xb83a56));
+        for k in 0..13 {
+            for s in [-1.0f32, 1.0] {
+                g.append(&star(0.11, hex(0xf0b84a)), Transform::from_xyz(-4.2 + 0.7 * k as f32, 0.034, 1.2 + s * 2.1).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::new(1.0, 1.0, 0.1)));
+            }
+        }
+        // Oro hasta las rodillas en primer plano, vigas de barco y estalactitas.
+        for s in [-1.0f32, 1.0] {
+            coins(&mut g, Vec3::new(s * 6.3, -0.05, 4.4), 1.5, 0.75, 93 + (s > 0.0) as usize * 50);
+            g.append(&{ let mut j = Geo::new(); j.tex(Tex::Metal).append(&trophy(), Transform::IDENTITY); j }, Transform::from_xyz(s * 6.9, 0.45, 3.9).with_rotation(Quat::from_rotation_z(-s * 0.35)).with_scale(Vec3::splat(0.7)));
+            g.tex(Tex::Wood).block_q(Vec3::new(s * 5.6, 7.6, -3.6), Quat::from_rotation_z(-s * 0.12), Vec3::new(5.4, 0.24, 0.24), WALNUT);
+            for k in 0..9usize {
+                let h = 0.7 + 1.3 * dice(k + 12);
+                g.tex(Tex::Rock).lathe(Vec3::new(s * (1.6 + 1.25 * k as f32), 8.8 - h, -5.0 + 1.2 * dice(k)), &[(0.0, 0.0), (0.12, h * 0.3), (0.2 + 0.14 * h, h)], 9, mix(hex(0x7a688c), hex(0xa890b8), dice(k + 2)));
+            }
+        }
+        // Tocón del loro, delante de todos.
+        g.tex(Tex::Bark).lathe(Vec3::new(0.0, 0.0, 2.6), &[(0.3, 0.0), (0.22, 0.2), (0.2, 0.75)], 16, hex(0x8a5a36)).tex(Tex::Wood).disc(Vec3::new(0.0, 0.75, 2.6), 0.2, OAK);
+        // El mar de fuera, con su reflejo.
+        g.tex(Tex::Plain).block(Vec3::new(0.0, 1.75, -5.7), Vec3::new(2.46, 0.72, 0.04), hex(0x2a4a9c));
         for k in 0..9usize {
-            let h = 0.7 + 1.3 * dice(k + 12);
-            g.tex(Tex::Rock).lathe(Vec3::new(s * (1.6 + 1.25 * k as f32), 8.8 - h, -5.0 + 1.2 * dice(k)), &[(0.0, 0.0), (0.12, h * 0.3), (0.2 + 0.14 * h, h)], 9, mix(hex(0x7a688c), hex(0xa890b8), dice(k + 2)));
+            g.tex(Tex::Lamp).ellipsoid(Vec3::new(0.95 + 0.35 * (dice(k) - 0.5), 1.2 + 0.14 * k as f32, -5.64), Vec3::new(0.12 + 0.2 * dice(k + 4), 0.022, 0.01), hex(0xffe9b0));
         }
-    }
-    // Tocón del loro, delante de todos.
-    g.tex(Tex::Bark).lathe(Vec3::new(0.0, 0.0, 2.6), &[(0.3, 0.0), (0.22, 0.2), (0.2, 0.75)], 16, hex(0x8a5a36)).tex(Tex::Wood).disc(Vec3::new(0.0, 0.75, 2.6), 0.2, OAK);
-    // El mar de fuera, con su reflejo.
-    g.tex(Tex::Plain).block(Vec3::new(0.0, 1.75, -5.7), Vec3::new(2.46, 0.72, 0.04), hex(0x2a4a9c));
-    for k in 0..9usize {
-        g.tex(Tex::Lamp).ellipsoid(Vec3::new(0.95 + 0.35 * (dice(k) - 0.5), 1.2 + 0.14 * k as f32, -5.64), Vec3::new(0.12 + 0.2 * dice(k + 4), 0.022, 0.01), hex(0xffe9b0));
-    }
+        for x in TORCHES {
+            g.append(&props::torch(), put(x, 2.6, -4.3, 0.0, 1.3));
+        }
+        g
+    });
     let mut kids = vec![];
     let at = Vec3::new(-0.9, 2.3, -5.55);
     let e = kit.toy(ship(), Transform::from_translation(at).with_scale(Vec3::splat(0.85)));
@@ -293,11 +300,10 @@ fn scenery(kit: &mut Kit) -> Vec<Entity> {
     kit.commands.entity(e).insert(Cross { velocity: Vec3::X * 0.55, limit: 7.5 });
     kids.push(e);
     kids.extend(flurry(kit, 46, hex(0xffe08a), Vec3::new(8.0, 5.0, 5.0), 0.05, 0.026));
-    for (k, x) in [-11.2f32, -4.4, 4.4, 11.2].into_iter().enumerate() {
-        g.append(&props::torch(), put(x, 2.6, -4.3, 0.0, 1.3));
+    for (k, x) in TORCHES.into_iter().enumerate() {
         flame(kit, Vec3::new(x, 3.85, -4.3), 1.4, if k % 3 == 0 { 500_000.0 } else { 900_000.0 }, &mut kids);
     }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     kids.push(lamp(kit, Vec3::new(0.0, 6.0, 4.5), hex(0xffe0b0), 1_500_000.0, 18.0));
     kids.push(crate::sky::dome(kit, hex(0x5a4480), hex(0x2a2048)));
     kids

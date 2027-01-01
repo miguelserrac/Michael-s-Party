@@ -481,6 +481,8 @@ pub fn crags() -> Geo {
             }
         }
     }
+    // Más de la mitad de cada bloque está metida en la ladera.
+    g.cull(|t| !buried(t) && !sunk(t));
     g
 }
 
@@ -538,6 +540,7 @@ pub fn atoll() -> Geo {
         mix(darken(c, 0.62), lighten(c, 0.06), smooth(0.15, 0.85, canopy(p.xz())) * smooth(0.0, 0.6, n.y))
     });
     g.append(&wood, Transform::IDENTITY);
+    g.cull(|t| !sunk(t));
     g
 }
 

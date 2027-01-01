@@ -439,6 +439,7 @@ pub struct BoardPlugin;
 
 impl Plugin for BoardPlugin {
     fn build(&self, app: &mut App) {
+        crate::rehearsal::learn(app, Game::Mode(crate::catalog::Mode::Island), enter);
         app.init_resource::<Board>()
             .add_systems(OnEnter(Screen::Board), enter)
             .add_systems(

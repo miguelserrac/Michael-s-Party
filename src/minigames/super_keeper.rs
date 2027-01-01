@@ -78,87 +78,90 @@ fn ball() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Césped rayado y líneas de cal.
-    for k in 0..14 {
-        g.tex(Tex::Grass).block(Vec3::new(0.0, -0.1, -9.0 + k as f32 * 1.7), Vec3::new(16.0, 0.1, 0.85), if k % 2 == 0 { hex(0x9cc090) } else { hex(0xc4dcaa) });
-    }
-    let chalk = hex(0xfafdf5);
-    g.tex(Tex::Plain);
-    g.block(Vec3::new(0.0, 0.006, GOAL_Z), Vec3::new(9.0, 0.006, 0.06), chalk);
-    g.block(Vec3::new(0.0, 0.006, 2.2), Vec3::new(7.0, 0.006, 0.06), chalk);
-    for s in [-1.0f32, 1.0] {
-        g.block(Vec3::new(s * 7.0, 0.006, (GOAL_Z + 2.2) / 2.0), Vec3::new(0.06, 0.006, (2.2 - GOAL_Z) / 2.0), chalk);
-        g.block(Vec3::new(s * 4.6, 0.006, GOAL_Z + 0.9), Vec3::new(0.06, 0.006, 0.9), chalk);
-    }
-    g.block(Vec3::new(0.0, 0.006, GOAL_Z + 1.8), Vec3::new(4.6, 0.006, 0.06), chalk);
-    // Portería con su red.
-    let (w, h, d) = (3.7f32, 3.15f32, 1.5f32);
-    g.tex(Tex::Metal);
-    for s in [-1.0f32, 1.0] {
-        g.capsule(Vec3::new(s * w, 0.0, GOAL_Z), Vec3::new(s * w, h, GOAL_Z), 0.11, 0.11, Color::WHITE);
-        g.capsule(Vec3::new(s * w, h, GOAL_Z), Vec3::new(s * w, h - 0.5, GOAL_Z - d), 0.05, 0.05, Color::WHITE);
-        g.capsule(Vec3::new(s * w, h - 0.5, GOAL_Z - d), Vec3::new(s * w, 0.0, GOAL_Z - d - 0.2), 0.05, 0.05, Color::WHITE);
-    }
-    g.capsule(Vec3::new(-w, h, GOAL_Z), Vec3::new(w, h, GOAL_Z), 0.11, 0.11, Color::WHITE);
-    g.tex(Tex::Cloth);
-    let net = hex(0xe4ecf4);
-    for k in 0..=18 {
-        let x = -w + k as f32 * w / 9.0;
-        g.tube(&[Vec3::new(x, h, GOAL_Z), Vec3::new(x, h - 0.5, GOAL_Z - d), Vec3::new(x, 0.0, GOAL_Z - d - 0.2)], 0.018, net);
-    }
-    for k in 0..8 {
-        let y = k as f32 * (h - 0.5) / 7.0;
-        g.capsule(Vec3::new(-w, y, GOAL_Z - d - 0.2 + 0.03 * k as f32), Vec3::new(w, y, GOAL_Z - d - 0.2 + 0.03 * k as f32), 0.018, 0.018, net);
-    }
-    // Gradas, vallas de colores (sin marcas) y torres de luz.
-    for k in 0..5 {
-        g.append(&stand(6.6, 6, k * 53), xyz(-13.6 + k as f32 * 6.8, 0.9, -10.8));
-    }
-    for s in [-1.0f32, 1.0] {
-        for k in 0..2 {
-            g.append(&stand(6.6, 5, k * 31 + 9), put(s * 12.8, 0.9, -5.4 + 6.9 * k as f32, -s * std::f32::consts::FRAC_PI_2, 1.0));
+    let set = kit.scenery("super_keeper", 0, || {
+        let mut g = Geo::new();
+        // Césped rayado y líneas de cal.
+        for k in 0..14 {
+            g.tex(Tex::Grass).block(Vec3::new(0.0, -0.1, -9.0 + k as f32 * 1.7), Vec3::new(16.0, 0.1, 0.85), if k % 2 == 0 { hex(0x9cc090) } else { hex(0xc4dcaa) });
         }
-        g.tex(Tex::Metal).capsule(Vec3::new(s * 15.0, 0.0, -13.0), Vec3::new(s * 15.0, 10.0, -13.0), 0.22, 0.16, hex(0x9aa4b8));
-        g.rounded_box(Vec3::new(s * 15.0, 10.6, -13.0), Vec3::new(1.7, 0.9, 0.2), 0.1, hex(0x5a6478));
-        for j in 0..8 {
-            g.tex(Tex::Lamp).ball(Vec3::new(s * 15.0 - 1.2 + 0.8 * (j % 4) as f32, 10.25 + 0.7 * (j / 4) as f32, -12.75), 0.26, hex(0xfff6d8));
+        let chalk = hex(0xfafdf5);
+        g.tex(Tex::Plain);
+        g.block(Vec3::new(0.0, 0.006, GOAL_Z), Vec3::new(9.0, 0.006, 0.06), chalk);
+        g.block(Vec3::new(0.0, 0.006, 2.2), Vec3::new(7.0, 0.006, 0.06), chalk);
+        for s in [-1.0f32, 1.0] {
+            g.block(Vec3::new(s * 7.0, 0.006, (GOAL_Z + 2.2) / 2.0), Vec3::new(0.06, 0.006, (2.2 - GOAL_Z) / 2.0), chalk);
+            g.block(Vec3::new(s * 4.6, 0.006, GOAL_Z + 0.9), Vec3::new(0.06, 0.006, 0.9), chalk);
         }
-        g.append(&flag(if s < 0.0 { hex(0xff5f6d) } else { hex(0x3aa0ff) }, 1.5), xyz(s * 9.0, 0.0, GOAL_Z));
-        for k in 0..6usize {
-            g.append(&props::tree(hex(0x5fb450), k as f32), put(s * (18.0 + 5.0 * dice(k)), 0.0, 4.0 - 6.0 * k as f32, 0.0, 1.8));
-        }
-    }
-    for k in 0..12 {
-        let c = [hex(0xff5f6d), hex(0xffc93a), hex(0x3aa0ff), hex(0x4fcf7a)][k % 4];
-        g.tex(Tex::Wood).rounded_box(Vec3::new(-11.0 + k as f32 * 2.0, 0.42, -8.6), Vec3::new(0.97, 0.42, 0.08), 0.04, c);
-        g.append(&star(0.26, Color::WHITE), xyz(-11.0 + k as f32 * 2.0, 0.42, -8.48));
-    }
-    // El muro bajo la grada: sin él se vería el cielo por la rendija.
-    g.tex(Tex::Concrete).block(Vec3::new(0.0, 0.6, -10.2), Vec3::new(17.0, 0.7, 0.1), hex(0x8a92b8));
-    // Punto, media luna y calvas de tanto chutar; cal en las esquinas.
-    g.tex(Tex::Plain).disc(Vec3::new(0.0, 0.012, 1.0), 0.13, chalk);
-    let arc: Vec<Vec3> = (0..=20).map(|k| { let a = 0.35 + k as f32 / 20.0 * 2.44; Vec3::new(a.cos() * 2.6, 0.0, 1.35 + a.sin() * 2.2) }).collect();
-    g.tube(&arc, 0.045, chalk);
-    for k in 0..9usize {
-        g.tex(Tex::Sand).ellipsoid_res(Vec3::new(-3.0 + 6.0 * dice(k), -0.012, GOAL_Z + 0.3 + 0.5 * dice(k + 6)), Vec3::new(0.5, 0.02, 0.22), hex(0x8a9a58), 16, 4);
-    }
-    // A los lados: balones de repuesto, conos, botellas y el banquillo.
-    for s in [-1.0f32, 1.0] {
+        g.block(Vec3::new(0.0, 0.006, GOAL_Z + 1.8), Vec3::new(4.6, 0.006, 0.06), chalk);
+        // Portería con su red.
+        let (w, h, d) = (3.7f32, 3.15f32, 1.5f32);
         g.tex(Tex::Metal);
-        for (y, z) in [(0.0f32, 0.35f32), (0.55, 0.35), (0.0, -0.35), (0.55, -0.35)] {
-            g.capsule(Vec3::new(s * 7.9 - 0.8, y + 0.05, -2.4 + z), Vec3::new(s * 7.9 + 0.8, y + 0.05, -2.4 + z), 0.03, 0.03, hex(0x9aa4b8));
+        for s in [-1.0f32, 1.0] {
+            g.capsule(Vec3::new(s * w, 0.0, GOAL_Z), Vec3::new(s * w, h, GOAL_Z), 0.11, 0.11, Color::WHITE);
+            g.capsule(Vec3::new(s * w, h, GOAL_Z), Vec3::new(s * w, h - 0.5, GOAL_Z - d), 0.05, 0.05, Color::WHITE);
+            g.capsule(Vec3::new(s * w, h - 0.5, GOAL_Z - d), Vec3::new(s * w, 0.0, GOAL_Z - d - 0.2), 0.05, 0.05, Color::WHITE);
         }
-        for k in 0..6 {
-            g.append(&ball(), xyz(s * 7.9 - 0.55 + 0.55 * (k % 3) as f32, 0.32 + 0.55 * (k / 3) as f32, -2.4).with_rotation(Quat::from_rotation_y(k as f32)));
+        g.capsule(Vec3::new(-w, h, GOAL_Z), Vec3::new(w, h, GOAL_Z), 0.11, 0.11, Color::WHITE);
+        g.tex(Tex::Cloth);
+        let net = hex(0xe4ecf4);
+        for k in 0..=18 {
+            let x = -w + k as f32 * w / 9.0;
+            g.tube(&[Vec3::new(x, h, GOAL_Z), Vec3::new(x, h - 0.5, GOAL_Z - d), Vec3::new(x, 0.0, GOAL_Z - d - 0.2)], 0.018, net);
         }
-        for k in 0..4 {
-            let at = Vec3::new(s * 7.6, 0.0, 0.2 + 1.1 * k as f32);
-            g.tex(Tex::Plain).lathe(at, &[(0.0, 0.0), (0.26, 0.0), (0.26, 0.05), (0.17, 0.07), (0.04, 0.55), (0.0, 0.56)], 16, if k % 2 == 0 { hex(0xff8a2e) } else { hex(0xffd23f) });
+        for k in 0..8 {
+            let y = k as f32 * (h - 0.5) / 7.0;
+            g.capsule(Vec3::new(-w, y, GOAL_Z - d - 0.2 + 0.03 * k as f32), Vec3::new(w, y, GOAL_Z - d - 0.2 + 0.03 * k as f32), 0.018, 0.018, net);
         }
-        g.append(&bench(), put(s * 9.4, 0.0, 0.6, -s * std::f32::consts::FRAC_PI_2, 1.0));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Gradas, vallas de colores (sin marcas) y torres de luz.
+        for k in 0..5 {
+            g.append(&stand(6.6, 6, k * 53), xyz(-13.6 + k as f32 * 6.8, 0.9, -10.8));
+        }
+        for s in [-1.0f32, 1.0] {
+            for k in 0..2 {
+                g.append(&stand(6.6, 5, k * 31 + 9), put(s * 12.8, 0.9, -5.4 + 6.9 * k as f32, -s * std::f32::consts::FRAC_PI_2, 1.0));
+            }
+            g.tex(Tex::Metal).capsule(Vec3::new(s * 15.0, 0.0, -13.0), Vec3::new(s * 15.0, 10.0, -13.0), 0.22, 0.16, hex(0x9aa4b8));
+            g.rounded_box(Vec3::new(s * 15.0, 10.6, -13.0), Vec3::new(1.7, 0.9, 0.2), 0.1, hex(0x5a6478));
+            for j in 0..8 {
+                g.tex(Tex::Lamp).ball(Vec3::new(s * 15.0 - 1.2 + 0.8 * (j % 4) as f32, 10.25 + 0.7 * (j / 4) as f32, -12.75), 0.26, hex(0xfff6d8));
+            }
+            g.append(&flag(if s < 0.0 { hex(0xff5f6d) } else { hex(0x3aa0ff) }, 1.5), xyz(s * 9.0, 0.0, GOAL_Z));
+            for k in 0..6usize {
+                g.append(&props::tree(hex(0x5fb450), k as f32), put(s * (18.0 + 5.0 * dice(k)), 0.0, 4.0 - 6.0 * k as f32, 0.0, 1.8));
+            }
+        }
+        for k in 0..12 {
+            let c = [hex(0xff5f6d), hex(0xffc93a), hex(0x3aa0ff), hex(0x4fcf7a)][k % 4];
+            g.tex(Tex::Wood).rounded_box(Vec3::new(-11.0 + k as f32 * 2.0, 0.42, -8.6), Vec3::new(0.97, 0.42, 0.08), 0.04, c);
+            g.append(&star(0.26, Color::WHITE), xyz(-11.0 + k as f32 * 2.0, 0.42, -8.48));
+        }
+        // El muro bajo la grada: sin él se vería el cielo por la rendija.
+        g.tex(Tex::Concrete).block(Vec3::new(0.0, 0.6, -10.2), Vec3::new(17.0, 0.7, 0.1), hex(0x8a92b8));
+        // Punto, media luna y calvas de tanto chutar; cal en las esquinas.
+        g.tex(Tex::Plain).disc(Vec3::new(0.0, 0.012, 1.0), 0.13, chalk);
+        let arc: Vec<Vec3> = (0..=20).map(|k| { let a = 0.35 + k as f32 / 20.0 * 2.44; Vec3::new(a.cos() * 2.6, 0.0, 1.35 + a.sin() * 2.2) }).collect();
+        g.tube(&arc, 0.045, chalk);
+        for k in 0..9usize {
+            g.tex(Tex::Sand).ellipsoid_res(Vec3::new(-3.0 + 6.0 * dice(k), -0.012, GOAL_Z + 0.3 + 0.5 * dice(k + 6)), Vec3::new(0.5, 0.02, 0.22), hex(0x8a9a58), 16, 4);
+        }
+        // A los lados: balones de repuesto, conos, botellas y el banquillo.
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Metal);
+            for (y, z) in [(0.0f32, 0.35f32), (0.55, 0.35), (0.0, -0.35), (0.55, -0.35)] {
+                g.capsule(Vec3::new(s * 7.9 - 0.8, y + 0.05, -2.4 + z), Vec3::new(s * 7.9 + 0.8, y + 0.05, -2.4 + z), 0.03, 0.03, hex(0x9aa4b8));
+            }
+            for k in 0..6 {
+                g.append(&ball(), xyz(s * 7.9 - 0.55 + 0.55 * (k % 3) as f32, 0.32 + 0.55 * (k / 3) as f32, -2.4).with_rotation(Quat::from_rotation_y(k as f32)));
+            }
+            for k in 0..4 {
+                let at = Vec3::new(s * 7.6, 0.0, 0.2 + 1.1 * k as f32);
+                g.tex(Tex::Plain).lathe(at, &[(0.0, 0.0), (0.26, 0.0), (0.26, 0.05), (0.17, 0.07), (0.04, 0.55), (0.0, 0.56)], 16, if k % 2 == 0 { hex(0xff8a2e) } else { hex(0xffd23f) });
+            }
+            g.append(&bench(), put(s * 9.4, 0.0, 0.6, -s * std::f32::consts::FRAC_PI_2, 1.0));
+        }
+        g
+    });
+    let mut kids = vec![set];
     // La afición agita banderines, dos mascotas animan tras los postes y los focos cortan la noche.
     for k in 0..18usize {
         let row = k % 5;

@@ -178,8 +178,7 @@ pub struct Bingo {
 }
 
 impl Bingo {
-    fn new(players: &[AvatarSpec]) -> Self {
-        let mut rng = rand::rng();
+    fn new(players: &[AvatarSpec], mut rng: impl Rng) -> Self {
         let n = players.len();
         Self {
             faces: crowd(players, FACES, &mut rng),
@@ -257,7 +256,7 @@ impl Bingo {
 fn setup(mut s: Stage, mut g: ResMut<Bingo>, mut cage: ResMut<Cage>, mut photos: Photos, mut mood: ResMut<Mood>) {
     if std::mem::take(&mut s.party.fresh) {
         let players: Vec<AvatarSpec> = s.session.players.iter().map(|p| p.spec.clone()).collect();
-        *g = Bingo::new(&players);
+        *g = Bingo::new(&players, s.party.dice());
     }
     let g = &mut *g;
     mood.cut(stage::FIESTA);
@@ -265,9 +264,11 @@ fn setup(mut s: Stage, mut g: ResMut<Bingo>, mut cage: ResMut<Cage>, mut photos:
     let n = s.n();
     // Las caras y las cabeceras se preparan una vez y sirven para toda la partida.
     if g.mugs.is_empty() {
+        // Los retratos se hacen al entrar.
+        s.kit.backstage(g.faces.iter().cloned());
         g.mugs = g.faces.iter().map(|f| cards::mug(&mut s.kit, photos.mug(f))).collect();
-        g.plates = (0..n).map(|i| cards::plate(&mut s.kit, &s.session.players[i].spec.name, PLAYER_COLORS[i])).collect();
     }
+    g.plates = (0..n).map(|i| cards::plate(&mut s.kit, i, &s.session.players[i].spec.name, PLAYER_COLORS[i])).collect();
     let kit = &mut s.kit;
     cage.fill(g.drawn..g.balls.len());
     let mut kids = stage::set(kit);
@@ -770,6 +771,8 @@ fn phones(g: Res<Bingo>, party: Res<Party>, session: Res<Session>, seats: Res<Se
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Bingo>().init_resource::<Cage>();
+    crate::rehearsal::prop::<Bingo>(app);
+    crate::rehearsal::prop::<Cage>(app);
     install(app, Mode::Bingo, setup, play, (stage::animate, stage::drawn, cards::animate, crew, hud, phones).chain());
 }
 
@@ -852,14 +855,14 @@ mod tests {
     #[test]
     fn thirty_six_unique_faces_and_four_by_four_cards() {
         let players: Vec<AvatarSpec> = spec::presets()[..8].to_vec();
-        let g = Bingo::new(&players);
+        let g = Bingo::new(&players, rand::rng());
         assert_eq!(g.faces.len(), 36);
         let mut looks: Vec<_> = g.faces.iter().map(AvatarSpec::look_key).collect();
         looks.sort();
         looks.dedup();
         assert_eq!(looks.len(), 36, "hay caras repetidas");
         assert!(players.iter().all(|p| g.faces.contains(p)), "salen las caras de la mesa");
-        assert_eq!((g.offer.len(), Bingo::new(&players[..2]).offer.len()), (10, 6));
+        assert_eq!((g.offer.len(), Bingo::new(&players[..2], rand::rng()).offer.len()), (10, 6));
         for c in &g.offer {
             let mut u = c.to_vec();
             u.sort();
@@ -922,7 +925,7 @@ mod tests {
 
     #[test]
     fn simultaneous_lines_share_the_win() {
-        let mut g = Bingo::new(&spec::presets()[..3]);
+        let mut g = Bingo::new(&spec::presets()[..3], rand::rng());
         g.cards = vec![std::array::from_fn(|i| i as u8), std::array::from_fn(|i| 15 - i as u8), std::array::from_fn(|i| i as u8 + 18)];
         g.marks = vec![0b0111, 0b0111 << 13, 0];
         // La casilla 3 del primero y la 12 del segundo llevan la misma cara.
@@ -947,7 +950,7 @@ mod tests {
 
     #[test]
     fn cards_are_never_shared_and_nobody_goes_without() {
-        let mut g = Bingo::new(&spec::presets()[..4]);
+        let mut g = Bingo::new(&spec::presets()[..4], rand::rng());
         assert!(g.take(0, 2) && !g.take(1, 2) && g.take(0, 4) && g.take(1, 2) && !g.take(3, 99));
         g.deal();
         assert_eq!(g.cards.len(), 4);

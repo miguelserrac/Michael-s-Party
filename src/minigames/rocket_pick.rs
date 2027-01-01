@@ -162,83 +162,86 @@ fn gantry(h: f32) -> Geo {
 /// La isla de la base, con su mar y sus palmeras.
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     let half = (n as f32 * GAP / 2.0 + 1.0).max(5.0);
-    let mut g = Geo::new();
-    g.tex(Tex::Sand).lathe(Vec3::new(0.0, -1.6, -2.0), &[(half + 13.5, 0.0), (half + 11.0, 1.1), (half + 8.0, 1.5), (0.0, 1.56)], 48, hex(0xffe7b8));
-    g.tex(Tex::Grass).lathe(Vec3::new(0.0, -0.14, -4.0), &[(half + 7.2, 0.0), (half + 6.6, 0.1), (0.0, 0.1)], 40, hex(0xc8e48e));
-    // Explanada de cemento con señales pintadas.
-    g.tex(Tex::Concrete).rounded_box(Vec3::new(0.0, -0.08, 0.2), Vec3::new(half + 1.6, 0.1, 3.7), 0.05, hex(0xe6e2dc));
-    for k in 0..((half * 2.0 + 2.6) / 0.7) as usize {
-        g.tex(Tex::Plain).block(Vec3::new(-half - 1.2 + k as f32 * 0.7, 0.026, 3.55), Vec3::new(0.2, 0.004, 0.13), if k % 2 == 0 { hex(0xffd23a) } else { hex(0x3a3f4c) });
-    }
-    for (k, x) in row(n, GAP).into_iter().enumerate() {
-        g.tex(Tex::Concrete).cylinder(Vec3::new(x, 0.0, -0.9), 1.08, 0.16, 0.04, hex(0xd2cdc6));
-        g.tex(Tex::Plain).torus(Vec3::new(x, 0.17, -0.9), 0.95, 0.045, paint(k));
-        for j in 0..8 {
-            let a = j as f32 / 8.0 * std::f32::consts::TAU;
-            g.tex(Tex::Lamp).ball(Vec3::new(x + a.cos() * 1.02, 0.18, -0.9 + a.sin() * 1.02), 0.05, hex(0xffe39a));
+    let set = kit.scenery("rocket_pick", n, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Sand).lathe(Vec3::new(0.0, -1.6, -2.0), &[(half + 13.5, 0.0), (half + 11.0, 1.1), (half + 8.0, 1.5), (0.0, 1.56)], 48, hex(0xffe7b8));
+        g.tex(Tex::Grass).lathe(Vec3::new(0.0, -0.14, -4.0), &[(half + 7.2, 0.0), (half + 6.6, 0.1), (0.0, 0.1)], 40, hex(0xc8e48e));
+        // Explanada de cemento con señales pintadas.
+        g.tex(Tex::Concrete).rounded_box(Vec3::new(0.0, -0.08, 0.2), Vec3::new(half + 1.6, 0.1, 3.7), 0.05, hex(0xe6e2dc));
+        for k in 0..((half * 2.0 + 2.6) / 0.7) as usize {
+            g.tex(Tex::Plain).block(Vec3::new(-half - 1.2 + k as f32 * 0.7, 0.026, 3.55), Vec3::new(0.2, 0.004, 0.13), if k % 2 == 0 { hex(0xffd23a) } else { hex(0x3a3f4c) });
         }
-        g.append(&gantry(4.4 + 0.5 * dice(k)), xyz(x + 0.1, 0.0, -2.75));
-        // Brazo de la torre.
-        g.tex(Tex::Metal).block(Vec3::new(x + 0.1, 3.0, -2.0), Vec3::new(0.09, 0.07, 0.45), hex(0xf4efe6));
-    }
-    // Hangar, torre de control, antena y depósitos.
-    let x = -half - 3.6;
-    g.tex(Tex::Metal).surface(4, 20, false, |u, v| { let a = v * std::f32::consts::PI; Vec3::new(x + 2.6 * a.cos(), 2.9 * a.sin(), -8.6 + (1.0 - u) * 5.6) }, |_, _| hex(0xb8d4dc));
-    let front: Vec<Vec2> = (0..=18).map(|k| { let a = k as f32 / 18.0 * std::f32::consts::PI; Vec2::new(a.cos() * 2.58, a.sin() * 2.88) }).collect();
-    g.prism(&front, 0.1, xyz(x, 0.0, -3.1), hex(0xe8efee));
-    g.tex(Tex::Plain).block(Vec3::new(x, 0.95, -3.02), Vec3::new(1.5, 0.95, 0.03), hex(0x4a5a70));
-    g.append(&star(0.4, hex(0xffc93a)), xyz(x, 2.35, -3.0));
-    let x = half + 3.2;
-    g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.0, -5.4), &[(1.0, 0.0), (0.72, 0.5), (0.62, 4.2), (1.35, 5.0), (1.35, 5.1), (0.0, 5.1)], 28, hex(0xf6eee2));
-    g.tex(Tex::Lamp).lathe(Vec3::new(x, 5.1, -5.4), &[(1.2, 0.0), (1.36, 0.8)], 24, hex(0x8fe0f0));
-    g.tex(Tex::Metal).lathe(Vec3::new(x, 5.9, -5.4), &[(1.55, 0.0), (1.5, 0.12), (0.5, 0.45), (0.0, 0.5)], 28, hex(0xe0583c));
-    g.capsule(Vec3::new(x, 6.3, -5.4), Vec3::new(x, 8.0, -5.4), 0.05, 0.02, hex(0xd6dce6));
-    for k in 0..3 {
-        g.tex(Tex::Metal).capsule(Vec3::new(x + 2.2 + k as f32 * 1.35, 0.9, -5.0), Vec3::new(x + 2.2 + k as f32 * 1.35, 2.1, -5.0), 0.6, 0.6, [hex(0xf4efe6), hex(0xffd23a), hex(0xf4efe6)][k]);
-    }
-    let mut dish = Geo::new();
-    dish.tex(Tex::Metal).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.9, 0.18), (1.5, 0.62), (1.44, 0.66), (0.86, 0.26), (0.0, 0.1)], 30, hex(0xf4efe6));
-    dish.capsule(Vec3::Y * 0.1, Vec3::Y * 0.95, 0.04, 0.03, hex(0x59616f)).ball(Vec3::Y * 1.0, 0.11, hex(0xe0583c));
-    g.append(&dish, Transform::from_xyz(-half - 7.6, 2.0, -4.4).with_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, 0.8, 0.0)));
-    g.tex(Tex::Metal).capsule(Vec3::new(-half - 7.6, 0.0, -4.4), Vec3::new(-half - 7.6, 2.0, -4.4), 0.2, 0.12, hex(0x59616f));
-    for k in 0..15usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        let at = Vec3::new(s * (half + 2.4 + 5.0 * dice(k)), -0.05, 2.8 - 13.0 * dice(k + 30));
-        match k % 3 {
-            0 => g.append(&props::palm(s * 0.7), put(at.x, 0.0, at.z, 0.0, 1.0 + 0.3 * dice(k))),
-            1 => g.append(&props::bush(hex(0x6ab04a), k as f32), put(at.x, 0.0, at.z, 0.0, 1.2)),
-            _ => g.append(&props::rock(hex(0xb8ab98), k as f32), put(at.x, 0.0, at.z, 0.0, 1.2)),
-        };
-    }
-    // Curiosos en primera fila, detrás de unos arbustos.
-    front_row(&mut g, half + 6.0, -0.75, 6.1);
-    for k in 0..(half * 1.2) as usize + 6 {
-        let x = (k as f32 + 0.5) / ((half * 1.2) as usize + 6) as f32 * (2.0 * half + 11.0) - half - 5.5;
-        g.append(&props::bush(mix(hex(0x4f9b45), hex(0x8fca4e), dice(k + 4)), k as f32), put(x, -0.25, 5.2 + 0.3 * dice(k), 0.0, 0.75));
-    }
-    // Camión cisterna con su manguera, valla, curiosos y guirnalda de bombillas.
-    let mut truck = Geo::new();
-    truck.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.7, 0.12, 0.5), 0.05, hex(0x3a3f4c));
-    truck.rounded_box(Vec3::new(-1.2, 1.05, 0.0), Vec3::new(0.45, 0.55, 0.52), 0.14, hex(0xf2b52e));
-    truck.tex(Tex::Plain).rounded_box(Vec3::new(-1.3, 1.25, 0.03), Vec3::new(0.37, 0.24, 0.51), 0.06, hex(0x2c3f58));
-    truck.tex(Tex::Metal).capsule(Vec3::new(-0.2, 1.12, 0.0), Vec3::new(1.25, 1.12, 0.0), 0.52, 0.52, hex(0xf4efe6));
-    for x in [0.0f32, 0.55, 1.1] {
-        truck.torus_oriented(Vec3::new(x, 1.12, 0.0), Quat::from_rotation_z(1.571), 0.53, 0.035, hex(0xe0583c));
-    }
-    for x in [-1.2f32, 0.5, 1.2] {
-        for z in [-0.48f32, 0.5] {
-            truck.tex(Tex::Metal).cylinder_z(Vec3::new(x, 0.32, z), 0.32, 0.1, COAL).cylinder_z(Vec3::new(x, 0.32, z + 0.06), 0.15, 0.08, hex(0xd6dce6));
+        for (k, x) in row(n, GAP).into_iter().enumerate() {
+            g.tex(Tex::Concrete).cylinder(Vec3::new(x, 0.0, -0.9), 1.08, 0.16, 0.04, hex(0xd2cdc6));
+            g.tex(Tex::Plain).torus(Vec3::new(x, 0.17, -0.9), 0.95, 0.045, paint(k));
+            for j in 0..8 {
+                let a = j as f32 / 8.0 * std::f32::consts::TAU;
+                g.tex(Tex::Lamp).ball(Vec3::new(x + a.cos() * 1.02, 0.18, -0.9 + a.sin() * 1.02), 0.05, hex(0xffe39a));
+            }
+            g.append(&gantry(4.4 + 0.5 * dice(k)), xyz(x + 0.1, 0.0, -2.75));
+            // Brazo de la torre.
+            g.tex(Tex::Metal).block(Vec3::new(x + 0.1, 3.0, -2.0), Vec3::new(0.09, 0.07, 0.45), hex(0xf4efe6));
         }
-    }
-    g.append(&truck, put(-half - 1.4, 0.02, 1.5, 0.5, 1.0));
-    g.tex(Tex::Plain).tube(&[Vec3::new(-half - 0.3, 0.8, 0.9), Vec3::new(-half + 0.2, 0.08, 0.5), Vec3::new(-half + 0.7, 0.06, -0.5), Vec3::new(row(n, GAP)[0] - 0.8, 0.25, -0.9)], 0.06, hex(0xe0583c));
-    fence(&mut g, Vec3::new(half + 1.9, 0.0, 3.4), Vec3::new(half + 1.9, 0.0, -2.4), 0.7, CREAM);
-    g.append(&stand(5.0, 3, 210), put(half + 3.3, 0.0, 0.4, -1.1, 0.85));
-    for s in [-1.0f32, 1.0] {
-        g.append(&lamp_post(), xyz(s * (half + 1.3), 0.02, -1.6));
-    }
-    string_lights(&mut g, Vec3::new(-half - 1.3, 3.5, -1.6), Vec3::new(half + 1.3, 3.5, -1.6), 0.5);
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Hangar, torre de control, antena y depósitos.
+        let x = -half - 3.6;
+        g.tex(Tex::Metal).surface(4, 20, false, |u, v| { let a = v * std::f32::consts::PI; Vec3::new(x + 2.6 * a.cos(), 2.9 * a.sin(), -8.6 + (1.0 - u) * 5.6) }, |_, _| hex(0xb8d4dc));
+        let front: Vec<Vec2> = (0..=18).map(|k| { let a = k as f32 / 18.0 * std::f32::consts::PI; Vec2::new(a.cos() * 2.58, a.sin() * 2.88) }).collect();
+        g.prism(&front, 0.1, xyz(x, 0.0, -3.1), hex(0xe8efee));
+        g.tex(Tex::Plain).block(Vec3::new(x, 0.95, -3.02), Vec3::new(1.5, 0.95, 0.03), hex(0x4a5a70));
+        g.append(&star(0.4, hex(0xffc93a)), xyz(x, 2.35, -3.0));
+        let x = half + 3.2;
+        g.tex(Tex::Concrete).lathe(Vec3::new(x, 0.0, -5.4), &[(1.0, 0.0), (0.72, 0.5), (0.62, 4.2), (1.35, 5.0), (1.35, 5.1), (0.0, 5.1)], 28, hex(0xf6eee2));
+        g.tex(Tex::Lamp).lathe(Vec3::new(x, 5.1, -5.4), &[(1.2, 0.0), (1.36, 0.8)], 24, hex(0x8fe0f0));
+        g.tex(Tex::Metal).lathe(Vec3::new(x, 5.9, -5.4), &[(1.55, 0.0), (1.5, 0.12), (0.5, 0.45), (0.0, 0.5)], 28, hex(0xe0583c));
+        g.capsule(Vec3::new(x, 6.3, -5.4), Vec3::new(x, 8.0, -5.4), 0.05, 0.02, hex(0xd6dce6));
+        for k in 0..3 {
+            g.tex(Tex::Metal).capsule(Vec3::new(x + 2.2 + k as f32 * 1.35, 0.9, -5.0), Vec3::new(x + 2.2 + k as f32 * 1.35, 2.1, -5.0), 0.6, 0.6, [hex(0xf4efe6), hex(0xffd23a), hex(0xf4efe6)][k]);
+        }
+        let mut dish = Geo::new();
+        dish.tex(Tex::Metal).lathe(Vec3::ZERO, &[(0.0, 0.0), (0.9, 0.18), (1.5, 0.62), (1.44, 0.66), (0.86, 0.26), (0.0, 0.1)], 30, hex(0xf4efe6));
+        dish.capsule(Vec3::Y * 0.1, Vec3::Y * 0.95, 0.04, 0.03, hex(0x59616f)).ball(Vec3::Y * 1.0, 0.11, hex(0xe0583c));
+        g.append(&dish, Transform::from_xyz(-half - 7.6, 2.0, -4.4).with_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, 0.8, 0.0)));
+        g.tex(Tex::Metal).capsule(Vec3::new(-half - 7.6, 0.0, -4.4), Vec3::new(-half - 7.6, 2.0, -4.4), 0.2, 0.12, hex(0x59616f));
+        for k in 0..15usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            let at = Vec3::new(s * (half + 2.4 + 5.0 * dice(k)), -0.05, 2.8 - 13.0 * dice(k + 30));
+            match k % 3 {
+                0 => g.append(&props::palm(s * 0.7), put(at.x, 0.0, at.z, 0.0, 1.0 + 0.3 * dice(k))),
+                1 => g.append(&props::bush(hex(0x6ab04a), k as f32), put(at.x, 0.0, at.z, 0.0, 1.2)),
+                _ => g.append(&props::rock(hex(0xb8ab98), k as f32), put(at.x, 0.0, at.z, 0.0, 1.2)),
+            };
+        }
+        // Curiosos en primera fila, detrás de unos arbustos.
+        front_row(&mut g, half + 6.0, -0.75, 6.1);
+        for k in 0..(half * 1.2) as usize + 6 {
+            let x = (k as f32 + 0.5) / ((half * 1.2) as usize + 6) as f32 * (2.0 * half + 11.0) - half - 5.5;
+            g.append(&props::bush(mix(hex(0x4f9b45), hex(0x8fca4e), dice(k + 4)), k as f32), put(x, -0.25, 5.2 + 0.3 * dice(k), 0.0, 0.75));
+        }
+        // Camión cisterna con su manguera, valla, curiosos y guirnalda de bombillas.
+        let mut truck = Geo::new();
+        truck.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.7, 0.12, 0.5), 0.05, hex(0x3a3f4c));
+        truck.rounded_box(Vec3::new(-1.2, 1.05, 0.0), Vec3::new(0.45, 0.55, 0.52), 0.14, hex(0xf2b52e));
+        truck.tex(Tex::Plain).rounded_box(Vec3::new(-1.3, 1.25, 0.03), Vec3::new(0.37, 0.24, 0.51), 0.06, hex(0x2c3f58));
+        truck.tex(Tex::Metal).capsule(Vec3::new(-0.2, 1.12, 0.0), Vec3::new(1.25, 1.12, 0.0), 0.52, 0.52, hex(0xf4efe6));
+        for x in [0.0f32, 0.55, 1.1] {
+            truck.torus_oriented(Vec3::new(x, 1.12, 0.0), Quat::from_rotation_z(1.571), 0.53, 0.035, hex(0xe0583c));
+        }
+        for x in [-1.2f32, 0.5, 1.2] {
+            for z in [-0.48f32, 0.5] {
+                truck.tex(Tex::Metal).cylinder_z(Vec3::new(x, 0.32, z), 0.32, 0.1, COAL).cylinder_z(Vec3::new(x, 0.32, z + 0.06), 0.15, 0.08, hex(0xd6dce6));
+            }
+        }
+        g.append(&truck, put(-half - 1.4, 0.02, 1.5, 0.5, 1.0));
+        g.tex(Tex::Plain).tube(&[Vec3::new(-half - 0.3, 0.8, 0.9), Vec3::new(-half + 0.2, 0.08, 0.5), Vec3::new(-half + 0.7, 0.06, -0.5), Vec3::new(row(n, GAP)[0] - 0.8, 0.25, -0.9)], 0.06, hex(0xe0583c));
+        fence(&mut g, Vec3::new(half + 1.9, 0.0, 3.4), Vec3::new(half + 1.9, 0.0, -2.4), 0.7, CREAM);
+        g.append(&stand(5.0, 3, 210), put(half + 3.3, 0.0, 0.4, -1.1, 0.85));
+        for s in [-1.0f32, 1.0] {
+            g.append(&lamp_post(), xyz(s * (half + 1.3), 0.02, -1.6));
+        }
+        string_lights(&mut g, Vec3::new(-half - 1.3, 3.5, -1.6), Vec3::new(half + 1.3, 3.5, -1.6), 0.5);
+        g
+    });
+    let mut kids = vec![set];
     // Vapor de los depósitos y un sol enorme que se hunde en el mar.
     kids.extend(flurry(kit, 40, hex(0xfff3e6), Vec3::new(half, 1.5, 1.5), -0.5, 0.075));
     kids.extend(great_sun(kit, Vec3::new(-half * 0.55 - 34.0, 9.0, -150.0), 13.0, hex(0xffd27a)));

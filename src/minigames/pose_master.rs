@@ -122,57 +122,63 @@ fn dj(scarf: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Pista de baldosas de colores.
-    for x in 0..12usize {
-        for z in 0..7usize {
-            let c = [hex(0xff7ab0), hex(0x7a8cff), hex(0x5fd6c4), hex(0xffc95a)][(x + z * 2) % 4];
-            g.tex(Tex::Tiles).rounded_box(Vec3::new(-7.15 + x as f32 * 1.3, -0.06, -2.6 + z as f32 * 1.3), Vec3::new(0.62, 0.07, 0.62), 0.04, mix(c, hex(0x4a3a72), 0.22 + 0.2 * dice(x * 9 + z)));
+    const SPOTS: [f32; 6] = [-7.0, -4.2, -1.4, 1.4, 4.2, 7.0];
+    let set = kit.scenery("poses: discoteca", 0, || {
+        let mut g = Geo::new();
+        // Pista de baldosas de colores.
+        for x in 0..12usize {
+            for z in 0..7usize {
+                let c = [hex(0xff7ab0), hex(0x7a8cff), hex(0x5fd6c4), hex(0xffc95a)][(x + z * 2) % 4];
+                g.tex(Tex::Tiles).rounded_box(Vec3::new(-7.15 + x as f32 * 1.3, -0.06, -2.6 + z as f32 * 1.3), Vec3::new(0.62, 0.07, 0.62), 0.04, mix(c, hex(0x4a3a72), 0.22 + 0.2 * dice(x * 9 + z)));
+            }
         }
-    }
-    g.tex(Tex::Wood).block(Vec3::new(0.0, -0.22, 0.0), Vec3::new(9.6, 0.1, 7.6), hex(0x4a3a6e));
-    // Tarima del maestro, con escalones y bombillas.
-    for (r, y, c) in [(2.5f32, 0.0f32, hex(0x9a5cf0)), (2.0, 0.4, hex(0xc78cff)), (1.55, 0.8, hex(0xf3d9ff))] {
-        g.tex(Tex::Wood).cylinder(Vec3::new(0.0, y, -4.0), r, 0.42, 0.06, c);
-        for k in 0..18 {
-            let a = k as f32 / 18.0 * std::f32::consts::TAU;
-            g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * r, y + 0.22, -4.0 + a.sin() * r), 0.07, hex(0xffe9a0));
+        g.tex(Tex::Wood).block(Vec3::new(0.0, -0.22, 0.0), Vec3::new(9.6, 0.1, 7.6), hex(0x4a3a6e));
+        // Tarima del maestro, con escalones y bombillas.
+        for (r, y, c) in [(2.5f32, 0.0f32, hex(0x9a5cf0)), (2.0, 0.4, hex(0xc78cff)), (1.55, 0.8, hex(0xf3d9ff))] {
+            g.tex(Tex::Wood).cylinder(Vec3::new(0.0, y, -4.0), r, 0.42, 0.06, c);
+            for k in 0..18 {
+                let a = k as f32 / 18.0 * std::f32::consts::TAU;
+                g.tex(Tex::Lamp).ball(Vec3::new(a.cos() * r, y + 0.22, -4.0 + a.sin() * r), 0.07, hex(0xffe9a0));
+            }
         }
-    }
-    // Fondo: telón, una estrella enorme y paneles con flechas.
-    g.append(&curtain(21.0, 9.0, hex(0x5a35a8)), xyz(0.0, -0.2, -7.4));
-    g.append(&star(2.3, hex(0xffcf3f)), xyz(0.0, 5.0, -7.0));
-    for (k, x) in [-7.0f32, -4.4, 4.4, 7.0].into_iter().enumerate() {
-        let c = four(k);
-        g.tex(Tex::Wood).rounded_box(Vec3::new(x, 4.2 + 0.5 * (k % 2) as f32, -6.7), Vec3::new(0.95, 0.95, 0.1), 0.12, c);
-        let arrow = [Vec2::new(-0.2, -0.6), Vec2::new(0.2, -0.6), Vec2::new(0.2, 0.0), Vec2::new(0.5, 0.0), Vec2::new(0.0, 0.62), Vec2::new(-0.5, 0.0), Vec2::new(-0.2, 0.0)];
-        let q = [1.571, 0.0, std::f32::consts::PI, -1.571][k];
-        g.tex(Tex::Lamp).prism(&arrow, 0.06, Transform::from_xyz(x, 4.2 + 0.5 * (k % 2) as f32, -6.56).with_rotation(Quat::from_rotation_z(q)), Color::WHITE);
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&speakers(if s < 0.0 { hex(0xff5fa2) } else { hex(0x35c8e8) }), put(s * 8.6, -0.1, -3.4, -s * 0.5, 1.0));
-        g.append(&speakers(if s < 0.0 { hex(0xffc22e) } else { hex(0x5fd97a) }), put(s * 9.6, -0.1, -0.6, -s * 0.8, 0.85));
-        string_lights(&mut g, Vec3::new(s * 9.5, 6.4, 1.0), Vec3::new(0.0, 7.4, -6.6), 0.9);
-        for k in 0..3 {
-            g.append(&stand(4.0, 2, k * 17 + 3), put(s * (9.4 + 0.6 * k as f32), -0.2, 3.0 + 1.6 * k as f32, -s * 1.1, 0.9));
+        // Fondo: telón, una estrella enorme y paneles con flechas.
+        g.append(&curtain(21.0, 9.0, hex(0x5a35a8)), xyz(0.0, -0.2, -7.4));
+        g.append(&star(2.3, hex(0xffcf3f)), xyz(0.0, 5.0, -7.0));
+        for (k, x) in [-7.0f32, -4.4, 4.4, 7.0].into_iter().enumerate() {
+            let c = four(k);
+            g.tex(Tex::Wood).rounded_box(Vec3::new(x, 4.2 + 0.5 * (k % 2) as f32, -6.7), Vec3::new(0.95, 0.95, 0.1), 0.12, c);
+            let arrow = [Vec2::new(-0.2, -0.6), Vec2::new(0.2, -0.6), Vec2::new(0.2, 0.0), Vec2::new(0.5, 0.0), Vec2::new(0.0, 0.62), Vec2::new(-0.5, 0.0), Vec2::new(-0.2, 0.0)];
+            let q = [1.571, 0.0, std::f32::consts::PI, -1.571][k];
+            g.tex(Tex::Lamp).prism(&arrow, 0.06, Transform::from_xyz(x, 4.2 + 0.5 * (k % 2) as f32, -6.56).with_rotation(Quat::from_rotation_z(q)), Color::WHITE);
         }
-    }
-    g.tex(Tex::Metal).capsule(Vec3::new(-8.5, 7.4, -3.0), Vec3::new(8.5, 7.4, -3.0), 0.08, 0.08, COAL);
+        for s in [-1.0f32, 1.0] {
+            g.append(&speakers(if s < 0.0 { hex(0xff5fa2) } else { hex(0x35c8e8) }), put(s * 8.6, -0.1, -3.4, -s * 0.5, 1.0));
+            g.append(&speakers(if s < 0.0 { hex(0xffc22e) } else { hex(0x5fd97a) }), put(s * 9.6, -0.1, -0.6, -s * 0.8, 0.85));
+            string_lights(&mut g, Vec3::new(s * 9.5, 6.4, 1.0), Vec3::new(0.0, 7.4, -6.6), 0.9);
+            for k in 0..3 {
+                g.append(&stand(4.0, 2, k * 17 + 3), put(s * (9.4 + 0.6 * k as f32), -0.2, 3.0 + 1.6 * k as f32, -s * 1.1, 0.9));
+            }
+        }
+        g.tex(Tex::Metal).capsule(Vec3::new(-8.5, 7.4, -3.0), Vec3::new(8.5, 7.4, -3.0), 0.08, 0.08, COAL);
+        for (k, x) in SPOTS.into_iter().enumerate() {
+            g.append(&spotlight(four(k)), xyz(x, 7.3, -3.0));
+        }
+        g.append(&booth(), put(-5.5, -0.1, -4.5, 0.35, 1.0));
+        g.tex(Tex::Wood).cylinder(Vec3::new(5.5, -0.1, -4.9), 1.15, 0.5, 0.06, hex(0x7a48d0));
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+            g.tex(Tex::Lamp).ball(Vec3::new(5.5 + a.cos() * 1.15, 0.2, -4.9 + a.sin() * 1.15), 0.06, hex(0xffe9a0));
+        }
+        g
+    });
     let mut kids = vec![];
     let m = light_material(kit);
-    for (k, x) in [-7.0f32, -4.2, -1.4, 1.4, 4.2, 7.0].into_iter().enumerate() {
-        g.append(&spotlight(four(k)), xyz(x, 7.3, -3.0));
+    for (k, x) in SPOTS.into_iter().enumerate() {
         let e = kit.geo(beam(darken(four(k), 0.5), 7.6, 1.0), &m, xyz(x, 7.0, -2.9));
         kit.commands.entity(e).insert((NotShadowCaster, Sway { base: Quat::from_rotation_x(-0.25), axis: Vec3::Z, amp: 0.35, speed: 1.4, phase: k as f32 * 0.9 }));
         kids.push(e);
     }
-    g.append(&booth(), put(-5.5, -0.1, -4.5, 0.35, 1.0));
-    g.tex(Tex::Wood).cylinder(Vec3::new(5.5, -0.1, -4.9), 1.15, 0.5, 0.06, hex(0x7a48d0));
-    for k in 0..12 {
-        let a = k as f32 / 12.0 * std::f32::consts::TAU;
-        g.tex(Tex::Lamp).ball(Vec3::new(5.5 + a.cos() * 1.15, 0.2, -4.9 + a.sin() * 1.15), 0.06, hex(0xffe9a0));
-    }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     // Quien pincha, quien baila, el ecualizador del fondo y las luces que barren la pista.
     for (k, (x, y, z, yaw)) in [(-5.7f32, 0.35f32, -5.35f32, 0.35f32), (5.5, 0.4, -4.9, -0.35)].into_iter().enumerate() {
         let base = Quat::from_rotation_y(yaw);

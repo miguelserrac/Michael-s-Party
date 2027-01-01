@@ -75,97 +75,100 @@ fn cabinet(c: Color) -> Geo {
 /// Circuito de neón: carriles encendidos, arco de meta, público, pantallas y focos.
 fn scenery(kit: &mut Kit, n: usize) -> Vec<Entity> {
     let deep = n as f32 * LANE;
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Concrete, -0.35, 60.0, hex(0x3b2f6e));
-    // Rejilla luminosa del suelo.
-    for k in 0..23 {
-        let p = (k as f32 - 11.0) * 2.4;
-        g.tex(Tex::Lamp).block(Vec3::new(p, -0.345, 0.0), Vec3::new(0.022, 0.01, 26.0), hex(0x6a3fd0));
-        g.block(Vec3::new(0.0, -0.345, p), Vec3::new(30.0, 0.01, 0.022), hex(0x6a3fd0));
-    }
-    let half = TILES as f32 * TILE / 2.0;
-    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, -0.17, 0.0), Vec3::new(half + 2.4, 0.15, deep / 2.0 + 0.35), 0.06, hex(0x4b4f78));
-    for (i, z) in row(n, LANE).into_iter().enumerate() {
-        for k in 0..TILES {
-            let x = tile_x(k as f32 + 0.5);
-            let c = mix(hex(0x5a5690), PLAYER_COLORS[i], if k % 2 == 0 { 0.16 } else { 0.3 });
-            g.tex(Tex::Metal).block(Vec3::new(x, 0.0, z), Vec3::new(TILE / 2.0 - 0.025, 0.035, LANE / 2.0 - 0.09), c);
-        }
-        for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Lamp).block(Vec3::new(0.0, 0.02, z + s * (LANE / 2.0 - 0.045)), Vec3::new(half, 0.03, 0.02), PLAYER_COLORS[i]);
-        }
-        halo(&mut g, Vec3::new(tile_x(-1.0), 0.0, z), 0.45, i);
-    }
-    // Meta: suelo a cuadros y arco de neón.
-    checkers(&mut g, Vec3::new(half + 0.5, 0.0, 0.0), 3, (deep / 0.33) as usize, 0.33);
-    let arc = |r: f32| (0..=28).map(|k| { let a = k as f32 / 28.0 * std::f32::consts::PI; Vec3::new(half + 0.5, a.sin() * (2.4 + r), a.cos() * (deep / 2.0 + 0.45 + r)) }).collect::<Vec<_>>();
-    g.tex(Tex::Metal).tube(&arc(0.18), 0.2, hex(0x3a3560));
-    for (r, c) in [(0.0, hex(0xff4fa0)), (0.2, hex(0xffe14a)), (0.4, hex(0x3fd8ff))] {
-        g.tex(Tex::Lamp).tube(&arc(r).into_iter().map(|p| p - Vec3::X * 0.17).collect::<Vec<_>>(), 0.055, c);
-    }
-    g.append(&star(0.5, hex(0xffe14a)), put(half + 0.3, 3.3, 0.0, -1.2, 1.0));
-    // Frontal de la pista: flechas de luz que empujan hacia la meta.
-    let front = deep / 2.0 + 0.36;
-    for k in 0..26 {
-        let x = -half - 1.2 + k as f32 * 0.88;
-        let c = mix(hex(0x5fe0ff), hex(0xff4fa0), k as f32 / 25.0);
-        for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Lamp).block_q(Vec3::new(x, -0.17 + s * 0.045, front), Quat::from_rotation_z(-s * 0.7), Vec3::new(0.085, 0.022, 0.02), c);
-        }
-    }
-    // Vallas de neón delante, con máquinas recreativas a los lados.
-    for s in [-1.0f32, 1.0] {
-        for k in 0..4 {
-            let at = Vec3::new(s * (13.6 + 0.2 * k as f32), -0.35, back_of(deep) + 5.0 + k as f32 * 1.9);
-            g.append(&cabinet(four(k + (s > 0.0) as usize)), put(at.x, at.y, at.z, -s * 1.25, 1.2));
-        }
-    }
-    front_row(&mut g, half + 3.0, -0.85, front + 2.7);
-    // Filos de luz en cada peldaño de la grada.
-    for r in 0..5 {
-        g.tex(Tex::Lamp).block(Vec3::new(0.0, r as f32 * 0.62 + 0.5, back_of(deep) - 1.2 - r as f32 * 0.95 + 0.49), Vec3::new(13.2, 0.05, 0.02), mix(hex(0x5fd8ff), hex(0xff4fa0), r as f32 / 4.0));
-    }
-    // Público del fondo y panel de pantallas.
     let back = back_of(deep);
-    g.append(&stand(26.0, 5, 40), xyz(0.0, 0.1, back - 1.2));
-    g.tex(Tex::Lamp).block(Vec3::new(0.0, 0.05, back - 0.65), Vec3::new(13.0, 0.05, 0.03), hex(0xff4fa0));
-    for k in 0..5usize {
-        let x = (k as f32 - 2.0) * 5.4;
-        g.tex(Tex::Metal).rounded_box(Vec3::new(x, 6.1, back - 6.3), Vec3::new(2.45, 1.5, 0.15), 0.12, hex(0x2b2750));
-        g.tex(Tex::Lamp).block(Vec3::new(x, 6.1, back - 6.12), Vec3::new(2.25, 1.3, 0.04), hex(0x2a1f66));
-        for j in 0..4 {
-            let c = four(j + k);
-            let p = Vec3::new(x + (j as f32 - 1.5) * 1.05, 6.1, back - 6.02);
-            match k % 3 {
-                0 => { g.append(&star(0.42, c), Transform::from_translation(p)); }
-                1 => {
-                    let h = 0.35 + 0.75 * dice(j + k * 5);
-                    g.tex(Tex::Lamp).block(p + Vec3::Y * (h - 1.1), Vec3::new(0.36, h, 0.03), c);
-                }
-                _ => { g.tex(Tex::Lamp).ellipsoid_res(p, Vec3::new(0.4, 0.4, 0.05), c, 24, 9); }
+    let set = kit.scenery("color_flash", n, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Concrete, -0.35, 60.0, hex(0x3b2f6e));
+        // Rejilla luminosa del suelo.
+        for k in 0..23 {
+            let p = (k as f32 - 11.0) * 2.4;
+            g.tex(Tex::Lamp).block(Vec3::new(p, -0.345, 0.0), Vec3::new(0.022, 0.01, 26.0), hex(0x6a3fd0));
+            g.block(Vec3::new(0.0, -0.345, p), Vec3::new(30.0, 0.01, 0.022), hex(0x6a3fd0));
+        }
+        let half = TILES as f32 * TILE / 2.0;
+        g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, -0.17, 0.0), Vec3::new(half + 2.4, 0.15, deep / 2.0 + 0.35), 0.06, hex(0x4b4f78));
+        for (i, z) in row(n, LANE).into_iter().enumerate() {
+            for k in 0..TILES {
+                let x = tile_x(k as f32 + 0.5);
+                let c = mix(hex(0x5a5690), PLAYER_COLORS[i], if k % 2 == 0 { 0.16 } else { 0.3 });
+                g.tex(Tex::Metal).block(Vec3::new(x, 0.0, z), Vec3::new(TILE / 2.0 - 0.025, 0.035, LANE / 2.0 - 0.09), c);
+            }
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Lamp).block(Vec3::new(0.0, 0.02, z + s * (LANE / 2.0 - 0.045)), Vec3::new(half, 0.03, 0.02), PLAYER_COLORS[i]);
+            }
+            halo(&mut g, Vec3::new(tile_x(-1.0), 0.0, z), 0.45, i);
+        }
+        // Meta: suelo a cuadros y arco de neón.
+        checkers(&mut g, Vec3::new(half + 0.5, 0.0, 0.0), 3, (deep / 0.33) as usize, 0.33);
+        let arc = |r: f32| (0..=28).map(|k| { let a = k as f32 / 28.0 * std::f32::consts::PI; Vec3::new(half + 0.5, a.sin() * (2.4 + r), a.cos() * (deep / 2.0 + 0.45 + r)) }).collect::<Vec<_>>();
+        g.tex(Tex::Metal).tube(&arc(0.18), 0.2, hex(0x3a3560));
+        for (r, c) in [(0.0, hex(0xff4fa0)), (0.2, hex(0xffe14a)), (0.4, hex(0x3fd8ff))] {
+            g.tex(Tex::Lamp).tube(&arc(r).into_iter().map(|p| p - Vec3::X * 0.17).collect::<Vec<_>>(), 0.055, c);
+        }
+        g.append(&star(0.5, hex(0xffe14a)), put(half + 0.3, 3.3, 0.0, -1.2, 1.0));
+        // Frontal de la pista: flechas de luz que empujan hacia la meta.
+        let front = deep / 2.0 + 0.36;
+        for k in 0..26 {
+            let x = -half - 1.2 + k as f32 * 0.88;
+            let c = mix(hex(0x5fe0ff), hex(0xff4fa0), k as f32 / 25.0);
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Lamp).block_q(Vec3::new(x, -0.17 + s * 0.045, front), Quat::from_rotation_z(-s * 0.7), Vec3::new(0.085, 0.022, 0.02), c);
             }
         }
-    }
-    // Pórtico de focos.
-    g.tex(Tex::Metal);
-    for y in [8.6, 9.1] {
-        g.capsule(Vec3::new(-14.0, y, back - 2.0), Vec3::new(14.0, y, back - 2.0), 0.06, 0.06, hex(0x8c90b8));
-    }
-    for k in 0..28 {
-        let x = -14.0 + k as f32;
-        g.capsule(Vec3::new(x, 8.6, back - 2.0), Vec3::new(x + 0.5, 9.1, back - 2.0), 0.03, 0.03, hex(0x8c90b8));
-    }
-    for s in [-1.0f32, 1.0] {
-        g.block(Vec3::new(s * 14.0, 4.4, back - 2.0), Vec3::new(0.22, 4.8, 0.22), hex(0x5b5f8c));
-        // Columnas de altavoces y máquinas recreativas.
-        for k in 0..3 {
-            let at = Vec3::new(s * 12.6, 0.35 + k as f32 * 1.25, back + 0.5);
-            g.tex(Tex::Wood).rounded_box(at, Vec3::new(0.65, 0.6, 0.5), 0.06, hex(0x37305c));
-            g.tex(Tex::Velvet).ellipsoid_res(at + Vec3::Z * 0.48, Vec3::new(0.42, 0.42, 0.08), hex(0x1f1b38), 24, 9);
-            g.tex(Tex::Lamp).torus_oriented(at + Vec3::Z * 0.52, Quat::from_rotation_x(1.571), 0.45, 0.025, four(k + 1));
+        // Vallas de neón delante, con máquinas recreativas a los lados.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..4 {
+                let at = Vec3::new(s * (13.6 + 0.2 * k as f32), -0.35, back_of(deep) + 5.0 + k as f32 * 1.9);
+                g.append(&cabinet(four(k + (s > 0.0) as usize)), put(at.x, at.y, at.z, -s * 1.25, 1.2));
+            }
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x6d3fc0), hex(0x120c38))];
+        front_row(&mut g, half + 3.0, -0.85, front + 2.7);
+        // Filos de luz en cada peldaño de la grada.
+        for r in 0..5 {
+            g.tex(Tex::Lamp).block(Vec3::new(0.0, r as f32 * 0.62 + 0.5, back_of(deep) - 1.2 - r as f32 * 0.95 + 0.49), Vec3::new(13.2, 0.05, 0.02), mix(hex(0x5fd8ff), hex(0xff4fa0), r as f32 / 4.0));
+        }
+        // Público del fondo y panel de pantallas.
+        g.append(&stand(26.0, 5, 40), xyz(0.0, 0.1, back - 1.2));
+        g.tex(Tex::Lamp).block(Vec3::new(0.0, 0.05, back - 0.65), Vec3::new(13.0, 0.05, 0.03), hex(0xff4fa0));
+        for k in 0..5usize {
+            let x = (k as f32 - 2.0) * 5.4;
+            g.tex(Tex::Metal).rounded_box(Vec3::new(x, 6.1, back - 6.3), Vec3::new(2.45, 1.5, 0.15), 0.12, hex(0x2b2750));
+            g.tex(Tex::Lamp).block(Vec3::new(x, 6.1, back - 6.12), Vec3::new(2.25, 1.3, 0.04), hex(0x2a1f66));
+            for j in 0..4 {
+                let c = four(j + k);
+                let p = Vec3::new(x + (j as f32 - 1.5) * 1.05, 6.1, back - 6.02);
+                match k % 3 {
+                    0 => { g.append(&star(0.42, c), Transform::from_translation(p)); }
+                    1 => {
+                        let h = 0.35 + 0.75 * dice(j + k * 5);
+                        g.tex(Tex::Lamp).block(p + Vec3::Y * (h - 1.1), Vec3::new(0.36, h, 0.03), c);
+                    }
+                    _ => { g.tex(Tex::Lamp).ellipsoid_res(p, Vec3::new(0.4, 0.4, 0.05), c, 24, 9); }
+                }
+            }
+        }
+        // Pórtico de focos.
+        g.tex(Tex::Metal);
+        for y in [8.6, 9.1] {
+            g.capsule(Vec3::new(-14.0, y, back - 2.0), Vec3::new(14.0, y, back - 2.0), 0.06, 0.06, hex(0x8c90b8));
+        }
+        for k in 0..28 {
+            let x = -14.0 + k as f32;
+            g.capsule(Vec3::new(x, 8.6, back - 2.0), Vec3::new(x + 0.5, 9.1, back - 2.0), 0.03, 0.03, hex(0x8c90b8));
+        }
+        for s in [-1.0f32, 1.0] {
+            g.block(Vec3::new(s * 14.0, 4.4, back - 2.0), Vec3::new(0.22, 4.8, 0.22), hex(0x5b5f8c));
+            // Columnas de altavoces y máquinas recreativas.
+            for k in 0..3 {
+                let at = Vec3::new(s * 12.6, 0.35 + k as f32 * 1.25, back + 0.5);
+                g.tex(Tex::Wood).rounded_box(at, Vec3::new(0.65, 0.6, 0.5), 0.06, hex(0x37305c));
+                g.tex(Tex::Velvet).ellipsoid_res(at + Vec3::Z * 0.48, Vec3::new(0.42, 0.42, 0.08), hex(0x1f1b38), 24, 9);
+                g.tex(Tex::Lamp).torus_oriented(at + Vec3::Z * 0.52, Quat::from_rotation_x(1.571), 0.45, 0.025, four(k + 1));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, hex(0x6d3fc0), hex(0x120c38))];
     // Focos móviles.
     let light = light_material(kit);
     for k in 0..8usize {

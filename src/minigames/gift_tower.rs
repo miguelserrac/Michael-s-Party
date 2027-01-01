@@ -189,61 +189,64 @@ fn planter(seed: usize) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Cobble, 0.0, 60.0, hex(0xf2dfc4));
-    // Corro de piedra clara en el centro.
-    let mut d = Geo::new();
-    d.tex(Tex::Masonry).lathe(Vec3::Y * 0.015, &[(1.0, 0.0), (0.86, 0.0)], 72, hex(0xfff1d8));
-    g.append(&d, Transform::from_xyz(0.0, 0.0, 0.2).with_scale(Vec3::new(11.0, 1.0, 4.2)));
-    let tones = [0xffc9b5, 0xbfe3d0, 0xffe39a, 0xc9d6f7, 0xf7c6dc, 0xd9efb0, 0xffd6a0, 0xcfe6f5];
-    let mut x = -23.0;
-    for k in 0..12usize {
-        let (w, h) = (3.4 + 0.9 * dice(k), 4.0 + 2.6 * dice(k + 40));
-        g.append(&house(w, h, hex(tones[k % 8]), k), xyz(x + w / 2.0, 0.0, -8.0 - 0.7 * dice(k + 9)));
-        x += w + 0.12;
-    }
-    // Ayuntamiento con torre y reloj asomando por detrás.
-    g.append(&house(6.5, 8.2, hex(0xfff0d6), 1), xyz(0.6, 0.0, -11.5));
-    g.tex(Tex::Concrete).block(Vec3::new(0.6, 6.5, -13.5), Vec3::new(1.2, 6.5, 1.2), hex(0xffe6c0));
-    g.tex(Tex::Brick).cone(Vec3::new(0.6, 13.0, -13.5), 2.0, 3.0, hex(0xff9a80));
-    g.append(&props::clock(), put(0.6, 11.4, -12.2, 0.0, 0.5));
-    for s in [-1.0f32, 1.0] {
-        g.append(&lamp_post(), xyz(s * 4.6, 0.0, -4.2));
-        g.append(&lamp_post(), xyz(s * 11.2, 0.0, -2.6));
-        g.append(&bench(), xyz(s * 7.4, 0.0, -4.6));
-        for (k, x) in [9.6, 13.4, 16.8].into_iter().enumerate() {
-            g.append(&props::tree(hex([0x79b648, 0x8cc152, 0x5fa24a][k]), k as f32 + s), put(s * x, 0.0, -5.4 + 0.6 * k as f32, s, 1.35));
-            g.tex(Tex::Masonry).torus(Vec3::new(s * x, 0.05, -5.4 + 0.6 * k as f32), 0.75, 0.13, hex(0xe8d8c0));
+    let set = kit.scenery("gift_tower", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Cobble, 0.0, 60.0, hex(0xf2dfc4));
+        // Corro de piedra clara en el centro.
+        let mut d = Geo::new();
+        d.tex(Tex::Masonry).lathe(Vec3::Y * 0.015, &[(1.0, 0.0), (0.86, 0.0)], 72, hex(0xfff1d8));
+        g.append(&d, Transform::from_xyz(0.0, 0.0, 0.2).with_scale(Vec3::new(11.0, 1.0, 4.2)));
+        let tones = [0xffc9b5, 0xbfe3d0, 0xffe39a, 0xc9d6f7, 0xf7c6dc, 0xd9efb0, 0xffd6a0, 0xcfe6f5];
+        let mut x = -23.0;
+        for k in 0..12usize {
+            let (w, h) = (3.4 + 0.9 * dice(k), 4.0 + 2.6 * dice(k + 40));
+            g.append(&house(w, h, hex(tones[k % 8]), k), xyz(x + w / 2.0, 0.0, -8.0 - 0.7 * dice(k + 9)));
+            x += w + 0.12;
         }
-        // Puesto de regalos con toldo.
-        let x = s * 10.4;
-        g.tex(Tex::Wood).block(Vec3::new(x, 0.5, -5.6), Vec3::new(1.2, 0.5, 0.45), OAK);
-        g.tex(Tex::Stripes).block_q(Vec3::new(x, 2.35, -5.4), Quat::from_rotation_x(0.35), Vec3::new(1.45, 0.05, 0.85), Color::WHITE);
-        g.tex(Tex::Wood);
-        for c in [-1.0f32, 1.0] {
-            g.capsule(Vec3::new(x + c * 1.25, 0.0, -5.2), Vec3::new(x + c * 1.25, 2.3, -5.2), 0.05, 0.05, WALNUT);
+        // Ayuntamiento con torre y reloj asomando por detrás.
+        g.append(&house(6.5, 8.2, hex(0xfff0d6), 1), xyz(0.6, 0.0, -11.5));
+        g.tex(Tex::Concrete).block(Vec3::new(0.6, 6.5, -13.5), Vec3::new(1.2, 6.5, 1.2), hex(0xffe6c0));
+        g.tex(Tex::Brick).cone(Vec3::new(0.6, 13.0, -13.5), 2.0, 3.0, hex(0xff9a80));
+        g.append(&props::clock(), put(0.6, 11.4, -12.2, 0.0, 0.5));
+        for s in [-1.0f32, 1.0] {
+            g.append(&lamp_post(), xyz(s * 4.6, 0.0, -4.2));
+            g.append(&lamp_post(), xyz(s * 11.2, 0.0, -2.6));
+            g.append(&bench(), xyz(s * 7.4, 0.0, -4.6));
+            for (k, x) in [9.6, 13.4, 16.8].into_iter().enumerate() {
+                g.append(&props::tree(hex([0x79b648, 0x8cc152, 0x5fa24a][k]), k as f32 + s), put(s * x, 0.0, -5.4 + 0.6 * k as f32, s, 1.35));
+                g.tex(Tex::Masonry).torus(Vec3::new(s * x, 0.05, -5.4 + 0.6 * k as f32), 0.75, 0.13, hex(0xe8d8c0));
+            }
+            // Puesto de regalos con toldo.
+            let x = s * 10.4;
+            g.tex(Tex::Wood).block(Vec3::new(x, 0.5, -5.6), Vec3::new(1.2, 0.5, 0.45), OAK);
+            g.tex(Tex::Stripes).block_q(Vec3::new(x, 2.35, -5.4), Quat::from_rotation_x(0.35), Vec3::new(1.45, 0.05, 0.85), Color::WHITE);
+            g.tex(Tex::Wood);
+            for c in [-1.0f32, 1.0] {
+                g.capsule(Vec3::new(x + c * 1.25, 0.0, -5.2), Vec3::new(x + c * 1.25, 2.3, -5.2), 0.05, 0.05, WALNUT);
+            }
+            for k in 0..4 {
+                g.append(&wrapped(k, k + 2), xyz(x - 0.9 + k as f32 * 0.6, 1.0, -5.5));
+            }
+            for k in 0..5 {
+                g.append(&props::flowers(PLAYER_COLORS[(k * 2 + 1) % 8], k as f32), xyz(s * (5.8 + k as f32 * 0.7), 0.0, -3.4 - 0.3 * dice(k)));
+            }
+            for (a, b) in [((0.0, 7.4), (4.6, 3.6)), ((4.6, 3.6), (11.2, 3.9))] {
+                bunting(&mut g, Vec3::new(s * a.0, a.1, -5.0), Vec3::new(s * b.0, b.1, -3.4), 0.7);
+            }
+            string_lights(&mut g, Vec3::new(s * 1.0, 6.3, -6.9), Vec3::new(s * 13.0, 5.4, -6.5), 1.2);
         }
-        for k in 0..4 {
-            g.append(&wrapped(k, k + 2), xyz(x - 0.9 + k as f32 * 0.6, 1.0, -5.5));
+        // Fuente.
+        g.tex(Tex::Masonry).lathe(Vec3::new(0.0, 0.0, -4.4), &[(1.5, 0.0), (1.6, 0.5), (1.4, 0.55), (1.35, 0.3), (0.0, 0.3)], 40, hex(0xefe2cc));
+        g.lathe(Vec3::new(0.0, 0.3, -4.4), &[(0.2, 0.0), (0.13, 0.8), (0.65, 1.05), (0.6, 1.1), (0.0, 1.0)], 32, hex(0xefe2cc));
+        g.tex(Tex::Plain).disc(Vec3::new(0.0, 0.42, -4.4), 1.36, hex(0x7fd3ee));
+        for k in 0..10 {
+            let d = Vec2::from_angle(k as f32 * 0.628);
+            let p = |r: f32, y: f32| Vec3::new(d.x * r, y, -4.4 + d.y * r);
+            g.tube(&[p(0.1, 1.5), p(0.3, 1.85), p(0.62, 1.6), p(0.95, 0.45)], 0.025, hex(0xd6f3fb));
         }
-        for k in 0..5 {
-            g.append(&props::flowers(PLAYER_COLORS[(k * 2 + 1) % 8], k as f32), xyz(s * (5.8 + k as f32 * 0.7), 0.0, -3.4 - 0.3 * dice(k)));
-        }
-        for (a, b) in [((0.0, 7.4), (4.6, 3.6)), ((4.6, 3.6), (11.2, 3.9))] {
-            bunting(&mut g, Vec3::new(s * a.0, a.1, -5.0), Vec3::new(s * b.0, b.1, -3.4), 0.7);
-        }
-        string_lights(&mut g, Vec3::new(s * 1.0, 6.3, -6.9), Vec3::new(s * 13.0, 5.4, -6.5), 1.2);
-    }
-    // Fuente.
-    g.tex(Tex::Masonry).lathe(Vec3::new(0.0, 0.0, -4.4), &[(1.5, 0.0), (1.6, 0.5), (1.4, 0.55), (1.35, 0.3), (0.0, 0.3)], 40, hex(0xefe2cc));
-    g.lathe(Vec3::new(0.0, 0.3, -4.4), &[(0.2, 0.0), (0.13, 0.8), (0.65, 1.05), (0.6, 1.1), (0.0, 1.0)], 32, hex(0xefe2cc));
-    g.tex(Tex::Plain).disc(Vec3::new(0.0, 0.42, -4.4), 1.36, hex(0x7fd3ee));
-    for k in 0..10 {
-        let d = Vec2::from_angle(k as f32 * 0.628);
-        let p = |r: f32, y: f32| Vec3::new(d.x * r, y, -4.4 + d.y * r);
-        g.tube(&[p(0.1, 1.5), p(0.3, 1.85), p(0.62, 1.6), p(0.95, 0.45)], 0.025, hex(0xd6f3fb));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g
+    });
+    let mut kids = vec![set];
     kids.extend(crate::sky::spawn(kit, hex(0xe9f6ff), hex(0x4aa8ee)));
     // Globos que se mecen sobre la plaza.
     for k in 0..6usize {

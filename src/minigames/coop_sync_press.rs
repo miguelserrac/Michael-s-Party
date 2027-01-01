@@ -203,97 +203,100 @@ fn wave_geo(colors: [Color; 2]) -> Geo {
 
 /// Escenario, pantalla, torres de sonido, focos y público.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    let deck = hex(0x3b2a78);
-    // Tarima con damero de luces y tres escalones hacia el público.
-    g.tex(Tex::Concrete).block(Vec3::new(0.0, -0.35, 0.0), Vec3::new(9.2, 0.35, 3.6), deck);
-    for k in 0..3 {
-        g.tex(Tex::Concrete).block(Vec3::new(0.0, -0.35 - 0.24 * (k + 1) as f32, 3.6 + 0.35 * k as f32), Vec3::new(9.2 + 0.4 * k as f32, 0.35, 0.36), darken(deck, 0.12 * k as f32));
-        g.tex(Tex::Lamp).block(Vec3::new(0.0, -0.09 - 0.24 * k as f32, 3.62 + 0.36 * k as f32), Vec3::new(9.1 + 0.4 * k as f32, 0.035, 0.02), [hex(0xff4fa0), hex(0x8a5cff), hex(0x35cfe8)][k]);
-    }
-    for i in 0..16 * 6 {
-        let (x, z) = ((i % 16) as f32 - 7.5, (i / 16) as f32 - 2.2);
-        let d = dice(i + 7);
-        let c = [hex(0x5a3fb0), hex(0x47308f), hex(0x6a4cc4)][(i % 16 + i / 16) % 3];
-        g.tex(if d > 0.9 { Tex::Lamp } else { Tex::Tiles }).block(Vec3::new(x * 1.12, 0.015, z), Vec3::new(0.52, 0.03, 0.46), if d > 0.9 { hex(0x7a4cff) } else { c });
-    }
-    // Peanas redondas, una por jugador, con su color.
-    for (i, x) in [-SPOT, SPOT].into_iter().enumerate() {
-        let at = Vec3::new(x, 0.0, 1.1);
-        g.tex(Tex::Concrete).cylinder(at, 1.05, 0.34, 0.06, hex(0xf3ecff));
-        g.tex(Tex::Lamp).torus(at + Vec3::Y * 0.2, 1.06, 0.055, PLAYER_COLORS[i]);
-        g.lathe(at + Vec3::Y * 0.345, &[(0.95, 0.0), (0.8, 0.0)], 40, PLAYER_COLORS[i]);
-        g.tex(Tex::Velvet).lathe(at + Vec3::Y * 0.345, &[(0.78, 0.0), (0.0, 0.0)], 40, darken(PLAYER_COLORS[i], 0.35));
-    }
-    // Pantalla: fondo oscuro con retícula, marco dorado y neones.
-    let mid = (TOP + 0.9) / 2.0;
-    g.tex(Tex::Plain).block(Vec3::new(0.0, mid, WALL - 0.12), Vec3::new(HALF + 0.35, mid + 0.35, 0.1), hex(0x1a1147));
-    for k in 0..11 {
-        let x = (k as f32 - 5.0) * HALF / 5.0;
-        g.tex(Tex::Lamp).block(Vec3::new(x, mid, WALL), Vec3::new(if k == 5 { 0.03 } else { 0.014 }, mid, 0.01), if k == 5 { hex(0x6a50d8) } else { hex(0x33237a) });
-    }
-    for k in 0..9 {
-        g.block(Vec3::new(0.0, 0.6 + k as f32, WALL), Vec3::new(HALF, 0.014, 0.01), hex(0x33237a));
-    }
-    let arch: Vec<Vec3> = (0..=30).map(|i| { let a = i as f32 / 30.0 * PI; Vec3::new((HALF + 0.75) * a.cos(), TOP + 0.35 + 1.5 * a.sin(), WALL + 0.05) }).collect();
-    g.tex(Tex::Metal).tube(&arch, 0.24, GILT);
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Metal).capsule(Vec3::new(s * (HALF + 0.75), 0.0, WALL + 0.05), Vec3::new(s * (HALF + 0.75), TOP + 0.35, WALL + 0.05), 0.24, 0.24, GILT);
-        g.tex(Tex::Lamp).capsule(Vec3::new(s * (HALF + 0.42), 0.2, WALL + 0.1), Vec3::new(s * (HALF + 0.42), TOP + 0.2, WALL + 0.1), 0.055, 0.055, PLAYER_COLORS[(s > 0.0) as usize]);
-    }
-    for i in 0..19 {
-        let a = (i as f32 + 0.5) / 19.0 * PI;
-        g.tex(Tex::Lamp).ball(Vec3::new((HALF + 0.75) * a.cos(), TOP + 0.35 + 1.5 * a.sin(), WALL + 0.32), 0.12, hex(0xfff0b0));
-    }
-    g.tex(Tex::Plain).prism(&(0..=20).map(|i| { let a = i as f32 / 20.0 * PI; Vec2::new((HALF + 0.6) * a.cos(), 1.4 * a.sin()) }).collect::<Vec<_>>(), 0.16, xyz(0.0, TOP + 0.35, WALL - 0.1), hex(0x4a2a9c));
-    g.append(&crate::props::heart(hex(0xff4f8f)), xyz(0.0, TOP + 1.05, WALL + 0.1).with_scale(Vec3::splat(0.72)));
-    for s in [-1.0f32, 1.0] {
-        g.append(&star(0.34, GILT), xyz(s * 1.7, TOP + 0.95, WALL + 0.1));
-        g.append(&star(0.24, hex(0xfff0b0)), xyz(s * 2.9, TOP + 0.75, WALL + 0.1));
-    }
-    // Raíles de la zona dorada.
-    for y in [ZONE - 0.42, ZONE + 0.42] {
-        g.tex(Tex::Metal).capsule(Vec3::new(-HALF - 0.5, y, WALL + 0.12), Vec3::new(HALF + 0.5, y, WALL + 0.12), 0.075, 0.075, GILT);
-    }
-    // Torres de altavoces y celosía con focos.
-    for s in [-1.0f32, 1.0] {
+    let set = kit.scenery("coop_sync_press", 0, || {
+        let mut g = Geo::new();
+        let deck = hex(0x3b2a78);
+        // Tarima con damero de luces y tres escalones hacia el público.
+        g.tex(Tex::Concrete).block(Vec3::new(0.0, -0.35, 0.0), Vec3::new(9.2, 0.35, 3.6), deck);
         for k in 0..3 {
-            let (w, h) = (1.15 - 0.1 * k as f32, 1.75);
-            g.tex(Tex::Wood).rounded_box(Vec3::new(s * 7.6, h * (k as f32 + 0.5), -1.5), Vec3::new(w, h / 2.0 - 0.03, 0.85), 0.08, hex(0x2d2350));
-            g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 7.6, h * (k as f32 + 0.44), -0.64), Quat::from_rotation_x(FRAC_PI_2), 0.62, 0.07, [hex(0xff4fa0), GILT, hex(0x35cfe8)][k]);
-            g.tex(Tex::Plain).disc_z(Vec3::new(s * 7.6, h * (k as f32 + 0.44), -0.64), 0.6, hex(0x171028));
-            for d in [-0.75f32, 0.75] {
-                g.tex(Tex::Metal).ball(Vec3::new(s * 7.6 + d, h * (k as f32 + 0.86), -0.64), 0.08, hex(0xb8a8e8));
+            g.tex(Tex::Concrete).block(Vec3::new(0.0, -0.35 - 0.24 * (k + 1) as f32, 3.6 + 0.35 * k as f32), Vec3::new(9.2 + 0.4 * k as f32, 0.35, 0.36), darken(deck, 0.12 * k as f32));
+            g.tex(Tex::Lamp).block(Vec3::new(0.0, -0.09 - 0.24 * k as f32, 3.62 + 0.36 * k as f32), Vec3::new(9.1 + 0.4 * k as f32, 0.035, 0.02), [hex(0xff4fa0), hex(0x8a5cff), hex(0x35cfe8)][k]);
+        }
+        for i in 0..16 * 6 {
+            let (x, z) = ((i % 16) as f32 - 7.5, (i / 16) as f32 - 2.2);
+            let d = dice(i + 7);
+            let c = [hex(0x5a3fb0), hex(0x47308f), hex(0x6a4cc4)][(i % 16 + i / 16) % 3];
+            g.tex(if d > 0.9 { Tex::Lamp } else { Tex::Tiles }).block(Vec3::new(x * 1.12, 0.015, z), Vec3::new(0.52, 0.03, 0.46), if d > 0.9 { hex(0x7a4cff) } else { c });
+        }
+        // Peanas redondas, una por jugador, con su color.
+        for (i, x) in [-SPOT, SPOT].into_iter().enumerate() {
+            let at = Vec3::new(x, 0.0, 1.1);
+            g.tex(Tex::Concrete).cylinder(at, 1.05, 0.34, 0.06, hex(0xf3ecff));
+            g.tex(Tex::Lamp).torus(at + Vec3::Y * 0.2, 1.06, 0.055, PLAYER_COLORS[i]);
+            g.lathe(at + Vec3::Y * 0.345, &[(0.95, 0.0), (0.8, 0.0)], 40, PLAYER_COLORS[i]);
+            g.tex(Tex::Velvet).lathe(at + Vec3::Y * 0.345, &[(0.78, 0.0), (0.0, 0.0)], 40, darken(PLAYER_COLORS[i], 0.35));
+        }
+        // Pantalla: fondo oscuro con retícula, marco dorado y neones.
+        let mid = (TOP + 0.9) / 2.0;
+        g.tex(Tex::Plain).block(Vec3::new(0.0, mid, WALL - 0.12), Vec3::new(HALF + 0.35, mid + 0.35, 0.1), hex(0x1a1147));
+        for k in 0..11 {
+            let x = (k as f32 - 5.0) * HALF / 5.0;
+            g.tex(Tex::Lamp).block(Vec3::new(x, mid, WALL), Vec3::new(if k == 5 { 0.03 } else { 0.014 }, mid, 0.01), if k == 5 { hex(0x6a50d8) } else { hex(0x33237a) });
+        }
+        for k in 0..9 {
+            g.block(Vec3::new(0.0, 0.6 + k as f32, WALL), Vec3::new(HALF, 0.014, 0.01), hex(0x33237a));
+        }
+        let arch: Vec<Vec3> = (0..=30).map(|i| { let a = i as f32 / 30.0 * PI; Vec3::new((HALF + 0.75) * a.cos(), TOP + 0.35 + 1.5 * a.sin(), WALL + 0.05) }).collect();
+        g.tex(Tex::Metal).tube(&arch, 0.24, GILT);
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Metal).capsule(Vec3::new(s * (HALF + 0.75), 0.0, WALL + 0.05), Vec3::new(s * (HALF + 0.75), TOP + 0.35, WALL + 0.05), 0.24, 0.24, GILT);
+            g.tex(Tex::Lamp).capsule(Vec3::new(s * (HALF + 0.42), 0.2, WALL + 0.1), Vec3::new(s * (HALF + 0.42), TOP + 0.2, WALL + 0.1), 0.055, 0.055, PLAYER_COLORS[(s > 0.0) as usize]);
+        }
+        for i in 0..19 {
+            let a = (i as f32 + 0.5) / 19.0 * PI;
+            g.tex(Tex::Lamp).ball(Vec3::new((HALF + 0.75) * a.cos(), TOP + 0.35 + 1.5 * a.sin(), WALL + 0.32), 0.12, hex(0xfff0b0));
+        }
+        g.tex(Tex::Plain).prism(&(0..=20).map(|i| { let a = i as f32 / 20.0 * PI; Vec2::new((HALF + 0.6) * a.cos(), 1.4 * a.sin()) }).collect::<Vec<_>>(), 0.16, xyz(0.0, TOP + 0.35, WALL - 0.1), hex(0x4a2a9c));
+        g.append(&crate::props::heart(hex(0xff4f8f)), xyz(0.0, TOP + 1.05, WALL + 0.1).with_scale(Vec3::splat(0.72)));
+        for s in [-1.0f32, 1.0] {
+            g.append(&star(0.34, GILT), xyz(s * 1.7, TOP + 0.95, WALL + 0.1));
+            g.append(&star(0.24, hex(0xfff0b0)), xyz(s * 2.9, TOP + 0.75, WALL + 0.1));
+        }
+        // Raíles de la zona dorada.
+        for y in [ZONE - 0.42, ZONE + 0.42] {
+            g.tex(Tex::Metal).capsule(Vec3::new(-HALF - 0.5, y, WALL + 0.12), Vec3::new(HALF + 0.5, y, WALL + 0.12), 0.075, 0.075, GILT);
+        }
+        // Torres de altavoces y celosía con focos.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..3 {
+                let (w, h) = (1.15 - 0.1 * k as f32, 1.75);
+                g.tex(Tex::Wood).rounded_box(Vec3::new(s * 7.6, h * (k as f32 + 0.5), -1.5), Vec3::new(w, h / 2.0 - 0.03, 0.85), 0.08, hex(0x2d2350));
+                g.tex(Tex::Metal).torus_oriented(Vec3::new(s * 7.6, h * (k as f32 + 0.44), -0.64), Quat::from_rotation_x(FRAC_PI_2), 0.62, 0.07, [hex(0xff4fa0), GILT, hex(0x35cfe8)][k]);
+                g.tex(Tex::Plain).disc_z(Vec3::new(s * 7.6, h * (k as f32 + 0.44), -0.64), 0.6, hex(0x171028));
+                for d in [-0.75f32, 0.75] {
+                    g.tex(Tex::Metal).ball(Vec3::new(s * 7.6 + d, h * (k as f32 + 0.86), -0.64), 0.08, hex(0xb8a8e8));
+                }
+            }
+            g.append(&stand(9.0, 5, 40 + s as i32 as usize % 7), put(s * 13.4, -1.0, 1.6, -s * 0.85, 1.0));
+        }
+        g.tex(Tex::Metal);
+        for y in [8.4f32, 9.1] {
+            g.capsule(Vec3::new(-13.0, y, 1.0), Vec3::new(-6.6, y, 1.0), 0.06, 0.06, hex(0x8f86b8)).capsule(Vec3::new(6.6, y, 1.0), Vec3::new(13.0, y, 1.0), 0.06, 0.06, hex(0x8f86b8));
+        }
+        for k in 0..12 {
+            let s = if k < 6 { -1.0f32 } else { 1.0 };
+            let x = s * (6.7 + (k % 6) as f32 * 1.05);
+            g.tex(Tex::Metal).capsule(Vec3::new(x, 8.4, 1.0), Vec3::new(x + s * 0.5, 9.1, 1.0), 0.04, 0.04, hex(0x8f86b8));
+            if k % 2 == 0 {
+                g.append(&spotlight([hex(0xff7fc0), hex(0x8fe0ff), hex(0xffe08a)][k / 2 % 3]), xyz(x, 7.7, 1.1));
             }
         }
-        g.append(&stand(9.0, 5, 40 + s as i32 as usize % 7), put(s * 13.4, -1.0, 1.6, -s * 0.85, 1.0));
-    }
-    g.tex(Tex::Metal);
-    for y in [8.4f32, 9.1] {
-        g.capsule(Vec3::new(-13.0, y, 1.0), Vec3::new(-6.6, y, 1.0), 0.06, 0.06, hex(0x8f86b8)).capsule(Vec3::new(6.6, y, 1.0), Vec3::new(13.0, y, 1.0), 0.06, 0.06, hex(0x8f86b8));
-    }
-    for k in 0..12 {
-        let s = if k < 6 { -1.0f32 } else { 1.0 };
-        let x = s * (6.7 + (k % 6) as f32 * 1.05);
-        g.tex(Tex::Metal).capsule(Vec3::new(x, 8.4, 1.0), Vec3::new(x + s * 0.5, 9.1, 1.0), 0.04, 0.04, hex(0x8f86b8));
-        if k % 2 == 0 {
-            g.append(&spotlight([hex(0xff7fc0), hex(0x8fe0ff), hex(0xffe08a)][k / 2 % 3]), xyz(x, 7.7, 1.1));
+        // Primera fila del público, a contraluz y con sus barritas de luz.
+        for k in 0..26 {
+            let x = (k as f32 - 12.5) * 0.82 + 0.3 * (dice(k) - 0.5);
+            let (y, z) = (-1.55 + 0.25 * dice(k + 60), 6.3 + 0.5 * dice(k + 40));
+            g.tex(Tex::Cloth).ellipsoid_res(Vec3::new(x, y - 0.45, z), Vec3::new(0.36, 0.5, 0.25), hex(0x2a1d5c), 10, 7);
+            g.tex(Tex::Hair).ellipsoid_res(Vec3::new(x, y + 0.2, z), Vec3::new(0.23, 0.26, 0.23), mix(hex(0x3a2874), hex(0x6a4a9c), dice(k + 9)), 10, 7);
+            if k % 2 == 0 {
+                let top = Vec3::new(x + 0.4, y + 0.75 + 0.3 * dice(k + 5), z - 0.1);
+                g.tex(Tex::Cloth).capsule(Vec3::new(x + 0.28, y - 0.3, z), top, 0.08, 0.06, hex(0x3a2874));
+                g.tex(Tex::Lamp).capsule(top, top + Vec3::new(0.12 * (dice(k + 3) - 0.5), 0.45, 0.0), 0.05, 0.05, PLAYER_COLORS[k / 2 % 8]);
+            }
         }
-    }
-    // Primera fila del público, a contraluz y con sus barritas de luz.
-    for k in 0..26 {
-        let x = (k as f32 - 12.5) * 0.82 + 0.3 * (dice(k) - 0.5);
-        let (y, z) = (-1.55 + 0.25 * dice(k + 60), 6.3 + 0.5 * dice(k + 40));
-        g.tex(Tex::Cloth).ellipsoid_res(Vec3::new(x, y - 0.45, z), Vec3::new(0.36, 0.5, 0.25), hex(0x2a1d5c), 10, 7);
-        g.tex(Tex::Hair).ellipsoid_res(Vec3::new(x, y + 0.2, z), Vec3::new(0.23, 0.26, 0.23), mix(hex(0x3a2874), hex(0x6a4a9c), dice(k + 9)), 10, 7);
-        if k % 2 == 0 {
-            let top = Vec3::new(x + 0.4, y + 0.75 + 0.3 * dice(k + 5), z - 0.1);
-            g.tex(Tex::Cloth).capsule(Vec3::new(x + 0.28, y - 0.3, z), top, 0.08, 0.06, hex(0x3a2874));
-            g.tex(Tex::Lamp).capsule(top, top + Vec3::new(0.12 * (dice(k + 3) - 0.5), 0.45, 0.0), 0.05, 0.05, PLAYER_COLORS[k / 2 % 8]);
-        }
-    }
-    ground(&mut g, Tex::Concrete, -1.9, 60.0, hex(0x241a55));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x5a37b0), hex(0x140c3c))];
+        ground(&mut g, Tex::Concrete, -1.9, 60.0, hex(0x241a55));
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, hex(0x5a37b0), hex(0x140c3c))];
     // Bola de espejos.
     let mut b = Geo::new();
     b.tex(Tex::Metal).ellipsoid(Vec3::ZERO, Vec3::splat(0.78), hex(0x9f98d8));

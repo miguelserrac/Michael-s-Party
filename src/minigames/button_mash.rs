@@ -89,59 +89,62 @@ fn cannon(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Grass, -0.02, 70.0, hex(0xc4e08e));
-    // Pista: un carril de color por jugador posible, separados por cal.
-    for (i, x) in row(8, GAP).into_iter().enumerate() {
-        g.tex(Tex::Sand).block(Vec3::new(x, 0.0, 1.0), Vec3::new(GAP / 2.0, 0.03, 5.6), mix(PLAYER_COLORS[i], hex(0xffb48c), 0.42));
-        g.tex(Tex::Concrete).block(Vec3::new(x + GAP / 2.0, 0.012, 1.0), Vec3::new(0.045, 0.03, 5.6), Color::WHITE);
-    }
-    g.tex(Tex::Concrete).block(Vec3::new(-GAP * 4.0, 0.012, 1.0), Vec3::new(0.045, 0.03, 5.6), Color::WHITE);
-    // Gradas del fondo y de los lados, con faldón a rayas.
-    g.append(&stand(28.0, 7, 11), xyz(0.0, 1.3, -8.4));
-    g.tex(Tex::Stripes).block(Vec3::new(0.0, 0.85, -7.8), Vec3::new(14.3, 0.85, 0.08), Color::WHITE);
-    for s in [-1.0f32, 1.0] {
-        g.append(&stand(12.0, 6, 700), put(s * 17.4, 1.3, -3.2, -s * 0.95, 1.0));
-        g.tex(Tex::Stripes).block_q(Vec3::new(s * 16.9, 0.85, -2.9), Quat::from_rotation_y(-s * 0.95), Vec3::new(6.2, 0.85, 0.08), Color::WHITE);
-        // Torres de focos.
-        let x = s * 13.4;
-        g.tex(Tex::Metal);
-        for (dx, dz) in [(-0.35, -0.35), (0.35, -0.35), (0.35, 0.35), (-0.35, 0.35)] {
-            g.capsule(Vec3::new(x + dx, 0.0, -7.2 + dz), Vec3::new(x + dx * 0.5, 11.0, -7.2 + dz * 0.5), 0.07, 0.05, hex(0xd6dce6));
+    let set = kit.scenery("button_mash", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Grass, -0.02, 70.0, hex(0xc4e08e));
+        // Pista: un carril de color por jugador posible, separados por cal.
+        for (i, x) in row(8, GAP).into_iter().enumerate() {
+            g.tex(Tex::Sand).block(Vec3::new(x, 0.0, 1.0), Vec3::new(GAP / 2.0, 0.03, 5.6), mix(PLAYER_COLORS[i], hex(0xffb48c), 0.42));
+            g.tex(Tex::Concrete).block(Vec3::new(x + GAP / 2.0, 0.012, 1.0), Vec3::new(0.045, 0.03, 5.6), Color::WHITE);
         }
-        for k in 0..9 {
-            let y = 0.8 + k as f32 * 1.15;
-            let f = if k % 2 == 0 { 0.33 } else { -0.33 };
-            g.capsule(Vec3::new(x - f, y, -6.87), Vec3::new(x + f, y + 1.1, -6.9), 0.03, 0.03, hex(0xd6dce6));
+        g.tex(Tex::Concrete).block(Vec3::new(-GAP * 4.0, 0.012, 1.0), Vec3::new(0.045, 0.03, 5.6), Color::WHITE);
+        // Gradas del fondo y de los lados, con faldón a rayas.
+        g.append(&stand(28.0, 7, 11), xyz(0.0, 1.3, -8.4));
+        g.tex(Tex::Stripes).block(Vec3::new(0.0, 0.85, -7.8), Vec3::new(14.3, 0.85, 0.08), Color::WHITE);
+        for s in [-1.0f32, 1.0] {
+            g.append(&stand(12.0, 6, 700), put(s * 17.4, 1.3, -3.2, -s * 0.95, 1.0));
+            g.tex(Tex::Stripes).block_q(Vec3::new(s * 16.9, 0.85, -2.9), Quat::from_rotation_y(-s * 0.95), Vec3::new(6.2, 0.85, 0.08), Color::WHITE);
+            // Torres de focos.
+            let x = s * 13.4;
+            g.tex(Tex::Metal);
+            for (dx, dz) in [(-0.35, -0.35), (0.35, -0.35), (0.35, 0.35), (-0.35, 0.35)] {
+                g.capsule(Vec3::new(x + dx, 0.0, -7.2 + dz), Vec3::new(x + dx * 0.5, 11.0, -7.2 + dz * 0.5), 0.07, 0.05, hex(0xd6dce6));
+            }
+            for k in 0..9 {
+                let y = 0.8 + k as f32 * 1.15;
+                let f = if k % 2 == 0 { 0.33 } else { -0.33 };
+                g.capsule(Vec3::new(x - f, y, -6.87), Vec3::new(x + f, y + 1.1, -6.9), 0.03, 0.03, hex(0xd6dce6));
+            }
+            g.block(Vec3::new(x, 11.6, -7.0), Vec3::new(1.5, 0.85, 0.12), hex(0x4a5468));
+            for k in 0..8 {
+                let p = Vec3::new(x + (k % 4) as f32 * 0.72 - 1.08, 11.25 + (k / 4) as f32 * 0.72, -6.86);
+                g.tex(Tex::Lamp).ellipsoid_res(p, Vec3::new(0.27, 0.27, 0.08), hex(0xfff4c8), 16, 9);
+            }
+            for k in 0..4 {
+                let at = Vec3::new(s * (10.6 + k as f32 * 0.9), 0.0, 1.5 + k as f32 * 1.1);
+                g.tex(Tex::Stripes).cylinder(at, 0.05, 3.6, 0.01, Color::WHITE);
+                g.tex(Tex::Cloth).surface(10, 4, false, |u, v| at + Vec3::new(-s * u * 1.2, 2.7 + v * 0.8, 0.12 * (u * 6.0 + k as f32).sin()), |_, _| PLAYER_COLORS[(k * 2 + 1) % 8]);
+                g.surface(10, 4, false, |u, v| at + Vec3::new(-s * (1.0 - u) * 1.2, 2.7 + v * 0.8, 0.12 * ((1.0 - u) * 6.0 + k as f32).sin()), |_, _| PLAYER_COLORS[(k * 2 + 1) % 8]);
+            }
+            bunting(&mut g, Vec3::new(0.0, 8.9, -7.4), Vec3::new(x, 10.2, -6.6), 1.4);
         }
-        g.block(Vec3::new(x, 11.6, -7.0), Vec3::new(1.5, 0.85, 0.12), hex(0x4a5468));
-        for k in 0..8 {
-            let p = Vec3::new(x + (k % 4) as f32 * 0.72 - 1.08, 11.25 + (k / 4) as f32 * 0.72, -6.86);
-            g.tex(Tex::Lamp).ellipsoid_res(p, Vec3::new(0.27, 0.27, 0.08), hex(0xfff4c8), 16, 9);
+        // Marcador gigante con un reloj.
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 9.6, -15.6), Vec3::new(4.4, 1.9, 0.25), 0.15, hex(0x7a3fb0));
+        g.tex(Tex::Plain).block(Vec3::new(0.0, 9.6, -15.3), Vec3::new(4.0, 1.5, 0.06), hex(0x2c1f4a));
+        g.append(&star(1.1, hex(0xffd23a)), xyz(0.0, 9.6, -15.1));
+        for s in [-1.0f32, 1.0] {
+            for k in 0..3 {
+                g.append(&star(0.45, lighten(PLAYER_COLORS[k + 1], 0.2)), xyz(s * (1.7 + k as f32 * 0.85), 9.6 + 0.35 * (k as f32 * 2.0).sin(), -15.1));
+            }
+            g.tex(Tex::Metal).cylinder(Vec3::new(s * 3.4, 0.0, -15.9), 0.18, 8.2, 0.02, hex(0xd6dce6));
         }
-        for k in 0..4 {
-            let at = Vec3::new(s * (10.6 + k as f32 * 0.9), 0.0, 1.5 + k as f32 * 1.1);
-            g.tex(Tex::Stripes).cylinder(at, 0.05, 3.6, 0.01, Color::WHITE);
-            g.tex(Tex::Cloth).surface(10, 4, false, |u, v| at + Vec3::new(-s * u * 1.2, 2.7 + v * 0.8, 0.12 * (u * 6.0 + k as f32).sin()), |_, _| PLAYER_COLORS[(k * 2 + 1) % 8]);
-            g.surface(10, 4, false, |u, v| at + Vec3::new(-s * (1.0 - u) * 1.2, 2.7 + v * 0.8, 0.12 * ((1.0 - u) * 6.0 + k as f32).sin()), |_, _| PLAYER_COLORS[(k * 2 + 1) % 8]);
+        // Guirnaldas de luces a lo largo de la valla de publicidad.
+        for k in 0..56usize {
+            g.tex(Tex::Lamp).ball(Vec3::new(-13.9 + 0.505 * k as f32, 1.76, -7.68), 0.085, [hex(0xffe58a), hex(0xff8fb0), hex(0x8fe0ff)][k % 3]);
         }
-        bunting(&mut g, Vec3::new(0.0, 8.9, -7.4), Vec3::new(x, 10.2, -6.6), 1.4);
-    }
-    // Marcador gigante con un reloj.
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 9.6, -15.6), Vec3::new(4.4, 1.9, 0.25), 0.15, hex(0x7a3fb0));
-    g.tex(Tex::Plain).block(Vec3::new(0.0, 9.6, -15.3), Vec3::new(4.0, 1.5, 0.06), hex(0x2c1f4a));
-    g.append(&star(1.1, hex(0xffd23a)), xyz(0.0, 9.6, -15.1));
-    for s in [-1.0f32, 1.0] {
-        for k in 0..3 {
-            g.append(&star(0.45, lighten(PLAYER_COLORS[k + 1], 0.2)), xyz(s * (1.7 + k as f32 * 0.85), 9.6 + 0.35 * (k as f32 * 2.0).sin(), -15.1));
-        }
-        g.tex(Tex::Metal).cylinder(Vec3::new(s * 3.4, 0.0, -15.9), 0.18, 8.2, 0.02, hex(0xd6dce6));
-    }
-    // Guirnaldas de luces a lo largo de la valla de publicidad.
-    for k in 0..56usize {
-        g.tex(Tex::Lamp).ball(Vec3::new(-13.9 + 0.505 * k as f32, 1.76, -7.68), 0.085, [hex(0xffe58a), hex(0xff8fb0), hex(0x8fe0ff)][k % 3]);
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g
+    });
+    let mut kids = vec![set];
     // Forofos con pompones que botan, delante de la grada.
     for k in 0..12usize {
         let x = -12.1 + 2.2 * k as f32;

@@ -313,7 +313,7 @@ fn paint(a: Art) -> Painter {
 }
 
 /// Materiales de todas las casillas; se pintan una vez al arrancar.
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct TileArt(HashMap<Art, (Handle<Surface>, Handle<Image>)>);
 
 impl TileArt {

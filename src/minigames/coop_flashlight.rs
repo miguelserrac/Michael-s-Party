@@ -465,69 +465,74 @@ fn bat() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut kids = vec![];
-    let mut g = Geo::new();
-    meadow(&mut g, Tex::Grass, 0.0, 26.0, 120.0, hex(0x4f8a78));
-    // Plaza empedrada, camino a la mansión y tarima con estrella.
-    let disc = |g: &mut Geo, t: Tex, r: f32, y: f32, c: Color| {
-        let rim: Vec<Vec3> = (0..56).map(|k| { let a = -(k as f32) / 56.0 * TAU; floor(HOME, y) + Vec3::new(a.cos() * r, 0.0, a.sin() * r) }).collect();
-        g.tex(t).fan(floor(HOME, y), &rim, |_| Vec3::Y, c);
-    };
-    disc(&mut g, Tex::Cobble, 8.6, 0.03, hex(0xa9a4cc));
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, 0.0, -9.0), Vec3::new(1.7, 0.035, 5.0), hex(0x9a94c0));
-    g.tex(Tex::Rock).torus(floor(HOME, 0.03), 8.7, 0.16, hex(0x8a86a8));
-    g.tex(Tex::Masonry).cylinder(floor(HOME, 0.0), 1.75, 0.22, 0.06, hex(0xc9c2e4));
-    let star: Vec<Vec3> = star_outline(5, 1.35, 0.62).iter().map(|p| floor(HOME + Vec2::new(p.x, -p.y), 0.232)).collect();
-    g.tex(Tex::Rock).fan(floor(HOME, 0.232), &star, |_| Vec3::Y, hex(0xffcf6a));
-    g.append(&mansion(), xyz(0.0, 0.0, -17.0));
-    // Verja con pilares a los lados de la mansión y por los costados.
-    let iron = hex(0x4a4470);
-    for s in [-1.0f32, 1.0] {
-        for (a, b, n) in [(Vec3::new(s * 8.0, 0.0, -13.5), Vec3::new(s * 15.5, 0.0, -11.0), 12), (Vec3::new(s * 15.5, 0.0, -11.0), Vec3::new(s * 17.5, 0.0, 2.0), 20)] {
-            for k in 0..=n {
-                let p = a.lerp(b, k as f32 / n as f32);
-                if k == 0 || k == n {
-                    g.tex(Tex::Masonry).block(p + Vec3::Y * 1.0, Vec3::new(0.35, 1.05, 0.35), hex(0x8f88b0)).block(p + Vec3::Y * 2.1, Vec3::new(0.45, 0.1, 0.45), hex(0xb0a8d0));
-                    g.append(&pumpkin(k + 3), Transform::from_translation(p + Vec3::Y * 2.18).with_rotation(Quat::from_rotation_y(-s * 0.6)).with_scale(Vec3::splat(0.8)));
-                } else {
-                    g.tex(Tex::Metal).capsule(p, p + Vec3::Y * 1.75, 0.045, 0.045, iron).cone(p + Vec3::Y * 1.75, 0.09, 0.26, iron);
+    let set = kit.scenery("coop_flashlight", 0, || {
+        let mut g = Geo::new();
+        meadow(&mut g, Tex::Grass, 0.0, 26.0, 120.0, hex(0x4f8a78));
+        // Plaza empedrada, camino a la mansión y tarima con estrella.
+        let disc = |g: &mut Geo, t: Tex, r: f32, y: f32, c: Color| {
+            let rim: Vec<Vec3> = (0..56).map(|k| { let a = -(k as f32) / 56.0 * TAU; floor(HOME, y) + Vec3::new(a.cos() * r, 0.0, a.sin() * r) }).collect();
+            g.tex(t).fan(floor(HOME, y), &rim, |_| Vec3::Y, c);
+        };
+        disc(&mut g, Tex::Cobble, 8.6, 0.03, hex(0xa9a4cc));
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, 0.0, -9.0), Vec3::new(1.7, 0.035, 5.0), hex(0x9a94c0));
+        g.tex(Tex::Rock).torus(floor(HOME, 0.03), 8.7, 0.16, hex(0x8a86a8));
+        g.tex(Tex::Masonry).cylinder(floor(HOME, 0.0), 1.75, 0.22, 0.06, hex(0xc9c2e4));
+        let star: Vec<Vec3> = star_outline(5, 1.35, 0.62).iter().map(|p| floor(HOME + Vec2::new(p.x, -p.y), 0.232)).collect();
+        g.tex(Tex::Rock).fan(floor(HOME, 0.232), &star, |_| Vec3::Y, hex(0xffcf6a));
+        g.append(&mansion(), xyz(0.0, 0.0, -17.0));
+        // Verja con pilares a los lados de la mansión y por los costados.
+        let iron = hex(0x4a4470);
+        for s in [-1.0f32, 1.0] {
+            for (a, b, n) in [(Vec3::new(s * 8.0, 0.0, -13.5), Vec3::new(s * 15.5, 0.0, -11.0), 12), (Vec3::new(s * 15.5, 0.0, -11.0), Vec3::new(s * 17.5, 0.0, 2.0), 20)] {
+                for k in 0..=n {
+                    let p = a.lerp(b, k as f32 / n as f32);
+                    if k == 0 || k == n {
+                        g.tex(Tex::Masonry).block(p + Vec3::Y * 1.0, Vec3::new(0.35, 1.05, 0.35), hex(0x8f88b0)).block(p + Vec3::Y * 2.1, Vec3::new(0.45, 0.1, 0.45), hex(0xb0a8d0));
+                        g.append(&pumpkin(k + 3), Transform::from_translation(p + Vec3::Y * 2.18).with_rotation(Quat::from_rotation_y(-s * 0.6)).with_scale(Vec3::splat(0.8)));
+                    } else {
+                        g.tex(Tex::Metal).capsule(p, p + Vec3::Y * 1.75, 0.045, 0.045, iron).cone(p + Vec3::Y * 1.75, 0.09, 0.26, iron);
+                    }
+                }
+                for y in [0.4f32, 1.5] {
+                    g.tex(Tex::Metal).capsule(a + Vec3::Y * y, b + Vec3::Y * y, 0.05, 0.05, iron);
                 }
             }
-            for y in [0.4f32, 1.5] {
-                g.tex(Tex::Metal).capsule(a + Vec3::Y * y, b + Vec3::Y * y, 0.05, 0.05, iron);
+            g.append(&lamp_post(), put(s * 6.6, 0.0, -9.6, 0.0, 1.25));
+            g.append(&hay(), put(s * 9.6, 0.0, 3.4, s * 0.5, 1.0));
+            g.append(&pumpkin(20 + s as usize), put(s * 9.5, 0.85, 3.4, -s * 0.5, 0.85));
+        }
+        // Calabazas, lápidas, árboles y piedras, fuera del empedrado.
+        for (k, (x, z, s)) in [(-2.9f32, -11.2f32, 1.2f32), (2.9, -11.2, 1.2), (-9.4, -2.6, 1.3), (-10.3, -1.7, 0.85), (9.6, -3.2, 1.3), (10.4, -2.2, 0.9), (-7.7, 5.6, 1.4), (8.0, 5.4, 1.3), (-4.4, -10.2, 0.8), (4.5, -10.0, 0.9)].into_iter().enumerate() {
+            g.append(&pumpkin(k), put(x, 0.0, z, (HOME.x - x).atan2(9.0 - z), s));
+        }
+        for (k, (x, z)) in [(-8.8f32, -8.4f32), (-10.7, -7.2), (-12.2, -5.0), (8.7, -8.6), (10.8, -7.4), (12.4, -5.2), (-12.6, -0.6), (12.8, -0.4)].into_iter().enumerate() {
+            g.append(&tombstone(k), put(x, 0.0, z, 0.35 * (dice(k) - 0.5) - x * 0.03, 1.1).mul_transform(Transform::from_rotation(Quat::from_rotation_z(0.2 * (dice(k + 5) - 0.5)))));
+            g.append(&props::flowers([hex(0xd98cff), hex(0x8fd0ff)][k % 2], k as f32), put(x + 0.8, 0.0, z + 0.4, k as f32, 1.7));
+        }
+        for (k, (x, z, s)) in [(-12.4f32, -9.6f32, 1.45f32), (12.6, -9.8, 1.5), (-14.6, 0.8, 1.35), (14.8, 0.4, 1.4), (-17.0, -14.0, 1.8), (17.0, -14.5, 1.8), (-9.0, -15.6, 1.5), (9.8, -16.0, 1.6)].into_iter().enumerate() {
+            g.append(&bare_tree(k * 7), put(x, 0.0, z, k as f32, s));
+        }
+        for k in 0..26usize {
+            let a = -0.3 + (PI + 0.6) * dice(k + 200);
+            let r = 9.6 + 9.0 * dice(k + 240);
+            let p = HOME + Vec2::new(a.cos(), -a.sin()) * r;
+            if p.x.abs() > 6.6 || p.y > -12.0 {
+                g.append(&props::bush(mix(hex(0x3f7a70), hex(0x5a6aa8), dice(k)), k as f32), put(p.x, -0.05, p.y, k as f32, 1.3 + 0.9 * dice(k + 60)));
             }
         }
-        g.append(&lamp_post(), put(s * 6.6, 0.0, -9.6, 0.0, 1.25));
-        kids.push(lamp(kit, Vec3::new(s * 6.6, 3.6, -9.2), hex(0xffb95a), 260_000.0, 11.0));
-        g.append(&hay(), put(s * 9.6, 0.0, 3.4, s * 0.5, 1.0));
-        g.append(&pumpkin(20 + s as usize), put(s * 9.5, 0.85, 3.4, -s * 0.5, 0.85));
-    }
-    // Calabazas, lápidas, árboles y piedras, fuera del empedrado.
-    for (k, (x, z, s)) in [(-2.9f32, -11.2f32, 1.2f32), (2.9, -11.2, 1.2), (-9.4, -2.6, 1.3), (-10.3, -1.7, 0.85), (9.6, -3.2, 1.3), (10.4, -2.2, 0.9), (-7.7, 5.6, 1.4), (8.0, 5.4, 1.3), (-4.4, -10.2, 0.8), (4.5, -10.0, 0.9)].into_iter().enumerate() {
-        g.append(&pumpkin(k), put(x, 0.0, z, (HOME.x - x).atan2(9.0 - z), s));
-    }
-    for (k, (x, z)) in [(-8.8f32, -8.4f32), (-10.7, -7.2), (-12.2, -5.0), (8.7, -8.6), (10.8, -7.4), (12.4, -5.2), (-12.6, -0.6), (12.8, -0.4)].into_iter().enumerate() {
-        g.append(&tombstone(k), put(x, 0.0, z, 0.35 * (dice(k) - 0.5) - x * 0.03, 1.1).mul_transform(Transform::from_rotation(Quat::from_rotation_z(0.2 * (dice(k + 5) - 0.5)))));
-        g.append(&props::flowers([hex(0xd98cff), hex(0x8fd0ff)][k % 2], k as f32), put(x + 0.8, 0.0, z + 0.4, k as f32, 1.7));
-    }
-    for (k, (x, z, s)) in [(-12.4f32, -9.6f32, 1.45f32), (12.6, -9.8, 1.5), (-14.6, 0.8, 1.35), (14.8, 0.4, 1.4), (-17.0, -14.0, 1.8), (17.0, -14.5, 1.8), (-9.0, -15.6, 1.5), (9.8, -16.0, 1.6)].into_iter().enumerate() {
-        g.append(&bare_tree(k * 7), put(x, 0.0, z, k as f32, s));
-    }
-    for k in 0..26usize {
-        let a = -0.3 + (PI + 0.6) * dice(k + 200);
-        let r = 9.6 + 9.0 * dice(k + 240);
-        let p = HOME + Vec2::new(a.cos(), -a.sin()) * r;
-        if p.x.abs() > 6.6 || p.y > -12.0 {
-            g.append(&props::bush(mix(hex(0x3f7a70), hex(0x5a6aa8), dice(k)), k as f32), put(p.x, -0.05, p.y, k as f32, 1.3 + 0.9 * dice(k + 60)));
+        // Colinas y bosque recortados contra el cielo.
+        for k in 0..11usize {
+            let x = -75.0 + 15.0 * k as f32;
+            g.tex(Tex::Grass).ellipsoid(Vec3::new(x, -3.0, -62.0 - 8.0 * dice(k)), Vec3::new(16.0, 9.0 + 4.0 * dice(k + 4), 10.0), hex(0x3f5f8a));
+            g.append(&props::pine(hex(0x35607a), 2.0), put(-34.0 + 6.8 * k as f32, 0.0, -31.0 - 5.0 * dice(k + 8), k as f32, 5.4 + 2.0 * dice(k)));
         }
+        g
+    });
+    let mut kids = vec![];
+    for s in [-1.0f32, 1.0] {
+        kids.push(lamp(kit, Vec3::new(s * 6.6, 3.6, -9.2), hex(0xffb95a), 260_000.0, 11.0));
     }
-    // Colinas y bosque recortados contra el cielo.
-    for k in 0..11usize {
-        let x = -75.0 + 15.0 * k as f32;
-        g.tex(Tex::Grass).ellipsoid(Vec3::new(x, -3.0, -62.0 - 8.0 * dice(k)), Vec3::new(16.0, 9.0 + 4.0 * dice(k + 4), 10.0), hex(0x3f5f8a));
-        g.append(&props::pine(hex(0x35607a), 2.0), put(-34.0 + 6.8 * k as f32, 0.0, -31.0 - 5.0 * dice(k + 8), k as f32, 5.4 + 2.0 * dice(k)));
-    }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     // La luna llena, con su halo.
     let glow = kit.mats.glow.clone();
     let add = light_material(kit);

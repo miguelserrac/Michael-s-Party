@@ -77,6 +77,7 @@ struct Curtain(f32, Vec3);
 struct Digits;
 
 pub fn plugin(app: &mut App) {
+    crate::rehearsal::learn(app, Game::Minigame(MinigameId::MentalCount), setup);
     app.add_systems(OnEnter(Screen::Minigame), setup.in_set(MinigameSet::Setup).run_if(is(MinigameId::MentalCount)))
         .add_systems(Update, play.in_set(MinigameSet::Play).run_if(playing(MinigameId::MentalCount)));
 }
@@ -138,55 +139,58 @@ fn sandglass(c: Color) -> (Geo, Geo) {
 /// El reino de los relojes, al caer la noche: engranajes, péndulos y relojes de arena entre nubes.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
     let mut kids = vec![crate::sky::dome(kit, hex(0xff9ccf), hex(0x3f35b8))];
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Cloth, -0.05, 90.0, hex(0xb7a2f0));
-    // El suelo es la esfera de un reloj: aros, y las horas encendidas.
-    g.tex(Tex::Cloth);
-    for (r, c) in [(9.6, 0xf6d9f2), (9.1, 0x8a6fd8), (6.3, 0xa88ee8), (5.9, 0xf0dcff), (5.6, 0xc3aef4)] {
-        g.lathe(Vec3::new(0.0, 0.006 * (12.0 - r), -0.6), &[(r, 0.0), (0.0, 0.0)], 72, hex(c));
-    }
-    for k in 0..12 {
-        let q = Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_6);
-        let long = if k % 3 == 0 { 0.95 } else { 0.5 };
-        g.tex(Tex::Lamp).block_q(Vec3::new(0.0, 0.045, -0.6) + q * Vec3::Z * 7.7, q, Vec3::new(if k % 3 == 0 { 0.22 } else { 0.12 }, 0.02, long), hex(0xffe08a));
-    }
-    // Bancos de nubes que lo abrazan todo.
-    g.tex(Tex::Plain);
-    for s in [-1.0f32, 1.0] {
-        for k in 0..13usize {
-            let f = k as f32;
-            let at = Vec3::new(s * (9.6 + 1.5 * (f % 5.0) + dice(k)), -0.5 + 0.3 * dice(k + 3), 3.4 - 1.35 * f);
-            let r = 1.25 + 0.95 * dice(k + 20);
-            g.ellipsoid(at, Vec3::new(r * 1.25, r, r), mix(hex(0xffe3f4), hex(0xcfc4ff), dice(k + 40)));
+    let set = kit.scenery("mental_count", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Cloth, -0.05, 90.0, hex(0xb7a2f0));
+        // El suelo es la esfera de un reloj: aros, y las horas encendidas.
+        g.tex(Tex::Cloth);
+        for (r, c) in [(9.6, 0xf6d9f2), (9.1, 0x8a6fd8), (6.3, 0xa88ee8), (5.9, 0xf0dcff), (5.6, 0xc3aef4)] {
+            g.lathe(Vec3::new(0.0, 0.006 * (12.0 - r), -0.6), &[(r, 0.0), (0.0, 0.0)], 72, hex(c));
         }
-    }
-    for k in 0..16usize {
-        let x = (k as f32 - 7.5) * 2.7;
-        let r = 1.7 + 1.1 * dice(k + 70);
-        g.ellipsoid(Vec3::new(x, -0.5, -12.5 - 2.0 * dice(k + 11)), Vec3::new(r * 1.4, r, r), mix(hex(0xffc9e6), hex(0xb9a8f8), dice(k + 80)));
-    }
-    // Torre del gran reloj: dos columnas, un arco y una corona de luces por detrás.
-    let halo = CLOCK - Vec3::Z * 0.45;
-    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    g.tex(Tex::Metal).torus_oriented(halo, flat, 3.1, 0.2, hex(0xe9b23e));
-    g.tex(Tex::Velvet).disc_z(halo - Vec3::Z * 0.05, 3.1, hex(0x5a3fb8));
-    for k in 0..24 {
-        let a = k as f32 / 24.0 * std::f32::consts::TAU;
-        g.tex(Tex::Lamp).ball(halo + Vec3::new(a.cos() * 3.1, a.sin() * 3.1, 0.2), 0.12, if k % 2 == 0 { hex(0xfff0b0) } else { hex(0xff9fd4) });
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&column(4.4, 0.42, hex(0xf3e4ff)), xyz(s * 3.55, 0.0, -5.1));
-        g.tex(Tex::Metal).ball(Vec3::new(s * 3.55, 4.75, -5.1), 0.42, hex(0xe9b23e));
-        g.append(&star(0.3, hex(0xffe08a)), xyz(s * 3.55, 5.5, -5.1));
-        g.append(&tall_clock(if s < 0.0 { hex(0xd8629c) } else { hex(0x4f86d8) }), put(s * 6.1, 0.0, -4.6, -s * 0.22, 1.0));
-        string_lights(&mut g, Vec3::new(s * 11.5, 6.6, -7.5), Vec3::new(s * 3.0, 7.7, -7.5), 0.9);
-    }
-    for k in 0..34usize {
-        let at = Vec3::new((dice(k) - 0.5) * 34.0, 3.6 + 8.0 * dice(k + 100), -16.0 - 3.0 * dice(k + 200));
-        g.append(&star(0.1 + 0.16 * dice(k + 300), hex(0xfff0b8)), Transform::from_translation(at).with_rotation(Quat::from_rotation_z(dice(k + 9))));
-    }
-    g.append(&moon(hex(0xfff0b4)), put(-8.6, 8.6, -14.0, 0.25, 1.5));
-    kids.push(kit.toy(g, Transform::IDENTITY));
+        for k in 0..12 {
+            let q = Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_6);
+            let long = if k % 3 == 0 { 0.95 } else { 0.5 };
+            g.tex(Tex::Lamp).block_q(Vec3::new(0.0, 0.045, -0.6) + q * Vec3::Z * 7.7, q, Vec3::new(if k % 3 == 0 { 0.22 } else { 0.12 }, 0.02, long), hex(0xffe08a));
+        }
+        // Bancos de nubes que lo abrazan todo.
+        g.tex(Tex::Plain);
+        for s in [-1.0f32, 1.0] {
+            for k in 0..13usize {
+                let f = k as f32;
+                let at = Vec3::new(s * (9.6 + 1.5 * (f % 5.0) + dice(k)), -0.5 + 0.3 * dice(k + 3), 3.4 - 1.35 * f);
+                let r = 1.25 + 0.95 * dice(k + 20);
+                g.ellipsoid(at, Vec3::new(r * 1.25, r, r), mix(hex(0xffe3f4), hex(0xcfc4ff), dice(k + 40)));
+            }
+        }
+        for k in 0..16usize {
+            let x = (k as f32 - 7.5) * 2.7;
+            let r = 1.7 + 1.1 * dice(k + 70);
+            g.ellipsoid(Vec3::new(x, -0.5, -12.5 - 2.0 * dice(k + 11)), Vec3::new(r * 1.4, r, r), mix(hex(0xffc9e6), hex(0xb9a8f8), dice(k + 80)));
+        }
+        // Torre del gran reloj: dos columnas, un arco y una corona de luces por detrás.
+        let halo = CLOCK - Vec3::Z * 0.45;
+        let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        g.tex(Tex::Metal).torus_oriented(halo, flat, 3.1, 0.2, hex(0xe9b23e));
+        g.tex(Tex::Velvet).disc_z(halo - Vec3::Z * 0.05, 3.1, hex(0x5a3fb8));
+        for k in 0..24 {
+            let a = k as f32 / 24.0 * std::f32::consts::TAU;
+            g.tex(Tex::Lamp).ball(halo + Vec3::new(a.cos() * 3.1, a.sin() * 3.1, 0.2), 0.12, if k % 2 == 0 { hex(0xfff0b0) } else { hex(0xff9fd4) });
+        }
+        for s in [-1.0f32, 1.0] {
+            g.append(&column(4.4, 0.42, hex(0xf3e4ff)), xyz(s * 3.55, 0.0, -5.1));
+            g.tex(Tex::Metal).ball(Vec3::new(s * 3.55, 4.75, -5.1), 0.42, hex(0xe9b23e));
+            g.append(&star(0.3, hex(0xffe08a)), xyz(s * 3.55, 5.5, -5.1));
+            g.append(&tall_clock(if s < 0.0 { hex(0xd8629c) } else { hex(0x4f86d8) }), put(s * 6.1, 0.0, -4.6, -s * 0.22, 1.0));
+            string_lights(&mut g, Vec3::new(s * 11.5, 6.6, -7.5), Vec3::new(s * 3.0, 7.7, -7.5), 0.9);
+        }
+        for k in 0..34usize {
+            let at = Vec3::new((dice(k) - 0.5) * 34.0, 3.6 + 8.0 * dice(k + 100), -16.0 - 3.0 * dice(k + 200));
+            g.append(&star(0.1 + 0.16 * dice(k + 300), hex(0xfff0b8)), Transform::from_translation(at).with_rotation(Quat::from_rotation_z(dice(k + 9))));
+        }
+        g.append(&moon(hex(0xfff0b4)), put(-8.6, 8.6, -14.0, 0.25, 1.5));
+        g
+    });
+    kids.push(set);
 
     // Engranajes que giran despacio, cada uno a su aire: no sirven para contar.
     for (x, y, z, r, teeth, c, w) in [

@@ -315,116 +315,119 @@ fn robot(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Suelo de cemento con sus franjas de seguridad.
-    ground(&mut g, Tex::Concrete, 0.0, 34.0, hex(0xb9a893));
-    for k in 0..40 {
-        let x = (k as f32 - 19.5) * 0.62;
-        g.tex(Tex::Plain).block(Vec3::new(x, 0.012, 5.35), Vec3::new(0.31, 0.012, 0.2), if k % 2 == 0 { hex(0xffc021) } else { hex(0x34343c) });
-    }
-    // Nave: ladrillo, zócalo, pilares, ventanales y cerchas.
     let back = -9.0;
-    g.tex(Tex::Brick).block(Vec3::new(0.0, 5.5, back - 0.3), Vec3::new(19.0, 5.6, 0.3), hex(0xf2c6a4));
-    g.tex(Tex::Metal).block(Vec3::new(0.0, 0.6, back + 0.04), Vec3::new(19.0, 0.6, 0.06), hex(0x3f7f86));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Brick).block(Vec3::new(s * 13.5, 5.5, -2.0), Vec3::new(0.3, 5.6, 7.4), hex(0xe2b08c));
-        for z in [-6.5f32, -2.5, 1.5] {
-            g.tex(Tex::Metal).block(Vec3::new(s * 13.1, 5.0, z), Vec3::new(0.2, 5.0, 0.24), hex(0x4a6f7c));
+    let set = kit.scenery("coop_color_factory", 0, || {
+        let mut g = Geo::new();
+        // Suelo de cemento con sus franjas de seguridad.
+        ground(&mut g, Tex::Concrete, 0.0, 34.0, hex(0xb9a893));
+        for k in 0..40 {
+            let x = (k as f32 - 19.5) * 0.62;
+            g.tex(Tex::Plain).block(Vec3::new(x, 0.012, 5.35), Vec3::new(0.31, 0.012, 0.2), if k % 2 == 0 { hex(0xffc021) } else { hex(0x34343c) });
         }
-    }
-    for k in 0..6 {
-        let x = (k as f32 - 2.5) * 5.2;
-        g.tex(Tex::Metal).block(Vec3::new(x, 5.4, back + 0.15), Vec3::new(0.22, 5.4, 0.2), hex(0x4a6f7c));
-        for j in 0..9 {
-            g.ball(Vec3::new(x, 0.8 + j as f32 * 1.1, back + 0.36), 0.06, hex(0x7fa0aa));
+        // Nave: ladrillo, zócalo, pilares, ventanales y cerchas.
+        g.tex(Tex::Brick).block(Vec3::new(0.0, 5.5, back - 0.3), Vec3::new(19.0, 5.6, 0.3), hex(0xf2c6a4));
+        g.tex(Tex::Metal).block(Vec3::new(0.0, 0.6, back + 0.04), Vec3::new(19.0, 0.6, 0.06), hex(0x3f7f86));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Brick).block(Vec3::new(s * 13.5, 5.5, -2.0), Vec3::new(0.3, 5.6, 7.4), hex(0xe2b08c));
+            for z in [-6.5f32, -2.5, 1.5] {
+                g.tex(Tex::Metal).block(Vec3::new(s * 13.1, 5.0, z), Vec3::new(0.2, 5.0, 0.24), hex(0x4a6f7c));
+            }
         }
-    }
-    for k in 0..5 {
-        let x = (k as f32 - 2.0) * 5.2;
-        g.tex(Tex::Metal).block(Vec3::new(x, 7.4, back + 0.05), Vec3::new(1.75, 1.75, 0.08), hex(0x3a4a56));
-        for i in 0..12 {
-            let p = Vec3::new(x - 1.2 + (i % 4) as f32 * 0.8, 6.3 + (i / 4) as f32 * 1.1, back + 0.14);
-            g.tex(Tex::Lamp).block(p, Vec3::new(0.36, 0.49, 0.02), mix(hex(0xffc877), hex(0x9fdcf0), dice(k * 12 + i) * 0.75));
+        for k in 0..6 {
+            let x = (k as f32 - 2.5) * 5.2;
+            g.tex(Tex::Metal).block(Vec3::new(x, 5.4, back + 0.15), Vec3::new(0.22, 5.4, 0.2), hex(0x4a6f7c));
+            for j in 0..9 {
+                g.ball(Vec3::new(x, 0.8 + j as f32 * 1.1, back + 0.36), 0.06, hex(0x7fa0aa));
+            }
         }
-    }
-    // Tuberías de cobre y de color, a varias alturas.
-    pipe(&mut g, &[Vec3::new(-13.0, 4.6, back + 0.7), Vec3::new(-5.0, 4.6, back + 0.7), Vec3::new(-5.0, 9.6, back + 0.7)], 0.26, COPPER);
-    pipe(&mut g, &[Vec3::new(13.0, 3.9, back + 0.8), Vec3::new(4.4, 3.9, back + 0.8), Vec3::new(4.4, 9.6, back + 0.8)], 0.3, hex(0x4fa394));
-    pipe(&mut g, &[Vec3::new(-12.7, 0.0, -5.6), Vec3::new(-12.7, 6.2, -5.6), Vec3::new(-12.7, 6.2, 3.0)], 0.24, hex(0xc85a4a));
-    pipe(&mut g, &[Vec3::new(12.7, 0.0, -4.6), Vec3::new(12.7, 5.4, -4.6), Vec3::new(12.7, 5.4, 3.0)], 0.24, COPPER);
-    // Dos calderas con sus manómetros.
-    for (s, c) in [(-1.0f32, hex(0xc9604a)), (1.0, hex(0x3f8f9c))] {
-        let at = Vec3::new(s * 9.6, 0.0, -6.2);
-        g.tex(Tex::Metal).cylinder(at, 1.55, 3.7, 0.2, c).lathe(at + Vec3::Y * 3.7, &[(1.5, 0.0), (1.2, 0.5), (0.5, 0.85), (0.0, 0.9)], 32, lighten(c, 0.12));
-        for y in [0.6, 1.9, 3.2] {
-            g.torus(at + Vec3::Y * y, 1.56, 0.075, COPPER);
-        }
-        g.capsule(at + Vec3::Y * 4.5, at + Vec3::Y * 9.4, 0.3, 0.3, STEEL);
-        g.tex(Tex::Plain).cylinder_z(at + Vec3::new(-s * 0.4, 2.55, 1.52), 0.44, 0.09, COPPER).cylinder_z(at + Vec3::new(-s * 0.4, 2.55, 1.58), 0.36, 0.06, Color::WHITE);
-        g.block_q(at + Vec3::new(-s * 0.32, 2.62, 1.66), Quat::from_rotation_z(-0.8), Vec3::new(0.025, 0.2, 0.015), hex(0xe03a3a));
-        g.tex(Tex::Lamp).rounded_box(at + Vec3::new(-s * 0.4, 1.15, 1.48), Vec3::new(0.46, 0.3, 0.09), 0.08, hex(0xff9a34));
-        for k in 0..4 {
-            g.tex(Tex::Metal).block(at + Vec3::new(-s * 0.4 - 0.3 + 0.2 * k as f32, 1.15, 1.58), Vec3::new(0.035, 0.3, 0.02), hex(0x3a3a44));
-        }
-    }
-    // La máquina que fabrica cajas.
-    let m = START - Vec3::Z * 1.3;
-    g.tex(Tex::Metal).rounded_box(Vec3::new(m.x, 2.2, m.z - 0.1), Vec3::new(2.1, 2.2, 1.15), 0.18, hex(0x4a7fa6));
-    g.rounded_box(Vec3::new(m.x, 4.9, m.z - 0.1), Vec3::new(1.55, 0.65, 0.95), 0.2, hex(0x5f97bd));
-    g.tex(Tex::Plain).rounded_box(Vec3::new(m.x, 3.95, m.z + 1.06), Vec3::new(0.68, 0.62, 0.06), 0.08, hex(0x1c1f2c));
-    for k in 0..3 {
-        g.tex(Tex::Lamp).ball(Vec3::new(m.x - 0.55 + 0.55 * k as f32, 5.05, m.z + 0.86), 0.17, COLOR[k]);
-    }
-    for s in [-1.0f32, 1.0] {
-        for (k, y) in [0.8f32, 2.1, 3.4].into_iter().enumerate() {
-            g.tex(Tex::Metal).torus_oriented(Vec3::new(m.x + s * 1.45, y, m.z + 1.06), Quat::from_rotation_x(FRAC_PI_2), 0.34, 0.07, COPPER);
-            g.tex(Tex::Plain).cylinder_z(Vec3::new(m.x + s * 1.45, y, m.z + 1.05), 0.3, 0.04, [hex(0xfff3dc), hex(0x2a2e3c), hex(0xfff3dc)][k]);
-        }
-    }
-    // Cintas.
-    for (k, turn) in [(0, [false, false]), (1, [false, false]), (1, [true, false]), (2, [false, false]), (2, [false, true]), (2, [true, false]), (2, [true, true])] {
-        let (a, b) = leg(k, turn);
-        conveyor(&mut g, a, b);
-    }
-    // Mesas giratorias bajo las compuertas.
-    for p in [FORK, leg(1, [false; 2]).1, leg(1, [true, false]).1] {
-        g.tex(Tex::Metal).cylinder(p - Vec3::Y * 0.3, 0.8, 0.29, 0.05, hex(0x4a5266)).cylinder(Vec3::new(p.x, 0.0, p.z), 0.34, p.y - 0.3, 0.02, STEEL);
-        g.tex(Tex::Metal).torus(p - Vec3::Y * 0.02, 0.74, 0.05, hex(0xe8a23a));
-    }
-    // Plataformas de los dos puestos.
-    for (i, p) in POST.into_iter().enumerate() {
-        g.tex(Tex::Metal).rounded_box(p - Vec3::Y * 0.1, Vec3::new(0.95, 0.1, 0.72), 0.05, STEEL);
-        g.tex(Tex::Lamp).block(p + Vec3::new(0.0, -0.1, 0.73), Vec3::new(0.93, 0.06, 0.02), PLAYER_COLORS[i]);
-        for (x, z) in [(-0.8, -0.55), (0.8, -0.55), (-0.8, 0.55), (0.8, 0.55)] {
-            g.tex(Tex::Metal).capsule(Vec3::new(p.x + x, 0.0, p.z + z), Vec3::new(p.x + x, p.y - 0.15, p.z + z), 0.07, 0.07, hex(0x5a6474));
-        }
-        let b = p + LEVER;
-        g.tex(Tex::Metal).rounded_box(b + Vec3::Y * 0.36, Vec3::new(0.2, 0.36, 0.17), 0.06, lighten(PLAYER_COLORS[i], 0.15));
-    }
-    // Lámparas de techo.
-    for x in [-7.5f32, -2.5, 2.5, 7.5] {
-        g.tex(Tex::Metal).capsule(Vec3::new(x, 7.8, -3.4), Vec3::new(x, 11.0, -3.4), 0.03, 0.03, hex(0x3a3a44));
-        g.lathe(Vec3::new(x, 7.3, -3.4), &[(0.72, 0.0), (0.5, 0.28), (0.16, 0.46), (0.0, 0.5)], 24, hex(0x3f7f86));
-        g.tex(Tex::Lamp).ellipsoid_res(Vec3::new(x, 7.3, -3.4), Vec3::new(0.42, 0.16, 0.42), hex(0xffe0a0), 16, 8);
-    }
-    // Primer término y rincones: palés, cajas, bidones y el robot.
-    for (s, z) in [(-1.0f32, 3.4f32), (1.0, 3.0), (-1.0, -1.2), (1.0, -1.6)] {
-        let x = s * (9.4 + 0.5 * (z - 3.0).abs() * 0.3);
         for k in 0..5 {
-            g.tex(Tex::Wood).block(Vec3::new(x, 0.18, z - 0.8 + 0.4 * k as f32), Vec3::new(1.1, 0.05, 0.15), OAK);
+            let x = (k as f32 - 2.0) * 5.2;
+            g.tex(Tex::Metal).block(Vec3::new(x, 7.4, back + 0.05), Vec3::new(1.75, 1.75, 0.08), hex(0x3a4a56));
+            for i in 0..12 {
+                let p = Vec3::new(x - 1.2 + (i % 4) as f32 * 0.8, 6.3 + (i / 4) as f32 * 1.1, back + 0.14);
+                g.tex(Tex::Lamp).block(p, Vec3::new(0.36, 0.49, 0.02), mix(hex(0xffc877), hex(0x9fdcf0), dice(k * 12 + i) * 0.75));
+            }
         }
-        for k in 0..5usize {
-            let (i, j) = (k % 3, k / 3);
-            let c = ((k as f32 + z).abs() as usize + (s > 0.0) as usize) % 3;
-            g.append(&goods(c as u8), put(x - 0.75 + 0.76 * i as f32 + 0.38 * j as f32, 0.62 + 0.77 * j as f32, z + 0.1 * dice(k), 0.12 * (dice(k + 5) - 0.5), 1.0));
+        // Tuberías de cobre y de color, a varias alturas.
+        pipe(&mut g, &[Vec3::new(-13.0, 4.6, back + 0.7), Vec3::new(-5.0, 4.6, back + 0.7), Vec3::new(-5.0, 9.6, back + 0.7)], 0.26, COPPER);
+        pipe(&mut g, &[Vec3::new(13.0, 3.9, back + 0.8), Vec3::new(4.4, 3.9, back + 0.8), Vec3::new(4.4, 9.6, back + 0.8)], 0.3, hex(0x4fa394));
+        pipe(&mut g, &[Vec3::new(-12.7, 0.0, -5.6), Vec3::new(-12.7, 6.2, -5.6), Vec3::new(-12.7, 6.2, 3.0)], 0.24, hex(0xc85a4a));
+        pipe(&mut g, &[Vec3::new(12.7, 0.0, -4.6), Vec3::new(12.7, 5.4, -4.6), Vec3::new(12.7, 5.4, 3.0)], 0.24, COPPER);
+        // Dos calderas con sus manómetros.
+        for (s, c) in [(-1.0f32, hex(0xc9604a)), (1.0, hex(0x3f8f9c))] {
+            let at = Vec3::new(s * 9.6, 0.0, -6.2);
+            g.tex(Tex::Metal).cylinder(at, 1.55, 3.7, 0.2, c).lathe(at + Vec3::Y * 3.7, &[(1.5, 0.0), (1.2, 0.5), (0.5, 0.85), (0.0, 0.9)], 32, lighten(c, 0.12));
+            for y in [0.6, 1.9, 3.2] {
+                g.torus(at + Vec3::Y * y, 1.56, 0.075, COPPER);
+            }
+            g.capsule(at + Vec3::Y * 4.5, at + Vec3::Y * 9.4, 0.3, 0.3, STEEL);
+            g.tex(Tex::Plain).cylinder_z(at + Vec3::new(-s * 0.4, 2.55, 1.52), 0.44, 0.09, COPPER).cylinder_z(at + Vec3::new(-s * 0.4, 2.55, 1.58), 0.36, 0.06, Color::WHITE);
+            g.block_q(at + Vec3::new(-s * 0.32, 2.62, 1.66), Quat::from_rotation_z(-0.8), Vec3::new(0.025, 0.2, 0.015), hex(0xe03a3a));
+            g.tex(Tex::Lamp).rounded_box(at + Vec3::new(-s * 0.4, 1.15, 1.48), Vec3::new(0.46, 0.3, 0.09), 0.08, hex(0xff9a34));
+            for k in 0..4 {
+                g.tex(Tex::Metal).block(at + Vec3::new(-s * 0.4 - 0.3 + 0.2 * k as f32, 1.15, 1.58), Vec3::new(0.035, 0.3, 0.02), hex(0x3a3a44));
+            }
         }
-        for k in 0..2 {
-            g.append(&crate::props::barrel([hex(0x4fa394), COPPER][k]), put(x + s * (1.7 + 0.3 * k as f32), 0.0, z - 0.9 + 1.1 * k as f32, k as f32, 0.95));
+        // La máquina que fabrica cajas.
+        let m = START - Vec3::Z * 1.3;
+        g.tex(Tex::Metal).rounded_box(Vec3::new(m.x, 2.2, m.z - 0.1), Vec3::new(2.1, 2.2, 1.15), 0.18, hex(0x4a7fa6));
+        g.rounded_box(Vec3::new(m.x, 4.9, m.z - 0.1), Vec3::new(1.55, 0.65, 0.95), 0.2, hex(0x5f97bd));
+        g.tex(Tex::Plain).rounded_box(Vec3::new(m.x, 3.95, m.z + 1.06), Vec3::new(0.68, 0.62, 0.06), 0.08, hex(0x1c1f2c));
+        for k in 0..3 {
+            g.tex(Tex::Lamp).ball(Vec3::new(m.x - 0.55 + 0.55 * k as f32, 5.05, m.z + 0.86), 0.17, COLOR[k]);
         }
-    }
-    g.append(&robot(hex(0xf2b23a)), put(-7.7, 0.0, 4.2, 0.5, 1.05));
-    g.append(&robot(hex(0x6fc0b8)), put(7.6, 0.0, 4.4, -0.5, 1.0));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0x6f5a4e), hex(0x2c2a36))];
+        for s in [-1.0f32, 1.0] {
+            for (k, y) in [0.8f32, 2.1, 3.4].into_iter().enumerate() {
+                g.tex(Tex::Metal).torus_oriented(Vec3::new(m.x + s * 1.45, y, m.z + 1.06), Quat::from_rotation_x(FRAC_PI_2), 0.34, 0.07, COPPER);
+                g.tex(Tex::Plain).cylinder_z(Vec3::new(m.x + s * 1.45, y, m.z + 1.05), 0.3, 0.04, [hex(0xfff3dc), hex(0x2a2e3c), hex(0xfff3dc)][k]);
+            }
+        }
+        // Cintas.
+        for (k, turn) in [(0, [false, false]), (1, [false, false]), (1, [true, false]), (2, [false, false]), (2, [false, true]), (2, [true, false]), (2, [true, true])] {
+            let (a, b) = leg(k, turn);
+            conveyor(&mut g, a, b);
+        }
+        // Mesas giratorias bajo las compuertas.
+        for p in [FORK, leg(1, [false; 2]).1, leg(1, [true, false]).1] {
+            g.tex(Tex::Metal).cylinder(p - Vec3::Y * 0.3, 0.8, 0.29, 0.05, hex(0x4a5266)).cylinder(Vec3::new(p.x, 0.0, p.z), 0.34, p.y - 0.3, 0.02, STEEL);
+            g.tex(Tex::Metal).torus(p - Vec3::Y * 0.02, 0.74, 0.05, hex(0xe8a23a));
+        }
+        // Plataformas de los dos puestos.
+        for (i, p) in POST.into_iter().enumerate() {
+            g.tex(Tex::Metal).rounded_box(p - Vec3::Y * 0.1, Vec3::new(0.95, 0.1, 0.72), 0.05, STEEL);
+            g.tex(Tex::Lamp).block(p + Vec3::new(0.0, -0.1, 0.73), Vec3::new(0.93, 0.06, 0.02), PLAYER_COLORS[i]);
+            for (x, z) in [(-0.8, -0.55), (0.8, -0.55), (-0.8, 0.55), (0.8, 0.55)] {
+                g.tex(Tex::Metal).capsule(Vec3::new(p.x + x, 0.0, p.z + z), Vec3::new(p.x + x, p.y - 0.15, p.z + z), 0.07, 0.07, hex(0x5a6474));
+            }
+            let b = p + LEVER;
+            g.tex(Tex::Metal).rounded_box(b + Vec3::Y * 0.36, Vec3::new(0.2, 0.36, 0.17), 0.06, lighten(PLAYER_COLORS[i], 0.15));
+        }
+        // Lámparas de techo.
+        for x in [-7.5f32, -2.5, 2.5, 7.5] {
+            g.tex(Tex::Metal).capsule(Vec3::new(x, 7.8, -3.4), Vec3::new(x, 11.0, -3.4), 0.03, 0.03, hex(0x3a3a44));
+            g.lathe(Vec3::new(x, 7.3, -3.4), &[(0.72, 0.0), (0.5, 0.28), (0.16, 0.46), (0.0, 0.5)], 24, hex(0x3f7f86));
+            g.tex(Tex::Lamp).ellipsoid_res(Vec3::new(x, 7.3, -3.4), Vec3::new(0.42, 0.16, 0.42), hex(0xffe0a0), 16, 8);
+        }
+        // Primer término y rincones: palés, cajas, bidones y el robot.
+        for (s, z) in [(-1.0f32, 3.4f32), (1.0, 3.0), (-1.0, -1.2), (1.0, -1.6)] {
+            let x = s * (9.4 + 0.5 * (z - 3.0).abs() * 0.3);
+            for k in 0..5 {
+                g.tex(Tex::Wood).block(Vec3::new(x, 0.18, z - 0.8 + 0.4 * k as f32), Vec3::new(1.1, 0.05, 0.15), OAK);
+            }
+            for k in 0..5usize {
+                let (i, j) = (k % 3, k / 3);
+                let c = ((k as f32 + z).abs() as usize + (s > 0.0) as usize) % 3;
+                g.append(&goods(c as u8), put(x - 0.75 + 0.76 * i as f32 + 0.38 * j as f32, 0.62 + 0.77 * j as f32, z + 0.1 * dice(k), 0.12 * (dice(k + 5) - 0.5), 1.0));
+            }
+            for k in 0..2 {
+                g.append(&crate::props::barrel([hex(0x4fa394), COPPER][k]), put(x + s * (1.7 + 0.3 * k as f32), 0.0, z - 0.9 + 1.1 * k as f32, k as f32, 0.95));
+            }
+        }
+        g.append(&robot(hex(0xf2b23a)), put(-7.7, 0.0, 4.2, 0.5, 1.05));
+        g.append(&robot(hex(0x6fc0b8)), put(7.6, 0.0, 4.4, -0.5, 1.0));
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, hex(0x6f5a4e), hex(0x2c2a36))];
     // Engranajes que se muerden entre sí.
     for (x, y, r, teeth, c, dir) in [(-1.95f32, 6.0f32, 1.0f32, 14usize, COPPER, 1.0f32), (-3.6, 5.05, 0.8, 11, hex(0x4fa394), -1.0), (1.95, 6.0, 1.0, 14, hex(0xe8a23a), -1.0), (3.55, 5.0, 0.8, 11, hex(0xc85a4a), 1.0), (-7.4, 7.0, 1.5, 20, hex(0xb98a5a), 1.0), (7.4, 7.0, 1.5, 20, COPPER, -1.0), (-10.2, 6.3, 1.2, 16, hex(0xe8a23a), -1.0), (10.2, 6.3, 1.2, 16, hex(0x4fa394), 1.0)] {
         let e = kit.toy(gear(r, teeth, c), xyz(x, y, if x.abs() < 4.0 { -7.0 } else { back + 0.9 }));

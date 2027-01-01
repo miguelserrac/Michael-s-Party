@@ -154,74 +154,77 @@ fn softbox(tilt: f32) -> Geo {
 
 /// Estudio: tarima, alfombra roja, fondo de papel, guirnaldas, focos y trastos.
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Parquet).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(14.0, 0.1, 12.0), Color::WHITE);
-    wall(&mut g, Tex::Brick, hex(0xffe6d2), 0.0, 0.0, -5.6, 28.0, 9.0);
-    g.tex(Tex::Wood).block(Vec3::new(0.0, 0.18, -5.5), Vec3::new(14.0, 0.18, 0.08), Color::WHITE);
-    // Rollo de papel de fondo, con un sol de rayos pintado y estrellas.
-    g.tex(Tex::Cloth).surface(2, 24, false, |u, v| {
-        let k = v * 1.35;
-        let (y, z) = if k < 0.35 { (0.02, -2.6 - k * 5.0) } else { (0.02 + (k - 0.35) * 5.6, -4.35 - 0.15 * ((k - 0.35) * 8.0).min(1.0)) };
-        Vec3::new((u - 0.5) * 8.4, y, z)
-    }, |_, _| hex(0x35a9dc));
-    for k in 0..14 {
-        let a = k as f32 / 14.0 * std::f32::consts::TAU;
-        let d = |r: f32, da: f32| Vec2::new((a + da).cos() * r, (a + da).sin() * r);
-        g.tex(Tex::Cloth).prism(&[d(1.0, -0.11), d(4.0, -0.13), d(4.0, 0.13), d(1.0, 0.11)], 0.012, xyz(0.0, 2.9, -4.44), hex(0x6fcdf0));
-    }
-    for (x, y, r) in [(-3.6, 4.6, 0.26), (3.5, 4.7, 0.3), (-3.3, 1.5, 0.2), (3.55, 1.9, 0.22), (-2.0, 5.1, 0.18), (1.9, 5.15, 0.2)] {
-        g.tex(Tex::Plain).prism(&star_outline(5, r, r * 0.48), 0.05, xyz(x, y, -4.38), hex(0xffc93a));
-    }
-    g.tex(Tex::Metal).capsule(Vec3::new(-4.6, 5.65, -4.5), Vec3::new(4.6, 5.65, -4.5), 0.16, 0.16, hex(0xd6dce6));
-    for s in [-1.0f32, 1.0] {
-        g.capsule(Vec3::new(s * 4.5, 0.0, -4.6), Vec3::new(s * 4.5, 5.7, -4.6), 0.06, 0.06, hex(0x59616f));
-        bunting(&mut g, Vec3::new(0.0, 5.35, -4.1), Vec3::new(s * 6.8, 5.9, -4.6), 0.55);
-        string_lights(&mut g, Vec3::new(0.0, 5.75, -4.0), Vec3::new(s * 8.0, 6.0, -5.2), 0.7);
-        if s < 0.0 {
-            g.append(&softbox(0.35), put(-4.75, 0.0, -2.5, 0.75, 1.05));
+    let set = kit.scenery("perfect_photo", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Parquet).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(14.0, 0.1, 12.0), Color::WHITE);
+        wall(&mut g, Tex::Brick, hex(0xffe6d2), 0.0, 0.0, -5.6, 28.0, 9.0);
+        g.tex(Tex::Wood).block(Vec3::new(0.0, 0.18, -5.5), Vec3::new(14.0, 0.18, 0.08), Color::WHITE);
+        // Rollo de papel de fondo, con un sol de rayos pintado y estrellas.
+        g.tex(Tex::Cloth).surface(2, 24, false, |u, v| {
+            let k = v * 1.35;
+            let (y, z) = if k < 0.35 { (0.02, -2.6 - k * 5.0) } else { (0.02 + (k - 0.35) * 5.6, -4.35 - 0.15 * ((k - 0.35) * 8.0).min(1.0)) };
+            Vec3::new((u - 0.5) * 8.4, y, z)
+        }, |_, _| hex(0x35a9dc));
+        for k in 0..14 {
+            let a = k as f32 / 14.0 * std::f32::consts::TAU;
+            let d = |r: f32, da: f32| Vec2::new((a + da).cos() * r, (a + da).sin() * r);
+            g.tex(Tex::Cloth).prism(&[d(1.0, -0.11), d(4.0, -0.13), d(4.0, 0.13), d(1.0, 0.11)], 0.012, xyz(0.0, 2.9, -4.44), hex(0x6fcdf0));
         }
-        g.append(&softbox(0.2), put(s * 6.6, 0.0, -2.9, -s * 0.6, 1.2));
-        // Cortinas, plantas, baúl de disfraces y perchero.
-        g.append(&curtain(2.8, 7.4, hex(0xb8304a)), xyz(s * 8.6, 0.0, -5.0));
-        g.tex(Tex::Concrete).lathe(Vec3::new(s * 5.7, 0.0, -4.4), &[(0.0, 0.0), (0.3, 0.0), (0.42, 0.7), (0.34, 0.7), (0.3, 0.6), (0.0, 0.6)], 24, hex(0xe8a05a));
-        for k in 0..9 {
-            let a = k as f32 * 0.7;
-            let mut leaf = Geo::new();
-            leaf.tex(Tex::Leaf).ellipsoid_res(Vec3::ZERO, Vec3::new(0.5, 0.05, 0.16), hex(0x5cae52), 16, 9);
-            let at = Vec3::new(s * 5.7 + a.cos() * 0.35, 1.1 + 0.12 * (k % 3) as f32, -4.4 + a.sin() * 0.35);
-            g.append(&leaf, Transform::from_translation(at).with_rotation(Quat::from_rotation_y(-a) * Quat::from_rotation_z(0.9)));
+        for (x, y, r) in [(-3.6, 4.6, 0.26), (3.5, 4.7, 0.3), (-3.3, 1.5, 0.2), (3.55, 1.9, 0.22), (-2.0, 5.1, 0.18), (1.9, 5.15, 0.2)] {
+            g.tex(Tex::Plain).prism(&star_outline(5, r, r * 0.48), 0.05, xyz(x, y, -4.38), hex(0xffc93a));
         }
-    }
-    // Retratos enmarcados en la pared.
-    for k in 0..8usize {
-        let x = if k < 4 { -13.0 + k as f32 * 1.35 } else { 8.95 + (k - 4) as f32 * 1.35 };
-        let y = 2.6 + 1.7 * (k % 2) as f32;
-        g.tex(Tex::Wood).rounded_box(Vec3::new(x, y, -5.45), Vec3::new(0.55, 0.68, 0.05), 0.03, OAK);
-        g.tex(Tex::Plain).block(Vec3::new(x, y, -5.39), Vec3::new(0.44, 0.57, 0.02), PLAYER_COLORS[k]);
-        g.ellipsoid_res(Vec3::new(x, y + 0.06, -5.38), Vec3::new(0.2, 0.24, 0.04), CREAM, 18, 9);
-        g.ellipsoid_res(Vec3::new(x, y - 0.42, -5.38), Vec3::new(0.32, 0.18, 0.04), CREAM, 18, 9);
-    }
-    // Alfombra roja y las dos gradas.
-    g.tex(Tex::Velvet).block(Vec3::new(0.0, 0.02, 3.2), Vec3::new(1.7, 0.02, 4.0), hex(0xd6283c));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Plain).block(Vec3::new(s * 1.62, 0.03, 3.2), Vec3::new(0.05, 0.02, 4.0), hex(0xf2c14e));
-        for k in 0..3 {
-            let at = Vec3::new(s * 2.1, 0.0, 1.0 + k as f32 * 1.9);
-            g.tex(Tex::Metal).cylinder(at, 0.2, 0.07, 0.03, hex(0xf2c14e)).capsule(at, at + Vec3::Y * 0.85, 0.035, 0.035, hex(0xf2c14e)).ball(at + Vec3::Y * 0.9, 0.08, hex(0xf2c14e));
-            if k < 2 {
-                let b = at + Vec3::new(0.0, 0.8, 0.0);
-                g.tex(Tex::Velvet).tube(&(0..=10).map(|i| { let v = i as f32 / 10.0; b + Vec3::new(0.0, -0.32 * 4.0 * v * (1.0 - v), 1.9 * v) }).collect::<Vec<_>>(), 0.045, hex(0xb8203a));
+        g.tex(Tex::Metal).capsule(Vec3::new(-4.6, 5.65, -4.5), Vec3::new(4.6, 5.65, -4.5), 0.16, 0.16, hex(0xd6dce6));
+        for s in [-1.0f32, 1.0] {
+            g.capsule(Vec3::new(s * 4.5, 0.0, -4.6), Vec3::new(s * 4.5, 5.7, -4.6), 0.06, 0.06, hex(0x59616f));
+            bunting(&mut g, Vec3::new(0.0, 5.35, -4.1), Vec3::new(s * 6.8, 5.9, -4.6), 0.55);
+            string_lights(&mut g, Vec3::new(0.0, 5.75, -4.0), Vec3::new(s * 8.0, 6.0, -5.2), 0.7);
+            if s < 0.0 {
+                g.append(&softbox(0.35), put(-4.75, 0.0, -2.5, 0.75, 1.05));
+            }
+            g.append(&softbox(0.2), put(s * 6.6, 0.0, -2.9, -s * 0.6, 1.2));
+            // Cortinas, plantas, baúl de disfraces y perchero.
+            g.append(&curtain(2.8, 7.4, hex(0xb8304a)), xyz(s * 8.6, 0.0, -5.0));
+            g.tex(Tex::Concrete).lathe(Vec3::new(s * 5.7, 0.0, -4.4), &[(0.0, 0.0), (0.3, 0.0), (0.42, 0.7), (0.34, 0.7), (0.3, 0.6), (0.0, 0.6)], 24, hex(0xe8a05a));
+            for k in 0..9 {
+                let a = k as f32 * 0.7;
+                let mut leaf = Geo::new();
+                leaf.tex(Tex::Leaf).ellipsoid_res(Vec3::ZERO, Vec3::new(0.5, 0.05, 0.16), hex(0x5cae52), 16, 9);
+                let at = Vec3::new(s * 5.7 + a.cos() * 0.35, 1.1 + 0.12 * (k % 3) as f32, -4.4 + a.sin() * 0.35);
+                g.append(&leaf, Transform::from_translation(at).with_rotation(Quat::from_rotation_y(-a) * Quat::from_rotation_z(0.9)));
             }
         }
-    }
-    for (y, z, w, d) in [(0.42, -1.35, 3.05, 0.55), (1.42, -2.55, 2.55, 0.65)] {
-        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, y / 2.0, z), Vec3::new(w, y / 2.0, d), 0.04, hex(0xe8c08a));
-        g.tex(Tex::Velvet).block(Vec3::new(0.0, y + 0.012, z), Vec3::new(w - 0.06, 0.012, d - 0.05), hex(0xd6283c));
-        for k in 0..((w * 2.0 / 0.42) as usize) {
-            g.tex(Tex::Lamp).ball(Vec3::new(-w + 0.22 + k as f32 * 0.42, y - 0.13, z + d), 0.045, hex(0xffd98a));
+        // Retratos enmarcados en la pared.
+        for k in 0..8usize {
+            let x = if k < 4 { -13.0 + k as f32 * 1.35 } else { 8.95 + (k - 4) as f32 * 1.35 };
+            let y = 2.6 + 1.7 * (k % 2) as f32;
+            g.tex(Tex::Wood).rounded_box(Vec3::new(x, y, -5.45), Vec3::new(0.55, 0.68, 0.05), 0.03, OAK);
+            g.tex(Tex::Plain).block(Vec3::new(x, y, -5.39), Vec3::new(0.44, 0.57, 0.02), PLAYER_COLORS[k]);
+            g.ellipsoid_res(Vec3::new(x, y + 0.06, -5.38), Vec3::new(0.2, 0.24, 0.04), CREAM, 18, 9);
+            g.ellipsoid_res(Vec3::new(x, y - 0.42, -5.38), Vec3::new(0.32, 0.18, 0.04), CREAM, 18, 9);
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Alfombra roja y las dos gradas.
+        g.tex(Tex::Velvet).block(Vec3::new(0.0, 0.02, 3.2), Vec3::new(1.7, 0.02, 4.0), hex(0xd6283c));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Plain).block(Vec3::new(s * 1.62, 0.03, 3.2), Vec3::new(0.05, 0.02, 4.0), hex(0xf2c14e));
+            for k in 0..3 {
+                let at = Vec3::new(s * 2.1, 0.0, 1.0 + k as f32 * 1.9);
+                g.tex(Tex::Metal).cylinder(at, 0.2, 0.07, 0.03, hex(0xf2c14e)).capsule(at, at + Vec3::Y * 0.85, 0.035, 0.035, hex(0xf2c14e)).ball(at + Vec3::Y * 0.9, 0.08, hex(0xf2c14e));
+                if k < 2 {
+                    let b = at + Vec3::new(0.0, 0.8, 0.0);
+                    g.tex(Tex::Velvet).tube(&(0..=10).map(|i| { let v = i as f32 / 10.0; b + Vec3::new(0.0, -0.32 * 4.0 * v * (1.0 - v), 1.9 * v) }).collect::<Vec<_>>(), 0.045, hex(0xb8203a));
+                }
+            }
+        }
+        for (y, z, w, d) in [(0.42, -1.35, 3.05, 0.55), (1.42, -2.55, 2.55, 0.65)] {
+            g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, y / 2.0, z), Vec3::new(w, y / 2.0, d), 0.04, hex(0xe8c08a));
+            g.tex(Tex::Velvet).block(Vec3::new(0.0, y + 0.012, z), Vec3::new(w - 0.06, 0.012, d - 0.05), hex(0xd6283c));
+            for k in 0..((w * 2.0 / 0.42) as usize) {
+                g.tex(Tex::Lamp).ball(Vec3::new(-w + 0.22 + k as f32 * 0.42, y - 0.13, z + d), 0.045, hex(0xffd98a));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set];
     kids.extend(flurry(kit, 34, hex(0xfff0c8), Vec3::new(6.0, 6.0, 4.0), -0.12, 0.022));
     for (x, c) in [(-4.4, hex(0xffc98a)), (4.4, hex(0xffe8d0))] {
         kids.push(lamp(kit, Vec3::new(x, 3.2, 0.6), c, 420_000.0, 11.0));

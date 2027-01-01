@@ -17,14 +17,20 @@ mod deck;
 mod geo;
 mod input;
 mod kit;
+mod meter;
 mod minigames;
 mod modes;
 mod music;
 mod network;
 #[cfg(test)]
+mod perf;
+#[cfg(test)]
 mod playtest;
 mod podium;
 mod props;
+mod rehearsal;
+mod shade;
+mod shelf;
 #[cfg(test)]
 mod shots;
 mod sky;
@@ -42,7 +48,9 @@ use std::sync::Mutex;
 use bevy::log::tracing_subscriber::{self, Layer};
 use bevy::log::{BoxedLayer, LogPlugin};
 use bevy::prelude::*;
-use bevy::render::RenderPlugin;
+use bevy::render::mesh::allocator::MeshAllocatorSettings;
+use bevy::render::settings::{MemoryHints, WgpuSettings};
+use bevy::render::{RenderApp, RenderPlugin};
 use bevy::window::{MonitorSelection, PresentMode, WindowMode, WindowResolution};
 
 use avatar::AvatarLibrary;
@@ -71,17 +79,28 @@ fn main() {
                 }),
                 ..default()
             })
-            // Las fotos de las tarjetas se hacen una sola vez: no pueden salir a medias
-            // porque aún se esté compilando un shader.
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() }),
+            .set(graphics()),
     );
     log_panics();
     build(&mut app, Some(storage::data_dir()));
     app.run();
 }
 
+/// El motor gráfico. Las fotos de las tarjetas se hacen una sola vez y no pueden salir a medias
+/// porque aún se esté compilando un shader. Y la memoria se reserva en bloques pequeños: los de
+/// fábrica son de 128 a 512 MB, y casi todo se queda vacío.
+fn graphics() -> RenderPlugin {
+    let settings = WgpuSettings { memory_hints: MemoryHints::MemoryUsage, ..default() };
+    RenderPlugin { synchronous_pipeline_compilation: true, render_creation: settings.into(), ..default() }
+}
+
 /// Monta el juego sobre los plugins de Bevy. Sin carpeta de datos no guarda nada.
 fn build(app: &mut App, data: Option<PathBuf>) {
+    // De fábrica, todas las mallas van a un solo bloque de hasta 512 MB que nunca encoge. En
+    // bloques pequeños, y las enormes en el suyo, lo que se suelta se devuelve de verdad.
+    if let Some(render) = app.get_sub_app_mut(RenderApp) {
+        render.insert_resource(MeshAllocatorSettings { min_slab_size: 1 << 20, max_slab_size: 8 << 20, large_threshold: 2 << 20, growth_factor: 1.5 });
+    }
     app.add_plugins(surface::plugin);
     kit::install_assets(app);
     app.add_plugins(storage::StoragePlugin(data.clone()));
@@ -106,7 +125,7 @@ fn build(app: &mut App, data: Option<PathBuf>) {
             audio::plugin,
             music::MusicPlugin(data),
         ))
-        .add_plugins(transition::plugin)
+        .add_plugins((transition::plugin, meter::plugin, shade::plugin, shelf::plugin, rehearsal::plugin))
         .add_systems(Update, fullscreen);
 }
 

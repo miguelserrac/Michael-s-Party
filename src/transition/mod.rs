@@ -30,6 +30,7 @@ use crate::minigames::decor::star;
 use crate::modes::globe_sights;
 use crate::network::{Button, Buzz, Haptic, PhoneView, PhoneViews, host};
 use crate::props;
+use crate::rehearsal::Rehearsal;
 use crate::state::*;
 use crate::textures::Tex;
 use crate::ui::nav::Spring;
@@ -143,6 +144,11 @@ impl Transit {
     /// Pantalla a la que se va, en cuanto la música tiene que saberlo.
     pub fn heading(&self) -> Option<Screen> {
         self.act.as_ref().filter(|a| a.beat != Beat::Close || a.t > CLOSE - FADE).map(|a| a.to)
+    }
+
+    /// Pantalla a la que lleva el telón, desde el primer momento y hasta que se pone.
+    pub fn bound(&self) -> Option<Screen> {
+        self.act.as_ref().filter(|a| a.frames == 0).map(|a| a.to)
     }
 
     fn skip(&mut self) {
@@ -554,6 +560,7 @@ fn tick(
     session: Res<Session>,
     stage: Query<Entity, (With<Backstage>, Without<Warm>)>,
     cam: Query<Entity, With<StageCam>>,
+    rehearsal: Res<Rehearsal>,
 ) {
     if transit.idle() {
         return;
@@ -578,6 +585,9 @@ fn tick(
     let arrived = *screen.get() == a.to;
     a.frames += u32::from(arrived && a.beat != Beat::Close);
     match a.beat {
+        // Ya está cerrado, pero la escena aún se monta entre bastidores: mejor esperarla aquí, con
+        // todo en movimiento, que quedarse de piedra montándola.
+        Beat::Close if a.t >= CLOSE && a.to == Screen::Minigame && a.age < GIVE_UP && rehearsal.busy(run.id) => a.t = CLOSE,
         Beat::Close if a.t >= CLOSE => {
             (a.beat, a.t) = (Beat::Hold, 0.0);
             next.set(a.to);

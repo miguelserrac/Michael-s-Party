@@ -5,20 +5,25 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::ecs::system::SystemParam;
+use bevy::ecs::system::{RunSystemOnce, SystemParam};
 use bevy::prelude::*;
 use bevy::render::render_resource::{PipelineCache, TextureFormat};
 use bevy::render::{Render, RenderApp};
+use bevy::tasks::Task;
 
 use crate::avatar::{Anim, AvatarSpec, spec};
 use crate::catalog::Mode;
 use crate::geo::*;
-use crate::kit::Kit;
+use crate::kit::{Goods, Kit};
 use crate::minigames::MinigameId;
 use crate::props;
+use crate::rehearsal::{Rehearsal, behind_the_scenes, finished};
+use crate::shelf::Lent;
 use crate::state::{PLAYER_COLORS, Screen};
+use crate::transition::Transit;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
@@ -29,20 +34,66 @@ enum Key {
     Minigame(MinigameId),
 }
 
+#[derive(Clone)]
 struct Job {
     key: Key,
     spec: Option<AvatarSpec>,
     image: Handle<Image>,
+    /// Se está viendo en pantalla: pasa delante de las demás.
+    urgent: bool,
+}
+
+impl Job {
+    /// Tarjetas y caras de la casa: son muchas y pesadas, y se montan antes en otro hilo. El
+    /// retrato de alguien se hace en el acto.
+    fn heavy(&self) -> bool {
+        self.spec.is_none() || matches!(self.image, Handle::Uuid(..))
+    }
+
+    /// Una cara que alguien está esperando: no puede quedarse para la vuelta al menú.
+    fn due(&self) -> bool {
+        self.spec.is_some() && self.urgent
+    }
+}
+
+/// Foto en marcha.
+struct Pose {
+    /// Fotogramas que le faltan.
+    frames: u32,
+    entities: Vec<Entity>,
+    /// Lo que se construyó para ella, hasta que acaba.
+    goods: Goods,
 }
 
 #[derive(Resource, Default)]
 struct Shots {
-    ready: HashMap<Key, Handle<Image>>,
+    /// Cada imagen, con el turno en que se pidió por última vez.
+    ready: HashMap<Key, (Handle<Image>, u64)>,
+    turn: u64,
     queue: VecDeque<Job>,
-    /// Fotogramas que faltan y entidades de cada foto en marcha.
-    active: Vec<(u32, Vec<Entity>)>,
+    /// La que se está montando en otro hilo.
+    building: Option<(Job, Task<Goods>)>,
+    /// La que ya está montada y se va trayendo.
+    arriving: Option<(Job, Goods)>,
+    active: Vec<Pose>,
+    /// Lo que ya ha salido en su foto y se puede tirar.
+    spent: Vec<Goods>,
     lot: u32,
     taken: usize,
+}
+
+/// Retratos que se guardan aunque no estén en pantalla, por si vuelven a salir.
+const ALBUM: usize = 48;
+
+impl Shots {
+    /// Olvida los retratos más antiguos que no se ven en ningún sitio.
+    fn tidy(&mut self) {
+        let mut old: Vec<(u64, Key)> = self.ready.iter().filter(|(k, (h, _))| matches!(k, Key::Portrait(..) | Key::Mug(..)) && !h.lent()).map(|(k, v)| (v.1, k.clone())).collect();
+        if old.len() > ALBUM {
+            old.sort_by_key(|o| o.0);
+            old.iter().take(old.len() - ALBUM).for_each(|o| { self.ready.remove(&o.1); });
+        }
+    }
 }
 
 /// Imagen con avatares en vivo para la tarjeta "Fiesta en casa".
@@ -92,20 +143,35 @@ impl Photos<'_> {
     }
 
     fn get(&mut self, key: Key, spec: Option<&AvatarSpec>, size: UVec2) -> Handle<Image> {
-        if let Some(h) = self.shots.ready.get(&key) {
+        let shots = &mut *self.shots;
+        shots.turn += 1;
+        if let Some((h, turn)) = shots.ready.get_mut(&key) {
+            *turn = shots.turn;
+            if let Some(j) = shots.queue.iter_mut().find(|j| j.key == key) {
+                j.urgent = true;
+            }
             return h.clone();
         }
         let image = self.assets.add(target(size));
-        self.shots.ready.insert(key.clone(), image.clone());
-        let job = Job { key, spec: spec.cloned(), image: image.clone() };
+        shots.tidy();
+        shots.ready.insert(key.clone(), (image.clone(), shots.turn));
+        let job = Job { key, spec: spec.cloned(), image: image.clone(), urgent: false };
         // Los retratos se ven en cuanto se piden: pasan delante de las miniaturas.
         if job.spec.is_some() { self.shots.queue.push_front(job) } else { self.shots.queue.push_back(job) }
         image
     }
 }
 
+/// Un fotomatón que no hace fotos, para los ensayos: basta con que dé imágenes a quien las pida.
+pub fn stand_in(w: &mut World, assets: AssetServer) {
+    w.insert_resource(HomeParty { image: default() });
+    w.insert_resource(assets);
+    w.init_resource::<Shots>();
+}
+
+/// Una imagen en la que fotografiar. Solo la ve la tarjeta gráfica: no se guarda copia aquí.
 fn target(size: UVec2) -> Image {
-    Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None)
+    Image { asset_usage: RenderAssetUsages::RENDER_WORLD, ..Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None) }
 }
 
 pub struct BoothPlugin;
@@ -118,8 +184,8 @@ impl Plugin for BoothPlugin {
         for (i, spec) in spec::presets().into_iter().enumerate() {
             app.world_mut().resource_mut::<Assets<Image>>().insert(&cast_mug(i), target(UVec2::splat(256))).ok();
             let key = Key::Mug(spec.look_key(), false);
-            shots.ready.insert(key.clone(), cast_mug(i));
-            shots.queue.push_back(Job { key, spec: Some(spec), image: cast_mug(i) });
+            shots.ready.insert(key.clone(), (cast_mug(i), 0));
+            shots.queue.push_back(Job { key, spec: Some(spec), image: cast_mug(i), urgent: false });
         }
         app.insert_resource(HomeParty { image })
             .insert_resource(shots)
@@ -144,6 +210,20 @@ impl Plugin for BoothPlugin {
     }
 }
 
+/// ¿Están ya hechas todas las fotos?
+#[cfg(test)]
+pub fn all_taken(w: &World) -> bool {
+    let s = w.resource::<Shots>();
+    s.queue.is_empty() && s.building.is_none() && s.arriving.is_none() && s.active.is_empty()
+}
+
+/// Retratos que alguien ha pedido y todavía no se han hecho.
+#[cfg(test)]
+pub fn faces_due(w: &World) -> usize {
+    let s = w.resource::<Shots>();
+    s.queue.iter().filter(|j| j.due()).count() + usize::from(s.building.is_some() || s.arriving.is_some())
+}
+
 /// Deja solo los retratos: las capturas que no enseñan tarjetas no las esperan.
 #[cfg(test)]
 pub fn skip_cards(world: &mut World) {
@@ -159,35 +239,62 @@ const PARALLEL: usize = 3;
 #[derive(Resource, Clone, Default)]
 struct Compiling(Arc<AtomicUsize>);
 
-fn process(mut shots: ResMut<Shots>, compiling: Res<Compiling>, mut waited: Local<u32>, mut kit: Kit) {
+fn process(mut shots: ResMut<Shots>, compiling: Res<Compiling>, screen: Res<State<Screen>>, transit: Res<Transit>, rehearsal: Res<Rehearsal>, mut waited: Local<u32>, mut kit: Kit) {
+    let shots = &mut *shots;
     let busy = compiling.0.load(Ordering::Relaxed) > 0;
     *waited = if busy { *waited + 1 } else { 0 };
     // Con un tope, por si algún material no llegase a compilar nunca.
     if !busy || *waited > 900 {
-        shots.active.iter_mut().for_each(|a| a.0 = a.0.saturating_sub(1));
+        shots.active.iter_mut().for_each(|a| a.frames = a.frames.saturating_sub(1));
     }
-    let commands = &mut kit.commands;
-    shots.active.retain(|(frames, entities)| {
-        let keep = *frames > 0;
-        if !keep {
-            entities.iter().for_each(|e| commands.entity(*e).despawn());
-        }
-        keep
-    });
+    shots.spent.drain(..).for_each(|g| g.discard(&mut kit));
+    for done in shots.active.extract_if(.., |a| a.frames == 0) {
+        done.entities.iter().for_each(|e| kit.commands.entity(*e).despawn());
+        shots.spent.push(done.goods);
+    }
+    // Los retratos se ven en cuanto se piden.
     while shots.active.len() < PARALLEL {
         // Una imagen recién encargada tarda un fotograma en existir.
-        let Some(next) = shots.queue.iter().position(|j| kit.images.contains(&j.image)) else { break };
+        let Some(next) = shots.queue.iter().position(|j| !j.heavy() && kit.images.contains(&j.image)) else { break };
         let Some(job) = shots.queue.remove(next) else { break };
+        shots.pose(&mut kit, job, default());
+    }
+    // Las tarjetas, de una en una y sin molestar: se levantan en otro hilo y aquí solo se colocan.
+    if let Some((job, task)) = &mut shots.building {
+        if let Some(goods) = finished(task) {
+            shots.arriving = Some((job.clone(), goods));
+            shots.building = None;
+        }
+    } else if let Some((_, goods)) = &mut shots.arriving {
+        if goods.unpack(&mut kit) && let Some((job, goods)) = shots.arriving.take() {
+            shots.pose(&mut kit, job, goods);
+        }
+    } else if shots.active.len() < PARALLEL {
+        let of = |f: fn(&Job) -> bool| shots.queue.iter().position(|j| f(j) && kit.images.contains(&j.image));
+        let calm = !screen.get().in_game() && transit.idle() && !rehearsal.rehearsing();
+        let next = of(Job::due).or_else(|| of(|j| j.urgent).filter(|_| calm)).or_else(|| of(|_| true).filter(|_| calm));
+        let Some(job) = next.and_then(|i| shots.queue.remove(i)) else { return };
+        let sketch = job.clone();
+        let task = behind_the_scenes(kit.shelves(), move |w| {
+            w.run_system_once(move |mut kit: Kit| { stage(&mut kit, Vec3::ZERO, &sketch); }).ok();
+        });
+        shots.building = Some((job, task));
+    }
+}
+
+impl Shots {
+    /// Monta la escena de una foto y enciende su cámara.
+    fn pose(&mut self, kit: &mut Kit, job: Job, goods: Goods) {
         // Cada foto se monta lejos de todo lo demás, en una parcela distinta.
-        shots.lot = (shots.lot + 1) % 16;
+        self.lot = (self.lot + 1) % 16;
         // La isla, con su mar hasta el horizonte, se aparta para no colarse en las vecinas.
         let isle = matches!(job.key, Key::Mode(Mode::Island));
-        let origin = Vec3::new(1000.0 + 400.0 * shots.lot as f32, -900.0, if isle { 900.0 } else { 0.0 });
-        let entities = stage(&mut kit, origin, &job);
+        let origin = Vec3::new(1000.0 + 400.0 * self.lot as f32, -900.0, if isle { 900.0 } else { 0.0 });
+        let entities = stage(kit, origin, &job);
         // Las primeras coinciden con la carga del juego y necesitan más margen.
-        let frames = if shots.taken < PARALLEL { 30 } else { EXPOSURE };
-        shots.taken += 1;
-        shots.active.push((frames, entities));
+        let frames = if self.taken < PARALLEL { 30 } else { EXPOSURE };
+        self.taken += 1;
+        self.active.push(Pose { frames, entities, goods });
     }
 }
 

@@ -191,129 +191,136 @@ fn bat(kit: &mut Kit) -> Entity {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
     let end = -LENGTH - 24.0;
-    // De violeta frío a la roca encendida de cerca de la lava y de la salida.
-    let rock = |p: f32| mix(hex(0x5c4d84), hex(0xa08cb4), p);
-    let glow = |z: f32| [(-46.0f32, 9.0f32), (-90.0, 9.0)].into_iter().map(|(c, w)| (-((z - c) / w).powi(2)).exp()).fold(0.0, f32::max);
-    // Suelo de roca con dos barrancos que se cruzan por puentes de madera.
+    // Barrancos del camino, de dónde a dónde.
     let gaps = [(-40.0f32, -52.0f32), (-84.0, -96.0)];
-    let mut z = 14.0;
-    let mut kids = vec![];
-    for (a, b) in gaps.into_iter().chain([(end, end)]) {
-        g.tex(Tex::Rock).block(Vec3::new(0.0, -0.4, (z + a) / 2.0), Vec3::new(9.0, 0.4, (z - a) / 2.0), hex(0x9a8494));
-        for (edge, _) in [(z, 0), (a, 1)] {
-            g.block(Vec3::new(0.0, -5.0, edge), Vec3::new(9.0, 5.0, 0.4), hex(0x8a5a5a));
-        }
-        if a > end {
-            g.tex(Tex::Lava).block(Vec3::new(0.0, -5.2, (a + b) / 2.0), Vec3::new(9.0, 0.1, (a - b) / 2.0), hex(0xff8a3c));
-            kids.push(lamp(kit, Vec3::new(0.0, -2.6, (a + b) / 2.0), hex(0xff7a30), 3_600_000.0, 17.0));
-            for k in 0..20 {
-                g.tex(Tex::Wood).block(Vec3::new(0.0, -0.08, a - 0.3 - k as f32 * 0.6), Vec3::new(3.7, 0.08, 0.26), mix(OAK, WALNUT, dice(k)));
+    let mut kids = vec![kit.scenery("mina", 0, || {
+        let mut g = Geo::new();
+        // De violeta frío a la roca encendida de cerca de la lava y de la salida.
+        let rock = |p: f32| mix(hex(0x5c4d84), hex(0xa08cb4), p);
+        let glow = |z: f32| [(-46.0f32, 9.0f32), (-90.0, 9.0)].into_iter().map(|(c, w)| (-((z - c) / w).powi(2)).exp()).fold(0.0, f32::max);
+        // Suelo de roca con dos barrancos que se cruzan por puentes de madera.
+        let mut z = 14.0;
+        for (a, b) in gaps.into_iter().chain([(end, end)]) {
+            g.tex(Tex::Rock).block(Vec3::new(0.0, -0.4, (z + a) / 2.0), Vec3::new(9.0, 0.4, (z - a) / 2.0), hex(0x9a8494));
+            for (edge, _) in [(z, 0), (a, 1)] {
+                g.block(Vec3::new(0.0, -5.0, edge), Vec3::new(9.0, 5.0, 0.4), hex(0x8a5a5a));
             }
-            for s in [-1.0f32, 1.0] {
-                for k in 0..4 {
-                    let p = a - 1.0 - k as f32 * 3.3;
-                    g.tex(Tex::Bark).capsule(Vec3::new(s * 3.4, -8.0, p), Vec3::new(s * 3.4, 1.1, p), 0.18, 0.15, hex(0x8a5a36));
-                    g.capsule(Vec3::new(s * 3.4, -5.0, p), Vec3::new(-s * 3.4, -1.0, p), 0.1, 0.1, hex(0x7a4e30));
+            if a > end {
+                g.tex(Tex::Lava).block(Vec3::new(0.0, -5.2, (a + b) / 2.0), Vec3::new(9.0, 0.1, (a - b) / 2.0), hex(0xff8a3c));
+                for k in 0..20 {
+                    g.tex(Tex::Wood).block(Vec3::new(0.0, -0.08, a - 0.3 - k as f32 * 0.6), Vec3::new(3.7, 0.08, 0.26), mix(OAK, WALNUT, dice(k)));
                 }
-                g.tex(Tex::Cloth).capsule(Vec3::new(s * 3.4, 0.95, a), Vec3::new(s * 3.4, 0.95, b), 0.05, 0.05, hex(0xe8cf9a));
+                for s in [-1.0f32, 1.0] {
+                    for k in 0..4 {
+                        let p = a - 1.0 - k as f32 * 3.3;
+                        g.tex(Tex::Bark).capsule(Vec3::new(s * 3.4, -8.0, p), Vec3::new(s * 3.4, 1.1, p), 0.18, 0.15, hex(0x8a5a36));
+                        g.capsule(Vec3::new(s * 3.4, -5.0, p), Vec3::new(-s * 3.4, -1.0, p), 0.1, 0.1, hex(0x7a4e30));
+                    }
+                    g.tex(Tex::Cloth).capsule(Vec3::new(s * 3.4, 0.95, a), Vec3::new(s * 3.4, 0.95, b), 0.05, 0.05, hex(0xe8cf9a));
+                }
+            }
+            z = b;
+        }
+        // Paredes y techo de la cueva, con vetas de oro y el resplandor de la lava.
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Rock).surface(190, 22, false, |u, v| {
+                let z = 14.0 + (end - 14.0) * if s > 0.0 { 1.0 - u } else { u };
+                let bump = 0.5 * (z * 0.7 + v * 5.0).sin() + 0.35 * (z * 1.9).cos() * (v * 6.0).sin() + 0.22 * (z * 3.1 + v * 14.0).sin();
+                Vec3::new(s * (6.8 + bump - 3.0 * v * v), -9.0 * (1.0 - v).powi(3) + 7.9 * v, z)
+            }, |p, _| {
+                let base = rock((0.5 + 0.5 * (p.y * 1.7 + p.z * 0.6).sin()).clamp(0.0, 1.0));
+                let vein = ((p.y * 1.3 + (p.z * 0.35).sin() * 2.0).sin() > 0.965) as i32 as f32;
+                mix(mix(base, hex(0xffc84a), 0.65 * vein), hex(0xff8a4a), 0.75 * glow(p.z) * (1.0 - p.y / 8.0).clamp(0.0, 1.0))
+            });
+        }
+        for k in 0..90usize {
+            // Estalactitas arriba y peñascos al pie de la pared.
+            let (s, z) = (if k % 2 == 0 { -1.0f32 } else { 1.0 }, 8.0 - k as f32 * 1.62);
+            let h = 0.7 + 1.6 * dice(k);
+            let x = s * (1.2 + 2.8 * dice(k + 40));
+            g.tex(Tex::Rock).lathe(Vec3::new(x, 7.8 - h, z), &[(0.0, 0.0), (0.1, h * 0.3), (0.2 + 0.1 * h, h)], 9, rock(dice(k + 3)));
+            if !gaps.iter().any(|(a, b)| z < a + 0.6 && z > b - 0.6) {
+                g.append(&props::rock(rock(dice(k + 9)), k as f32), put(s * (5.7 + 0.5 * dice(k + 1)), -0.15, z, k as f32, 0.5 + 0.6 * dice(k + 5)));
             }
         }
-        z = b;
-    }
-    // Paredes y techo de la cueva, con vetas de oro y el resplandor de la lava.
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Rock).surface(190, 22, false, |u, v| {
-            let z = 14.0 + (end - 14.0) * if s > 0.0 { 1.0 - u } else { u };
-            let bump = 0.5 * (z * 0.7 + v * 5.0).sin() + 0.35 * (z * 1.9).cos() * (v * 6.0).sin() + 0.22 * (z * 3.1 + v * 14.0).sin();
-            Vec3::new(s * (6.8 + bump - 3.0 * v * v), -9.0 * (1.0 - v).powi(3) + 7.9 * v, z)
-        }, |p, _| {
-            let base = rock((0.5 + 0.5 * (p.y * 1.7 + p.z * 0.6).sin()).clamp(0.0, 1.0));
-            let vein = ((p.y * 1.3 + (p.z * 0.35).sin() * 2.0).sin() > 0.965) as i32 as f32;
-            mix(mix(base, hex(0xffc84a), 0.65 * vein), hex(0xff8a4a), 0.75 * glow(p.z) * (1.0 - p.y / 8.0).clamp(0.0, 1.0))
-        });
-    }
-    for k in 0..90usize {
-        // Estalactitas arriba y peñascos al pie de la pared.
-        let (s, z) = (if k % 2 == 0 { -1.0f32 } else { 1.0 }, 8.0 - k as f32 * 1.62);
-        let h = 0.7 + 1.6 * dice(k);
-        let x = s * (1.2 + 2.8 * dice(k + 40));
-        g.tex(Tex::Rock).lathe(Vec3::new(x, 7.8 - h, z), &[(0.0, 0.0), (0.1, h * 0.3), (0.2 + 0.1 * h, h)], 9, rock(dice(k + 3)));
-        if !gaps.iter().any(|(a, b)| z < a + 0.6 && z > b - 0.6) {
-            g.append(&props::rock(rock(dice(k + 9)), k as f32), put(s * (5.7 + 0.5 * dice(k + 1)), -0.15, z, k as f32, 0.5 + 0.6 * dice(k + 5)));
+        // Vías, con el carril gastado.
+        let len = 14.0 - end;
+        for lane in [-LANE, LANE] {
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Metal).block(Vec3::new(lane + s * 0.8, 0.06, 14.0 - len / 2.0), Vec3::new(0.04, 0.06, len / 2.0), hex(0x8a90a6)).block(Vec3::new(lane + s * 0.8, 0.13, 14.0 - len / 2.0), Vec3::new(0.065, 0.02, len / 2.0), hex(0xdfe5f2));
+            }
+            let mut z = 12.0;
+            while z > end {
+                g.tex(Tex::Wood).block(Vec3::new(lane, 0.015, z), Vec3::new(1.15, 0.04, 0.16), mix(WALNUT, OAK, 0.5 * dice((z * -7.0 + 99.0) as usize)));
+                z -= 1.05;
+            }
         }
-    }
-    // Vías, con el carril gastado.
-    let len = 14.0 - end;
-    for lane in [-LANE, LANE] {
+        // Entibado con farol, cristales y montones de oro.
+        for k in 0..20usize {
+            let z = 4.0 - k as f32 * 7.4;
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Wood).block(Vec3::new(s * 4.5, 2.4, z), Vec3::new(0.2, 2.6, 0.2), OAK);
+                g.block_q(Vec3::new(s * 3.95, 4.45, z), Quat::from_rotation_z(s * 0.8), Vec3::new(0.13, 0.75, 0.13), WALNUT);
+                g.tex(Tex::Metal).block(Vec3::new(s * 4.5, 4.75, z), Vec3::new(0.23, 0.09, 0.23), COAL);
+            }
+            g.tex(Tex::Wood).block(Vec3::new(0.0, 5.1, z), Vec3::new(4.9, 0.22, 0.22), OAK);
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            g.append(&props::torch(), put(s * 4.2, 1.9, z + 0.3, 0.0, 1.1));
+            if k % 2 == 1 {
+                string_lights(&mut g, Vec3::new(-4.4, 5.0, z + 0.25), Vec3::new(4.4, 5.0, z + 0.25), 0.2);
+            }
+            for j in 0..2usize {
+                let c = [hex(0x3fd0e8), hex(0xb85cff), hex(0xff5aa8), hex(0x4affa0)][(k + j * 2) % 4];
+                g.append(&crystals(c, k * 9 + j), put(-s * (4.95 + 0.3 * j as f32), -0.02, z - 2.4 - 2.2 * j as f32, k as f32, 1.0 - 0.3 * j as f32));
+            }
+            if k % 3 == 1 {
+                g.append(&crate_box(0.8, Some(GOLD)), put(s * 4.9, 0.0, z - 1.8, 0.4, 1.0));
+            }
+            if k % 3 == 2 {
+                g.append(&props::barrel(PLAYER_COLORS[k % 8]), put(s * 4.9, 0.0, z - 1.8, 0.4, 0.8));
+            }
+            if k % 4 == 0 {
+                // Montón de pepitas con su pico clavado.
+                let at = Vec3::new(s * 4.9, 0.0, z - 3.8);
+                for j in 0..16usize {
+                    let (a, r) = (j as f32 * 2.4, 0.5 * dice(j + k).sqrt());
+                    g.tex(Tex::Rock).ellipsoid_res(at + Vec3::new(a.cos() * r, 0.1 + 0.4 * (0.5 - r), a.sin() * r), Vec3::splat(0.15 + 0.06 * dice(j)), lighten(GOLD, 0.1 * dice(j + 2)), 7, 5);
+                }
+                g.tex(Tex::Wood).capsule(at + Vec3::new(0.0, 0.2, 0.0), at + Vec3::new(-s * 0.35, 1.25, 0.1), 0.045, 0.045, OAK);
+                g.tex(Tex::Metal).tube_tapered(&[at + Vec3::new(-s * 0.75, 1.05, 0.1), at + Vec3::new(-s * 0.35, 1.27, 0.1), at + Vec3::new(s * 0.1, 1.2, 0.1)], |t| 0.03 + 0.05 * (1.0 - (2.0 * t - 1.0).abs()), hex(0x9aa2b8));
+            }
+        }
+        // La boca de la mina, a la espalda de la salida: roca, portón de tablas y farolillos.
+        g.tex(Tex::Rock).surface(30, 16, false, |u, v| {
+            let (x, y) = ((1.0 - u * 2.0) * 9.0, v * 9.0 - 0.5);
+            Vec3::new(x, y, 13.4 + 0.5 * (x * 1.3 + y).sin() * (y * 1.1).cos())
+        }, |p, _| rock((0.5 + 0.5 * (p.y * 1.7 + p.x * 0.6).sin()).clamp(0.0, 1.0)));
+        for k in 0..12usize {
+            g.tex(Tex::Wood).block(Vec3::new(-3.3 + 0.6 * k as f32, 2.1, 12.5), Vec3::new(0.28, 2.1 + 0.12 * dice(k), 0.12), mix(OAK, WALNUT, dice(k + 6)));
+        }
         for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Metal).block(Vec3::new(lane + s * 0.8, 0.06, 14.0 - len / 2.0), Vec3::new(0.04, 0.06, len / 2.0), hex(0x8a90a6)).block(Vec3::new(lane + s * 0.8, 0.13, 14.0 - len / 2.0), Vec3::new(0.065, 0.02, len / 2.0), hex(0xdfe5f2));
+            g.tex(Tex::Wood).block_q(Vec3::new(s * 1.8, 2.1, 12.34), Quat::from_rotation_z(s * 0.85), Vec3::new(0.18, 2.3, 0.08), WALNUT);
+            g.append(&props::barrel(TEAM[(s > 0.0) as usize]), put(s * 4.6, 0.0, 11.4, 0.0, 1.0));
         }
-        let mut z = 12.0;
-        while z > end {
-            g.tex(Tex::Wood).block(Vec3::new(lane, 0.015, z), Vec3::new(1.15, 0.04, 0.16), mix(WALNUT, OAK, 0.5 * dice((z * -7.0 + 99.0) as usize)));
-            z -= 1.05;
+        string_lights(&mut g, Vec3::new(-4.4, 5.0, 12.0), Vec3::new(4.4, 5.0, 12.0), 0.5);
+        // La salida, con luz de día y meta.
+        checkers(&mut g, Vec3::new(0.0, 0.14, -LENGTH), 12, 2, 0.62);
+        g.append(&finish_arch(8.4, 4.6), xyz(0.0, 0.0, -LENGTH));
+        for s in [-1.0f32, 1.0] {
+            g.append(&stand(9.0, 2, 40 + (s > 0.0) as usize * 80), put(s * 5.2, 0.0, -LENGTH + 1.0, -s * FRAC_PI_2, 0.85));
         }
+        g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 2.6, end + 1.0), 7.5, hex(0xfff3c8));
+        g
+    })];
+    for (a, b) in gaps {
+        kids.push(lamp(kit, Vec3::new(0.0, -2.6, (a + b) / 2.0), hex(0xff7a30), 3_600_000.0, 17.0));
     }
-    // Entibado con farol, cristales y montones de oro.
     for k in 0..20usize {
-        let z = 4.0 - k as f32 * 7.4;
-        for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Wood).block(Vec3::new(s * 4.5, 2.4, z), Vec3::new(0.2, 2.6, 0.2), OAK);
-            g.block_q(Vec3::new(s * 3.95, 4.45, z), Quat::from_rotation_z(s * 0.8), Vec3::new(0.13, 0.75, 0.13), WALNUT);
-            g.tex(Tex::Metal).block(Vec3::new(s * 4.5, 4.75, z), Vec3::new(0.23, 0.09, 0.23), COAL);
-        }
-        g.tex(Tex::Wood).block(Vec3::new(0.0, 5.1, z), Vec3::new(4.9, 0.22, 0.22), OAK);
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        g.append(&props::torch(), put(s * 4.2, 1.9, z + 0.3, 0.0, 1.1));
+        let (s, z) = (if k % 2 == 0 { -1.0f32 } else { 1.0 }, 4.0 - k as f32 * 7.4);
         flame(kit, Vec3::new(s * 4.2, 2.95, z + 0.3), 1.25, if k % 2 == 0 { 560_000.0 } else { 0.0 }, &mut kids);
-        if k % 2 == 1 {
-            string_lights(&mut g, Vec3::new(-4.4, 5.0, z + 0.25), Vec3::new(4.4, 5.0, z + 0.25), 0.2);
-        }
-        for j in 0..2usize {
-            let c = [hex(0x3fd0e8), hex(0xb85cff), hex(0xff5aa8), hex(0x4affa0)][(k + j * 2) % 4];
-            g.append(&crystals(c, k * 9 + j), put(-s * (4.95 + 0.3 * j as f32), -0.02, z - 2.4 - 2.2 * j as f32, k as f32, 1.0 - 0.3 * j as f32));
-        }
-        if k % 3 == 1 {
-            g.append(&crate_box(0.8, Some(GOLD)), put(s * 4.9, 0.0, z - 1.8, 0.4, 1.0));
-        }
-        if k % 3 == 2 {
-            g.append(&props::barrel(PLAYER_COLORS[k % 8]), put(s * 4.9, 0.0, z - 1.8, 0.4, 0.8));
-        }
-        if k % 4 == 0 {
-            // Montón de pepitas con su pico clavado.
-            let at = Vec3::new(s * 4.9, 0.0, z - 3.8);
-            for j in 0..16usize {
-                let (a, r) = (j as f32 * 2.4, 0.5 * dice(j + k).sqrt());
-                g.tex(Tex::Rock).ellipsoid_res(at + Vec3::new(a.cos() * r, 0.1 + 0.4 * (0.5 - r), a.sin() * r), Vec3::splat(0.15 + 0.06 * dice(j)), lighten(GOLD, 0.1 * dice(j + 2)), 7, 5);
-            }
-            g.tex(Tex::Wood).capsule(at + Vec3::new(0.0, 0.2, 0.0), at + Vec3::new(-s * 0.35, 1.25, 0.1), 0.045, 0.045, OAK);
-            g.tex(Tex::Metal).tube_tapered(&[at + Vec3::new(-s * 0.75, 1.05, 0.1), at + Vec3::new(-s * 0.35, 1.27, 0.1), at + Vec3::new(s * 0.1, 1.2, 0.1)], |t| 0.03 + 0.05 * (1.0 - (2.0 * t - 1.0).abs()), hex(0x9aa2b8));
-        }
     }
-    // La boca de la mina, a la espalda de la salida: roca, portón de tablas y farolillos.
-    g.tex(Tex::Rock).surface(30, 16, false, |u, v| {
-        let (x, y) = ((1.0 - u * 2.0) * 9.0, v * 9.0 - 0.5);
-        Vec3::new(x, y, 13.4 + 0.5 * (x * 1.3 + y).sin() * (y * 1.1).cos())
-    }, |p, _| rock((0.5 + 0.5 * (p.y * 1.7 + p.x * 0.6).sin()).clamp(0.0, 1.0)));
-    for k in 0..12usize {
-        g.tex(Tex::Wood).block(Vec3::new(-3.3 + 0.6 * k as f32, 2.1, 12.5), Vec3::new(0.28, 2.1 + 0.12 * dice(k), 0.12), mix(OAK, WALNUT, dice(k + 6)));
-    }
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).block_q(Vec3::new(s * 1.8, 2.1, 12.34), Quat::from_rotation_z(s * 0.85), Vec3::new(0.18, 2.3, 0.08), WALNUT);
-        g.append(&props::barrel(TEAM[(s > 0.0) as usize]), put(s * 4.6, 0.0, 11.4, 0.0, 1.0));
-    }
-    string_lights(&mut g, Vec3::new(-4.4, 5.0, 12.0), Vec3::new(4.4, 5.0, 12.0), 0.5);
-    // La salida, con luz de día y meta.
-    checkers(&mut g, Vec3::new(0.0, 0.14, -LENGTH), 12, 2, 0.62);
-    g.append(&finish_arch(8.4, 4.6), xyz(0.0, 0.0, -LENGTH));
-    for s in [-1.0f32, 1.0] {
-        g.append(&stand(9.0, 2, 40 + (s > 0.0) as usize * 80), put(s * 5.2, 0.0, -LENGTH + 1.0, -s * FRAC_PI_2, 0.85));
-    }
-    g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 2.6, end + 1.0), 7.5, hex(0xfff3c8));
     kids.push(lamp(kit, Vec3::new(0.0, 4.4, -LENGTH - 5.0), hex(0xffefc0), 2_600_000.0, 22.0));
-    kids.push(kit.toy(g, Transform::IDENTITY));
     // Murciélagos que cruzan y goterones de luz sobre la lava.
     for k in 0..7usize {
         let w = if k % 2 == 0 { 1.0f32 } else { -1.0 };

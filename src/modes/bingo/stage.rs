@@ -160,10 +160,14 @@ const TITLE: [Handle<StandardMaterial>; 5] = [
     uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000020"), uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000021"), uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000022"),
     uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000023"), uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000024"),
 ];
+const TITLE_IMAGE: [Handle<Image>; 5] = [
+    uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000025"), uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000026"), uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000027"),
+    uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000028"), uuid_handle!("6b1e5a10-2f44-4c0e-9d3a-51b160000029"),
+];
 
 /// El gran sol del fondo: rayos de dos rojos, anillos de oro y un halo cálido en el centro.
 fn sunburst(kit: &mut Kit) {
-    if kit.materials.contains(&SUN) {
+    if kit.printed(&SUN_IMAGE, 0) {
         return;
     }
     let image = shaded(1024, false, |uv| {
@@ -182,14 +186,14 @@ fn sunburst(kit: &mut Kit) {
         }
         c.extend(1.0)
     });
-    kit.images.insert(&SUN_IMAGE, image).ok();
+    kit.print(&SUN_IMAGE, 0, image);
     let m = StandardMaterial { base_color_texture: Some(SUN_IMAGE), base_color: gain(0.75), unlit: true, fog_enabled: false, ..default() };
     kit.materials.insert(&SUN, m).ok();
 }
 
 /// Suelo de escenario: rayos de madera en dos tonos, cenefa de rombos y filetes de oro.
 fn floor(kit: &mut Kit) {
-    if kit.materials.contains(&FLOOR) {
+    if kit.printed(&FLOOR_IMAGE, 0) {
         return;
     }
     let image = shaded(1024, false, |uv| {
@@ -207,7 +211,7 @@ fn floor(kit: &mut Kit) {
         }
         c.extend(1.0)
     });
-    kit.images.insert(&FLOOR_IMAGE, image).ok();
+    kit.print(&FLOOR_IMAGE, 0, image);
     kit.materials.insert(&FLOOR, StandardMaterial { base_color_texture: Some(FLOOR_IMAGE), perceptual_roughness: 0.74, reflectance: 0.25, ..default() }).ok();
 }
 
@@ -215,7 +219,7 @@ const LETTERS: [(&str, usize); 5] = [("B", 1), ("I", 0), ("N", 2), ("G", 3), ("O
 
 /// Pegatina con una letra del rótulo.
 fn title(kit: &mut Kit, k: usize) -> Handle<StandardMaterial> {
-    if !kit.materials.contains(&TITLE[k]) {
+    if !kit.printed(&TITLE_IMAGE[k], 0) {
         let word = Word::new(LETTERS[k].0);
         let ink = rgb(darken(PLAYER_COLORS[LETTERS[k].1], 0.45));
         let image = shaded(256, false, |uv| {
@@ -223,7 +227,8 @@ fn title(kit: &mut Kit, k: usize) -> Handle<StandardMaterial> {
             let h = 1.0;
             Vec3::new(1.0, 0.985, 0.94).lerp(ink, smooth(0.012, -0.012, word.at(p / h) * h - 0.03)).extend(1.0)
         });
-        let image = kit.images.add(image);
+        kit.print(&TITLE_IMAGE[k], 0, image);
+        let image = TITLE_IMAGE[k].clone();
         let m = StandardMaterial { base_color_texture: Some(image.clone()), emissive_texture: Some(image), emissive: LinearRgba::rgb(1.3, 1.25, 1.15), perceptual_roughness: 0.8, ..default() };
         kit.materials.insert(&TITLE[k], m).ok();
     }
@@ -707,7 +712,7 @@ pub fn miniature(kit: &mut Kit, kids: &mut Vec<Entity>) -> crate::booth::View {
 
     // En la tarjeta todo esto mide un dedo: pocas cosas y grandes. Un cartón a medio sellar a la
     // izquierda y los concursantes a la derecha, por debajo del rótulo de los minutos.
-    let plate = cards::plate(kit, "BINGO", PLAYER_COLORS[0]);
+    let plate = cards::plate(kit, cards::SHOWN, "BINGO", PLAYER_COLORS[0]);
     let plate = cards::matte(kit, plate);
     let g = Bingo { cards: vec![std::array::from_fn(|k| ((5 + k * 3) % 16) as u8)], marks: vec![0b0010_0100_1010_0001], mugs, plates: vec![plate], ..default() };
     for e in cards::build(kit, &g, 1, false, true) {

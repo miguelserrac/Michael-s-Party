@@ -157,80 +157,83 @@ fn sunflower(g: &mut Geo, at: Vec3, h: f32, seed: usize) {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    meadow(&mut g, Tex::Grass, -0.03, 14.0, 90.0, hex(0xb4d862));
-    // Charco de barro bajo la cuerda, con su reborde pisoteado y brillos de agua.
-    let blob = |k: f32, y: f32| move |u: f32, v: f32| {
-        let a = -u * TAU;
-        let r = (1.0 - v) * (1.0 + 0.09 * (a * 5.0).sin() + 0.05 * (a * 9.0).cos());
-        Vec3::new(a.cos() * r * 1.85 * k, y + 0.05 * (PI * (1.0 - v)).sin().max(0.0) * (k - 0.9).max(0.0) * 5.0, a.sin() * r * 2.5 * k)
-    };
-    g.tex(Tex::Sand).surface(52, 8, true, blob(1.14, 0.008), |_, _| hex(0x9a7a42));
-    g.surface(52, 6, true, blob(1.0, 0.022), |p, _| mix(hex(0x5f3a1e), hex(0x94643a), Vec2::new(p.x / 1.85, p.z / 2.5).length().powi(2).min(1.0)));
-    for k in 0..16usize {
-        let a = k as f32 * 2.4;
-        let r = dice(k).sqrt();
-        g.ellipsoid(Vec3::new(a.cos() * r * 1.4, 0.01, a.sin() * r * 2.0), Vec3::new(0.16 + 0.16 * dice(k + 3), 0.09, 0.18), hex(0x7a4d2a));
-    }
-    for k in 0..5usize {
-        let a = k as f32 * 1.3 + 0.5;
-        g.tex(Tex::Plain).ellipsoid(Vec3::new(a.cos() * 0.95, 0.026, a.sin() * 1.5), Vec3::new(0.34 - 0.03 * k as f32, 0.012, 0.2), hex(0xb9a58c));
-    }
-    for k in 0..15usize {
-        let a = k as f32 / 15.0 * TAU + 0.1;
-        g.append(&props::rock(mix(hex(0xb8a88c), hex(0xd8c8a8), dice(k)), k as f32), put(a.cos() * 2.15, -0.06, a.sin() * 2.85, k as f32, 0.17 + 0.1 * dice(k + 2)));
-    }
-    for (s, c) in [(-1.0f32, TEAM[0]), (1.0, TEAM[1])] {
-        // Campo de cada equipo: tierra batida con una franja de su color.
-        g.tex(Tex::Sand).rounded_box(Vec3::new(s * 5.6, -0.03, 0.0), Vec3::new(3.45, 0.05, 1.3), 0.05, hex(0xd8b070));
-        g.tex(Tex::Cloth).block(Vec3::new(s * 5.6, 0.014, 0.0), Vec3::new(3.3, 0.012, 1.0), mix(c, Color::WHITE, 0.32));
-        for k in 0..7 {
-            g.block(Vec3::new(s * (2.75 + 0.95 * k as f32), 0.022, 0.0), Vec3::new(0.09, 0.012, 1.0), mix(c, Color::WHITE, 0.75));
+    let set = kit.scenery("sequence_tug", 0, || {
+        let mut g = Geo::new();
+        meadow(&mut g, Tex::Grass, -0.03, 14.0, 90.0, hex(0xb4d862));
+        // Charco de barro bajo la cuerda, con su reborde pisoteado y brillos de agua.
+        let blob = |k: f32, y: f32| move |u: f32, v: f32| {
+            let a = -u * TAU;
+            let r = (1.0 - v) * (1.0 + 0.09 * (a * 5.0).sin() + 0.05 * (a * 9.0).cos());
+            Vec3::new(a.cos() * r * 1.85 * k, y + 0.05 * (PI * (1.0 - v)).sin().max(0.0) * (k - 0.9).max(0.0) * 5.0, a.sin() * r * 2.5 * k)
+        };
+        g.tex(Tex::Sand).surface(52, 8, true, blob(1.14, 0.008), |_, _| hex(0x9a7a42));
+        g.surface(52, 6, true, blob(1.0, 0.022), |p, _| mix(hex(0x5f3a1e), hex(0x94643a), Vec2::new(p.x / 1.85, p.z / 2.5).length().powi(2).min(1.0)));
+        for k in 0..16usize {
+            let a = k as f32 * 2.4;
+            let r = dice(k).sqrt();
+            g.ellipsoid(Vec3::new(a.cos() * r * 1.4, 0.01, a.sin() * r * 2.0), Vec3::new(0.16 + 0.16 * dice(k + 3), 0.09, 0.18), hex(0x7a4d2a));
         }
-        fence(&mut g, Vec3::new(s * 1.9, 0.0, -3.1), Vec3::new(s * 11.5, 0.0, -3.1), 0.8, hex(0xb97f4c));
-        fence(&mut g, Vec3::new(s * 11.5, 0.0, -3.1), Vec3::new(s * 11.5, 0.0, 4.5), 0.8, hex(0xb97f4c));
-        g.append(&stand(7.0, 3, 5 + (s > 0.0) as usize * 60), put(s * 6.0, -0.1, -4.6, 0.0, 1.0));
-        // Banderas por detrás de la grada, para no enredarse con los jugadores.
-        for k in 0..4 {
-            g.append(&flag(c, 3.6), put(s * (2.9 + k as f32 * 2.1), 0.0, -7.3, 0.0, 1.25));
+        for k in 0..5usize {
+            let a = k as f32 * 1.3 + 0.5;
+            g.tex(Tex::Plain).ellipsoid(Vec3::new(a.cos() * 0.95, 0.026, a.sin() * 1.5), Vec3::new(0.34 - 0.03 * k as f32, 0.012, 0.2), hex(0xb9a58c));
         }
-        bunting(&mut g, Vec3::new(s * 11.5, 4.4, -3.9), Vec3::new(s * 2.5, 4.0, -4.1), 0.6);
-        for x in [2.5f32, 11.5] {
-            g.tex(Tex::Wood).capsule(Vec3::new(s * x, 0.0, -4.1), Vec3::new(s * x, 4.2, -4.1), 0.1, 0.08, WALNUT);
+        for k in 0..15usize {
+            let a = k as f32 / 15.0 * TAU + 0.1;
+            g.append(&props::rock(mix(hex(0xb8a88c), hex(0xd8c8a8), dice(k)), k as f32), put(a.cos() * 2.15, -0.06, a.sin() * 2.85, k as f32, 0.17 + 0.1 * dice(k + 2)));
         }
-        // Rincón de la merienda, en primer plano.
-        g.append(&hay(), put(s * 6.4, 0.0, 3.7, 0.5 * s, 1.1));
-        g.append(&hay(), put(s * 7.9, 0.0, 3.0, -0.3, 1.1));
-        g.append(&hay(), put(s * 7.2, 0.78, 3.4, 0.2, 0.95));
-        g.append(&crate_box(0.9, Some(if s < 0.0 { hex(0xe8453c) } else { hex(0x8fc43c) })), put(s * 5.0, 0.0, 3.9, 0.4 * s, 1.0));
-        g.append(&props::barrel(c), put(s * 9.6, 0.0, -1.9, 0.0, 0.95));
-        for k in 0..7usize {
-            g.append(&props::flowers(PLAYER_COLORS[(k + 2) % 8], k as f32), put(s * (2.6 + 0.75 * k as f32), 0.0, 4.7 + 0.8 * dice(k), 0.0, 1.5));
+        for (s, c) in [(-1.0f32, TEAM[0]), (1.0, TEAM[1])] {
+            // Campo de cada equipo: tierra batida con una franja de su color.
+            g.tex(Tex::Sand).rounded_box(Vec3::new(s * 5.6, -0.03, 0.0), Vec3::new(3.45, 0.05, 1.3), 0.05, hex(0xd8b070));
+            g.tex(Tex::Cloth).block(Vec3::new(s * 5.6, 0.014, 0.0), Vec3::new(3.3, 0.012, 1.0), mix(c, Color::WHITE, 0.32));
+            for k in 0..7 {
+                g.block(Vec3::new(s * (2.75 + 0.95 * k as f32), 0.022, 0.0), Vec3::new(0.09, 0.012, 1.0), mix(c, Color::WHITE, 0.75));
+            }
+            fence(&mut g, Vec3::new(s * 1.9, 0.0, -3.1), Vec3::new(s * 11.5, 0.0, -3.1), 0.8, hex(0xb97f4c));
+            fence(&mut g, Vec3::new(s * 11.5, 0.0, -3.1), Vec3::new(s * 11.5, 0.0, 4.5), 0.8, hex(0xb97f4c));
+            g.append(&stand(7.0, 3, 5 + (s > 0.0) as usize * 60), put(s * 6.0, -0.1, -4.6, 0.0, 1.0));
+            // Banderas por detrás de la grada, para no enredarse con los jugadores.
+            for k in 0..4 {
+                g.append(&flag(c, 3.6), put(s * (2.9 + k as f32 * 2.1), 0.0, -7.3, 0.0, 1.25));
+            }
+            bunting(&mut g, Vec3::new(s * 11.5, 4.4, -3.9), Vec3::new(s * 2.5, 4.0, -4.1), 0.6);
+            for x in [2.5f32, 11.5] {
+                g.tex(Tex::Wood).capsule(Vec3::new(s * x, 0.0, -4.1), Vec3::new(s * x, 4.2, -4.1), 0.1, 0.08, WALNUT);
+            }
+            // Rincón de la merienda, en primer plano.
+            g.append(&hay(), put(s * 6.4, 0.0, 3.7, 0.5 * s, 1.1));
+            g.append(&hay(), put(s * 7.9, 0.0, 3.0, -0.3, 1.1));
+            g.append(&hay(), put(s * 7.2, 0.78, 3.4, 0.2, 0.95));
+            g.append(&crate_box(0.9, Some(if s < 0.0 { hex(0xe8453c) } else { hex(0x8fc43c) })), put(s * 5.0, 0.0, 3.9, 0.4 * s, 1.0));
+            g.append(&props::barrel(c), put(s * 9.6, 0.0, -1.9, 0.0, 0.95));
+            for k in 0..7usize {
+                g.append(&props::flowers(PLAYER_COLORS[(k + 2) % 8], k as f32), put(s * (2.6 + 0.75 * k as f32), 0.0, 4.7 + 0.8 * dice(k), 0.0, 1.5));
+            }
+            // Girasoles tras las gradas y trigo en franjas, colina arriba.
+            for k in 0..26usize {
+                sunflower(&mut g, Vec3::new(s * (2.2 + 0.52 * k as f32 + 0.2 * dice(k)), 0.0, -8.6 - 1.7 * dice(k + 11)), 2.1 + 0.7 * dice(k + 30), k);
+            }
+            for r in 0..9 {
+                let z = -13.0 - 1.5 * r as f32;
+                g.tex(Tex::Hair).capsule(Vec3::new(s * 3.0, 0.15 + 0.07 * r as f32, z), Vec3::new(s * (11.0 + r as f32), 0.15 + 0.07 * r as f32, z), 0.45, 0.45, if r % 2 == 0 { hex(0xf2c14e) } else { hex(0xe0a63a) });
+            }
         }
-        // Girasoles tras las gradas y trigo en franjas, colina arriba.
-        for k in 0..26usize {
-            sunflower(&mut g, Vec3::new(s * (2.2 + 0.52 * k as f32 + 0.2 * dice(k)), 0.0, -8.6 - 1.7 * dice(k + 11)), 2.1 + 0.7 * dice(k + 30), k);
-        }
-        for r in 0..9 {
-            let z = -13.0 - 1.5 * r as f32;
-            g.tex(Tex::Hair).capsule(Vec3::new(s * 3.0, 0.15 + 0.07 * r as f32, z), Vec3::new(s * (11.0 + r as f32), 0.15 + 0.07 * r as f32, z), 0.45, 0.45, if r % 2 == 0 { hex(0xf2c14e) } else { hex(0xe0a63a) });
-        }
-    }
-    // El premio espera en el centro, sobre una paca, bajo un arco de globos.
-    g.append(&hay(), put(0.0, 0.0, -4.0, 0.0, 1.35));
-    g.tex(Tex::Velvet).block(Vec3::new(0.0, 0.99, -4.0), Vec3::new(0.5, 0.02, 0.58), hex(0xc8324a));
-    g.append(&trophy(), put(0.0, 1.0, -4.0, 0.0, 1.0));
-    g.append(&finish_arch(4.2, 3.6), xyz(0.0, 0.0, -4.7));
-    // Granja, silo y molino a lo lejos.
-    g.append(&house(5.4, 4.6, hex(0xe8604c), 4), put(-15.0, 0.2, -19.0, 0.3, 1.2));
-    g.tex(Tex::Metal).lathe(Vec3::new(-10.6, 0.0, -20.5), &[(1.3, 0.0), (1.3, 5.6), (0.9, 6.5), (0.0, 6.9)], 22, hex(0xd8dce4));
-    g.tex(Tex::Masonry).lathe(Vec3::new(12.0, 0.0, -18.0), &[(2.2, 0.0), (1.5, 5.6), (0.0, 5.6)], 24, CREAM);
-    g.tex(Tex::Tiles).cone(Vec3::new(12.0, 5.6, -18.0), 1.9, 1.8, hex(0xd9604c));
-    g.tex(Tex::Wood).rounded_box(Vec3::new(12.0, 1.0, -15.9), Vec3::new(0.5, 1.0, 0.15), 0.06, WALNUT);
-    grove(&mut g, 22, 31, [-34.0, 34.0, -40.0, -26.0], 2.2, false, |_| false);
-    hills(&mut g, Tex::Grass, -1.0, -46.0, hex(0xa8cc5a));
-    hills(&mut g, Tex::Grass, 3.0, -72.0, hex(0x9cbc8a));
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // El premio espera en el centro, sobre una paca, bajo un arco de globos.
+        g.append(&hay(), put(0.0, 0.0, -4.0, 0.0, 1.35));
+        g.tex(Tex::Velvet).block(Vec3::new(0.0, 0.99, -4.0), Vec3::new(0.5, 0.02, 0.58), hex(0xc8324a));
+        g.append(&trophy(), put(0.0, 1.0, -4.0, 0.0, 1.0));
+        g.append(&finish_arch(4.2, 3.6), xyz(0.0, 0.0, -4.7));
+        // Granja, silo y molino a lo lejos.
+        g.append(&house(5.4, 4.6, hex(0xe8604c), 4), put(-15.0, 0.2, -19.0, 0.3, 1.2));
+        g.tex(Tex::Metal).lathe(Vec3::new(-10.6, 0.0, -20.5), &[(1.3, 0.0), (1.3, 5.6), (0.9, 6.5), (0.0, 6.9)], 22, hex(0xd8dce4));
+        g.tex(Tex::Masonry).lathe(Vec3::new(12.0, 0.0, -18.0), &[(2.2, 0.0), (1.5, 5.6), (0.0, 5.6)], 24, CREAM);
+        g.tex(Tex::Tiles).cone(Vec3::new(12.0, 5.6, -18.0), 1.9, 1.8, hex(0xd9604c));
+        g.tex(Tex::Wood).rounded_box(Vec3::new(12.0, 1.0, -15.9), Vec3::new(0.5, 1.0, 0.15), 0.06, WALNUT);
+        grove(&mut g, 22, 31, [-34.0, 34.0, -40.0, -26.0], 2.2, false, |_| false);
+        hills(&mut g, Tex::Grass, -1.0, -46.0, hex(0xa8cc5a));
+        hills(&mut g, Tex::Grass, 3.0, -72.0, hex(0x9cbc8a));
+        g
+    });
+    let mut kids = vec![set];
     let mut m = Geo::new();
     for k in 0..4 {
         let q = Quat::from_rotation_z(k as f32 * FRAC_PI_2);

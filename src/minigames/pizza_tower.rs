@@ -211,129 +211,132 @@ fn peel(g: &mut Geo, at: Transform) {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Tiles).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(15.0, 0.1, 8.0), hex(0xd99a74));
-    // Pared encalada: cálida donde le da la lumbre y en sombra hacia el techo y los rincones.
-    g.tex(Tex::Concrete).surface(60, 30, false, |u, v| Vec3::new((u * 2.0 - 1.0) * 15.0, v * 11.5, -5.6), |p, _| {
-        let fire = (-Vec2::new(p.x * 0.23, (p.y - 2.6) * 0.3).length_squared()).exp();
-        let lamps = (-Vec2::new((p.x.abs() - 7.2) * 0.32, (p.y - 3.9) * 0.4).length_squared()).exp();
-        mix(hex(0xb0603f), hex(0xffd08a), (0.85 * fire + 0.8 * lamps + 0.12).min(1.0))
-    });
-    for k in 0..34usize {
-        // Desconchones que dejan ver el ladrillo.
-        let (c, a) = ([(-9.8f32, 6.6f32), (3.6, 6.9), (9.9, 2.6), (-3.4, 2.4)][k % 4], dice(k) * TAU);
-        let at = Vec3::new(c.0 + a.cos() * 0.75 * dice(k + 5), c.1 + a.sin() * 0.5 * dice(k + 7), -5.56);
-        g.tex(Tex::Brick).rounded_box(at, Vec3::new(0.24, 0.1, 0.05), 0.02, mix(hex(0xc9674a), hex(0xe08c64), dice(k + 2)));
-    }
-    g.tex(Tex::Tiles).block(Vec3::new(0.0, 0.75, -5.5), Vec3::new(15.0, 0.75, 0.12), hex(0x3f8f86));
-    g.tex(Tex::Wood).block(Vec3::new(0.0, 1.55, -5.46), Vec3::new(15.0, 0.07, 0.2), WALNUT);
-    // Horno de leña en el centro, con la boca encendida.
-    g.tex(Tex::Brick).rounded_box(Vec3::new(0.0, 0.75, -4.5), Vec3::new(2.0, 0.75, 1.0), 0.06, hex(0xc9674a));
-    g.surface(36, 16, true, |u, v| {
-        let (a, b) = (-u * TAU, v * FRAC_PI_2);
-        Vec3::new(a.cos() * b.cos() * 1.85, 1.5 + b.sin() * 1.85, -4.5 + a.sin() * b.cos() * 1.1)
-    }, |p, _| if ((p.y * 3.4).floor() as i32) % 2 == 0 { hex(0xdd8560) } else { hex(0xc96a48) });
-    g.tex(Tex::Plain).cylinder_z(Vec3::new(0.0, 1.95, -3.45), 0.74, 0.05, hex(0x3a2018)).block(Vec3::new(0.0, 1.72, -3.45), Vec3::new(0.74, 0.23, 0.05), hex(0x3a2018));
-    g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 1.85, -3.385), 0.52, hex(0xd8481c));
-    for k in 0..11 {
-        // Dovelas del arco de la boca.
-        let a = k as f32 / 10.0 * PI;
-        g.tex(Tex::Masonry).block_q(Vec3::new(a.cos() * 0.86, 1.95 + a.sin() * 0.86, -3.4), Quat::from_rotation_z(a), Vec3::new(0.12, 0.13, 0.1), hex(0xe9d8bd));
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.5, -3.3), Vec3::new(1.5, 0.07, 0.35), 0.03, WALNUT);
-    g.tex(Tex::Brick).lathe(Vec3::new(0.0, 3.1, -4.7), &[(0.62, 0.0), (0.42, 0.6), (0.42, 8.0)], 18, hex(0xc9674a));
-    for k in 0..9 {
-        let (x, y) = (-0.5 + (k % 5) as f32 * 0.25 + 0.12 * (k / 5) as f32, 0.28 + 0.22 * (k / 5) as f32);
-        g.tex(Tex::Bark).capsule(Vec3::new(x, y, -3.35), Vec3::new(x, y, -3.9), 0.11, 0.11, hex(0xa4703f)).tex(Tex::Wood).disc_z(Vec3::new(x, y, -3.235), 0.08, hex(0xe8c08a));
-    }
-    peel(&mut g, xyz(-2.35, 0.0, -4.6).with_rotation(Quat::from_rotation_z(0.1)));
-    peel(&mut g, xyz(2.4, 0.0, -4.6).with_rotation(Quat::from_rotation_z(-0.13)));
-    // Vigas del techo, con ristras y jamones.
-    for k in 0..7 {
-        g.tex(Tex::Wood).block(Vec3::new((k as f32 - 3.0) * 4.3 + 2.1, 8.4, -3.0), Vec3::new(0.22, 0.26, 3.0), hex(0x6e4327));
-    }
-    g.tex(Tex::Wood).block(Vec3::new(0.0, 7.95, -3.9), Vec3::new(15.0, 0.2, 0.22), hex(0x6e4327));
-    for (k, x) in [-11.0f32, -8.9, -4.9, -2.2, 2.3, 4.8, 8.8, 11.1].into_iter().enumerate() {
-        let top = Vec3::new(x, 7.8, -3.9);
-        match k % 4 {
-            0 | 2 => for j in 0..7usize {
-                let at = top - Vec3::Y * (0.5 + 0.23 * j as f32) + Vec3::new(0.13 * if j % 2 == 0 { 1.0 } else { -1.0 }, 0.0, 0.0);
-                g.tex(Tex::Plain).ellipsoid_res(at, Vec3::new(0.15, 0.16, 0.14), if k % 4 == 0 { CREAM } else { hex(0xb8566a) }, 12, 8).cone(at + Vec3::Y * 0.1, 0.05, 0.14, OAK);
-            },
-            1 => for j in 0..12usize {
-                let a = j as f32 * 2.1;
-                let at = top - Vec3::Y * (0.4 + 0.12 * j as f32) + Vec3::new(a.cos() * 0.1, 0.0, a.sin() * 0.1);
-                g.tex(Tex::Plain).tube_tapered(&[at, at + Vec3::new(a.cos() * 0.1, -0.12, a.sin() * 0.1), at + Vec3::new(a.cos() * 0.13, -0.27, a.sin() * 0.1)], |t| 0.05 * (1.0 - 0.8 * t), hex(0xe2321f));
-            },
-            _ => {
-                g.tex(Tex::Skin).lathe(top - Vec3::Y * 1.75, &[(0.0, 0.0), (0.22, 0.05), (0.32, 0.4), (0.24, 0.85), (0.1, 1.15), (0.07, 1.4), (0.0, 1.42)], 18, hex(0xb0563c));
-            }
+    let set = kit.scenery("pizza_tower", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Tiles).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(15.0, 0.1, 8.0), hex(0xd99a74));
+        // Pared encalada: cálida donde le da la lumbre y en sombra hacia el techo y los rincones.
+        g.tex(Tex::Concrete).surface(60, 30, false, |u, v| Vec3::new((u * 2.0 - 1.0) * 15.0, v * 11.5, -5.6), |p, _| {
+            let fire = (-Vec2::new(p.x * 0.23, (p.y - 2.6) * 0.3).length_squared()).exp();
+            let lamps = (-Vec2::new((p.x.abs() - 7.2) * 0.32, (p.y - 3.9) * 0.4).length_squared()).exp();
+            mix(hex(0xb0603f), hex(0xffd08a), (0.85 * fire + 0.8 * lamps + 0.12).min(1.0))
+        });
+        for k in 0..34usize {
+            // Desconchones que dejan ver el ladrillo.
+            let (c, a) = ([(-9.8f32, 6.6f32), (3.6, 6.9), (9.9, 2.6), (-3.4, 2.4)][k % 4], dice(k) * TAU);
+            let at = Vec3::new(c.0 + a.cos() * 0.75 * dice(k + 5), c.1 + a.sin() * 0.5 * dice(k + 7), -5.56);
+            g.tex(Tex::Brick).rounded_box(at, Vec3::new(0.24, 0.1, 0.05), 0.02, mix(hex(0xc9674a), hex(0xe08c64), dice(k + 2)));
         }
-        g.tex(Tex::Cloth).capsule(top, top - Vec3::Y * 0.4, 0.02, 0.02, CREAM);
-    }
-    for s in [-1.0f32, 1.0] {
-        window(&mut g, Vec3::new(s * 5.0, 2.5, -5.5));
-        // Alacena con botes, botellas y cazos de cobre.
-        for y in [2.5f32, 3.7, 4.9] {
-            g.tex(Tex::Wood).rounded_box(Vec3::new(s * 9.3, y, -5.2), Vec3::new(1.75, 0.06, 0.34), 0.03, WALNUT);
-            for k in 0..7usize {
-                let c = [hex(0xe2412f), hex(0x5fae4c), hex(0xffc93a), hex(0xf3e6cf), hex(0x7a3a8c)][(k * 3 + y as usize) % 5];
-                let x = s * 9.3 - 1.45 + k as f32 * 0.48;
-                if (k + y as usize).is_multiple_of(3) {
-                    g.tex(Tex::Plain).lathe(Vec3::new(x, y + 0.06, -5.2), &[(0.0, 0.0), (0.13, 0.0), (0.14, 0.42), (0.05, 0.6), (0.045, 0.8), (0.0, 0.8)], 14, [hex(0x2f6a3c), hex(0x7a2438)][k % 2]);
-                } else {
-                    g.tex(Tex::Plain).lathe(Vec3::new(x, y + 0.06, -5.2), &[(0.0, 0.0), (0.17, 0.0), (0.18, 0.4), (0.11, 0.5), (0.0, 0.5)], 14, c);
-                    g.tex(Tex::Cloth).cylinder(Vec3::new(x, y + 0.55, -5.2), 0.13, 0.05, 0.02, CREAM);
+        g.tex(Tex::Tiles).block(Vec3::new(0.0, 0.75, -5.5), Vec3::new(15.0, 0.75, 0.12), hex(0x3f8f86));
+        g.tex(Tex::Wood).block(Vec3::new(0.0, 1.55, -5.46), Vec3::new(15.0, 0.07, 0.2), WALNUT);
+        // Horno de leña en el centro, con la boca encendida.
+        g.tex(Tex::Brick).rounded_box(Vec3::new(0.0, 0.75, -4.5), Vec3::new(2.0, 0.75, 1.0), 0.06, hex(0xc9674a));
+        g.surface(36, 16, true, |u, v| {
+            let (a, b) = (-u * TAU, v * FRAC_PI_2);
+            Vec3::new(a.cos() * b.cos() * 1.85, 1.5 + b.sin() * 1.85, -4.5 + a.sin() * b.cos() * 1.1)
+        }, |p, _| if ((p.y * 3.4).floor() as i32) % 2 == 0 { hex(0xdd8560) } else { hex(0xc96a48) });
+        g.tex(Tex::Plain).cylinder_z(Vec3::new(0.0, 1.95, -3.45), 0.74, 0.05, hex(0x3a2018)).block(Vec3::new(0.0, 1.72, -3.45), Vec3::new(0.74, 0.23, 0.05), hex(0x3a2018));
+        g.tex(Tex::Lamp).disc_z(Vec3::new(0.0, 1.85, -3.385), 0.52, hex(0xd8481c));
+        for k in 0..11 {
+            // Dovelas del arco de la boca.
+            let a = k as f32 / 10.0 * PI;
+            g.tex(Tex::Masonry).block_q(Vec3::new(a.cos() * 0.86, 1.95 + a.sin() * 0.86, -3.4), Quat::from_rotation_z(a), Vec3::new(0.12, 0.13, 0.1), hex(0xe9d8bd));
+        }
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 1.5, -3.3), Vec3::new(1.5, 0.07, 0.35), 0.03, WALNUT);
+        g.tex(Tex::Brick).lathe(Vec3::new(0.0, 3.1, -4.7), &[(0.62, 0.0), (0.42, 0.6), (0.42, 8.0)], 18, hex(0xc9674a));
+        for k in 0..9 {
+            let (x, y) = (-0.5 + (k % 5) as f32 * 0.25 + 0.12 * (k / 5) as f32, 0.28 + 0.22 * (k / 5) as f32);
+            g.tex(Tex::Bark).capsule(Vec3::new(x, y, -3.35), Vec3::new(x, y, -3.9), 0.11, 0.11, hex(0xa4703f)).tex(Tex::Wood).disc_z(Vec3::new(x, y, -3.235), 0.08, hex(0xe8c08a));
+        }
+        peel(&mut g, xyz(-2.35, 0.0, -4.6).with_rotation(Quat::from_rotation_z(0.1)));
+        peel(&mut g, xyz(2.4, 0.0, -4.6).with_rotation(Quat::from_rotation_z(-0.13)));
+        // Vigas del techo, con ristras y jamones.
+        for k in 0..7 {
+            g.tex(Tex::Wood).block(Vec3::new((k as f32 - 3.0) * 4.3 + 2.1, 8.4, -3.0), Vec3::new(0.22, 0.26, 3.0), hex(0x6e4327));
+        }
+        g.tex(Tex::Wood).block(Vec3::new(0.0, 7.95, -3.9), Vec3::new(15.0, 0.2, 0.22), hex(0x6e4327));
+        for (k, x) in [-11.0f32, -8.9, -4.9, -2.2, 2.3, 4.8, 8.8, 11.1].into_iter().enumerate() {
+            let top = Vec3::new(x, 7.8, -3.9);
+            match k % 4 {
+                0 | 2 => for j in 0..7usize {
+                    let at = top - Vec3::Y * (0.5 + 0.23 * j as f32) + Vec3::new(0.13 * if j % 2 == 0 { 1.0 } else { -1.0 }, 0.0, 0.0);
+                    g.tex(Tex::Plain).ellipsoid_res(at, Vec3::new(0.15, 0.16, 0.14), if k % 4 == 0 { CREAM } else { hex(0xb8566a) }, 12, 8).cone(at + Vec3::Y * 0.1, 0.05, 0.14, OAK);
+                },
+                1 => for j in 0..12usize {
+                    let a = j as f32 * 2.1;
+                    let at = top - Vec3::Y * (0.4 + 0.12 * j as f32) + Vec3::new(a.cos() * 0.1, 0.0, a.sin() * 0.1);
+                    g.tex(Tex::Plain).tube_tapered(&[at, at + Vec3::new(a.cos() * 0.1, -0.12, a.sin() * 0.1), at + Vec3::new(a.cos() * 0.13, -0.27, a.sin() * 0.1)], |t| 0.05 * (1.0 - 0.8 * t), hex(0xe2321f));
+                },
+                _ => {
+                    g.tex(Tex::Skin).lathe(top - Vec3::Y * 1.75, &[(0.0, 0.0), (0.22, 0.05), (0.32, 0.4), (0.24, 0.85), (0.1, 1.15), (0.07, 1.4), (0.0, 1.42)], 18, hex(0xb0563c));
                 }
             }
-        }
-        for k in 0..4usize {
-            let at = Vec3::new(s * (2.35 + 0.42 * k as f32), 5.75, -5.2);
-            g.tex(Tex::Metal).capsule(at, at - Vec3::Y * 0.5, 0.025, 0.025, COAL).cylinder_z(at - Vec3::Y * (0.72 + 0.03 * k as f32), 0.2 + 0.035 * k as f32, 0.07, hex(0xe08a4a));
-        }
-        g.capsule(Vec3::new(s * 2.1, 5.8, -5.2), Vec3::new(s * 3.9, 5.8, -5.2), 0.03, 0.03, COAL);
-        // Mesas con mantel a cuadros, pila de cajas y sacos de harina.
-        for (x, z) in [(9.6f32, -2.6f32), (10.0, 1.6)] {
-            let at = Vec3::new(s * x, 0.0, z);
-            g.tex(Tex::Wood).capsule(at, at + Vec3::Y * 0.9, 0.12, 0.12, WALNUT);
-            g.tex(Tex::Gingham).lathe(at + Vec3::Y * 0.55, &[(1.28, 0.0), (1.12, 0.38), (0.0, 0.4)], 30, hex(0xf0535a));
-            g.append(&{ let mut p = Geo::new(); for j in 0..5 { p.append(&topping(j), xyz(0.0, 0.06 * j as f32, 0.0).with_scale(Vec3::splat(0.8))); } p }, Transform::from_translation(at + Vec3::Y * 1.0));
-            // Vela en una botella.
-            g.tex(Tex::Plain).lathe(at + Vec3::new(-s * 0.8, 0.95, 0.35), &[(0.0, 0.0), (0.11, 0.0), (0.11, 0.2), (0.04, 0.32), (0.0, 0.32)], 12, hex(0x2f6a3c)).capsule(at + Vec3::new(-s * 0.8, 1.27, 0.35), at + Vec3::new(-s * 0.8, 1.45, 0.35), 0.035, 0.035, CREAM);
-            g.tex(Tex::Lamp).ellipsoid(at + Vec3::new(-s * 0.8, 1.55, 0.35), Vec3::new(0.035, 0.075, 0.035), hex(0xffd36a));
-            for q in 0..3 {
-                let a = q as f32 * 2.1 + 0.4;
-                g.tex(Tex::Wood).cylinder(at + Vec3::new(a.cos() * 1.75, 0.5, a.sin() * 1.75), 0.34, 0.07, 0.02, OAK).capsule(at + Vec3::new(a.cos() * 1.75, 0.0, a.sin() * 1.75), at + Vec3::new(a.cos() * 1.75, 0.5, a.sin() * 1.75), 0.06, 0.06, WALNUT);
-            }
-        }
-        for k in 0..5usize {
-            g.tex(Tex::Cloth).rounded_box(Vec3::new(s * (3.1 + 0.03 * dice(k)), 0.1 + 0.19 * k as f32, -4.4), Vec3::new(0.52, 0.09, 0.52), 0.02, if k % 2 == 0 { CREAM } else { hex(0xf0dcc0) });
-        }
-        g.tex(Tex::Cloth).ellipsoid(Vec3::new(s * 6.6, 0.5, -4.6), Vec3::new(0.52, 0.62, 0.42), CREAM).ellipsoid(Vec3::new(s * 5.7, 0.42, -4.4), Vec3::new(0.46, 0.5, 0.4), hex(0xf0e0c4));
-        g.append(&props::barrel(hex(0x8a3a2c)), put(s * 7.6, 0.0, -4.5, 0.3, 1.0));
-        string_lights(&mut g, Vec3::new(s * 13.0, 7.2, -2.2), Vec3::new(0.0, 7.5, -2.6), 0.9);
-    }
-    // La cinta de cada equipo cuelga del techo con cadenas; abajo, su alfombra.
-    for (k, c) in TEAM.into_iter().enumerate() {
-        let x = center(k);
-        g.tex(Tex::Metal).rounded_box(Vec3::new(x, BELT + 0.66, -0.3), Vec3::new(REACH + 0.85, 0.1, 0.46), 0.05, hex(0x5a4a52));
-        for z in [-0.8f32, 0.2] {
-            g.tex(Tex::Wood).rounded_box(Vec3::new(x, BELT + 0.68, z), Vec3::new(REACH + 0.95, 0.15, 0.06), 0.05, c);
+            g.tex(Tex::Cloth).capsule(top, top - Vec3::Y * 0.4, 0.02, 0.02, CREAM);
         }
         for s in [-1.0f32, 1.0] {
-            g.tex(Tex::Metal).cylinder_z(Vec3::new(x + s * (REACH + 0.85), BELT + 0.66, -0.3), 0.24, 0.55, hex(0x9aa2b8)).cylinder_z(Vec3::new(x + s * (REACH + 0.85), BELT + 0.66, 0.27), 0.1, 0.05, GOLD);
-            for j in 0..9 {
-                let at = Vec3::new(x + s * (REACH + 0.3), BELT + 0.95 + 0.2 * j as f32, -0.3);
-                g.torus_oriented(at, Quat::from_rotation_y(FRAC_PI_2 * (j % 2) as f32) * Quat::from_rotation_x(FRAC_PI_2), 0.09, 0.028, hex(0x7a808c));
+            window(&mut g, Vec3::new(s * 5.0, 2.5, -5.5));
+            // Alacena con botes, botellas y cazos de cobre.
+            for y in [2.5f32, 3.7, 4.9] {
+                g.tex(Tex::Wood).rounded_box(Vec3::new(s * 9.3, y, -5.2), Vec3::new(1.75, 0.06, 0.34), 0.03, WALNUT);
+                for k in 0..7usize {
+                    let c = [hex(0xe2412f), hex(0x5fae4c), hex(0xffc93a), hex(0xf3e6cf), hex(0x7a3a8c)][(k * 3 + y as usize) % 5];
+                    let x = s * 9.3 - 1.45 + k as f32 * 0.48;
+                    if (k + y as usize).is_multiple_of(3) {
+                        g.tex(Tex::Plain).lathe(Vec3::new(x, y + 0.06, -5.2), &[(0.0, 0.0), (0.13, 0.0), (0.14, 0.42), (0.05, 0.6), (0.045, 0.8), (0.0, 0.8)], 14, [hex(0x2f6a3c), hex(0x7a2438)][k % 2]);
+                    } else {
+                        g.tex(Tex::Plain).lathe(Vec3::new(x, y + 0.06, -5.2), &[(0.0, 0.0), (0.17, 0.0), (0.18, 0.4), (0.11, 0.5), (0.0, 0.5)], 14, c);
+                        g.tex(Tex::Cloth).cylinder(Vec3::new(x, y + 0.55, -5.2), 0.13, 0.05, 0.02, CREAM);
+                    }
+                }
             }
+            for k in 0..4usize {
+                let at = Vec3::new(s * (2.35 + 0.42 * k as f32), 5.75, -5.2);
+                g.tex(Tex::Metal).capsule(at, at - Vec3::Y * 0.5, 0.025, 0.025, COAL).cylinder_z(at - Vec3::Y * (0.72 + 0.03 * k as f32), 0.2 + 0.035 * k as f32, 0.07, hex(0xe08a4a));
+            }
+            g.capsule(Vec3::new(s * 2.1, 5.8, -5.2), Vec3::new(s * 3.9, 5.8, -5.2), 0.03, 0.03, COAL);
+            // Mesas con mantel a cuadros, pila de cajas y sacos de harina.
+            for (x, z) in [(9.6f32, -2.6f32), (10.0, 1.6)] {
+                let at = Vec3::new(s * x, 0.0, z);
+                g.tex(Tex::Wood).capsule(at, at + Vec3::Y * 0.9, 0.12, 0.12, WALNUT);
+                g.tex(Tex::Gingham).lathe(at + Vec3::Y * 0.55, &[(1.28, 0.0), (1.12, 0.38), (0.0, 0.4)], 30, hex(0xf0535a));
+                g.append(&{ let mut p = Geo::new(); for j in 0..5 { p.append(&topping(j), xyz(0.0, 0.06 * j as f32, 0.0).with_scale(Vec3::splat(0.8))); } p }, Transform::from_translation(at + Vec3::Y * 1.0));
+                // Vela en una botella.
+                g.tex(Tex::Plain).lathe(at + Vec3::new(-s * 0.8, 0.95, 0.35), &[(0.0, 0.0), (0.11, 0.0), (0.11, 0.2), (0.04, 0.32), (0.0, 0.32)], 12, hex(0x2f6a3c)).capsule(at + Vec3::new(-s * 0.8, 1.27, 0.35), at + Vec3::new(-s * 0.8, 1.45, 0.35), 0.035, 0.035, CREAM);
+                g.tex(Tex::Lamp).ellipsoid(at + Vec3::new(-s * 0.8, 1.55, 0.35), Vec3::new(0.035, 0.075, 0.035), hex(0xffd36a));
+                for q in 0..3 {
+                    let a = q as f32 * 2.1 + 0.4;
+                    g.tex(Tex::Wood).cylinder(at + Vec3::new(a.cos() * 1.75, 0.5, a.sin() * 1.75), 0.34, 0.07, 0.02, OAK).capsule(at + Vec3::new(a.cos() * 1.75, 0.0, a.sin() * 1.75), at + Vec3::new(a.cos() * 1.75, 0.5, a.sin() * 1.75), 0.06, 0.06, WALNUT);
+                }
+            }
+            for k in 0..5usize {
+                g.tex(Tex::Cloth).rounded_box(Vec3::new(s * (3.1 + 0.03 * dice(k)), 0.1 + 0.19 * k as f32, -4.4), Vec3::new(0.52, 0.09, 0.52), 0.02, if k % 2 == 0 { CREAM } else { hex(0xf0dcc0) });
+            }
+            g.tex(Tex::Cloth).ellipsoid(Vec3::new(s * 6.6, 0.5, -4.6), Vec3::new(0.52, 0.62, 0.42), CREAM).ellipsoid(Vec3::new(s * 5.7, 0.42, -4.4), Vec3::new(0.46, 0.5, 0.4), hex(0xf0e0c4));
+            g.append(&props::barrel(hex(0x8a3a2c)), put(s * 7.6, 0.0, -4.5, 0.3, 1.0));
+            string_lights(&mut g, Vec3::new(s * 13.0, 7.2, -2.2), Vec3::new(0.0, 7.5, -2.6), 0.9);
         }
-        for j in 0..11 {
-            g.tex(Tex::Plain).ball(Vec3::new(x - REACH - 0.6 + j as f32 * 0.55, BELT + 0.68, 0.27), 0.05, GOLD);
+        // La cinta de cada equipo cuelga del techo con cadenas; abajo, su alfombra.
+        for (k, c) in TEAM.into_iter().enumerate() {
+            let x = center(k);
+            g.tex(Tex::Metal).rounded_box(Vec3::new(x, BELT + 0.66, -0.3), Vec3::new(REACH + 0.85, 0.1, 0.46), 0.05, hex(0x5a4a52));
+            for z in [-0.8f32, 0.2] {
+                g.tex(Tex::Wood).rounded_box(Vec3::new(x, BELT + 0.68, z), Vec3::new(REACH + 0.95, 0.15, 0.06), 0.05, c);
+            }
+            for s in [-1.0f32, 1.0] {
+                g.tex(Tex::Metal).cylinder_z(Vec3::new(x + s * (REACH + 0.85), BELT + 0.66, -0.3), 0.24, 0.55, hex(0x9aa2b8)).cylinder_z(Vec3::new(x + s * (REACH + 0.85), BELT + 0.66, 0.27), 0.1, 0.05, GOLD);
+                for j in 0..9 {
+                    let at = Vec3::new(x + s * (REACH + 0.3), BELT + 0.95 + 0.2 * j as f32, -0.3);
+                    g.torus_oriented(at, Quat::from_rotation_y(FRAC_PI_2 * (j % 2) as f32) * Quat::from_rotation_x(FRAC_PI_2), 0.09, 0.028, hex(0x7a808c));
+                }
+            }
+            for j in 0..11 {
+                g.tex(Tex::Plain).ball(Vec3::new(x - REACH - 0.6 + j as f32 * 0.55, BELT + 0.68, 0.27), 0.05, GOLD);
+            }
+            g.tex(Tex::Velvet).block(Vec3::new(x, 0.01, 0.4), Vec3::new(REACH + 1.0, 0.012, 1.8), mix(c, Color::WHITE, 0.12));
+            g.tex(Tex::Cloth).block(Vec3::new(x, 0.02, 0.4), Vec3::new(REACH + 0.82, 0.012, 1.62), mix(c, Color::WHITE, 0.42));
         }
-        g.tex(Tex::Velvet).block(Vec3::new(x, 0.01, 0.4), Vec3::new(REACH + 1.0, 0.012, 1.8), mix(c, Color::WHITE, 0.12));
-        g.tex(Tex::Cloth).block(Vec3::new(x, 0.02, 0.4), Vec3::new(REACH + 0.82, 0.012, 1.62), mix(c, Color::WHITE, 0.42));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g
+    });
+    let mut kids = vec![set];
     flame(kit, Vec3::new(-0.2, 1.5, -3.36), 1.25, 1_100_000.0, &mut kids);
     flame(kit, Vec3::new(0.25, 1.5, -3.38), 0.95, 0.0, &mut kids);
     flame(kit, Vec3::new(0.02, 1.5, -3.3), 0.7, 0.0, &mut kids);

@@ -1435,82 +1435,85 @@ fn perch(k: usize) -> Vec3 {
 
 /// La merienda. En la foto de la tarjeta (`photo`) el jardín es un seto y un cielo de cartón.
 fn scenery(kit: &mut Kit, photo: bool) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Mantel de cuadros sobre una mesa enorme, con puntilla en el borde del fondo.
-    g.tex(Tex::Gingham).block(Vec3::new(0.0, TABLE - 0.5, 4.0), Vec3::new(34.0, 0.5, 22.0), hex(0xffc9d4));
-    for k in 0..46 {
-        g.tex(Tex::Cloth).ellipsoid_res(Vec3::new(k as f32 * 1.5 - 33.7, TABLE - 0.25, -18.1), Vec3::new(0.78, 0.5, 0.12), Color::WHITE, 14, 8);
-    }
-    // Plato de porcelana con ribete dorado y lunares, y su pie.
-    let china = hex(0xdcecf5);
-    g.tex(Tex::Plain).lathe(Vec3::ZERO, &[(3.4, TABLE), (3.6, TABLE + 0.1), (2.2, -0.62), (5.2, -0.42), (7.6, -0.02), (7.75, 0.1), (7.62, 0.14), (6.6, -0.05), (0.0, -0.05)], 72, china);
-    g.torus(Vec3::Y * 0.1, 7.7, 0.07, hex(0xf2c458));
-    for k in 0..30 {
-        let a = k as f32 / 30.0 * TAU;
-        g.ellipsoid_res(Vec3::new(a.cos() * 7.2, 0.06, a.sin() * 7.2), Vec3::new(0.16, 0.03, 0.16), if k % 2 == 0 { hex(0x7fd0f0) } else { hex(0xff9ac0) }, 10, 5);
-    }
-    // El foso de nata, batido a cucharadas.
-    g.tex(Tex::Snow).surface(230, 22, true, |u, v| {
-        let a = -u * TAU;
-        let r = 1.0 + 5.9 * (1.0 - v) + 0.12 * (a * 11.0).sin() * (1.0 - v);
-        let dome = (v * 4.0).min(1.0).powf(0.6);
-        Vec3::new(a.cos() * r, -0.05 + dome * (CREAM_Y - 0.02 + 0.13 * (a * 19.0 + v * 20.0).sin() + 0.05 * (a * 7.0 - v * 26.0).cos()), a.sin() * r)
-    }, |p, _| mix(hex(0xe2bd96), hex(0xfbf0e0), smooth(0.1, 0.42, p.y)));
-    for k in 0..26 {
-        let a = (k as f32 + 0.5) / 26.0 * TAU;
-        rosette(&mut g, Vec3::new(a.cos() * 6.72, 0.1, a.sin() * 6.72), 0.36, if k % 2 == 0 { hex(0xfffcf5) } else { hex(0xffd3e0) });
-    }
-    // Merienda alrededor: tetera, tazas, magdalenas, macarons, bastones de caramelo.
-    g.append(&teapot(hex(0x8fd6e8)), put(-11.6, TABLE, -11.0, 0.35, 3.3));
-    g.append(&teacup(hex(0xffb4cc)), put(11.8, TABLE, -10.4, 0.5, 2.5));
-    g.append(&teacup(hex(0xa8e0b4)), put(-14.6, TABLE, -2.6, 2.6, 1.9));
-    for (x, z, s, w, t) in [(14.8, -4.2, 1.8, 0x6cc870, 0xffe08a), (-13.0, 4.6, 1.3, 0xff8a5c, 0xffd0e0), (13.6, 3.8, 1.4, 0x5fa8f5, 0xfff4e4)] {
-        g.append(&cupcake(hex(w), hex(t)), put(x, TABLE, z, x, s));
-        g.append(&cherry(hex(0xd8203c)), put(x, TABLE + 1.92 * s, z, x * 2.0, s * 0.8));
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&candy_cane(6.4, 0.34, if s < 0.0 { hex(0xf0485c) } else { hex(0x35b89a) }), put(s * 9.6, TABLE, -8.2, if s < 0.0 { PI } else { 0.0 }, 1.0));
-        rosette(&mut g, Vec3::new(s * 9.6, TABLE, -8.2), 0.95, hex(0xfffcf5));
-    }
-    bunting(&mut g, Vec3::new(-9.6, 5.1, -8.2), Vec3::new(0.0, 5.9, -9.6), 0.55);
-    bunting(&mut g, Vec3::new(0.0, 5.9, -9.6), Vec3::new(9.6, 5.1, -8.2), 0.55);
-    // Las seis torres están siempre, haya público o no.
-    for k in 0..6 {
-        let at = perch(k);
-        for f in 0..FLOORS {
-            let c = [0xffa9c8, 0xb7e3a4, 0xffd37a, 0xc6b0f5, 0x9adcf0][(k * 2 + f) % 5];
-            g.append(&macaron(hex(c)), put(at.x + 0.09 * (f as f32 * 2.1).sin(), TABLE + f as f32 * 0.88 * 1.05, at.z, k as f32 + f as f32, 1.05));
+    let set = kit.scenery("jelly_sumo", usize::from(photo), || {
+        let mut g = Geo::new();
+        // Mantel de cuadros sobre una mesa enorme, con puntilla en el borde del fondo.
+        g.tex(Tex::Gingham).block(Vec3::new(0.0, TABLE - 0.5, 4.0), Vec3::new(34.0, 0.5, 22.0), hex(0xffc9d4));
+        for k in 0..46 {
+            g.tex(Tex::Cloth).ellipsoid_res(Vec3::new(k as f32 * 1.5 - 33.7, TABLE - 0.25, -18.1), Vec3::new(0.78, 0.5, 0.12), Color::WHITE, 14, 8);
         }
-    }
-    // Azucarillos, fresas y grageas sueltas por el mantel.
-    for k in 0..46usize {
-        let (x, z) = ((dice(k + 3) * 2.0 - 1.0) * 17.0, -16.0 + 27.0 * dice(k + 50));
-        if Vec2::new(x, z).length() < 8.6 || (0..6).any(|c| perch(c).xz().distance(Vec2::new(x, z)) < 1.7) {
-            continue;
+        // Plato de porcelana con ribete dorado y lunares, y su pie.
+        let china = hex(0xdcecf5);
+        g.tex(Tex::Plain).lathe(Vec3::ZERO, &[(3.4, TABLE), (3.6, TABLE + 0.1), (2.2, -0.62), (5.2, -0.42), (7.6, -0.02), (7.75, 0.1), (7.62, 0.14), (6.6, -0.05), (0.0, -0.05)], 72, china);
+        g.torus(Vec3::Y * 0.1, 7.7, 0.07, hex(0xf2c458));
+        for k in 0..30 {
+            let a = k as f32 / 30.0 * TAU;
+            g.ellipsoid_res(Vec3::new(a.cos() * 7.2, 0.06, a.sin() * 7.2), Vec3::new(0.16, 0.03, 0.16), if k % 2 == 0 { hex(0x7fd0f0) } else { hex(0xff9ac0) }, 10, 5);
         }
-        match k % 4 {
-            0 => { g.tex(Tex::Snow).rounded_box_q(Vec3::new(x, TABLE + 0.3, z), Quat::from_rotation_y(k as f32), Vec3::splat(0.32), 0.07, hex(0xfffaf4)); }
-            1 => { g.append(&cherry(hex(0xd8203c)), put(x, TABLE, z, k as f32, 1.2)); }
-            _ => { g.tex(Tex::Plain).capsule(Vec3::new(x, TABLE + 0.1, z), Vec3::new(x + 0.42 * (k as f32).cos(), TABLE + 0.1, z + 0.42 * (k as f32).sin()), 0.11, 0.11, PLAYER_COLORS[k % 8]); }
+        // El foso de nata, batido a cucharadas.
+        g.tex(Tex::Snow).surface(230, 22, true, |u, v| {
+            let a = -u * TAU;
+            let r = 1.0 + 5.9 * (1.0 - v) + 0.12 * (a * 11.0).sin() * (1.0 - v);
+            let dome = (v * 4.0).min(1.0).powf(0.6);
+            Vec3::new(a.cos() * r, -0.05 + dome * (CREAM_Y - 0.02 + 0.13 * (a * 19.0 + v * 20.0).sin() + 0.05 * (a * 7.0 - v * 26.0).cos()), a.sin() * r)
+        }, |p, _| mix(hex(0xe2bd96), hex(0xfbf0e0), smooth(0.1, 0.42, p.y)));
+        for k in 0..26 {
+            let a = (k as f32 + 0.5) / 26.0 * TAU;
+            rosette(&mut g, Vec3::new(a.cos() * 6.72, 0.1, a.sin() * 6.72), 0.36, if k % 2 == 0 { hex(0xfffcf5) } else { hex(0xffd3e0) });
         }
-    }
-    // El jardín, visto desde la mesa: seto, árboles y flores enormes.
-    if photo {
-        g.tex(Tex::Plain).block(Vec3::new(0.0, 8.0, -34.0), Vec3::new(60.0, 22.0, 0.2), hex(0x9fdcff));
-        for k in 0..15usize {
-            g.append(&props::bush([hex(0x5fb04c), hex(0x8ccb58)][k % 2], k as f32), put((k as f32 - 7.0) * 4.6, -4.0, -27.0 - 3.0 * dice(k), k as f32, 5.0 + 2.0 * dice(k + 4)));
+        // Merienda alrededor: tetera, tazas, magdalenas, macarons, bastones de caramelo.
+        g.append(&teapot(hex(0x8fd6e8)), put(-11.6, TABLE, -11.0, 0.35, 3.3));
+        g.append(&teacup(hex(0xffb4cc)), put(11.8, TABLE, -10.4, 0.5, 2.5));
+        g.append(&teacup(hex(0xa8e0b4)), put(-14.6, TABLE, -2.6, 2.6, 1.9));
+        for (x, z, s, w, t) in [(14.8, -4.2, 1.8, 0x6cc870, 0xffe08a), (-13.0, 4.6, 1.3, 0xff8a5c, 0xffd0e0), (13.6, 3.8, 1.4, 0x5fa8f5, 0xfff4e4)] {
+            g.append(&cupcake(hex(w), hex(t)), put(x, TABLE, z, x, s));
+            g.append(&cherry(hex(0xd8203c)), put(x, TABLE + 1.92 * s, z, x * 2.0, s * 0.8));
         }
-    } else {
-        ground(&mut g, Tex::Grass, -15.0, 190.0, hex(0xb9e07e));
-        hills(&mut g, Tex::Grass, -16.0, -96.0, hex(0x9ed06c));
-        for k in 0..11usize {
-            let x = (k as f32 - 5.0) * 11.0 + 5.0 * dice(k);
-            g.append(&props::tree(mix(hex(0x5fb04c), hex(0xb8dc5c), dice(k + 5)), k as f32), put(x, -15.0, -52.0 - 16.0 * dice(k + 9), k as f32, 8.0 + 3.5 * dice(k + 13)));
-            g.append(&props::bush([hex(0x4fa348), hex(0x78bf4e)][k % 2], k as f32), put(x + 4.0, -15.0, -38.0, k as f32, 7.0));
-            g.append(&props::flowers([hex(0xff7fb0), hex(0xffd24a), hex(0xffffff), hex(0xc08cff)][k % 4], k as f32), put(x - 2.0, -14.6, -33.0, k as f32, 15.0));
+        for s in [-1.0f32, 1.0] {
+            g.append(&candy_cane(6.4, 0.34, if s < 0.0 { hex(0xf0485c) } else { hex(0x35b89a) }), put(s * 9.6, TABLE, -8.2, if s < 0.0 { PI } else { 0.0 }, 1.0));
+            rosette(&mut g, Vec3::new(s * 9.6, TABLE, -8.2), 0.95, hex(0xfffcf5));
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        bunting(&mut g, Vec3::new(-9.6, 5.1, -8.2), Vec3::new(0.0, 5.9, -9.6), 0.55);
+        bunting(&mut g, Vec3::new(0.0, 5.9, -9.6), Vec3::new(9.6, 5.1, -8.2), 0.55);
+        // Las seis torres están siempre, haya público o no.
+        for k in 0..6 {
+            let at = perch(k);
+            for f in 0..FLOORS {
+                let c = [0xffa9c8, 0xb7e3a4, 0xffd37a, 0xc6b0f5, 0x9adcf0][(k * 2 + f) % 5];
+                g.append(&macaron(hex(c)), put(at.x + 0.09 * (f as f32 * 2.1).sin(), TABLE + f as f32 * 0.88 * 1.05, at.z, k as f32 + f as f32, 1.05));
+            }
+        }
+        // Azucarillos, fresas y grageas sueltas por el mantel.
+        for k in 0..46usize {
+            let (x, z) = ((dice(k + 3) * 2.0 - 1.0) * 17.0, -16.0 + 27.0 * dice(k + 50));
+            if Vec2::new(x, z).length() < 8.6 || (0..6).any(|c| perch(c).xz().distance(Vec2::new(x, z)) < 1.7) {
+                continue;
+            }
+            match k % 4 {
+                0 => { g.tex(Tex::Snow).rounded_box_q(Vec3::new(x, TABLE + 0.3, z), Quat::from_rotation_y(k as f32), Vec3::splat(0.32), 0.07, hex(0xfffaf4)); }
+                1 => { g.append(&cherry(hex(0xd8203c)), put(x, TABLE, z, k as f32, 1.2)); }
+                _ => { g.tex(Tex::Plain).capsule(Vec3::new(x, TABLE + 0.1, z), Vec3::new(x + 0.42 * (k as f32).cos(), TABLE + 0.1, z + 0.42 * (k as f32).sin()), 0.11, 0.11, PLAYER_COLORS[k % 8]); }
+            }
+        }
+        // El jardín, visto desde la mesa: seto, árboles y flores enormes.
+        if photo {
+            g.tex(Tex::Plain).block(Vec3::new(0.0, 8.0, -34.0), Vec3::new(60.0, 22.0, 0.2), hex(0x9fdcff));
+            for k in 0..15usize {
+                g.append(&props::bush([hex(0x5fb04c), hex(0x8ccb58)][k % 2], k as f32), put((k as f32 - 7.0) * 4.6, -4.0, -27.0 - 3.0 * dice(k), k as f32, 5.0 + 2.0 * dice(k + 4)));
+            }
+        } else {
+            ground(&mut g, Tex::Grass, -15.0, 190.0, hex(0xb9e07e));
+            hills(&mut g, Tex::Grass, -16.0, -96.0, hex(0x9ed06c));
+            for k in 0..11usize {
+                let x = (k as f32 - 5.0) * 11.0 + 5.0 * dice(k);
+                g.append(&props::tree(mix(hex(0x5fb04c), hex(0xb8dc5c), dice(k + 5)), k as f32), put(x, -15.0, -52.0 - 16.0 * dice(k + 9), k as f32, 8.0 + 3.5 * dice(k + 13)));
+                g.append(&props::bush([hex(0x4fa348), hex(0x78bf4e)][k % 2], k as f32), put(x + 4.0, -15.0, -38.0, k as f32, 7.0));
+                g.append(&props::flowers([hex(0xff7fb0), hex(0xffd24a), hex(0xffffff), hex(0xc08cff)][k % 4], k as f32), put(x - 2.0, -14.6, -33.0, k as f32, 15.0));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set];
     kids.extend(mist(kit, 5, hex(0x3c3230), Vec3::new(13.0, 4.0, 11.0)));
     // Mariposas que cruzan por el fondo.
     for k in 0..5usize {

@@ -380,53 +380,56 @@ fn lanes(g: &mut Geo) {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Velvet).disc(Vec3::Y * -0.24, 60.0, hex(0x2a1650));
-    lanes(&mut g);
-    // Moqueta retro: confeti de formas en la zona de tiro.
-    for k in 0..70usize {
-        let p = Vec3::new((dice(k) * 2.0 - 1.0) * 11.0, -0.225, 14.0 + 7.0 * dice(k + 90));
-        if p.x.abs() > LANE + 1.0 {
-            g.tex(Tex::Cloth).block_q(p, Quat::from_rotation_y(k as f32), Vec3::new(0.26, 0.01, 0.06 + 0.1 * dice(k + 7)), hot(k));
+    let set = kit.scenery("giant_bowling", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Velvet).disc(Vec3::Y * -0.24, 60.0, hex(0x2a1650));
+        lanes(&mut g);
+        // Moqueta retro: confeti de formas en la zona de tiro.
+        for k in 0..70usize {
+            let p = Vec3::new((dice(k) * 2.0 - 1.0) * 11.0, -0.225, 14.0 + 7.0 * dice(k + 90));
+            if p.x.abs() > LANE + 1.0 {
+                g.tex(Tex::Cloth).block_q(p, Quat::from_rotation_y(k as f32), Vec3::new(0.26, 0.01, 0.06 + 0.1 * dice(k + 7)), hot(k));
+            }
         }
-    }
-    // Foso y máquina del fondo, con su frontal iluminado.
-    g.tex(Tex::Velvet).block(Vec3::new(0.0, 2.2, -7.4), Vec3::new(9.0, 2.6, 0.1), hex(0x2c1768));
-    for k in 0..9usize {
-        // Rayos de neón que salen del centro del foso.
-        let a = PI * (k as f32 + 0.5) / 9.0;
-        let d = Vec3::new(a.cos(), a.sin(), 0.0);
-        g.tex(Tex::Lamp).capsule(Vec3::new(0.0, 0.1, -7.25) + d * 0.9, Vec3::new(0.0, 0.1, -7.25) + d * 3.2, 0.03, 0.07, darken(hot(k), 0.25));
-    }
-    g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 4.75, -5.9), Vec3::new(9.6, 2.0, 0.9), 0.3, hex(0x3a2470));
-    for (y, c) in [(2.8f32, hot(1)), (6.7, hot(0))] {
-        g.tex(Tex::Lamp).capsule(Vec3::new(-9.4, y, -4.95), Vec3::new(9.4, y, -4.95), 0.07, 0.07, c);
-    }
-    for s in [-1.0f32, 1.0] {
-        for x in [4.35f32, 8.6] {
-            g.tex(Tex::Metal).rounded_box(Vec3::new(s * x, 1.4, -5.9), Vec3::new(0.42, 1.6, 0.85), 0.12, hex(0x4a3190));
-            g.tex(Tex::Lamp).capsule(Vec3::new(s * x, 0.3, -5.0), Vec3::new(s * x, 2.6, -5.0), 0.05, 0.05, hot(2));
+        // Foso y máquina del fondo, con su frontal iluminado.
+        g.tex(Tex::Velvet).block(Vec3::new(0.0, 2.2, -7.4), Vec3::new(9.0, 2.6, 0.1), hex(0x2c1768));
+        for k in 0..9usize {
+            // Rayos de neón que salen del centro del foso.
+            let a = PI * (k as f32 + 0.5) / 9.0;
+            let d = Vec3::new(a.cos(), a.sin(), 0.0);
+            g.tex(Tex::Lamp).capsule(Vec3::new(0.0, 0.1, -7.25) + d * 0.9, Vec3::new(0.0, 0.1, -7.25) + d * 3.2, 0.03, 0.07, darken(hot(k), 0.25));
         }
-        // Frontal de las pistas vecinas: un bolo y una bola en relieve, entre estrellas.
-        g.append(&pin(2.5), xyz(s * 6.1, 3.3, -4.98).with_rotation(Quat::from_rotation_z(s * 0.32)).with_scale(Vec3::new(1.0, 1.0, 0.35)));
-        g.append(&bowl(if s < 0.0 { PINK } else { SKY }), xyz(s * 7.5, 3.95, -4.95).with_scale(Vec3::new(0.62, 0.62, 0.3)));
-        for (k, (x, y, r)) in [(4.6f32, 4.6f32, 0.26f32), (7.0, 5.3, 0.34), (8.7, 4.7, 0.2), (8.9, 3.4, 0.24)].into_iter().enumerate() {
-            g.append(&star(r, hot(k + 3)), xyz(s * x, y, -4.96));
+        g.tex(Tex::Metal).rounded_box(Vec3::new(0.0, 4.75, -5.9), Vec3::new(9.6, 2.0, 0.9), 0.3, hex(0x3a2470));
+        for (y, c) in [(2.8f32, hot(1)), (6.7, hot(0))] {
+            g.tex(Tex::Lamp).capsule(Vec3::new(-9.4, y, -4.95), Vec3::new(9.4, y, -4.95), 0.07, 0.07, c);
         }
-        // Paredes: rayo de neón y paneles.
-        g.tex(Tex::Velvet).block(Vec3::new(s * 14.2, 4.0, 4.0), Vec3::new(0.2, 4.6, 13.0), hex(0x331a66));
-        let bolt: Vec<Vec3> = (0..=10).map(|k| Vec3::new(s * 13.9, 5.2 + if k % 2 == 0 { 0.55 } else { -0.55 }, -5.0 + 2.0 * k as f32)).collect();
-        g.tex(Tex::Lamp).tube(&bolt, 0.07, if s < 0.0 { hot(1) } else { hot(0) });
-        g.tube(&bolt.iter().map(|p| *p - Vec3::Y * 0.6).collect::<Vec<_>>(), 0.04, hot(3));
-        g.append(&stand(9.5, 3, 11 + (s > 0.0) as usize * 70), put(s * 10.4, -0.2, 3.2, -s * PI / 2.0, 1.0));
-        // Soporte de bolas junto a la línea de tiro.
-        g.tex(Tex::Metal).rounded_box(Vec3::new(s * 6.0, 0.18, 14.6), Vec3::new(1.5, 0.3, 0.5), 0.14, hex(0x4a3190));
-        g.tex(Tex::Lamp).capsule(Vec3::new(s * 6.0 - 1.4, 0.4, 15.1), Vec3::new(s * 6.0 + 1.4, 0.4, 15.1), 0.04, 0.04, hot(1));
-        for k in 0..4usize {
-            g.append(&bowl(PLAYER_COLORS[(k * 2 + (s > 0.0) as usize) % 8]), put(s * 6.0 - 1.05 + 0.7 * k as f32, 0.8, 14.6, k as f32, 0.34));
+        for s in [-1.0f32, 1.0] {
+            for x in [4.35f32, 8.6] {
+                g.tex(Tex::Metal).rounded_box(Vec3::new(s * x, 1.4, -5.9), Vec3::new(0.42, 1.6, 0.85), 0.12, hex(0x4a3190));
+                g.tex(Tex::Lamp).capsule(Vec3::new(s * x, 0.3, -5.0), Vec3::new(s * x, 2.6, -5.0), 0.05, 0.05, hot(2));
+            }
+            // Frontal de las pistas vecinas: un bolo y una bola en relieve, entre estrellas.
+            g.append(&pin(2.5), xyz(s * 6.1, 3.3, -4.98).with_rotation(Quat::from_rotation_z(s * 0.32)).with_scale(Vec3::new(1.0, 1.0, 0.35)));
+            g.append(&bowl(if s < 0.0 { PINK } else { SKY }), xyz(s * 7.5, 3.95, -4.95).with_scale(Vec3::new(0.62, 0.62, 0.3)));
+            for (k, (x, y, r)) in [(4.6f32, 4.6f32, 0.26f32), (7.0, 5.3, 0.34), (8.7, 4.7, 0.2), (8.9, 3.4, 0.24)].into_iter().enumerate() {
+                g.append(&star(r, hot(k + 3)), xyz(s * x, y, -4.96));
+            }
+            // Paredes: rayo de neón y paneles.
+            g.tex(Tex::Velvet).block(Vec3::new(s * 14.2, 4.0, 4.0), Vec3::new(0.2, 4.6, 13.0), hex(0x331a66));
+            let bolt: Vec<Vec3> = (0..=10).map(|k| Vec3::new(s * 13.9, 5.2 + if k % 2 == 0 { 0.55 } else { -0.55 }, -5.0 + 2.0 * k as f32)).collect();
+            g.tex(Tex::Lamp).tube(&bolt, 0.07, if s < 0.0 { hot(1) } else { hot(0) });
+            g.tube(&bolt.iter().map(|p| *p - Vec3::Y * 0.6).collect::<Vec<_>>(), 0.04, hot(3));
+            g.append(&stand(9.5, 3, 11 + (s > 0.0) as usize * 70), put(s * 10.4, -0.2, 3.2, -s * PI / 2.0, 1.0));
+            // Soporte de bolas junto a la línea de tiro.
+            g.tex(Tex::Metal).rounded_box(Vec3::new(s * 6.0, 0.18, 14.6), Vec3::new(1.5, 0.3, 0.5), 0.14, hex(0x4a3190));
+            g.tex(Tex::Lamp).capsule(Vec3::new(s * 6.0 - 1.4, 0.4, 15.1), Vec3::new(s * 6.0 + 1.4, 0.4, 15.1), 0.04, 0.04, hot(1));
+            for k in 0..4usize {
+                g.append(&bowl(PLAYER_COLORS[(k * 2 + (s > 0.0) as usize) % 8]), put(s * 6.0 - 1.05 + 0.7 * k as f32, 0.8, 14.6, k as f32, 0.34));
+            }
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        g
+    });
+    let mut kids = vec![set];
     kids.push(neon(kit, "BOLERA MICHAEL", Vec2::new(7.0, 1.2), hot(0), xyz(0.0, 3.55, -4.92)));
     kids.push(neon(kit, "¡PLENO!", Vec2::new(3.4, 0.95), hot(3), xyz(0.0, 5.4, -4.92)));
     // Bola de espejos y haces de colores.

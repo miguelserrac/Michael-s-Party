@@ -1,7 +1,5 @@
 //! Cara de los avatares: se pinta a alta resolución y se proyecta sobre la cabeza.
 
-use std::collections::HashMap;
-
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 
@@ -9,7 +7,8 @@ use super::build::HEAD;
 use super::rig::Bones;
 use super::spec::*;
 use crate::geo::*;
-use crate::kit::Kit;
+use crate::kit::{Kit, bulk, take, weight};
+use crate::shelf::{Moment, Shelf};
 use crate::surface::Surface;
 use crate::textures::{Painter, arc, ellipse};
 
@@ -273,14 +272,20 @@ fn skin(s: &AvatarSpec, side: usize) -> Painter {
 /// Materiales de una cara: ojos abiertos y cerrados.
 pub type Blink = [Handle<Surface>; 2];
 
+// Los rasgos de los que depende cada pieza. El `bool`: si es de un espejo o si es Michael.
+type PaintKey = ([u8; 8], bool);
+type ScaredKey = [u8; 8];
+type BodyKey = ([u8; 4], bool);
+type HeadKey = ([u8; 7], bool);
+
 /// Caras ya pintadas y mallas ya cosidas: los mismos rasgos comparten material y malla.
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct FaceCache {
-    paint: HashMap<([u8; 8], bool), Blink>,
-    scared: HashMap<[u8; 8], Handle<Surface>>,
+    paint: Shelf<PaintKey, Blink>,
+    scared: Shelf<ScaredKey, Handle<Surface>>,
     /// Un cuerpo depende del sexo, la piel y la ropa; una cabeza, de lo demás.
-    bodies: HashMap<([u8; 4], bool), Handle<Mesh>>,
-    heads: HashMap<([u8; 7], bool), Handle<Mesh>>,
+    bodies: Shelf<BodyKey, Handle<Mesh>>,
+    heads: Shelf<HeadKey, Handle<Mesh>>,
     skull: Option<Handle<Mesh>>,
     /// Postura de los huesos en el patrón, para Chico y para Chica.
     pub(super) binds: [Handle<SkinnedMeshInverseBindposes>; 2],
@@ -294,56 +299,122 @@ impl FromWorld for FaceCache {
     }
 }
 
+/// Caras y cuerpos hechos en un ensayo (`rehearsal.rs`), aún sin dueño.
+#[derive(Default)]
+pub struct Cast {
+    paint: Vec<(PaintKey, [Image; 2])>,
+    scared: Vec<(ScaredKey, Image)>,
+    bodies: Vec<(BodyKey, Mesh)>,
+    heads: Vec<(HeadKey, Mesh)>,
+    /// Lo que ya estaba hecho y también usa.
+    reused: Reused,
+}
+
+#[derive(Default)]
+struct Reused {
+    paint: Vec<(PaintKey, Blink)>,
+    scared: Vec<(ScaredKey, Handle<Surface>)>,
+    bodies: Vec<(BodyKey, Handle<Mesh>)>,
+    heads: Vec<(HeadKey, Handle<Mesh>)>,
+}
+
+impl Cast {
+    /// Saca de un mundo de mentira lo que no estaba en `known`.
+    pub fn collect(w: &mut World, known: &FaceCache) -> Self {
+        let Some(made) = w.remove_resource::<FaceCache>() else { return default() };
+        let reused = Reused {
+            paint: made.paint.reused(&known.paint),
+            scared: made.scared.reused(&known.scared),
+            bodies: made.bodies.reused(&known.bodies),
+            heads: made.heads.reused(&known.heads),
+        };
+        let image = |w: &mut World, m: Handle<Surface>| {
+            let h = w.resource::<Assets<Surface>>().get(&m)?.base.base_color_texture.clone()?;
+            w.resource_mut::<Assets<Image>>().remove(&h)
+        };
+        let paint = made.paint.news(&known.paint).into_iter().filter_map(|(k, [a, b])| Some((k, [image(w, a)?, image(w, b)?]))).collect();
+        let scared = made.scared.news(&known.scared).into_iter().filter_map(|(k, m)| Some((k, image(w, m)?))).collect();
+        let mut meshes = w.resource_mut::<Assets<Mesh>>();
+        let bodies = made.bodies.news(&known.bodies).into_iter().filter_map(|(k, h)| Some((k, meshes.remove(&h)?))).collect();
+        let heads = made.heads.news(&known.heads).into_iter().filter_map(|(k, h)| Some((k, meshes.remove(&h)?))).collect();
+        Self { paint, scared, bodies, heads, reused }
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.paint.len() + self.scared.len() + self.bodies.len() + self.heads.len()
+    }
+
+    /// Coloca en la estantería de verdad lo que quepa en `room`, y apunta en `held` con qué sujetarlo.
+    pub fn unpack(&mut self, kit: &mut Kit, room: &mut usize, held: &mut Vec<UntypedHandle>) {
+        {
+            let (faces, old) = (&mut *kit.faces, std::mem::take(&mut self.reused));
+            held.extend(faces.paint.put_back(old.paint).flatten().map(Handle::untyped));
+            held.extend(faces.scared.put_back(old.scared).map(Handle::untyped));
+            held.extend(faces.bodies.put_back(old.bodies).chain(faces.heads.put_back(old.heads)).map(Handle::untyped));
+        }
+        while let Some((k, images)) = take(&mut self.paint, room, |p| p.1.iter().map(weight).sum()) {
+            let made = images.map(|i| wear(kit, i, k.1));
+            held.extend(kit.faces.paint.get_or(k, || made).map(Handle::untyped));
+        }
+        while let Some((k, image)) = take(&mut self.scared, room, |p| weight(&p.1)) {
+            let made = wear(kit, image, false);
+            held.push(kit.faces.scared.get_or(k, || made).untyped());
+        }
+        let (faces, meshes) = (&mut *kit.faces, &mut *kit.meshes);
+        while let Some((k, m)) = take(&mut self.bodies, room, |p| bulk(&p.1)) {
+            held.push(faces.bodies.get_or(k, || meshes.add(m)).untyped());
+        }
+        while let Some((k, m)) = take(&mut self.heads, room, |p| bulk(&p.1)) {
+            held.push(faces.heads.get_or(k, || meshes.add(m)).untyped());
+        }
+    }
+}
+
+fn wear(kit: &mut Kit, image: Image, mirrored: bool) -> Handle<Surface> {
+    let image = kit.images.add(image);
+    kit.surfaces.add(kit.mats.painted(image, mirrored))
+}
+
+impl FaceCache {
+    /// Suelta a quien ya no está en ninguna parte.
+    pub fn sweep(&mut self, now: Moment) {
+        self.paint.sweep(now);
+        self.scared.sweep(now);
+        self.bodies.sweep(now);
+        self.heads.sweep(now);
+    }
+}
+
 /// Mallas de un avatar (cuerpo, cabeza y cráneo): solo se construyen si nadie las lleva ya.
 pub(super) fn meshes(kit: &mut Kit, s: &AvatarSpec, body: impl FnOnce() -> Mesh, head: impl FnOnce() -> Mesh, skull: impl FnOnce() -> Mesh) -> [Handle<Mesh>; 3] {
     let (faces, meshes) = (&mut *kit.faces, &mut *kit.meshes);
-    if faces.bodies.len() >= KEEP {
-        faces.bodies.clear();
-    }
-    if faces.heads.len() >= KEEP {
-        faces.heads.clear();
-    }
     let him = s.is_michael();
     [
-        faces.bodies.entry(([s.body, s.skin, s.outfit, s.cut], him)).or_insert_with(|| meshes.add(body())).clone(),
+        faces.bodies.get_or(([s.body, s.skin, s.outfit, s.cut], him), || meshes.add(body())),
         // El color de ropa tiñe gomas, gorras y diademas.
-        faces.heads.entry(([s.skin, s.hair, s.hair_color, s.nose, s.hat, s.outfit, u8::from(s.detail == 3)], him)).or_insert_with(|| meshes.add(head())).clone(),
+        faces.heads.get_or(([s.skin, s.hair, s.hair_color, s.nose, s.hat, s.outfit, u8::from(s.detail == 3)], him), || meshes.add(head())),
         faces.skull.get_or_insert_with(|| meshes.add(skull())).clone(),
     ]
 }
 
-/// Tope de caras y cuerpos en memoria; quien ya use uno lo conserva aunque se olvide aquí.
-const KEEP: usize = 200;
-
 pub fn materials(kit: &mut Kit, s: &AvatarSpec, mirrored: bool) -> Blink {
     let key = ([s.skin, s.hair_color, s.eyes, s.brows, s.mouth, s.eye_color, s.detail, s.body], mirrored);
     if let Some(m) = kit.faces.paint.get(&key) {
-        return m.clone();
+        return m;
     }
-    if kit.faces.paint.len() >= KEEP {
-        kit.faces.paint.clear();
-    }
-    let made = paint(s, if mirrored { 128 } else { 512 }).map(|p| {
-        let image = kit.images.add(p.image());
-        kit.surfaces.add(kit.mats.painted(image, mirrored))
-    });
-    kit.faces.paint.insert(key, made.clone());
-    made
+    let made = paint(s, if mirrored { 128 } else { 512 }).map(|p| wear(kit, p.image(), mirrored));
+    kit.faces.paint.get_or(key, || made)
 }
 
 /// Material de la cara de susto. Se pinta la primera vez que hace falta.
 pub fn scared(kit: &mut Kit, s: &AvatarSpec) -> Handle<Surface> {
     let key = [s.skin, s.hair_color, s.eyes, s.brows, s.mouth, s.eye_color, s.detail, s.body];
     if let Some(m) = kit.faces.scared.get(&key) {
-        return m.clone();
+        return m;
     }
-    if kit.faces.scared.len() >= KEEP {
-        kit.faces.scared.clear();
-    }
-    let image = kit.images.add(paint_scared(s, 256).image());
-    let made = kit.surfaces.add(kit.mats.painted(image, false));
-    kit.faces.scared.insert(key, made.clone());
-    made
+    let made = wear(kit, paint_scared(s, 256).image(), false);
+    kit.faces.scared.get_or(key, || made)
 }
 
 #[cfg(test)]

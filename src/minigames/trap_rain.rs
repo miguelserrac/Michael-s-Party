@@ -216,55 +216,58 @@ fn gunship(c: Color) -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Balsa de troncos atados.
-    let logs = 13;
-    let w = HALF.y * 2.0 / logs as f32;
-    for k in 0..logs {
-        let z = -HALF.y + (k as f32 + 0.5) * w;
-        let over = 0.25 + 0.35 * dice(k);
-        g.tex(Tex::Bark).capsule(Vec3::new(-HALF.x - over, -0.27, z), Vec3::new(HALF.x + 0.6 - over, -0.27, z), w * 0.54, w * 0.54, mix(hex(0xa8713f), hex(0xc99258), dice(k + 5)));
-    }
-    for x in [-3.9f32, 0.0, 3.9] {
-        g.tex(Tex::Cloth).block(Vec3::new(x, -0.02, 0.0), Vec3::new(0.16, 0.05, HALF.y + 0.1), hex(0xefdcae));
-    }
-    // Bordillo rojo y blanco: ahí se acaba lo seco.
-    for k in 0..22 {
-        let x = -HALF.x + (k as f32 + 0.5) * HALF.x * 2.0 / 22.0;
-        for z in [-HALF.y, HALF.y] {
-            g.tex(Tex::Wood).block(Vec3::new(x, 0.02, z), Vec3::new(HALF.x / 22.0, 0.035, 0.09), if k % 2 == 0 { hex(0xf0535a) } else { Color::WHITE });
+    let set = kit.scenery("trap_rain", 0, || {
+        let mut g = Geo::new();
+        // Balsa de troncos atados.
+        let logs = 13;
+        let w = HALF.y * 2.0 / logs as f32;
+        for k in 0..logs {
+            let z = -HALF.y + (k as f32 + 0.5) * w;
+            let over = 0.25 + 0.35 * dice(k);
+            g.tex(Tex::Bark).capsule(Vec3::new(-HALF.x - over, -0.27, z), Vec3::new(HALF.x + 0.6 - over, -0.27, z), w * 0.54, w * 0.54, mix(hex(0xa8713f), hex(0xc99258), dice(k + 5)));
         }
-    }
-    for (x, z) in [(-HALF.x, -HALF.y), (HALF.x, -HALF.y), (-HALF.x, HALF.y), (HALF.x, HALF.y)] {
-        g.append(&props::barrel(GOLD), put(x * 1.09, -0.35, z * 1.06, x, 0.75));
-    }
-    g.append(&flag(hex(0xff6a5a), 2.6), put(-HALF.x - 0.3, 0.0, -HALF.y + 0.5, 0.0, 1.0));
-    // Mástil con farolillos a popa, cabos enrollados y la carga amarrada.
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).capsule(Vec3::new(s * HALF.x, -0.2, -HALF.y - 0.25), Vec3::new(s * HALF.x, 2.0, -HALF.y - 0.25), 0.08, 0.06, WALNUT);
-        g.tex(Tex::Cloth);
-        for k in 0..3 {
-            g.torus(Vec3::new(s * (HALF.x + 0.35), 0.05 + 0.09 * k as f32, 0.6), 0.27, 0.06, hex(0xe2b878));
+        for x in [-3.9f32, 0.0, 3.9] {
+            g.tex(Tex::Cloth).block(Vec3::new(x, -0.02, 0.0), Vec3::new(0.16, 0.05, HALF.y + 0.1), hex(0xefdcae));
         }
-    }
-    bunting(&mut g, Vec3::new(-HALF.x, 1.95, -HALF.y - 0.25), Vec3::new(HALF.x, 1.95, -HALF.y - 0.25), 0.55);
-    // Arrecife y arena clara bajo el agua, para que el mar no sea una lámina.
-    for k in 0..22usize {
-        let a = k as f32 * 2.4;
-        let d = 7.0 + 9.0 * dice(k);
-        let at = Vec3::new(a.cos() * d * 1.25, SEA - 0.32, a.sin() * d - 2.0);
-        if k % 3 == 0 {
-            g.append(&props::rock(hex(0xc2b096), k as f32), Transform::from_translation(at).with_scale(Vec3::splat(0.55 + 0.5 * dice(k + 3))));
+        // Bordillo rojo y blanco: ahí se acaba lo seco.
+        for k in 0..22 {
+            let x = -HALF.x + (k as f32 + 0.5) * HALF.x * 2.0 / 22.0;
+            for z in [-HALF.y, HALF.y] {
+                g.tex(Tex::Wood).block(Vec3::new(x, 0.02, z), Vec3::new(HALF.x / 22.0, 0.035, 0.09), if k % 2 == 0 { hex(0xf0535a) } else { Color::WHITE });
+            }
         }
-        for j in 0..3 {
-            let b = j as f32 * 2.1 + a;
-            g.tex(Tex::Leaf).ellipsoid_res(at + Vec3::new(b.cos() * 0.6, 0.3, b.sin() * 0.5), Vec3::new(0.34, 0.05, 0.3), mix(hex(0x5fbf6a), hex(0x8fdc7a), dice(j + k)), 14, 5);
+        for (x, z) in [(-HALF.x, -HALF.y), (HALF.x, -HALF.y), (-HALF.x, HALF.y), (HALF.x, HALF.y)] {
+            g.append(&props::barrel(GOLD), put(x * 1.09, -0.35, z * 1.06, x, 0.75));
         }
-        if k % 4 == 1 {
-            g.tex(Tex::Plain).ball(at + Vec3::new(0.3, 0.42, 0.1), 0.13, hex(0xff9ac0));
+        g.append(&flag(hex(0xff6a5a), 2.6), put(-HALF.x - 0.3, 0.0, -HALF.y + 0.5, 0.0, 1.0));
+        // Mástil con farolillos a popa, cabos enrollados y la carga amarrada.
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Wood).capsule(Vec3::new(s * HALF.x, -0.2, -HALF.y - 0.25), Vec3::new(s * HALF.x, 2.0, -HALF.y - 0.25), 0.08, 0.06, WALNUT);
+            g.tex(Tex::Cloth);
+            for k in 0..3 {
+                g.torus(Vec3::new(s * (HALF.x + 0.35), 0.05 + 0.09 * k as f32, 0.6), 0.27, 0.06, hex(0xe2b878));
+            }
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), water(kit, SEA, Vec2::new(150.0, 130.0), 1.5)];
+        bunting(&mut g, Vec3::new(-HALF.x, 1.95, -HALF.y - 0.25), Vec3::new(HALF.x, 1.95, -HALF.y - 0.25), 0.55);
+        // Arrecife y arena clara bajo el agua, para que el mar no sea una lámina.
+        for k in 0..22usize {
+            let a = k as f32 * 2.4;
+            let d = 7.0 + 9.0 * dice(k);
+            let at = Vec3::new(a.cos() * d * 1.25, SEA - 0.32, a.sin() * d - 2.0);
+            if k % 3 == 0 {
+                g.append(&props::rock(hex(0xc2b096), k as f32), Transform::from_translation(at).with_scale(Vec3::splat(0.55 + 0.5 * dice(k + 3))));
+            }
+            for j in 0..3 {
+                let b = j as f32 * 2.1 + a;
+                g.tex(Tex::Leaf).ellipsoid_res(at + Vec3::new(b.cos() * 0.6, 0.3, b.sin() * 0.5), Vec3::new(0.34, 0.05, 0.3), mix(hex(0x5fbf6a), hex(0x8fdc7a), dice(j + k)), 14, 5);
+            }
+            if k % 4 == 1 {
+                g.tex(Tex::Plain).ball(at + Vec3::new(0.3, 0.42, 0.1), 0.13, hex(0xff9ac0));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set, water(kit, SEA, Vec2::new(150.0, 130.0), 1.5)];
     // Tres tiburones dan vueltas a la balsa, por si cae la merienda.
     let fin = kit.cached("tiburón", shark);
     for (k, (r, a)) in [(8.3f32, 0.4f32), (9.4, 2.6), (8.8, 4.5)].into_iter().enumerate() {

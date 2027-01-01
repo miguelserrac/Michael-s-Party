@@ -34,6 +34,11 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     )
 }
 
+/// Un número para cada pareja, o grupo, de colores: distingue las variantes de un decorado.
+pub fn tint(c: &[Color]) -> usize {
+    c.iter().flat_map(|c| c.to_srgba().to_u8_array()).fold(0, |k, b| (k * 31 + usize::from(b)) % 0xffff_fffb)
+}
+
 pub fn lighten(c: Color, t: f32) -> Color {
     mix(c, Color::WHITE, t)
 }
@@ -41,6 +46,9 @@ pub fn lighten(c: Color, t: f32) -> Color {
 pub fn darken(c: Color, t: f32) -> Color {
     mix(c, Color::BLACK, t)
 }
+
+/// Triángulos que lleva, como mucho, cada trozo de una malla partida.
+const PIECE: usize = 6_000;
 
 #[derive(Clone, Default, Debug)]
 pub struct Geo {
@@ -523,19 +531,101 @@ impl Geo {
         self
     }
 
+    /// Quita los triángulos que `seen` descarta. Es para lo que no se puede ver desde ningún sitio,
+    /// como el suelo bajo el mar; los vértices que se quedan solos desaparecen al partir la malla.
+    pub fn cull(&mut self, seen: impl Fn([Vec3; 3]) -> bool) -> &mut Self {
+        let pos = &self.pos;
+        let keep: Vec<u32> = self.idx.as_chunks::<3>().0.iter().filter(|t| seen(t.map(|i| pos[i as usize]))).flatten().copied().collect();
+        self.idx = keep;
+        self
+    }
+
+    pub fn triangles(&self) -> usize {
+        self.idx.len() / 3
+    }
+
+    /// Tamaño de la caja en la que cabe.
+    pub fn span(&self) -> Vec3 {
+        let (lo, hi) = self.pos.iter().fold((Vec3::MAX, Vec3::MIN), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+        (hi - lo).max(Vec3::ZERO)
+    }
+
+    /// Pesa y ocupa lo bastante como para que casi nunca se vea entera.
+    pub fn sprawls(&self) -> bool {
+        self.triangles() > 2 * PIECE && self.span().max_element() > 8.0
+    }
+
+    /// Parte una malla enorme en trozos compactos y parecidos, de `PIECE` triángulos como mucho: son
+    /// los mismos triángulos, pero de cada plano, y de cada sombra, solo se dibujan los trozos que
+    /// caen dentro.
+    pub fn split(mut self) -> Vec<Geo> {
+        self.settle();
+        let all = self.idx.as_chunks::<3>().0;
+        let corners = |k: &u32| all[*k as usize].map(|i| self.pos[i as usize]);
+        // Un triángulo que cruza media escena haría enorme la caja del trozo en que cayera: van aparte.
+        let wide = self.span().max_element() / 10.0;
+        let (far, near): (Vec<u32>, Vec<u32>) = (0..all.len() as u32).partition(|k| {
+            let [a, b, c] = corners(k);
+            (a.max(b).max(c) - a.min(b).min(c)).max_element() > wide
+        });
+        let middle: Vec<Vec3> = (0..all.len() as u32).map(|k| corners(&k).iter().sum()).collect();
+        let mut ids = vec![u32::MAX; self.pos.len()];
+        let (mut parts, mut left) = (vec![], vec![far, near]);
+        while let Some(mut some) = left.pop() {
+            if some.len() > PIECE {
+                // Por la mitad, a lo largo de su lado más largo.
+                let (lo, hi) = some.iter().map(|k| middle[*k as usize]).fold((Vec3::MAX, Vec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
+                let long = (hi - lo).max_position();
+                let half = some.len() / 2;
+                some.select_nth_unstable_by(half, |a, b| middle[*a as usize][long].total_cmp(&middle[*b as usize][long]));
+                left.push(some.split_off(half));
+                left.push(some);
+            } else if !some.is_empty() {
+                // En el orden en que estaban.
+                some.sort_unstable();
+                parts.push(self.only(some.iter().map(|k| all[*k as usize]), &mut ids));
+            }
+        }
+        parts
+    }
+
+    /// Malla nueva con solo estos triángulos. `ids` dice qué número tiene ya cada vértice en ella:
+    /// llega en blanco y se queda en blanco.
+    fn only(&self, triangles: impl Iterator<Item = [u32; 3]>, ids: &mut [u32]) -> Geo {
+        let mut part = Geo::new();
+        let mut moved = vec![];
+        for i in triangles.flatten() {
+            let k = i as usize;
+            if ids[k] == u32::MAX {
+                ids[k] = moved.len() as u32;
+                moved.push(k);
+                part.pos.push(self.pos[k]);
+                part.nor.push(self.nor[k]);
+                part.col.push(self.col[k]);
+                part.grain.push(self.grain[k]);
+                part.layer.push(self.layer[k]);
+            }
+            part.idx.push(ids[k]);
+        }
+        moved.into_iter().for_each(|k| ids[k] = u32::MAX);
+        part
+    }
+
     pub fn build(mut self) -> Mesh {
         self.settle();
         // Un solo vértice que no sea un número hace desaparecer la malla entera.
         debug_assert!(self.pos.iter().chain(&self.nor).chain(&self.grain).all(|v| v.is_finite()), "malla con vértices sin sentido");
         let uv: Vec<[f32; 2]> = self.grain.iter().map(|g| [g.x, g.y]).collect();
         let uv_b: Vec<[f32; 2]> = self.grain.iter().zip(&self.layer).map(|(g, l)| [g.z, *l]).collect();
+        // Casi todas las mallas son pequeñas: con índices de 16 bits ocupan menos y son las mismas.
+        let idx = if self.pos.len() <= usize::from(u16::MAX) { Indices::U16(self.idx.iter().map(|i| *i as u16).collect()) } else { Indices::U32(self.idx) };
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, uv_b)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.col)
-            .with_inserted_indices(Indices::U32(self.idx))
+            .with_inserted_indices(idx)
     }
 }
 
@@ -619,6 +709,38 @@ mod tests {
         assert!(g.layer[..n].iter().all(|l| *l == Tex::Wood.layer()));
         assert!(g.layer[n..].iter().all(|l| *l == Tex::Rock.layer()));
         assert_eq!(g.grain.len(), g.pos.len());
+    }
+
+    /// Partida en losetas, una malla sigue siendo la misma: los mismos triángulos con los mismos
+    /// datos en cada vértice.
+    #[test]
+    fn splitting_keeps_every_triangle() {
+        let mut g = Geo::new();
+        g.tex(Tex::Rock).ellipsoid(Vec3::new(3.0, 1.0, -2.0), Vec3::new(9.0, 2.0, 7.0), hex(0x88aacc)).tex(Tex::Wood).torus(Vec3::NEG_X * 6.0, 4.0, 0.5, Color::WHITE);
+        g.settle();
+        let list = |g: &Geo| -> Vec<String> {
+            g.idx.chunks(3).map(|t| t.iter().map(|i| { let k = *i as usize; format!("{:?}", (g.pos[k], g.nor[k], g.col[k], g.grain[k], g.layer[k])) }).collect::<Vec<_>>().join(" ")).collect()
+        };
+        // Repetida hasta que pese.
+        while g.triangles() < 20 * PIECE {
+            let again = g.clone();
+            g.append(&again, Transform::from_xyz(0.3, 0.1, g.span().z * 0.6));
+        }
+        let mut whole = list(&g);
+        let parts = g.clone().split();
+        assert!(parts.len() > 20 && parts.iter().all(|p| p.triangles() <= PIECE), "{}", parts.len());
+        let close = parts.iter().filter(|p| p.span().max_element() < g.span().max_element() / 3.0).count();
+        assert!(close * 10 > parts.len() * 9, "{close} de {}", parts.len());
+        for p in &parts {
+            // Ni un vértice de más.
+            assert!((0..p.pos.len() as u32).all(|i| p.idx.contains(&i)));
+        }
+        let mut pieces: Vec<String> = parts.iter().flat_map(list).collect();
+        whole.sort();
+        pieces.sort();
+        assert!(whole == pieces);
+        g.cull(|t| t.iter().all(|p| p.y > 1.0));
+        assert!(g.split().iter().all(|p| p.bounds().0.y > 1.0));
     }
 
     #[test]

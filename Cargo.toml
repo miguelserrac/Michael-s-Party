@@ -1,6 +1,6 @@
 [package]
 name = "michaels-party"
-version = "2.1.2"
+version = "2.1.3"
 edition = "2024"
 license = "MIT"
 description = "Juego party 3D de código abierto para 1 a 8 jugadores que usan el móvil como mando"

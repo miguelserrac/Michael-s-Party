@@ -5,7 +5,6 @@
 //! suavizados, lo que necesita un dibujo concreto: casillas y caras.
 
 use std::f32::consts::TAU;
-use std::sync::OnceLock;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
@@ -470,27 +469,37 @@ fn image(data: Vec<u8>, side: usize, layers: usize, wrap: ImageAddressMode) -> I
 
 /// Textura con una capa por material. Se calcula una vez, repartida entre hilos.
 pub fn atlas() -> Image {
-    static DATA: OnceLock<Vec<u8>> = OnceLock::new();
-    let data = DATA.get_or_init(|| {
-        std::thread::scope(|s| {
-            let jobs: Vec<_> = Tex::LAYERS
-                .into_iter()
-                .map(|t| {
-                    s.spawn(move || {
-                        let mut px = Vec::with_capacity(SIDE * SIDE * 4);
-                        for i in 0..SIDE * SIDE {
-                            let uv = Vec2::new((i % SIDE) as f32, (i / SIDE) as f32) / SIDE as f32;
-                            let (c, h) = texel(t, uv);
-                            px.extend(c.extend(h).to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
-                        }
-                        with_mips(px, SIDE)
-                    })
+    // Son 40 MB que solo hacen falta en la tarjeta gráfica: no se queda ninguna copia. Las pruebas
+    // montan el juego muchas veces y ahí sí se guarda.
+    #[cfg(test)]
+    let data = {
+        static DATA: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        DATA.get_or_init(layers).clone()
+    };
+    #[cfg(not(test))]
+    let data = layers();
+    image(data, SIDE, Tex::LAYERS.len(), ImageAddressMode::Repeat)
+}
+
+/// Pinta todas las capas, cada una en su hilo.
+fn layers() -> Vec<u8> {
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = Tex::LAYERS
+            .into_iter()
+            .map(|t| {
+                s.spawn(move || {
+                    let mut px = Vec::with_capacity(SIDE * SIDE * 4);
+                    for i in 0..SIDE * SIDE {
+                        let uv = Vec2::new((i % SIDE) as f32, (i / SIDE) as f32) / SIDE as f32;
+                        let (c, h) = texel(t, uv);
+                        px.extend(c.extend(h).to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
+                    }
+                    with_mips(px, SIDE)
                 })
-                .collect();
-            jobs.into_iter().flat_map(|j| j.join().expect("las texturas no fallan")).collect()
-        })
-    });
-    image(data.clone(), SIDE, Tex::LAYERS.len(), ImageAddressMode::Repeat)
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().expect("las texturas no fallan")).collect()
+    })
 }
 
 // ---------------------------------------------------------------- Dibujo con formas
@@ -630,7 +639,8 @@ impl Painter {
 /// Imagen cuadrada calculada punto a punto, repartida entre hilos. `f` recibe la posición de 0 a
 /// 1 (con Y hacia abajo) y devuelve el color sRGB. Para láminas grandes, donde `Painter` tarda.
 pub fn shaded(side: usize, tiled: bool, f: impl Fn(Vec2) -> Vec4 + Sync) -> Image {
-    let rows = side.div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get()));
+    // Se deja un hilo libre: casi siempre se pinta mientras el menú sigue moviéndose.
+    let rows = side.div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get() - 1).max(1));
     let mut data = vec![0u8; side * side * 4];
     std::thread::scope(|s| {
         for (k, part) in data.chunks_mut(rows * side * 4).enumerate() {

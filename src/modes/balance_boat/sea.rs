@@ -243,15 +243,7 @@ pub fn spawn(kit: &mut Kit, v: Voyage, progress: f32) -> Vec<Entity> {
         Voyage::Storm => hex(0x5b7466),
         _ => hex(0x8edb6a),
     };
-    let mut far = Geo::new();
-    for (k, (x, z, s)) in [(-46.0f32, -62.0f32, 1.9f32), (58.0, -84.0, 2.6), (-88.0, -104.0, 3.2)].into_iter().enumerate() {
-        far.append(&islet(k + 1, grass), Transform::from_xyz(x, -0.4, z).with_scale(Vec3::splat(s)).with_rotation(Quat::from_rotation_y(k as f32 * 0.8 - 0.5)));
-    }
-    // El destino, con su faro: cada personaje a bordo lo acerca un poco.
-    let goal = Vec3::new(30.0, -0.5, -92.0 + 46.0 * progress);
-    far.append(&islet(7, grass), Transform::from_translation(goal).with_scale(Vec3::splat(1.7)));
-    far.append(&lighthouse(), Transform::from_translation(goal + Vec3::new(-6.5, 1.2, 4.0)).with_scale(Vec3::splat(1.6)));
-    kids.push(kit.toy(far, Transform::IDENTITY));
+    kids.push(kit.scenery("islas", v as usize * 32 + (progress * CREW as f32).round() as usize, || isles(grass, progress)));
     for (x, z, c) in [(-11.0f32, 9.5f32, hex(0xe23a3f)), (12.6, 4.5, hex(0x2fae62))] {
         kids.push(afloat(kit, buoy(c), Vec3::new(x, 0.0, z), x, 1.0));
     }
@@ -324,6 +316,19 @@ pub fn spawn(kit: &mut Kit, v: Voyage, progress: f32) -> Vec<Entity> {
         Voyage::Storm => storm(kit, &mut kids),
     }
     kids
+}
+
+/// Las islas del horizonte y, entre ellas, el destino.
+fn isles(grass: Color, progress: f32) -> Geo {
+    let mut far = Geo::new();
+    for (k, (x, z, s)) in [(-46.0f32, -62.0f32, 1.9f32), (58.0, -84.0, 2.6), (-88.0, -104.0, 3.2)].into_iter().enumerate() {
+        far.append(&islet(k + 1, grass), Transform::from_xyz(x, -0.4, z).with_scale(Vec3::splat(s)).with_rotation(Quat::from_rotation_y(k as f32 * 0.8 - 0.5)));
+    }
+    // El destino, con su faro: cada personaje a bordo lo acerca un poco.
+    let goal = Vec3::new(30.0, -0.5, -92.0 + 46.0 * progress);
+    far.append(&islet(7, grass), Transform::from_translation(goal).with_scale(Vec3::splat(1.7)));
+    far.append(&lighthouse(), Transform::from_translation(goal + Vec3::new(-6.5, 1.2, 4.0)).with_scale(Vec3::splat(1.6)));
+    far
 }
 
 fn storm(kit: &mut Kit, kids: &mut Vec<Entity>) {

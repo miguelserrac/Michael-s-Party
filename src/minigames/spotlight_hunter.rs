@@ -252,83 +252,88 @@ fn bench_spot(k: usize) -> Vec3 {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(HALF.x + 1.4, 0.1, HALF.y + 1.2), hex(0x8f8bb4));
-    g.tex(Tex::Grass).disc(Vec3::Y * -0.12, 70.0, hex(0x4f7a68));
-    for (r, c) in [(3.4f32, hex(0xb4accf)), (2.3, hex(0xa79fc6))] {
-        g.tex(Tex::Cobble).lathe(Vec3::Y * 0.01, &[(r, 0.0), (r - 0.3, 0.0)], 56, c);
-    }
-    for (k, (c, r)) in COVER.into_iter().enumerate() {
-        if k >= 3 {
-            g.append(&ruin(k, r * 0.85), xyz(c.x, 0.0, c.y));
-        } else {
-            g.append(&statue(k, r), xyz(c.x, 0.0, c.y).with_scale(Vec3::splat(1.15)));
+    let set = kit.scenery("spotlight_hunter", 0, || {
+        let mut g = Geo::new();
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.1, 0.0), Vec3::new(HALF.x + 1.4, 0.1, HALF.y + 1.2), hex(0x8f8bb4));
+        g.tex(Tex::Grass).disc(Vec3::Y * -0.12, 70.0, hex(0x4f7a68));
+        for (r, c) in [(3.4f32, hex(0xb4accf)), (2.3, hex(0xa79fc6))] {
+            g.tex(Tex::Cobble).lathe(Vec3::Y * 0.01, &[(r, 0.0), (r - 0.3, 0.0)], 56, c);
         }
-    }
-    // Balaustrada.
-    for s in [-1.0f32, 1.0] {
-        for k in 0..15 {
-            let z = -5.2 + k as f32 * 0.72;
-            g.tex(Tex::Masonry).lathe(Vec3::new(s * (HALF.x + 1.1), 0.0, z), &[(0.12, 0.0), (0.18, 0.25), (0.07, 0.5), (0.13, 0.72), (0.0, 0.72)], 10, hex(0xb9b4d6));
-        }
-        g.tex(Tex::Masonry).rounded_box(Vec3::new(s * (HALF.x + 1.1), 0.78, -0.1), Vec3::new(0.2, 0.08, 5.4), 0.04, hex(0xc9c4e2));
-        g.append(&bench(), put(s * 7.0, 0.0, -5.4, 0.0, 1.0));
-    }
-    g.append(&cabin(), Transform::from_translation(CABIN));
-    // Calle adoquinada al fondo, con terrazas recogidas, setos bajos y guirnaldas de luces.
-    g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.105, -9.6), Vec3::new(26.0, 0.05, 4.0), hex(0x7a739c));
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Leaf).rounded_box(Vec3::new(s * 6.6, 0.25, -6.6), Vec3::new(3.2, 0.36, 0.34), 0.13, hex(0x4f8068));
-        for k in 0..7usize {
-            g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 1) % 8], k as f32), put(s * (3.7 + k as f32 * 0.95), 0.25, -6.45, 0.0, 1.0));
-        }
-        for k in 0..2 {
-            let x = s * (5.2 + 4.6 * k as f32);
-            g.tex(Tex::Wood).cylinder(Vec3::new(x, 0.62, -8.6), 0.55, 0.07, 0.02, OAK).capsule(Vec3::new(x, -0.05, -8.6), Vec3::new(x, 0.62, -8.6), 0.06, 0.06, COAL);
-            g.tex(Tex::Lamp).ball(Vec3::new(x, 0.8, -8.6), 0.09, hex(0xffc870));
-            for q in [-0.95f32, 0.95] {
-                g.tex(Tex::Wood).cylinder(Vec3::new(x + q, 0.32, -8.5), 0.24, 0.06, 0.02, hex(0xc85a5a)).capsule(Vec3::new(x + q, -0.05, -8.5), Vec3::new(x + q, 0.32, -8.5), 0.04, 0.04, COAL);
+        for (k, (c, r)) in COVER.into_iter().enumerate() {
+            if k >= 3 {
+                g.append(&ruin(k, r * 0.85), xyz(c.x, 0.0, c.y));
+            } else {
+                g.append(&statue(k, r), xyz(c.x, 0.0, c.y).with_scale(Vec3::splat(1.15)));
             }
         }
-        string_lights(&mut g, Vec3::new(s * 7.2, 3.1, -5.0), Vec3::new(s * 1.4, 4.2, -8.0), 0.8);
-        string_lights(&mut g, Vec3::new(s * 7.2, 3.1, -5.0), Vec3::new(s * 13.5, 3.6, -9.6), 0.7);
-    }
-    // La torre del foco.
-    g.tex(Tex::Masonry).lathe(Vec3::new(TOWER.x, -0.1, TOWER.y - 0.6), &[(1.9, 0.0), (1.5, 0.8), (1.25, 5.8), (1.9, 6.3), (1.9, 6.6), (0.0, 6.6)], 30, hex(0x9d97bf));
-    for k in 0..8 {
-        let a = k as f32 / 8.0 * std::f32::consts::TAU;
-        g.tex(Tex::Masonry).block(Vec3::new(a.cos() * 1.68, 6.8, TOWER.y - 0.6 + a.sin() * 1.68), Vec3::splat(0.24), hex(0xb0aad0));
-    }
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.95, TOWER.y + 0.98), Vec3::new(0.5, 1.0, 0.1), 0.08, hex(0x6a4a3a));
-    for y in [3.0, 4.6] {
-        g.tex(Tex::Lamp).rounded_box(Vec3::new(0.0, y, TOWER.y + 0.72), Vec3::new(0.18, 0.4, 0.1), 0.05, hex(0xffcf5a));
-    }
-    // Casas alrededor, con alguna luz encendida.
-    for k in 0..8usize {
-        let x = -17.5 + k as f32 * 5.0;
-        if x.abs() < 3.0 {
-            continue;
+        // Balaustrada.
+        for s in [-1.0f32, 1.0] {
+            for k in 0..15 {
+                let z = -5.2 + k as f32 * 0.72;
+                g.tex(Tex::Masonry).lathe(Vec3::new(s * (HALF.x + 1.1), 0.0, z), &[(0.12, 0.0), (0.18, 0.25), (0.07, 0.5), (0.13, 0.72), (0.0, 0.72)], 10, hex(0xb9b4d6));
+            }
+            g.tex(Tex::Masonry).rounded_box(Vec3::new(s * (HALF.x + 1.1), 0.78, -0.1), Vec3::new(0.2, 0.08, 5.4), 0.04, hex(0xc9c4e2));
+            g.append(&bench(), put(s * 7.0, 0.0, -5.4, 0.0, 1.0));
         }
-        let c = mix(hex(0x5a5488), hex(0x6f5a90), dice(k));
-        let h = 5.0 + 2.6 * dice(k + 4);
-        g.append(&house(4.2, h, c, k), xyz(x, -0.1, -12.0 - 2.0 * dice(k)));
-        for j in 0..3 {
-            if dice(k * 5 + j) > 0.45 {
-                g.tex(Tex::Lamp).rounded_box(Vec3::new(x - 1.1 + j as f32 * 1.1, 2.4, -9.8 - 2.0 * dice(k)), Vec3::new(0.24, 0.32, 0.05), 0.04, hex(0xffc95a));
+        g.append(&cabin(), Transform::from_translation(CABIN));
+        // Calle adoquinada al fondo, con terrazas recogidas, setos bajos y guirnaldas de luces.
+        g.tex(Tex::Cobble).block(Vec3::new(0.0, -0.105, -9.6), Vec3::new(26.0, 0.05, 4.0), hex(0x7a739c));
+        for s in [-1.0f32, 1.0] {
+            g.tex(Tex::Leaf).rounded_box(Vec3::new(s * 6.6, 0.25, -6.6), Vec3::new(3.2, 0.36, 0.34), 0.13, hex(0x4f8068));
+            for k in 0..7usize {
+                g.append(&props::flowers(PLAYER_COLORS[(k * 3 + 1) % 8], k as f32), put(s * (3.7 + k as f32 * 0.95), 0.25, -6.45, 0.0, 1.0));
+            }
+            for k in 0..2 {
+                let x = s * (5.2 + 4.6 * k as f32);
+                g.tex(Tex::Wood).cylinder(Vec3::new(x, 0.62, -8.6), 0.55, 0.07, 0.02, OAK).capsule(Vec3::new(x, -0.05, -8.6), Vec3::new(x, 0.62, -8.6), 0.06, 0.06, COAL);
+                g.tex(Tex::Lamp).ball(Vec3::new(x, 0.8, -8.6), 0.09, hex(0xffc870));
+                for q in [-0.95f32, 0.95] {
+                    g.tex(Tex::Wood).cylinder(Vec3::new(x + q, 0.32, -8.5), 0.24, 0.06, 0.02, hex(0xc85a5a)).capsule(Vec3::new(x + q, -0.05, -8.5), Vec3::new(x + q, 0.32, -8.5), 0.04, 0.04, COAL);
+                }
+            }
+            string_lights(&mut g, Vec3::new(s * 7.2, 3.1, -5.0), Vec3::new(s * 1.4, 4.2, -8.0), 0.8);
+            string_lights(&mut g, Vec3::new(s * 7.2, 3.1, -5.0), Vec3::new(s * 13.5, 3.6, -9.6), 0.7);
+        }
+        // La torre del foco.
+        g.tex(Tex::Masonry).lathe(Vec3::new(TOWER.x, -0.1, TOWER.y - 0.6), &[(1.9, 0.0), (1.5, 0.8), (1.25, 5.8), (1.9, 6.3), (1.9, 6.6), (0.0, 6.6)], 30, hex(0x9d97bf));
+        for k in 0..8 {
+            let a = k as f32 / 8.0 * std::f32::consts::TAU;
+            g.tex(Tex::Masonry).block(Vec3::new(a.cos() * 1.68, 6.8, TOWER.y - 0.6 + a.sin() * 1.68), Vec3::splat(0.24), hex(0xb0aad0));
+        }
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.95, TOWER.y + 0.98), Vec3::new(0.5, 1.0, 0.1), 0.08, hex(0x6a4a3a));
+        for y in [3.0, 4.6] {
+            g.tex(Tex::Lamp).rounded_box(Vec3::new(0.0, y, TOWER.y + 0.72), Vec3::new(0.18, 0.4, 0.1), 0.05, hex(0xffcf5a));
+        }
+        // Casas alrededor, con alguna luz encendida.
+        for k in 0..8usize {
+            let x = -17.5 + k as f32 * 5.0;
+            if x.abs() < 3.0 {
+                continue;
+            }
+            let c = mix(hex(0x5a5488), hex(0x6f5a90), dice(k));
+            let h = 5.0 + 2.6 * dice(k + 4);
+            g.append(&house(4.2, h, c, k), xyz(x, -0.1, -12.0 - 2.0 * dice(k)));
+            for j in 0..3 {
+                if dice(k * 5 + j) > 0.45 {
+                    g.tex(Tex::Lamp).rounded_box(Vec3::new(x - 1.1 + j as f32 * 1.1, 2.4, -9.8 - 2.0 * dice(k)), Vec3::new(0.24, 0.32, 0.05), 0.04, hex(0xffc95a));
+                }
             }
         }
-    }
-    for k in 0..12usize {
-        let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
-        g.append(&props::tree(hex(0x3f7a6a), k as f32), put(s * (10.6 + 5.0 * dice(k)), -0.1, 5.0 - 12.0 * dice(k + 6), k as f32, 1.3 + 0.5 * dice(k)));
-    }
-    g.append(&moon(hex(0xf4efd8)), put(-10.0, 15.0, -30.0, 0.0, 2.6));
+        for k in 0..12usize {
+            let s = if k % 2 == 0 { -1.0f32 } else { 1.0 };
+            g.append(&props::tree(hex(0x3f7a6a), k as f32), put(s * (10.6 + 5.0 * dice(k)), -0.1, 5.0 - 12.0 * dice(k + 6), k as f32, 1.3 + 0.5 * dice(k)));
+        }
+        g.append(&moon(hex(0xf4efd8)), put(-10.0, 15.0, -30.0, 0.0, 2.6));
+        for (x, z) in [(-HALF.x - 0.6, 4.6), (HALF.x + 0.6, 4.6), (-7.2, -5.0), (7.2, -5.0)] {
+            g.append(&lamp_post(), xyz(x, 0.0, z));
+        }
+        g
+    });
     let mut kids = vec![];
     for (x, z) in [(-HALF.x - 0.6, 4.6), (HALF.x + 0.6, 4.6), (-7.2, -5.0), (7.2, -5.0)] {
-        g.append(&lamp_post(), xyz(x, 0.0, z));
         kids.push(lamp(kit, Vec3::new(x, 3.0, z), hex(0xffb868), 260_000.0, 8.0));
     }
-    kids.push(kit.toy(g, Transform::IDENTITY));
+    kids.push(set);
     kids.push(crate::sky::dome(kit, hex(0x4a4a90), hex(0x141338)));
     for (k, (x, z)) in [(-HALF.x - 1.1, 0.4f32), (HALF.x + 1.1, -2.2), (HALF.x + 1.1, 2.6)].into_iter().enumerate() {
         let yaw = -x.signum() * 1.1;

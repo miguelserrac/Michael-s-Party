@@ -221,119 +221,122 @@ fn tank() -> Geo {
 }
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    ground(&mut g, Tex::Sand, 0.0, 90.0, hex(0xf0b67c));
-    // Frente de la caseta: tablones alrededor de los huecos.
-    let plank = |k: usize| mix(hex(0xb0713f), hex(0xd49a62), dice(k));
-    g.tex(Tex::Wood);
-    for r in 0..=3 {
-        let y = 6.24 - r as f32 * 1.62;
-        g.block(Vec3::new(0.0, y, 0.0), Vec3::new(4.3, 0.24, 0.12), plank(r));
-        g.block(Vec3::new(0.0, y - 0.23, 0.13), Vec3::new(4.2, 0.035, 0.1), WALNUT);
-    }
-    for c in 0..=3 {
-        let (x, w) = [(-3.78, 0.53), (-1.25, 0.5), (1.25, 0.5), (3.78, 0.53)][c];
-        g.block(Vec3::new(x, 3.8, -0.01), Vec3::new(w, 2.6, 0.11), plank(c + 7));
-    }
-    for k in 0..4 {
-        g.block(Vec3::new(0.0, 1.05 - k as f32 * 0.29, 0.06 + 0.012 * k as f32), Vec3::new(4.35, 0.14, 0.1), plank(k + 20));
-    }
-    // Interior oscuro con cortinillas, para que resalten las tablillas.
-    g.tex(Tex::Velvet).block(Vec3::new(0.0, 3.8, -1.3), Vec3::new(4.4, 2.8, 0.06), hex(0x5a2436));
-    for k in 0..HOLES {
-        let p = hole(k);
-        // Marco dorado de cada ventanilla y una trinchera delante.
-        g.tex(Tex::Wood);
-        for s in [-1.0f32, 1.0] {
-            g.rounded_box(p + Vec3::new(s * 0.74, 0.02, 0.1), Vec3::new(0.05, 0.66, 0.08), 0.03, hex(0xf2c14e));
-            g.append(&curtain(0.26, 0.5, hex(0xd8344f)), Transform::from_translation(p + Vec3::new(s * 0.58, 0.16, -0.12)));
-        }
-        g.tex(Tex::Wood).rounded_box(p + Vec3::new(0.0, 0.66, 0.1), Vec3::new(0.79, 0.05, 0.08), 0.03, hex(0xf2c14e));
-        g.rounded_box(p + Vec3::new(0.0, -0.62, 0.2), Vec3::new(0.82, 0.1, 0.16), 0.04, hex(0xc98a4e));
-    }
-    // Toldo a rayas con faldón ondulado.
-    g.tex(Tex::Stripes).surface(60, 8, false, |u, v| Vec3::new((u - 0.5) * 10.0, 6.75 + 1.35 * v + 0.1 * (v * 3.1).sin(), 2.1 - 2.4 * v), |_, _| Color::WHITE);
-    for k in 0..20 {
-        let x = -4.75 + k as f32 * 0.5;
-        let half: Vec<Vec2> = (0..=8).map(|i| { let a = std::f32::consts::PI * (1.0 + i as f32 / 8.0); Vec2::new(a.cos() * 0.25, a.sin() * 0.32) }).collect();
-        g.tex(Tex::Cloth).prism(&half, 0.03, xyz(x, 6.78, 2.1), if k % 2 == 0 { hex(0xe0393c) } else { CREAM });
-    }
-    for s in [-1.0f32, 1.0] {
-        g.tex(Tex::Wood).cylinder(Vec3::new(s * 4.65, 0.0, 1.9), 0.13, 6.8, 0.03, hex(0xb0713f));
-        g.block(Vec3::new(s * 4.45, 3.4, -0.7), Vec3::new(0.1, 3.4, 0.8), plank(40));
-        string_lights(&mut g, Vec3::new(s * 4.65, 6.5, 2.05), Vec3::new(0.0, 6.6, 2.15), 0.35);
-        string_lights(&mut g, Vec3::new(s * 4.65, 6.4, 1.95), Vec3::new(s * 11.0, 4.7, 0.4), 0.7);
-        // Premios colgados: ositos y sombreros.
-        for k in 0..3 {
-            g.append(&teddy([hex(0xff9ac0), hex(0x8ec5ff), hex(0xffd76a)][k]), put(s * 4.75, 4.9 - k as f32 * 1.25, 0.25, s * 0.3, 0.9));
-        }
-        g.append(&hay(), put(s * 6.4, 0.0, 0.9, 0.3 * s, 1.35));
-        g.append(&hay(), put(s * 7.7, 0.0, 0.3, -0.4 * s, 1.35));
-        g.append(&hay(), put(s * 6.9, 0.96, 0.5, 0.1 * s, 1.3));
-        g.append(&props::barrel(hex(0x8a5a34)), put(s * 5.7, 0.0, 2.0, 0.0, 0.95));
-        g.append(&cactus(s), put(s * 9.6, 0.0, -1.0, 0.5, 1.6));
-        g.append(&cactus(s + 2.0), put(s * 13.0, 0.0, -6.0, 1.9, 2.1));
-        g.append(&crate_box(1.0, Some(hex(0xe2402f))), put(s * 8.6, 0.0, 2.2, 0.4, 1.0));
-        // Rueda de carro apoyada.
-        let mut w = Geo::new();
-        w.tex(Tex::Wood).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(1.571), 0.7, 0.07, WALNUT).ball(Vec3::ZERO, 0.13, WALNUT);
-        for k in 0..8 {
-            let a = k as f32 * 0.785;
-            w.capsule(Vec3::ZERO, Vec3::new(a.cos(), a.sin(), 0.0) * 0.68, 0.035, 0.035, OAK);
-        }
-        g.append(&w, Transform::from_xyz(s * 5.4, 0.75, 1.1).with_rotation(Quat::from_rotation_y(s * 0.5) * Quat::from_rotation_x(-0.2)));
-    }
-    // Mostrador donde se apoya la gente.
-    g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.92, 3.1), Vec3::new(6.4, 0.07, 0.24), 0.04, OAK);
-    for k in 0..14 {
-        g.block(Vec3::new((k as f32 - 6.5) * 0.92, 0.45, 3.05), Vec3::new(0.44, 0.45, 0.05), plank(k + 60));
-    }
-    // Pueblo: fachadas de madera y mesetas rojas.
-    for k in 0..8usize {
-        let x = (k as f32 - 3.5) * 6.4;
-        if x.abs() < 4.0 {
-            continue;
-        }
-        let (w, h) = (4.6, 4.0 + 1.6 * dice(k));
-        let c = [hex(0xc98f62), hex(0xa9c0a8), hex(0xd8b070), hex(0xb98a9a)][k % 4];
-        g.tex(Tex::Wood).block(Vec3::new(x, h / 2.0, -9.0), Vec3::new(w / 2.0, h / 2.0, 1.4), c);
-        g.block(Vec3::new(x, h + 0.35, -7.6), Vec3::new(w / 2.0 + 0.15, 0.75, 0.1), lighten(c, 0.12));
-        g.block(Vec3::new(x, 2.4, -7.1), Vec3::new(w / 2.0 + 0.1, 0.06, 0.7), WALNUT);
-        for s in [-1.0f32, 1.0] {
-            g.block(Vec3::new(x + s * w * 0.46, 1.2, -6.5), Vec3::new(0.07, 1.2, 0.07), WALNUT);
-            g.tex(Tex::Lamp).block(Vec3::new(x + s * 1.3, 1.45, -7.57), Vec3::new(0.42, 0.5, 0.03), hex(0xffc873)).tex(Tex::Wood);
-            g.block(Vec3::new(x + s * 0.32, 0.85, -7.57), Vec3::new(0.29, 0.75, 0.04), WALNUT);
-        }
-    }
-    for (x, z, r, h) in [(-28.0, -50.0, 11.0, 15.0), (24.0, -56.0, 14.0, 18.0), (4.0, -64.0, 9.0, 13.0), (-52.0, -58.0, 13.0, 12.0), (54.0, -52.0, 12.0, 14.0)] {
-        g.tex(Tex::Rock).lathe(Vec3::new(x, -1.0, z), &[(r * 1.5, 0.0), (r * 1.1, h * 0.35), (r * 0.95, h * 0.4), (r * 0.88, h * 0.94), (r * 0.8, h), (0.0, h)], 24, hex(0xe07f52));
-    }
-    // Al fondo, la feria: patas de las norias y el depósito del pueblo.
     let wheels = [(-13.2f32, 6.6f32, -24.0f32, 0.16f32), (13.6, 6.2, -26.0, -0.13)];
-    for (x, y, z, _) in wheels {
+    let set = kit.scenery("cowboy_gallery", 0, || {
+        let mut g = Geo::new();
+        ground(&mut g, Tex::Sand, 0.0, 90.0, hex(0xf0b67c));
+        // Frente de la caseta: tablones alrededor de los huecos.
+        let plank = |k: usize| mix(hex(0xb0713f), hex(0xd49a62), dice(k));
+        g.tex(Tex::Wood);
+        for r in 0..=3 {
+            let y = 6.24 - r as f32 * 1.62;
+            g.block(Vec3::new(0.0, y, 0.0), Vec3::new(4.3, 0.24, 0.12), plank(r));
+            g.block(Vec3::new(0.0, y - 0.23, 0.13), Vec3::new(4.2, 0.035, 0.1), WALNUT);
+        }
+        for c in 0..=3 {
+            let (x, w) = [(-3.78, 0.53), (-1.25, 0.5), (1.25, 0.5), (3.78, 0.53)][c];
+            g.block(Vec3::new(x, 3.8, -0.01), Vec3::new(w, 2.6, 0.11), plank(c + 7));
+        }
+        for k in 0..4 {
+            g.block(Vec3::new(0.0, 1.05 - k as f32 * 0.29, 0.06 + 0.012 * k as f32), Vec3::new(4.35, 0.14, 0.1), plank(k + 20));
+        }
+        // Interior oscuro con cortinillas, para que resalten las tablillas.
+        g.tex(Tex::Velvet).block(Vec3::new(0.0, 3.8, -1.3), Vec3::new(4.4, 2.8, 0.06), hex(0x5a2436));
+        for k in 0..HOLES {
+            let p = hole(k);
+            // Marco dorado de cada ventanilla y una trinchera delante.
+            g.tex(Tex::Wood);
+            for s in [-1.0f32, 1.0] {
+                g.rounded_box(p + Vec3::new(s * 0.74, 0.02, 0.1), Vec3::new(0.05, 0.66, 0.08), 0.03, hex(0xf2c14e));
+                g.append(&curtain(0.26, 0.5, hex(0xd8344f)), Transform::from_translation(p + Vec3::new(s * 0.58, 0.16, -0.12)));
+            }
+            g.tex(Tex::Wood).rounded_box(p + Vec3::new(0.0, 0.66, 0.1), Vec3::new(0.79, 0.05, 0.08), 0.03, hex(0xf2c14e));
+            g.rounded_box(p + Vec3::new(0.0, -0.62, 0.2), Vec3::new(0.82, 0.1, 0.16), 0.04, hex(0xc98a4e));
+        }
+        // Toldo a rayas con faldón ondulado.
+        g.tex(Tex::Stripes).surface(60, 8, false, |u, v| Vec3::new((u - 0.5) * 10.0, 6.75 + 1.35 * v + 0.1 * (v * 3.1).sin(), 2.1 - 2.4 * v), |_, _| Color::WHITE);
+        for k in 0..20 {
+            let x = -4.75 + k as f32 * 0.5;
+            let half: Vec<Vec2> = (0..=8).map(|i| { let a = std::f32::consts::PI * (1.0 + i as f32 / 8.0); Vec2::new(a.cos() * 0.25, a.sin() * 0.32) }).collect();
+            g.tex(Tex::Cloth).prism(&half, 0.03, xyz(x, 6.78, 2.1), if k % 2 == 0 { hex(0xe0393c) } else { CREAM });
+        }
         for s in [-1.0f32, 1.0] {
-            for dz in [-0.9f32, 0.9] {
-                g.tex(Tex::Metal).capsule(Vec3::new(x + s * 2.6, 0.0, z + dz), Vec3::new(x, y, z + dz), 0.14, 0.12, CREAM);
+            g.tex(Tex::Wood).cylinder(Vec3::new(s * 4.65, 0.0, 1.9), 0.13, 6.8, 0.03, hex(0xb0713f));
+            g.block(Vec3::new(s * 4.45, 3.4, -0.7), Vec3::new(0.1, 3.4, 0.8), plank(40));
+            string_lights(&mut g, Vec3::new(s * 4.65, 6.5, 2.05), Vec3::new(0.0, 6.6, 2.15), 0.35);
+            string_lights(&mut g, Vec3::new(s * 4.65, 6.4, 1.95), Vec3::new(s * 11.0, 4.7, 0.4), 0.7);
+            // Premios colgados: ositos y sombreros.
+            for k in 0..3 {
+                g.append(&teddy([hex(0xff9ac0), hex(0x8ec5ff), hex(0xffd76a)][k]), put(s * 4.75, 4.9 - k as f32 * 1.25, 0.25, s * 0.3, 0.9));
+            }
+            g.append(&hay(), put(s * 6.4, 0.0, 0.9, 0.3 * s, 1.35));
+            g.append(&hay(), put(s * 7.7, 0.0, 0.3, -0.4 * s, 1.35));
+            g.append(&hay(), put(s * 6.9, 0.96, 0.5, 0.1 * s, 1.3));
+            g.append(&props::barrel(hex(0x8a5a34)), put(s * 5.7, 0.0, 2.0, 0.0, 0.95));
+            g.append(&cactus(s), put(s * 9.6, 0.0, -1.0, 0.5, 1.6));
+            g.append(&cactus(s + 2.0), put(s * 13.0, 0.0, -6.0, 1.9, 2.1));
+            g.append(&crate_box(1.0, Some(hex(0xe2402f))), put(s * 8.6, 0.0, 2.2, 0.4, 1.0));
+            // Rueda de carro apoyada.
+            let mut w = Geo::new();
+            w.tex(Tex::Wood).torus_oriented(Vec3::ZERO, Quat::from_rotation_x(1.571), 0.7, 0.07, WALNUT).ball(Vec3::ZERO, 0.13, WALNUT);
+            for k in 0..8 {
+                let a = k as f32 * 0.785;
+                w.capsule(Vec3::ZERO, Vec3::new(a.cos(), a.sin(), 0.0) * 0.68, 0.035, 0.035, OAK);
+            }
+            g.append(&w, Transform::from_xyz(s * 5.4, 0.75, 1.1).with_rotation(Quat::from_rotation_y(s * 0.5) * Quat::from_rotation_x(-0.2)));
+        }
+        // Mostrador donde se apoya la gente.
+        g.tex(Tex::Wood).rounded_box(Vec3::new(0.0, 0.92, 3.1), Vec3::new(6.4, 0.07, 0.24), 0.04, OAK);
+        for k in 0..14 {
+            g.block(Vec3::new((k as f32 - 6.5) * 0.92, 0.45, 3.05), Vec3::new(0.44, 0.45, 0.05), plank(k + 60));
+        }
+        // Pueblo: fachadas de madera y mesetas rojas.
+        for k in 0..8usize {
+            let x = (k as f32 - 3.5) * 6.4;
+            if x.abs() < 4.0 {
+                continue;
+            }
+            let (w, h) = (4.6, 4.0 + 1.6 * dice(k));
+            let c = [hex(0xc98f62), hex(0xa9c0a8), hex(0xd8b070), hex(0xb98a9a)][k % 4];
+            g.tex(Tex::Wood).block(Vec3::new(x, h / 2.0, -9.0), Vec3::new(w / 2.0, h / 2.0, 1.4), c);
+            g.block(Vec3::new(x, h + 0.35, -7.6), Vec3::new(w / 2.0 + 0.15, 0.75, 0.1), lighten(c, 0.12));
+            g.block(Vec3::new(x, 2.4, -7.1), Vec3::new(w / 2.0 + 0.1, 0.06, 0.7), WALNUT);
+            for s in [-1.0f32, 1.0] {
+                g.block(Vec3::new(x + s * w * 0.46, 1.2, -6.5), Vec3::new(0.07, 1.2, 0.07), WALNUT);
+                g.tex(Tex::Lamp).block(Vec3::new(x + s * 1.3, 1.45, -7.57), Vec3::new(0.42, 0.5, 0.03), hex(0xffc873)).tex(Tex::Wood);
+                g.block(Vec3::new(x + s * 0.32, 0.85, -7.57), Vec3::new(0.29, 0.75, 0.04), WALNUT);
             }
         }
-    }
-    g.append(&tank(), put(-8.6, 0.0, -13.5, 0.4, 0.95));
-    // Alfombra de paja y herraduras delante del mostrador.
-    for k in 0..60usize {
-        let at = Vec3::new((dice(k) - 0.5) * 15.0, 0.02, 2.2 + 4.6 * dice(k + 90));
-        let q = Quat::from_rotation_y(dice(k + 5) * 3.0);
-        g.tex(Tex::Hair).capsule(at, at + q * Vec3::X * 0.32, 0.014, 0.01, hex(0xffdc86));
-    }
-    for s in [-1.0f32, 1.0] {
-        // Sacos y barril con palomitas en las esquinas, por delante de todo.
-        g.append(&props::barrel(hex(0xa8683c)), put(s * 5.35, 0.0, 5.6, 0.0, 0.9));
-        for k in 0..16usize {
-            let d = Vec2::from_angle(k as f32 * 2.4) * 0.4 * (k as f32 / 16.0).sqrt();
-            g.tex(Tex::Cloth).ball(Vec3::new(s * 5.35 + d.x, 1.1 + 0.14 * (1.0 - d.length() * 2.0), 5.6 + d.y), 0.11, if k % 4 == 0 { hex(0xffe08a) } else { hex(0xfff6e0) });
+        for (x, z, r, h) in [(-28.0, -50.0, 11.0, 15.0), (24.0, -56.0, 14.0, 18.0), (4.0, -64.0, 9.0, 13.0), (-52.0, -58.0, 13.0, 12.0), (54.0, -52.0, 12.0, 14.0)] {
+            g.tex(Tex::Rock).lathe(Vec3::new(x, -1.0, z), &[(r * 1.5, 0.0), (r * 1.1, h * 0.35), (r * 0.95, h * 0.4), (r * 0.88, h * 0.94), (r * 0.8, h), (0.0, h)], 24, hex(0xe07f52));
         }
-        g.tex(Tex::Cloth).ellipsoid(Vec3::new(s * 6.3, 0.42, 4.7), Vec3::new(0.52, 0.5, 0.42), hex(0xe2c490)).ellipsoid(Vec3::new(s * 6.3, 0.95, 4.7), Vec3::new(0.2, 0.14, 0.18), hex(0xe2c490));
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY), crate::sky::dome(kit, hex(0xffb377), hex(0x7a5fc0))];
+        // Al fondo, la feria: patas de las norias y el depósito del pueblo.
+        for (x, y, z, _) in wheels {
+            for s in [-1.0f32, 1.0] {
+                for dz in [-0.9f32, 0.9] {
+                    g.tex(Tex::Metal).capsule(Vec3::new(x + s * 2.6, 0.0, z + dz), Vec3::new(x, y, z + dz), 0.14, 0.12, CREAM);
+                }
+            }
+        }
+        g.append(&tank(), put(-8.6, 0.0, -13.5, 0.4, 0.95));
+        // Alfombra de paja y herraduras delante del mostrador.
+        for k in 0..60usize {
+            let at = Vec3::new((dice(k) - 0.5) * 15.0, 0.02, 2.2 + 4.6 * dice(k + 90));
+            let q = Quat::from_rotation_y(dice(k + 5) * 3.0);
+            g.tex(Tex::Hair).capsule(at, at + q * Vec3::X * 0.32, 0.014, 0.01, hex(0xffdc86));
+        }
+        for s in [-1.0f32, 1.0] {
+            // Sacos y barril con palomitas en las esquinas, por delante de todo.
+            g.append(&props::barrel(hex(0xa8683c)), put(s * 5.35, 0.0, 5.6, 0.0, 0.9));
+            for k in 0..16usize {
+                let d = Vec2::from_angle(k as f32 * 2.4) * 0.4 * (k as f32 / 16.0).sqrt();
+                g.tex(Tex::Cloth).ball(Vec3::new(s * 5.35 + d.x, 1.1 + 0.14 * (1.0 - d.length() * 2.0), 5.6 + d.y), 0.11, if k % 4 == 0 { hex(0xffe08a) } else { hex(0xfff6e0) });
+            }
+            g.tex(Tex::Cloth).ellipsoid(Vec3::new(s * 6.3, 0.42, 4.7), Vec3::new(0.52, 0.5, 0.42), hex(0xe2c490)).ellipsoid(Vec3::new(s * 6.3, 0.95, 4.7), Vec3::new(0.2, 0.14, 0.18), hex(0xe2c490));
+        }
+        g
+    });
+    let mut kids = vec![set, crate::sky::dome(kit, hex(0xffb377), hex(0x7a5fc0))];
     for (x, y, z, w) in wheels {
         let e = kit.toy(ferris(), xyz(x, y, z));
         kit.commands.entity(e).insert(Spin(Vec3::Z * w));

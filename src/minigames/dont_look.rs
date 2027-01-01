@@ -105,65 +105,68 @@ const BOARD: Vec3 = Vec3::new(0.0, 2.75, -4.7);
 const HEART: f32 = 0.36;
 
 fn scenery(kit: &mut Kit) -> Vec<Entity> {
-    let mut g = Geo::new();
-    // Suelo de plató a rayas, con dos tarimas.
-    for k in 0..22usize {
-        g.tex(Tex::Parquet).block(Vec3::new(-12.6 + 1.2 * k as f32, -0.1, 0.0), Vec3::new(0.6, 0.1, 9.0), [hex(0xffd1e6), hex(0xffe6f1)][k % 2]);
-    }
-    for (k, c) in [(0usize, SKY), (1, PINK)] {
-        let x = k as f32 * 4.4 - 2.2;
-        g.tex(Tex::Wood).cylinder(Vec3::new(x, 0.0, 0.0), 1.5, 0.22, 0.06, c).cylinder(Vec3::new(x, 0.2, 0.0), 1.28, 0.1, 0.04, CREAM);
-        for j in 0..20 {
-            let a = j as f32 / 20.0 * TAU;
-            g.tex(Tex::Lamp).ball(Vec3::new(x + a.cos() * 1.5, 0.12, a.sin() * 1.5), 0.06, hex(0xfff0b0));
+    let set = kit.scenery("dont_look", 0, || {
+        let mut g = Geo::new();
+        // Suelo de plató a rayas, con dos tarimas.
+        for k in 0..22usize {
+            g.tex(Tex::Parquet).block(Vec3::new(-12.6 + 1.2 * k as f32, -0.1, 0.0), Vec3::new(0.6, 0.1, 9.0), [hex(0xffd1e6), hex(0xffe6f1)][k % 2]);
         }
-    }
-    // Fondo pop: rayos, círculos y puntos.
-    g.tex(Tex::Plain).block(Vec3::new(0.0, 5.0, -6.3), Vec3::new(14.0, 5.6, 0.1), hex(0x7fd8f0));
-    for k in 0..18 {
-        let (a, b) = (k as f32 / 18.0 * TAU, (k as f32 + 0.5) / 18.0 * TAU);
-        g.prism(&[Vec2::ZERO, Vec2::new(a.cos(), a.sin()) * 17.0, Vec2::new(b.cos(), b.sin()) * 17.0], 0.04, xyz(0.0, 3.4, -6.12), hex(0xa8e8f8));
-    }
-    for (x, y, r, c) in [(-10.4f32, 6.9f32, 1.0f32, GOLD), (10.4, 6.9, 1.0, hex(0xb48cff)), (-10.6, 2.0, 1.1, hex(0xb48cff)), (10.9, 1.7, 0.8, GOLD)] {
-        g.tex(Tex::Plain).cylinder_z(Vec3::new(x, y, -5.95), r, 0.08, c).cylinder_z(Vec3::new(x, y, -5.86), r * 0.62, 0.06, lighten(c, 0.45));
-    }
-    // Tablero redondo de las flechas, con su corona de bombillas.
-    g.tex(Tex::Velvet).cylinder_z(BOARD + Vec3::Z * -0.6, 2.75, 0.16, hex(0xff5f9e)).cylinder_z(BOARD + Vec3::Z * -0.5, 2.4, 0.12, hex(0x5a3a9c)).cylinder_z(BOARD + Vec3::Z * -0.4, 0.5, 0.1, hex(0xffd84a));
-    for k in 0..28 {
-        let a = k as f32 / 28.0 * TAU;
-        g.tex(Tex::Lamp).ball(BOARD + Vec3::new(a.cos() * 2.57, a.sin() * 2.57, -0.4), 0.09, if k % 2 == 0 { hex(0xfff0b0) } else { hex(0xff9ad0) });
-    }
-    for s in [-1.0f32, 1.0] {
-        g.append(&curtain(3.0, 9.0, hex(0xff6fae)), put(s * 11.6, -0.2, -4.8, -s * 0.5, 1.0));
-        // Altavoces, plantas de goma y taburetes.
-        for y in [0.75f32, 2.2] {
-            g.tex(Tex::Wood).rounded_box(Vec3::new(s * 8.2, y, -4.4), Vec3::new(0.7, 0.72, 0.6), 0.1, hex(0x5a3a9c));
-            g.tex(Tex::Plain).cylinder_z(Vec3::new(s * 8.2, y, -3.78), 0.48, 0.06, CREAM).cylinder_z(Vec3::new(s * 8.2, y, -3.72), 0.33, 0.05, if s < 0.0 { SKY } else { PINK });
+        for (k, c) in [(0usize, SKY), (1, PINK)] {
+            let x = k as f32 * 4.4 - 2.2;
+            g.tex(Tex::Wood).cylinder(Vec3::new(x, 0.0, 0.0), 1.5, 0.22, 0.06, c).cylinder(Vec3::new(x, 0.2, 0.0), 1.28, 0.1, 0.04, CREAM);
+            for j in 0..20 {
+                let a = j as f32 / 20.0 * TAU;
+                g.tex(Tex::Lamp).ball(Vec3::new(x + a.cos() * 1.5, 0.12, a.sin() * 1.5), 0.06, hex(0xfff0b0));
+            }
         }
-        g.append(&stand(4.4, 2, 9 + (s > 0.0) as usize * 40), put(s * 9.8, 0.0, 0.6, -s * 1.25, 1.0));
-        string_lights(&mut g, Vec3::new(s * 11.0, 7.4, -4.6), Vec3::new(0.0, 8.2, -5.2), 0.9);
-    }
-    // Dos ojos descomunales que no paran de mirar a otro lado.
-    for s in [-1.0f32, 1.0] {
-        let at = Vec3::new(s * 6.3, 4.8, -5.6);
-        g.tex(Tex::Plain).ellipsoid(at, Vec3::new(1.62, 1.72, 0.3), hex(0x4a3488)).ellipsoid(at + Vec3::Z * 0.08, Vec3::new(1.45, 1.55, 0.32), Color::WHITE);
-        g.tex(Tex::Velvet).tube_tapered(&[at + Vec3::new(-s * 1.35, 1.7, 0.2), at + Vec3::new(0.0, 2.25, 0.25), at + Vec3::new(s * 1.45, 1.85, 0.2)], |q| 0.1 + 0.14 * (q * PI).sin(), hex(0x4a3488));
-        for k in 0..3 {
-            let a = 0.6 + 0.38 * k as f32;
-            let d = Vec3::new(s * a.cos(), a.sin(), 0.0);
-            g.tex(Tex::Plain).capsule(at + d * 1.6, at + d * 2.02, 0.07, 0.03, hex(0x4a3488));
+        // Fondo pop: rayos, círculos y puntos.
+        g.tex(Tex::Plain).block(Vec3::new(0.0, 5.0, -6.3), Vec3::new(14.0, 5.6, 0.1), hex(0x7fd8f0));
+        for k in 0..18 {
+            let (a, b) = (k as f32 / 18.0 * TAU, (k as f32 + 0.5) / 18.0 * TAU);
+            g.prism(&[Vec2::ZERO, Vec2::new(a.cos(), a.sin()) * 17.0, Vec2::new(b.cos(), b.sin()) * 17.0], 0.04, xyz(0.0, 3.4, -6.12), hex(0xa8e8f8));
         }
-    }
-    // Micrófonos de concurso y cojines en primer plano.
-    for s in [-1.0f32, 1.0] {
-        let at = Vec3::new(s * 4.7, 0.0, 2.7);
-        g.tex(Tex::Velvet).cylinder(at, 0.62, 0.42, 0.14, if s < 0.0 { SKY } else { PINK }).cylinder(at + Vec3::Y * 0.4, 0.5, 0.26, 0.12, GOLD);
-        for k in 0..6 {
-            let a = k as f32 / 6.0 * TAU;
-            g.tex(Tex::Lamp).ball(at + Vec3::new(a.cos() * 0.6, 0.22, a.sin() * 0.6), 0.06, hex(0xfff0b0));
+        for (x, y, r, c) in [(-10.4f32, 6.9f32, 1.0f32, GOLD), (10.4, 6.9, 1.0, hex(0xb48cff)), (-10.6, 2.0, 1.1, hex(0xb48cff)), (10.9, 1.7, 0.8, GOLD)] {
+            g.tex(Tex::Plain).cylinder_z(Vec3::new(x, y, -5.95), r, 0.08, c).cylinder_z(Vec3::new(x, y, -5.86), r * 0.62, 0.06, lighten(c, 0.45));
         }
-    }
-    let mut kids = vec![kit.toy(g, Transform::IDENTITY)];
+        // Tablero redondo de las flechas, con su corona de bombillas.
+        g.tex(Tex::Velvet).cylinder_z(BOARD + Vec3::Z * -0.6, 2.75, 0.16, hex(0xff5f9e)).cylinder_z(BOARD + Vec3::Z * -0.5, 2.4, 0.12, hex(0x5a3a9c)).cylinder_z(BOARD + Vec3::Z * -0.4, 0.5, 0.1, hex(0xffd84a));
+        for k in 0..28 {
+            let a = k as f32 / 28.0 * TAU;
+            g.tex(Tex::Lamp).ball(BOARD + Vec3::new(a.cos() * 2.57, a.sin() * 2.57, -0.4), 0.09, if k % 2 == 0 { hex(0xfff0b0) } else { hex(0xff9ad0) });
+        }
+        for s in [-1.0f32, 1.0] {
+            g.append(&curtain(3.0, 9.0, hex(0xff6fae)), put(s * 11.6, -0.2, -4.8, -s * 0.5, 1.0));
+            // Altavoces, plantas de goma y taburetes.
+            for y in [0.75f32, 2.2] {
+                g.tex(Tex::Wood).rounded_box(Vec3::new(s * 8.2, y, -4.4), Vec3::new(0.7, 0.72, 0.6), 0.1, hex(0x5a3a9c));
+                g.tex(Tex::Plain).cylinder_z(Vec3::new(s * 8.2, y, -3.78), 0.48, 0.06, CREAM).cylinder_z(Vec3::new(s * 8.2, y, -3.72), 0.33, 0.05, if s < 0.0 { SKY } else { PINK });
+            }
+            g.append(&stand(4.4, 2, 9 + (s > 0.0) as usize * 40), put(s * 9.8, 0.0, 0.6, -s * 1.25, 1.0));
+            string_lights(&mut g, Vec3::new(s * 11.0, 7.4, -4.6), Vec3::new(0.0, 8.2, -5.2), 0.9);
+        }
+        // Dos ojos descomunales que no paran de mirar a otro lado.
+        for s in [-1.0f32, 1.0] {
+            let at = Vec3::new(s * 6.3, 4.8, -5.6);
+            g.tex(Tex::Plain).ellipsoid(at, Vec3::new(1.62, 1.72, 0.3), hex(0x4a3488)).ellipsoid(at + Vec3::Z * 0.08, Vec3::new(1.45, 1.55, 0.32), Color::WHITE);
+            g.tex(Tex::Velvet).tube_tapered(&[at + Vec3::new(-s * 1.35, 1.7, 0.2), at + Vec3::new(0.0, 2.25, 0.25), at + Vec3::new(s * 1.45, 1.85, 0.2)], |q| 0.1 + 0.14 * (q * PI).sin(), hex(0x4a3488));
+            for k in 0..3 {
+                let a = 0.6 + 0.38 * k as f32;
+                let d = Vec3::new(s * a.cos(), a.sin(), 0.0);
+                g.tex(Tex::Plain).capsule(at + d * 1.6, at + d * 2.02, 0.07, 0.03, hex(0x4a3488));
+            }
+        }
+        // Micrófonos de concurso y cojines en primer plano.
+        for s in [-1.0f32, 1.0] {
+            let at = Vec3::new(s * 4.7, 0.0, 2.7);
+            g.tex(Tex::Velvet).cylinder(at, 0.62, 0.42, 0.14, if s < 0.0 { SKY } else { PINK }).cylinder(at + Vec3::Y * 0.4, 0.5, 0.26, 0.12, GOLD);
+            for k in 0..6 {
+                let a = k as f32 / 6.0 * TAU;
+                g.tex(Tex::Lamp).ball(at + Vec3::new(a.cos() * 0.6, 0.22, a.sin() * 0.6), 0.06, hex(0xfff0b0));
+            }
+        }
+        g
+    });
+    let mut kids = vec![set];
     for s in [-1.0f32, 1.0] {
         // La pupila cuelga de un eje hundido en la pared: al girar, recorre el ojo.
         let pivot = kit.root(xyz(s * 6.3, 4.8, -5.25));
